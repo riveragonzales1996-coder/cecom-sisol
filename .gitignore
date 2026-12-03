@@ -1,0 +1,25 @@
+# Secretos: NUNCA al repositorio
+.env
+*.env
+!.env.ejemplo
+*.pem
+*.key
+*.p12
+*.jks
+.pgpass
+
+# Respaldos y datos reales de personas
+*.dump
+*.sql.gz
+datos/reales/
+*.xlsx
+!src/test/resources/**/*.xlsx
+
+# Compilación y herramientas
+target/
+*.class
+.idea/
+.vscode/
+*.iml
+.DS_Store
+node_modules/

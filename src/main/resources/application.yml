@@ -1,0 +1,111 @@
+# =====================================================================
+# Configuración común. Los SECRETOS solo vienen de variables de entorno
+# (ver .env.ejemplo). Nunca escribas una clave en este archivo.
+# =====================================================================
+spring:
+  application:
+    name: cecom-sisol
+  profiles:
+    # Si nadie indica el perfil, arranca en PRODUCCIÓN (lo más seguro).
+    default: prod
+  datasource:
+    # La aplicación se conecta con el usuario de privilegios mínimos.
+    url: ${CECOM_DB_URL}
+    username: ${CECOM_DB_APP_USUARIO:cecom_app}
+    password: ${CECOM_DB_APP_CLAVE}
+    hikari:
+      maximum-pool-size: 20
+  flyway:
+    # Flyway migra con el usuario dueño de las tablas (no con el de la app).
+    url: ${CECOM_DB_URL}
+    user: ${CECOM_DB_OWNER_USUARIO:cecom_owner}
+    password: ${CECOM_DB_OWNER_CLAVE}
+    locations: classpath:db/migration
+    validate-on-migrate: true
+    clean-disabled: true
+  session:
+    jdbc:
+      initialize-schema: never   # las tablas las crea Flyway (V1)
+    timeout: 15m
+  jackson:
+    time-zone: UTC
+
+server:
+  shutdown: graceful
+  forward-headers-strategy: framework   # detrás del proxy HTTPS de la nube
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+    whitelabel:
+      enabled: false
+  servlet:
+    session:
+      cookie:
+        name: __Host-CECOM
+        http-only: true
+        secure: true
+        same-site: strict
+        path: /
+      tracking-modes: cookie
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+cecom:
+  simulador:
+    habilitado: false        # SOLO el perfil de pruebas lo activa
+  mapas:
+    esri-clave: ${CECOM_ESRI_CLAVE:}   # vacía = mapas desactivados (nunca se envía al navegador)
+  admin-inicial:
+    usuario: ${CECOM_ADMIN_USUARIO:}
+    clave: ${CECOM_ADMIN_CLAVE_INICIAL:}
+
+logging:
+  level:
+    root: INFO
+    org.springframework.security: WARN
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+  flyway:
+    locations: classpath:db/migration,classpath:db/dev-data
+server:
+  servlet:
+    session:
+      cookie:
+        # En la PC local no hay HTTPS: el navegador no aceptaría "__Host-" ni "Secure".
+        name: CECOM_DEV
+        secure: false
+---
+spring:
+  config:
+    activate:
+      on-profile: test
+  flyway:
+    locations: classpath:db/migration,classpath:db/dev-data
+cecom:
+  simulador:
+    habilitado: true
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+cecom:
+  simulador:
+    habilitado: false
+logging:
+  level:
+    root: WARN
+    pe.sisol.cecom: INFO

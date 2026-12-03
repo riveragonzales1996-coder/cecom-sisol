@@ -1,0 +1,45 @@
+# DECISIONES — Centro de Control CECOM SISOL (Fase 1)
+
+Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Claude con la autorización del usuario del 2026-12-03 («aprueba y corrige lo que creas conveniente»); puede cambiarse.
+
+## Tomadas por el usuario (prompt maestro)
+- Uso real con personas reales. Backend Java Spring Boot + PostgreSQL + Flyway; la consola la sirve el mismo backend.
+- Fuera de alcance Fase 1: app Android, n8n, telefonía/IVR, cámaras, SMS, SUCAMEC.
+- «Con arma / Sin arma» solo informativo.
+- Telefonía: solo enlaces `tel:`.
+- Roles en servidor; matriz configurable.
+- Mapas: Esri; NO Google.
+- **Conflicto resuelto:** la skill `cecom-reglas-proyecto` dice que el SUPERVISOR edita geocercas y firma actas; el prompt dice solo lectura. **Manda el prompt: SUPERVISOR solo lectura.**
+
+## Tomadas por defecto (2026-12-03)
+| # | Decisión | Motivo |
+|---|---|---|
+| D1 | No hay «olvidé mi clave» por enlace. El ADMIN genera una **clave temporal de un solo uso que vence en 60 min**; cambio obligatorio al entrar. | No hay correo en Fase 1; cumple el punto 4 de seguridad. |
+| D2 | Mapas: una cuenta **ArcGIS Location Platform** a nombre de SISOL. Las 4 vistas (Satelital, Satélite + calles, Calles, Oscuro) salen de Esri. La clave vive solo en el servidor, que hace de intermediario de los mosaicos. | Saca la clave del navegador (punto 6). **Suposición a confirmar al abrir la cuenta:** que los términos de Esri permitan el intermediario sin almacenar mosaicos. Alternativa: clave restringida por dominio y solo con permiso de mapas base. |
+| D3 | Se eliminan Google y CARTO. | Licencia. |
+| D4 | OPERADOR: valida relevos, excepciones, contingencias, horas extras, escribe bitácora, exporta (sin usuarios). Configurable. | Prompt, pendiente de confirmar. |
+| D5 | SUPERVISOR: solo lectura de su zona; no escribe en bitácora ni firma actas. Configurable. | Prompt (por defecto NO). |
+| D6 | Sexto indicador: **«Agentes sin señal GPS»**. | Propuesta del prompt. |
+| D7 | Hash de contraseñas: **Argon2id** (parámetros OWASP: 19 MiB, 2 iteraciones, paralelismo 1). | Recomendación actual. |
+| D8 | Sesiones guardadas en la base (Spring Session JDBC); cookie `__Host-CECOM`, HttpOnly, Secure, SameSite=Strict; inactividad 15 min (consola), 12 h (televisor, renovándose). | Bloquear a un usuario corta su sesión al instante. |
+| D9 | Bloqueo tras 5 intentos fallidos por 15 min; además límite de frecuencia por IP. | Prompt. |
+| D10 | Excel se genera en el servidor con Apache POI (no en el navegador). | Permisos y anti-fórmulas en un solo lugar. |
+| D11 | Importación: solo `.xlsx`, máx. 2 MB y 500 filas, con vista previa. | Punto 17. |
+| D12 | CORS cerrado: la consola y la API están en el mismo dominio. | Punto 9. |
+| D13 | Concepto **fecha operativa**: el turno nocturno «del día D» va de D 19:00 a D+1 07:00. | Turnos que cruzan la medianoche. |
+| D14 | Ventana de relevo en minutos enteros desde el inicio del turno (truncando segundos): F1 −10…+10, F2 +11…+20, F3 ≥ +21. Antes de −10 = «fuera de ventana». | Define los bordes exactos. |
+| D15 | Geocerca: dentro si distancia ≤ radio (el borde exacto cuenta como dentro). | Define el borde. |
+| D16 | Pulso: alarma si a la hora de la ronda + 10:00 min no hay pulso aceptado (a los 10 min exactos ya es alarma). | Define el borde. |
+| D17 | Tiempos de respuesta propuestos (prueba de carga): lecturas p95 < 300 ms; pantallas p95 < 500 ms; televisor refleja un cambio en < 5 s; 0 errores en el pico de relevo. | Propuesta, **por confirmar**. |
+| D18 | Retén: solo de la misma zona; si no hay, se avisa y se ofrece doble turno. | Prompt («misma zona»). |
+| D19 | Interfaz en HTML + JavaScript simple (sin framework), Tailwind compilado, Leaflet/fuentes/íconos dentro del proyecto. | Menos piezas que mantener. |
+| D20 | **Relevo por puesto (agente)**, no por sede. Sede «cubierta» = todos sus puestos del turno validados o cubiertos; si falta uno, «parcial». Fase 3 = algún puesto sin relevo a los +21 min. | Una sede tiene 1 a 4 agentes por turno. **Suposición: confirmar.** |
+| D21 | Pulso válido desde la hora de la ronda hasta antes de +10 min; uno tardío se rechaza (queda registrado) y la alarma no se apaga. | **Suposición: confirmar** si se acepta adelantado (p. ej. −5 min). |
+| D22 | Si no se indica perfil, el sistema arranca en **producción**; y se niega a arrancar si en producción el simulador está activo o hay perfiles mezclados. | Un olvido no debe dejar el sistema inseguro. |
+| D23 | **Spring Boot 4.1** (no 3.5, que ya no recibe parches gratuitos desde jun-2026; 4.0 los pierde en dic-2026). | Punto 21 (dependencias vulnerables). |
+| D24 | Retención: las lecturas de ubicación se borran a los 90 días; los pulsos, relevos y excepciones se conservan, pero pierden el enlace a la lectura borrada (queda la distancia). | Ley 29733 + trazabilidad. |
+| D25 | Los usuarios de base de datos se crean una sola vez con `db/init/00_roles.sql`; cada migración nueva debe conceder permisos explícitos (no hay permisos «por defecto»). | Privilegio mínimo. |
+
+## Estado
+- F1.0: aprobada (2026-12-03). Falta el documento «Listado de la página principal»: se construye solo el mínimo del prompt; lo demás va a OPCIONES_PENDIENTES.md.
+- F1.1: en curso. Ver `docs/INFORME_PRUEBAS_F1.1.md`.

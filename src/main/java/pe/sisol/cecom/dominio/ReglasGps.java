@@ -1,0 +1,131 @@
+package pe.sisol.cecom.dominio;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Objects;
+
+/**
+ * Reglas de ubicación. Ninguna función de esta clase (ni del sistema) modifica la
+ * ubicación de un agente: solo la clasifica.
+ */
+public final class ReglasGps {
+
+  /** Parámetros configurables (tabla configuracion). */
+  public record Parametros(
+      double factorTransito,
+      int sinSenalMin,
+      double precisionMaxM,
+      int lecturasFueraParaAlerta,
+      double velocidadMaxKmh,
+      int horaFuturaMaxMin,
+      int lecturaTardiaMin) {
+
+    public static Parametros porDefecto() {
+      return new Parametros(3.0, 5, 50.0, 2, 200.0, 2, 5);
+    }
+  }
+
+  public record Geocerca(double latitud, double longitud, int radioM) {
+    public Geocerca {
+      Geo.validar(latitud, longitud);
+      if (radioM < 40 || radioM > 300) {
+        throw new IllegalArgumentException("El radio debe estar entre 40 y 300 m");
+      }
+    }
+  }
+
+  public record Lectura(double latitud, double longitud, double precisionM, Instant horaCelular) {
+    public Lectura {
+      Geo.validar(latitud, longitud);
+      Objects.requireNonNull(horaCelular, "horaCelular");
+      if (!Double.isFinite(precisionM) || precisionM < 0) {
+        throw new IllegalArgumentException("Precisión inválida");
+      }
+    }
+  }
+
+  /** Resultado de clasificar una lectura. */
+  public record Resultado(
+      double distanciaM,
+      EstadoGps estado,
+      boolean bajaConfianza,
+      boolean saltoImposible,
+      boolean horaFutura,
+      boolean tardia) {
+
+    /** Una lectura sirve para validar relevo, pulso o alertas solo si es confiable. */
+    public boolean confiable() {
+      return !bajaConfianza && !saltoImposible && !horaFutura;
+    }
+  }
+
+  private final Parametros p;
+
+  public ReglasGps(Parametros p) {
+    this.p = Objects.requireNonNull(p);
+  }
+
+  /**
+   * Clasifica una lectura.
+   *
+   * @param anterior última lectura confiable del mismo agente (puede ser null)
+   * @param horaRecepcion hora del servidor al recibirla
+   */
+  public Resultado clasificar(Geocerca g, Lectura l, Lectura anterior, Instant horaRecepcion) {
+    // Se redondea a decímetros (como se guarda y se muestra) ANTES de comparar: así un agente
+    // a "80,0 m" nunca queda fuera por un error de decimales del cálculo.
+    double d = Math.round(Geo.distanciaMetros(g.latitud(), g.longitud(), l.latitud(), l.longitud()) * 10) / 10.0;
+    EstadoGps estado;
+    if (d <= g.radioM()) {
+      estado = EstadoGps.EN_PUESTO; // el borde exacto cuenta como dentro
+    } else if (d <= g.radioM() * p.factorTransito()) {
+      estado = EstadoGps.EN_TRANSITO;
+    } else {
+      estado = EstadoGps.FUERA_RANGO;
+    }
+    boolean bajaConfianza = l.precisionM() > p.precisionMaxM();
+    boolean horaFutura =
+        l.horaCelular().isAfter(horaRecepcion.plus(Duration.ofMinutes(p.horaFuturaMaxMin())));
+    boolean tardia =
+        Duration.between(l.horaCelular(), horaRecepcion).compareTo(Duration.ofMinutes(p.lecturaTardiaMin())) > 0;
+    boolean salto = anterior != null && esSaltoImposible(anterior, l);
+    return new Resultado(d, estado, bajaConfianza, salto, horaFutura, tardia);
+  }
+
+  /** Velocidad entre dos lecturas mayor al límite = salto imposible (ubicación falsa o error). */
+  boolean esSaltoImposible(Lectura a, Lectura b) {
+    double metros = Geo.distanciaMetros(a.latitud(), a.longitud(), b.latitud(), b.longitud());
+    long ms = Math.abs(Duration.between(a.horaCelular(), b.horaCelular()).toMillis());
+    if (ms == 0) {
+      return metros > 1.0; // dos lugares distintos en el mismo instante
+    }
+    double kmh = (metros / 1000.0) / (ms / 3_600_000.0);
+    return kmh > p.velocidadMaxKmh();
+  }
+
+  /** Estado que se muestra: si el último dato es viejo, el agente está SIN_SEÑAL. */
+  public EstadoGps estadoVisible(EstadoGps ultimoEstado, Instant horaUltimaLectura, Instant ahora) {
+    if (horaUltimaLectura == null || ultimoEstado == null) {
+      return EstadoGps.SIN_SENAL;
+    }
+    Duration edad = Duration.between(horaUltimaLectura, ahora);
+    return edad.compareTo(Duration.ofMinutes(p.sinSenalMin())) > 0 ? EstadoGps.SIN_SENAL : ultimoEstado;
+  }
+
+  /**
+   * Cuenta lecturas fuera consecutivas. Las lecturas no confiables no suman ni reinician.
+   *
+   * @return el nuevo contador
+   */
+  public int actualizarContadorFuera(int contadorActual, Resultado r) {
+    if (!r.confiable()) {
+      return contadorActual;
+    }
+    return r.estado() == EstadoGps.EN_PUESTO ? 0 : contadorActual + 1;
+  }
+
+  /** ¿Se debe generar alerta de "fuera de geocerca" con este contador? */
+  public boolean debeAlertarFuera(int contador) {
+    return contador >= p.lecturasFueraParaAlerta();
+  }
+}

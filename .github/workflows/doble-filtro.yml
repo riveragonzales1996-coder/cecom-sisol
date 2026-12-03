@@ -1,0 +1,92 @@
+# =====================================================================
+# Doble filtro automático: se ejecuta en GitHub cada vez que se sube código.
+# Si algo falla, GitHub marca una X roja y NO se debe desplegar.
+# =====================================================================
+name: doble-filtro
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  base-de-datos:
+    name: Filtro BD (PostgreSQL real)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: solo_para_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGPASSWORD: solo_para_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crear roles y migrar
+        run: |
+          psql -U postgres -d postgres -v owner_pass=o_ci -v app_pass=a_ci -v backup_pass=b_ci -f db/init/00_roles.sql
+          for f in $(ls src/main/resources/db/migration/V*.sql | sort -V) src/main/resources/db/dev-data/V100__sedes_demo.sql; do
+            PGPASSWORD=o_ci psql -U cecom_owner -d cecom -v ON_ERROR_STOP=1 -1 -f "$f"
+          done
+      - name: Pruebas de base de datos
+        run: |
+          # El script usa usuarios sin clave en local; en CI se pasan por ~/.pgpass.
+          printf "localhost:5432:cecom:cecom_owner:o_ci\nlocalhost:5432:cecom:cecom_app:a_ci\nlocalhost:5432:cecom:cecom_backup:b_ci\nlocalhost:5432:cecom:postgres:solo_para_ci\n" > ~/.pgpass
+          chmod 600 ~/.pgpass
+          python3 -I db/pruebas/probar_bd.py --host localhost --port 5432
+      - name: Respaldo y restauración
+        run: |
+          PGPASSWORD=b_ci pg_dump -U cecom_backup -d cecom -Fc -f respaldo.dump
+          psql -U postgres -d postgres -c "CREATE DATABASE cecom_restaurada OWNER cecom_owner"
+          PGPASSWORD=o_ci pg_restore -U cecom_owner -d cecom_restaurada --no-owner --role=cecom_owner respaldo.dump
+          A=$(PGPASSWORD=o_ci psql -U cecom_owner -d cecom -Atc "SELECT md5(string_agg(encode(hash,'hex'),'' ORDER BY id)) FROM bitacora")
+          B=$(PGPASSWORD=o_ci psql -U cecom_owner -d cecom_restaurada -Atc "SELECT md5(string_agg(encode(hash,'hex'),'' ORDER BY id)) FROM bitacora")
+          test "$A" = "$B" && echo "Bitácora restaurada idéntica: $A"
+
+  java:
+    name: Filtro Java (compila, formatea, pruebas, análisis)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Compilar, formatear, pruebas unitarias + integración (Testcontainers), SpotBugs
+        run: mvn -B -ntp verify
+      - name: El formateo no dejó cambios sin guardar
+        run: git diff --stat --exit-code || (echo "Ejecuta 'mvn spotless:apply' y vuelve a subir" && exit 1)
+      - name: Publicar resultados de pruebas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados-pruebas
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
+
+  seguridad:
+    name: Filtro seguridad (secretos y dependencias)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # revisa TODO el historial, no solo el último cambio
+      - name: Secretos en el código y en el historial (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Dependencias con vulnerabilidades conocidas (OSV-Scanner)
+        uses: google/osv-scanner-action/osv-scanner-action@v2.0.2
+        with:
+          scan-args: |-
+            --lockfile=pom.xml

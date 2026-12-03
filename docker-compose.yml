@@ -1,0 +1,47 @@
+# Para probar en TU computadora: base de datos + sistema.
+#   1) Copia .env.ejemplo como .env y llena las claves.
+#   2) docker compose up --build
+#   3) Abre http://localhost:8080
+services:
+  bd:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSUARIO_CLAVE:?Falta POSTGRES_SUPERUSUARIO_CLAVE en .env}
+    volumes:
+      - datos_bd:/var/lib/postgresql/data
+      - ./db/init:/db-init:ro
+    ports:
+      - "127.0.0.1:5432:5432"   # solo accesible desde tu PC, nunca desde la red
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      retries: 20
+
+  roles:
+    # Crea los usuarios de base de datos una sola vez (si ya existen, falla sin dañar nada).
+    image: postgres:16
+    depends_on:
+      bd: { condition: service_healthy }
+    volumes:
+      - ./db/init:/db-init:ro
+    entrypoint: ["sh", "-c", "psql -h bd -U postgres -d postgres -v owner_pass=\"$$OWNER\" -v app_pass=\"$$APP\" -v backup_pass=\"$$BACKUP\" -f /db-init/00_roles.sql || echo 'Roles ya existentes: OK'"]
+    environment:
+      PGPASSWORD: ${POSTGRES_SUPERUSUARIO_CLAVE}
+      OWNER: ${CECOM_DB_OWNER_CLAVE:?Falta CECOM_DB_OWNER_CLAVE}
+      APP: ${CECOM_DB_APP_CLAVE:?Falta CECOM_DB_APP_CLAVE}
+      BACKUP: ${CECOM_DB_BACKUP_CLAVE:?Falta CECOM_DB_BACKUP_CLAVE}
+    restart: "no"
+
+  app:
+    build: .
+    depends_on:
+      roles: { condition: service_completed_successfully }
+    env_file: .env
+    environment:
+      CECOM_DB_URL: jdbc:postgresql://bd:5432/cecom
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  datos_bd:

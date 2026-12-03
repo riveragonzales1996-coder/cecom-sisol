@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""
+Pruebas de la base de datos de CECOM SISOL contra un PostgreSQL REAL.
+
+Uso:  python3 probar_bd.py --host /tmp/pgsock --port 55432
+Requisito: base 'cecom' creada con db/init/00_roles.sql y migraciones aplicadas
+(incluido db/dev-data/V100__sedes_demo.sql).
+
+Cada prueba dice qué rol la ejecuta, el SQL, y qué se espera:
+  ("ok", None)            -> debe ejecutarse sin error
+  ("error", "texto")      -> debe fallar y el error debe contener "texto"
+  ("valor", "esperado")   -> la consulta debe devolver exactamente "esperado"
+"""
+import argparse, os, subprocess, sys, threading
+
+ARG = argparse.ArgumentParser()
+ARG.add_argument("--host", default="/tmp/pgsock")
+ARG.add_argument("--port", default="55432")
+A = ARG.parse_args()
+
+# Las claves (si hacen falta) se leen de ~/.pgpass; nunca de este archivo.
+ENTORNO = {k: v for k, v in os.environ.items() if k != "PGPASSWORD"}
+
+def psql(rol, sql):
+    r = subprocess.run(
+        ["psql", "-X", "-q", "-A", "-t", "-h", A.host, "-p", A.port, "-U", rol, "-d", "cecom",
+         "-v", "ON_ERROR_STOP=1", "-c", sql],
+        capture_output=True, text=True, env=ENTORNO)
+    return r.returncode, r.stdout.strip(), r.stderr.strip()
+
+ARGON = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaGhhc2g"
+FIX = f"""
+INSERT INTO usuario (usuario, nombre, rol_id, hash_clave) VALUES ('admin.prueba','Admin Prueba',1,'{ARGON}');
+INSERT INTO agente (dni, nombres, apellidos, celular, zona_id) VALUES
+  ('40000001','Ana','Prueba','912345678',3), ('40000002','Luis','Prueba','912345679',3);
+INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa, turno, inicio, fin)
+  SELECT a.id,'TITULAR',(SELECT id FROM sede WHERE codigo='S01'),3,'2026-12-03','NOCTURNO',
+         '2026-12-04 00:00Z','2026-12-04 12:00Z' FROM agente a WHERE dni='40000001';
+INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa, turno, inicio, fin)
+  SELECT a.id,'TITULAR',(SELECT id FROM sede WHERE codigo='S01'),3,'2026-12-04','DIURNO',
+         '2026-12-04 12:00Z','2026-12-05 00:00Z' FROM agente a WHERE dni='40000001';
+INSERT INTO relevo (asignacion_id, sede_id, fecha_operativa, turno)
+  SELECT id, sede_id, fecha_operativa, turno FROM asignacion;
+INSERT INTO lectura_ubicacion (uuid, agente_id, latitud, longitud, precision_m, hora_celular)
+  SELECT '11111111-1111-1111-1111-111111111111', id, -12.0265, -76.9182, 8, now() FROM agente WHERE dni='40000001';
+"""
+
+U = "(SELECT id FROM usuario WHERE usuario='admin.prueba')"
+AG1 = "(SELECT id FROM agente WHERE dni='40000001')"
+AG2 = "(SELECT id FROM agente WHERE dni='40000002')"
+REL = "(SELECT min(id) FROM relevo)"
+REL2 = "(SELECT max(id) FROM relevo)"
+S01 = "(SELECT id FROM sede WHERE codigo='S01')"
+
+def bit(detalle="{}", extra_cols="", extra_vals=""):
+    return (f"INSERT INTO bitacora (usuario_id, usuario_nombre, rol, accion, detalle, origen{extra_cols}) "
+            f"VALUES ({U}, 'admin.prueba', 'ADMIN', 'NOTA_MANUAL', '{detalle}', 'USUARIO'{extra_vals})")
+
+PRUEBAS = [
+  # --- Datos base y catálogo ---
+  ("catalogo: 32 sedes", "cecom_app", "SELECT count(*) FROM sede", ("valor", "32")),
+  ("catalogo: zonas 8/9/4/11", "cecom_app",
+   "SELECT string_agg(n::text, '/' ORDER BY z) FROM (SELECT zona_id z, count(*) n FROM sede GROUP BY 1) t", ("valor", "8/9/4/11")),
+  ("catalogo: dotación 70 diurno / 70 nocturno", "cecom_app",
+   "SELECT sum(dot_diurno_con_arma+dot_diurno_sin_arma)||'/'||sum(dot_nocturno_con_arma+dot_nocturno_sin_arma) FROM sede", ("valor", "70/70")),
+  # --- Matriz de permisos ---
+  ("matriz: ADMIN tiene los 25 permisos", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=1", ("valor", "25")),
+  ("matriz: PANTALLA solo TV_VER", "cecom_app",
+   "SELECT string_agg(p.codigo, ',') FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=4", ("valor", "TV_VER")),
+  ("matriz: PANTALLA sin DATOS_PERSONALES_VER ni EXPORTAR", "cecom_app",
+   "SELECT count(*) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=4 AND p.codigo IN ('DATOS_PERSONALES_VER','EXPORTAR')", ("valor", "0")),
+  ("matriz: SUPERVISOR sin ningún permiso de escritura", "cecom_app",
+   "SELECT count(*) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=3 AND p.codigo IN "
+   "('BITACORA_ESCRIBIR','BITACORA_ANULAR','RELEVO_VALIDAR','RELEVO_EXCEPCION','CONTINGENCIA_REGISTRAR','HORAS_EXTRA_REGISTRAR',"
+   "'RETEN_DESPACHAR','ALERTA_SILENCIAR','GEOCERCA_EDITAR','USUARIOS_GESTIONAR','ASIGNACIONES_EDITAR','CONFIG_EDITAR','IMPORTAR','PING_GLOBAL')", ("valor", "0")),
+  ("matriz: SUPERVISOR todo con alcance ZONA", "cecom_app",
+   "SELECT count(*) FROM rol_permiso WHERE rol_id=3 AND alcance<>'ZONA'", ("valor", "0")),
+  ("matriz: OPERADOR no edita geocercas ni usuarios", "cecom_app",
+   "SELECT count(*) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=2 AND p.codigo IN ('GEOCERCA_EDITAR','USUARIOS_GESTIONAR','EXPORTAR_USUARIOS')", ("valor", "0")),
+  ("matriz: AGENTE sin permisos de consola", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=5", ("valor", "0")),
+  # --- Privilegios mínimos ---
+  ("priv: app no puede crear tablas", "cecom_app", "CREATE TABLE x (id int)", ("error", "permission denied")),
+  ("priv: app no puede borrar tablas", "cecom_app", "DROP TABLE sede", ("error", "must be owner")),
+  ("priv: app no puede borrar usuarios", "cecom_app", f"DELETE FROM usuario", ("error", "permission denied")),
+  ("priv: app no puede borrar sedes", "cecom_app", "DELETE FROM sede", ("error", "permission denied")),
+  ("priv: app no toca la cabeza de la bitácora", "cecom_app", "UPDATE bitacora_cabeza SET ultimo_id=0", ("error", "permission denied")),
+  ("priv: respaldo no puede escribir", "cecom_backup", "INSERT INTO zona VALUES (9,'NORTE','x')", ("error", "permission denied")),
+  ("priv: respaldo sí puede leer", "cecom_backup", "SELECT count(*) FROM zona", ("valor", "4")),
+  # --- Bitácora ---
+  ("bitacora: app agrega un registro", "cecom_app", bit('{"nota":"inicio"}'), ("ok", None)),
+  ("bitacora: app NO puede UPDATE", "cecom_app", "UPDATE bitacora SET accion='X'", ("error", "permission denied")),
+  ("bitacora: app NO puede DELETE", "cecom_app", "DELETE FROM bitacora", ("error", "permission denied")),
+  ("bitacora: app NO puede TRUNCATE", "cecom_app", "TRUNCATE bitacora", ("error", "permission denied")),
+  ("bitacora: ni el dueño puede UPDATE", "cecom_owner", "UPDATE bitacora SET accion='HACK'", ("error", "SOLO_AGREGAR")),
+  ("bitacora: ni el dueño puede DELETE", "cecom_owner", "DELETE FROM bitacora", ("error", "SOLO_AGREGAR")),
+  ("bitacora: ni el dueño puede TRUNCATE", "cecom_owner", "TRUNCATE bitacora CASCADE", ("error", "SOLO_AGREGAR")),
+  ("bitacora: app no puede fijar su propio hash", "cecom_app",
+   bit("{}", ", hash", ", '\\x00'"), ("error", "permission denied")),
+  ("bitacora: app no puede fijar la hora", "cecom_app",
+   bit("{}", ", hora_servidor", ", '2020-01-01'"), ("error", "permission denied")),
+  ("bitacora: texto con XSS y SQL se guarda tal cual (inerte)", "cecom_app",
+   bit('{"nota":"<script>alert(1)</script> \'\'; DROP TABLE sede;--"}'), ("ok", None)),
+  ("bitacora: anular sin motivo falla", "cecom_app",
+   bit("{}", ", anula_a", ", (SELECT min(id) FROM bitacora)"), ("error", "bitacora_anulacion_con_motivo")),
+  ("bitacora: anular con motivo corto falla", "cecom_app",
+   bit("{}", ", anula_a, motivo_anulacion", ", (SELECT min(id) FROM bitacora), 'corto'"), ("error", "bitacora_anulacion_con_motivo")),
+  ("bitacora: anular con motivo crea registro nuevo", "cecom_app",
+   bit("{}", ", anula_a, motivo_anulacion", ", (SELECT min(id) FROM bitacora), 'Registro duplicado por error del operador'"), ("ok", None)),
+  ("bitacora: el original sigue intacto tras anular", "cecom_app",
+   "SELECT detalle->>'nota' FROM bitacora WHERE id=(SELECT min(id) FROM bitacora)", ("valor", "inicio")),
+  ("bitacora: no se anula dos veces", "cecom_app",
+   bit("{}", ", anula_a, motivo_anulacion", ", (SELECT min(id) FROM bitacora), 'Segundo intento de anulación'"), ("error", "duplicate key")),
+  ("bitacora: no se anula una anulación", "cecom_app",
+   bit("{}", ", anula_a, motivo_anulacion", ", (SELECT max(id) FROM bitacora WHERE anula_a IS NOT NULL), 'Anular la anulación'"), ("error", "no se puede anular una anulación")),
+  ("bitacora: anular registro inexistente falla", "cecom_app",
+   bit("{}", ", anula_a, motivo_anulacion", ", 999999, 'Registro que no existe en la base'"), ("error", "")),
+  ("bitacora: una inserción correcta consume exactamente 1 número", "cecom_owner",
+   "DO $$ DECLARE antes bigint; nuevo bigint; BEGIN "
+   "SELECT last_value INTO antes FROM bitacora_id_seq; "
+   "INSERT INTO bitacora (usuario_nombre, rol, accion, origen) VALUES ('sistema','SISTEMA','PRUEBA_ID','SISTEMA') RETURNING id INTO nuevo; "
+   "IF nuevo <> antes + 1 THEN RAISE EXCEPTION 'SALTO_DE_ID %', nuevo - antes; END IF; END $$", ("ok", None)),
+  ("bitacora: cadena íntegra", "cecom_app", "SELECT coalesce(bitacora_verificar_cadena()::text,'INTEGRA')", ("valor", "INTEGRA")),
+]
+
+# --- Restricciones de negocio ---
+PRUEBAS += [
+  ("geocerca: radio 39 m rechazado", "cecom_app", f"UPDATE sede SET radio_m=39 WHERE id={S01}", ("error", "radio_m")),
+  ("geocerca: radio 40 m aceptado", "cecom_app", f"UPDATE sede SET radio_m=40 WHERE id={S01}", ("ok", None)),
+  ("geocerca: radio 300 m aceptado", "cecom_app", f"UPDATE sede SET radio_m=300 WHERE id={S01}", ("ok", None)),
+  ("geocerca: radio 301 m rechazado", "cecom_app", f"UPDATE sede SET radio_m=301 WHERE id={S01}", ("error", "radio_m")),
+  ("usuario: hash que no es Argon2id rechazado", "cecom_app",
+   "INSERT INTO usuario (usuario,nombre,rol_id,hash_clave) VALUES ('x.y','Nombre',2,'clave123')", ("error", "hash_clave")),
+  ("usuario: DNI de 7 dígitos rechazado", "cecom_app",
+   f"INSERT INTO usuario (usuario,nombre,rol_id,hash_clave,dni) VALUES ('x.z','Nombre',2,'{ARGON}','1234567')", ("error", "dni")),
+  ("usuario: nombre de usuario repetido (mayúsculas) rechazado", "cecom_app",
+   f"INSERT INTO usuario (usuario,nombre,rol_id,hash_clave) VALUES ('admin.prueba','Otro',2,'{ARGON}')", ("error", "duplicate key")),
+  ("usuario: usuario con caracteres peligrosos rechazado", "cecom_app",
+   f"INSERT INTO usuario (usuario,nombre,rol_id,hash_clave) VALUES ('<script>','Otro',2,'{ARGON}')", ("error", "usuario_usuario_check")),
+  ("asignacion: titular sin sede rechazado", "cecom_app",
+   f"INSERT INTO asignacion (agente_id,tipo,zona_id,fecha_operativa,turno,inicio,fin) VALUES ({AG2},'TITULAR',3,'2026-12-03','DIURNO','2026-12-03 12:00Z','2026-12-04 00:00Z')",
+   ("error", "asignacion_titular_con_sede")),
+  ("lectura: UUID repetido no se duplica", "cecom_app",
+   f"INSERT INTO lectura_ubicacion (uuid,agente_id,latitud,longitud,precision_m,hora_celular) VALUES ('11111111-1111-1111-1111-111111111111',{AG1},-12,-77,5,now())",
+   ("error", "duplicate key")),
+  ("lectura: reintento idempotente (ON CONFLICT) inserta 0", "cecom_app",
+   f"WITH i AS (INSERT INTO lectura_ubicacion (uuid,agente_id,latitud,longitud,precision_m,hora_celular) VALUES ('11111111-1111-1111-1111-111111111111',{AG1},-12,-77,5,now()) ON CONFLICT (uuid) DO NOTHING RETURNING 1) SELECT count(*) FROM i",
+   ("valor", "0")),
+  ("lectura: la app no puede mover una ubicación", "cecom_app", "UPDATE lectura_ubicacion SET latitud=-12.0265", ("error", "permission denied")),
+  ("lectura: ni el dueño puede mover una ubicación", "cecom_owner", "UPDATE lectura_ubicacion SET latitud=-12.0265", ("error", "UBICACION_INMUTABLE")),
+  ("relevo: segundo relevo del mismo puesto rechazado", "cecom_app",
+   "INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) SELECT asignacion_id,sede_id,fecha_operativa,turno FROM relevo LIMIT 1",
+   ("error", "duplicate key")),
+  ("relevo: validado sin quién/cuándo rechazado", "cecom_app",
+   f"UPDATE relevo SET estado='VALIDADO' WHERE id={REL}", ("error", "relevo_validado_completo")),
+  ("excepción: motivo de menos de 10 letras rechazado", "cecom_app",
+   f"INSERT INTO excepcion_relevo (relevo_id,motivo,operador_id) VALUES ({REL},'   corto  ',{U})", ("error", "excepcion_relevo_motivo_check")),
+  ("contingencia: doble turno registrado", "cecom_app",
+   f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por) VALUES ('DOBLE_TURNO',{REL},{S01},'2026-12-03','NOCTURNO',{AG2},{U})",
+   ("ok", None)),
+  ("contingencia: segunda contingencia del mismo puesto rechazada", "cecom_app",
+   f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por) VALUES ('DOBLE_TURNO',{REL},{S01},'2026-12-03','NOCTURNO',{AG2},{U})",
+   ("error", "duplicate key")),
+  ("horas extras: 0 horas rechazado", "cecom_app",
+   f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) VALUES ({AG2},'2026-12-03','NOCTURNO',0,(SELECT max(id) FROM contingencia),{U})",
+   ("error", "hora_extra_horas_check")),
+  ("horas extras: 13 horas rechazado", "cecom_app",
+   f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) VALUES ({AG2},'2026-12-03','NOCTURNO',13,(SELECT max(id) FROM contingencia),{U})",
+   ("error", "hora_extra_horas_check")),
+  ("horas extras: 12 horas aceptado", "cecom_app",
+   f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) VALUES ({AG2},'2026-12-03','NOCTURNO',12,(SELECT max(id) FROM contingencia),{U})",
+   ("ok", None)),
+  ("horas extras: doble registro mismo agente/fecha/turno rechazado", "cecom_app",
+   f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) VALUES ({AG2},'2026-12-03','NOCTURNO',1,(SELECT max(id) FROM contingencia),{U})",
+   ("error", "duplicate key")),
+  ("horas extras: 1 hora aceptado (otro turno)", "cecom_app",
+   f"WITH c AS (INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por) "
+   f"VALUES ('DOBLE_TURNO',{REL2},{S01},'2026-12-04','DIURNO',{AG2},{U}) RETURNING id) "
+   f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) "
+   f"SELECT {AG2},'2026-12-04','DIURNO',1,id,{U} FROM c", ("ok", None)),
+  ("horas extras: total del agente = 13 h en dos turnos", "cecom_app",
+   f"SELECT sum(horas) FROM hora_extra WHERE agente_id={AG2}", ("valor", "13")),
+  ("horas extras: la app no puede modificarlas", "cecom_app", "UPDATE hora_extra SET horas=1", ("error", "permission denied")),
+  ("horas extras: ni el dueño puede modificarlas", "cecom_owner", "UPDATE hora_extra SET horas=1", ("error", "SOLO_AGREGAR")),
+  ("pulso: aceptado", "cecom_app",
+   f"INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,ronda,hora_celular,lectura_id,aceptado) VALUES "
+   f"('22222222-2222-2222-2222-222222222222',{AG1},{S01},'2026-12-03','00:00',now(),(SELECT id FROM lectura_ubicacion LIMIT 1),true)", ("ok", None)),
+  ("pulso: segundo aceptado de la misma ronda rechazado", "cecom_app",
+   f"INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,ronda,hora_celular,aceptado) VALUES "
+   f"('22222222-2222-2222-2222-222222222223',{AG1},{S01},'2026-12-03','00:00',now(),true)", ("error", "duplicate key")),
+  ("pulso: rechazado sin motivo no se permite", "cecom_app",
+   f"INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,ronda,hora_celular,aceptado) VALUES "
+   f"('22222222-2222-2222-2222-222222222224',{AG1},{S01},'2026-12-03','02:30',now(),false)", ("error", "pulso_motivo_coherente")),
+  ("pulso: ronda inexistente (03:00) rechazada", "cecom_app",
+   f"INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,ronda,hora_celular,aceptado,motivo_rechazo) VALUES "
+   f"('22222222-2222-2222-2222-222222222225',{AG1},{S01},'2026-12-03','03:00',now(),false,'FUERA_GEOCERCA')", ("error", "pulso_ronda_check")),
+  ("retención: borrar lecturas viejas deja el pulso con lectura en blanco", "cecom_app",
+   "DELETE FROM lectura_ubicacion WHERE uuid='11111111-1111-1111-1111-111111111111'", ("ok", None)),
+  ("retención: el pulso sigue existiendo", "cecom_app",
+   "SELECT count(*)||'/'||count(lectura_id) FROM pulso", ("valor", "1/0")),
+  ("retención: otros cambios al pulso siguen prohibidos", "cecom_owner", "UPDATE pulso SET aceptado=false, motivo_rechazo='FUERA_GEOCERCA'", ("error", "SOLO_AGREGAR")),
+]
+
+# --- Turnos y fecha operativa (hora de Lima, UTC-5) ---
+for ts, esperado, nombre in [
+    ("2026-12-03 06:59:59-05", "2026-12-02 NOCTURNO", "06:59:59 pertenece al nocturno del día anterior"),
+    ("2026-12-03 07:00:00-05", "2026-12-03 DIURNO",   "07:00 en punto inicia el diurno"),
+    ("2026-12-03 18:59:59-05", "2026-12-03 DIURNO",   "18:59:59 sigue en diurno"),
+    ("2026-12-03 19:00:00-05", "2026-12-03 NOCTURNO", "19:00 en punto inicia el nocturno"),
+    ("2026-12-04 00:30:00-05", "2026-12-03 NOCTURNO", "00:30 cruza la medianoche: nocturno del día anterior"),
+    ("2027-01-01 03:00:00-05", "2026-12-31 NOCTURNO", "cambio de año"),
+    ("2026-12-04 05:00:00Z",   "2026-12-03 NOCTURNO", "entrada en UTC (00:00 Lima) es nocturno del día anterior"),
+]:
+    PRUEBAS.append((f"turno: {nombre}", "cecom_app",
+                    f"SELECT fecha_operativa||' '||turno FROM turno_de('{ts}'::timestamptz)", ("valor", esperado)))
+
+def ejecutar(nombre, rol, sql, esperado):
+    rc, out, err = psql(rol, sql)
+    tipo, val = esperado
+    if tipo == "ok":
+        return rc == 0, err
+    if tipo == "error":
+        return rc != 0 and val.lower() in err.lower(), (err or "no falló")
+    return rc == 0 and out == val, f"obtuvo {out!r} {err}"
+
+def prueba_concurrencia():
+    """Dos sesiones escriben 150 registros cada una a la vez: la cadena debe quedar íntegra."""
+    sql = ";".join([bit('{"c":1}')] * 150)
+    hilos = [threading.Thread(target=psql, args=("cecom_app", sql)) for _ in range(2)]
+    antes = int(psql("cecom_app", "SELECT count(*) FROM bitacora")[1])
+    for h in hilos: h.start()
+    for h in hilos: h.join()
+    despues = int(psql("cecom_app", "SELECT count(*) FROM bitacora")[1])
+    cadena = psql("cecom_app", "SELECT coalesce(bitacora_verificar_cadena()::text,'INTEGRA')")[1]
+    return despues - antes == 300 and cadena == "INTEGRA", f"insertados={despues-antes} cadena={cadena}"
+
+def prueba_alteracion():
+    """Un superusuario apaga las protecciones y altera un registro: la verificación debe detectarlo."""
+    victima = psql("cecom_app", "SELECT id FROM bitacora ORDER BY id OFFSET 1 LIMIT 1")[1]
+    psql("postgres", "ALTER TABLE bitacora DISABLE TRIGGER bitacora_sin_update_delete;"
+                     f"UPDATE bitacora SET detalle='{{\"nota\":\"alterado\"}}' WHERE id={victima};"
+                     "ALTER TABLE bitacora ENABLE TRIGGER bitacora_sin_update_delete;")
+    roto = psql("cecom_app", "SELECT bitacora_verificar_cadena()")[1]
+    return roto == victima, f"esperado {victima}, detectado {roto!r}"
+
+def prueba_borrado_final():
+    """Un superusuario borra el ÚLTIMO registro: la verificación debe detectarlo (-1 o id roto)."""
+    psql("postgres", "ALTER TABLE bitacora DISABLE TRIGGER bitacora_sin_update_delete;"
+                     "DELETE FROM bitacora WHERE id=(SELECT max(id) FROM bitacora);"
+                     "ALTER TABLE bitacora ENABLE TRIGGER bitacora_sin_update_delete;")
+    r = psql("cecom_app", "SELECT bitacora_verificar_cadena()")[1]
+    return r not in ("", None), f"resultado {r!r}"
+
+def main():
+    rc, _, err = psql("cecom_owner", FIX)
+    if rc != 0:
+        print("FALLÓ LA PREPARACIÓN:", err); sys.exit(2)
+    total = ok = 0
+    fallas = []
+    for nombre, rol, sql, esperado in PRUEBAS:
+        total += 1
+        bien, info = ejecutar(nombre, rol, sql, esperado)
+        ok += bien
+        print(("PASA  " if bien else "FALLA ") + nombre)
+        if not bien: fallas.append((nombre, info))
+    for nombre, fn in [("concurrencia: 2 sesiones × 150 registros, cadena íntegra", prueba_concurrencia),
+                       ("manipulación: alterar un registro se detecta", prueba_alteracion),
+                       ("manipulación: borrar el último registro se detecta", prueba_borrado_final)]:
+        total += 1
+        bien, info = fn()
+        ok += bien
+        print(("PASA  " if bien else "FALLA ") + nombre)
+        if not bien: fallas.append((nombre, info))
+    print(f"\nRESULTADO BD: ejecutadas={total} pasaron={ok} fallaron={total-ok} saltadas=0")
+    for n, i in fallas: print(f"  - {n}: {i[:300]}")
+    sys.exit(0 if ok == total else 1)
+
+main()
