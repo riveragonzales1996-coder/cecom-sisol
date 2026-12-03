@@ -44,12 +44,16 @@ jobs:
           python3 -I db/pruebas/probar_bd.py --host localhost --port 5432
       - name: Respaldo y restauración
         run: |
-          PGPASSWORD=b_ci pg_dump -U cecom_backup -d cecom -Fc -f respaldo.dump
+          # pg_dump/pg_restore de la MISMA versión que el servidor (16). El de la máquina de GitHub
+          # es más nuevo y escribe opciones que PostgreSQL 16 no entiende.
+          PG16="docker run --rm --network host -v $PWD:/w -w /w postgres:16"
+          $PG16 env PGPASSWORD=b_ci pg_dump -h localhost -U cecom_backup -d cecom -Fc -f respaldo.dump
           psql -U postgres -d postgres -c "CREATE DATABASE cecom_restaurada OWNER cecom_owner"
-          PGPASSWORD=o_ci pg_restore -U cecom_owner -d cecom_restaurada --no-owner --role=cecom_owner respaldo.dump
+          $PG16 env PGPASSWORD=o_ci pg_restore -h localhost -U cecom_owner -d cecom_restaurada --no-owner --role=cecom_owner --exit-on-error respaldo.dump
           A=$(PGPASSWORD=o_ci psql -U cecom_owner -d cecom -Atc "SELECT md5(string_agg(encode(hash,'hex'),'' ORDER BY id)) FROM bitacora")
           B=$(PGPASSWORD=o_ci psql -U cecom_owner -d cecom_restaurada -Atc "SELECT md5(string_agg(encode(hash,'hex'),'' ORDER BY id)) FROM bitacora")
-          test "$A" = "$B" && echo "Bitácora restaurada idéntica: $A"
+          echo "Original: $A"; echo "Restaurada: $B"
+          test -n "$A" && test "$A" = "$B" && echo "Bitácora restaurada idéntica"
 
   java:
     name: Filtro Java (compila, formatea, pruebas, análisis)
@@ -73,6 +77,10 @@ jobs:
           else
             git diff > formato-pendiente.patch
             git diff --stat
+            # Copia legible desde el registro (los archivos adjuntos no siempre se pueden descargar).
+            echo "=== FORMATO-INICIO ==="
+            gzip -9c formato-pendiente.patch | base64 -w 76
+            echo "=== FORMATO-FIN ==="
             echo "::warning::El formateador cambió archivos. Descarga el archivo 'formato-pendiente' de esta ejecución y envíaselo a Claude."
           fi
       - name: Guardar el formato pendiente
@@ -97,10 +105,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # revisa TODO el historial, no solo el último cambio
-      - name: Secretos en el código y en el historial (gitleaks)
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Se ejecuta el programa directamente (no la acción): la acción fallaba en la primera subida
+      # y revisaba 0 bytes. Así se revisa SIEMPRE todo el historial.
+      - name: Secretos en el código y en TODO el historial (gitleaks)
+        run: |
+          V=8.24.3
+          URL=https://github.com/gitleaks/gitleaks/releases/download/v$V
+          curl -sSfL -o /tmp/gitleaks.tgz "$URL/gitleaks_${V}_linux_x64.tar.gz"
+          curl -sSfL -o /tmp/gitleaks_sums.txt "$URL/gitleaks_${V}_checksums.txt"
+          # El programa descargado debe coincidir con la huella publicada (no fue alterado).
+          echo "$(grep " gitleaks_${V}_linux_x64.tar.gz$" /tmp/gitleaks_sums.txt | cut -d' ' -f1)  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          /tmp/gitleaks git --redact -v --exit-code 1 .
       - name: Dependencias con vulnerabilidades conocidas (OSV-Scanner)
         uses: google/osv-scanner-action/osv-scanner-action@v2.0.2
         with:
