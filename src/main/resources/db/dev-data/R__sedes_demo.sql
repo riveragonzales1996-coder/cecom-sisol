@@ -1,4 +1,6 @@
 -- SOLO PERFILES dev/test. Catálogo del demo: coordenadas y teléfonos SIN verificar en campo.
+-- Migración REPETIBLE (R__): se aplica después de todas las versionadas, así una migración
+-- nueva (V5, V6…) nunca queda «detrás» de los datos de prueba. Si ya existe la sede, no la toca.
 INSERT INTO sede (codigo,nombre,zona_id,telefono,latitud,longitud,radio_m,latitud_original,longitud_original,radio_original,
   dot_diurno_con_arma,dot_diurno_sin_arma,dot_nocturno_con_arma,dot_nocturno_sin_arma,verificado_en_campo) VALUES
   ('S01','ATE',3,'(01) 494-1101',-12.0265,-76.9182,80,-12.0265,-76.9182,80,2,1,2,1,false),
@@ -32,4 +34,5 @@ INSERT INTO sede (codigo,nombre,zona_id,telefono,latitud,longitud,radio_m,latitu
   ('S29','SANTA EULALIA',3,'(01) 361-1129',-11.9012,-76.6654,80,-11.9012,-76.6654,80,1,1,1,1,false),
   ('S30','MANCHAY I',2,'(01) 348-1130',-12.1285,-76.8642,80,-12.1285,-76.8642,80,1,1,1,1,false),
   ('S31','MANCHAY II',2,'(01) 348-1131',-12.1352,-76.8589,80,-12.1352,-76.8589,80,1,1,1,1,false),
-  ('S32','SECT BARRIOS ALTOS',4,'(01) 426-1132',-12.0518,-77.0152,80,-12.0518,-77.0152,80,2,1,2,1,false);
+  ('S32','SECT BARRIOS ALTOS',4,'(01) 426-1132',-12.0518,-77.0152,80,-12.0518,-77.0152,80,2,1,2,1,false)
+ON CONFLICT (codigo) DO NOTHING;

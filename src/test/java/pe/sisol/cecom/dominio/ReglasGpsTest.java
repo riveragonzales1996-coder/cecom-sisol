@@ -98,6 +98,17 @@ class ReglasGpsTest {
     assertTrue(reglas.clasificar(SEDE, b, a, T0).saltoImposible());
   }
 
+  @Test @DisplayName("Salto imposible: el margen de error del GPS no cuenta como movimiento")
+  void saltoConMargenDeError() {
+    // Agente quieto: dos lecturas a 1 s, a 80 m entre sí, cada una con ±45 m. Antes: 288 km/h (falso).
+    ReglasGps.Lectura a = new ReglasGps.Lectura(SEDE.latitud(), SEDE.longitud(), 45, T0);
+    ReglasGps.Lectura b = new ReglasGps.Lectura(latANorte(80), SEDE.longitud(), 45, T0.plusSeconds(1));
+    assertFalse(reglas.clasificar(SEDE, b, a, T0.plusSeconds(1)).saltoImposible());
+    // Un salto real sigue detectándose aunque declare mala precisión: 10 km en 1 min con ±45 m.
+    ReglasGps.Lectura lejos = new ReglasGps.Lectura(latANorte(10_000), SEDE.longitud(), 45, T0.plusSeconds(60));
+    assertTrue(reglas.clasificar(SEDE, lejos, a, T0.plusSeconds(60)).saltoImposible());
+  }
+
   @Test @DisplayName("Alerta: exige 2 lecturas fuera seguidas; una dentro reinicia; las no confiables no cuentan")
   void lecturasConsecutivas() {
     ReglasGps.Resultado fuera = leer(500, 8, T0);

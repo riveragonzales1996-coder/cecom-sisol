@@ -1,11 +1,12 @@
 package pe.sisol.cecom.config;
 
 import org.springframework.context.annotation.Bean;
-import org.springframework.http.HttpStatus;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.session.SessionRegistry;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -13,6 +14,9 @@ import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.Session;
+import org.springframework.session.security.SpringSessionBackedSessionRegistry;
 
 /**
  * Seguridad HTTP. Regla de oro: TODO está cerrado salvo lo que se abre aquí explícitamente.
@@ -29,7 +33,7 @@ public class SeguridadConfig {
           + "frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
   @Bean
-  SecurityFilterChain cadena(HttpSecurity http) throws Exception {
+  SecurityFilterChain cadena(HttpSecurity http, SessionRegistry registroSesiones) throws Exception {
     CookieCsrfTokenRepository csrfRepo = CookieCsrfTokenRepository.withHttpOnlyFalse();
     csrfRepo.setCookieCustomizer(c -> c.secure(true).sameSite("Strict"));
     http
@@ -44,7 +48,9 @@ public class SeguridadConfig {
         .sessionManagement(s -> s
             .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
             .sessionFixation(f -> f.changeSessionId())
-            .maximumSessions(3))
+            // Máximo 3 sesiones por usuario, contadas en la BASE (no en la memoria de un servidor).
+            .maximumSessions(3)
+            .sessionRegistry(registroSesiones))
         .headers(h -> h
             .contentSecurityPolicy(c -> c.policyDirectives(CSP))
             .frameOptions(f -> f.deny())
@@ -57,6 +63,18 @@ public class SeguridadConfig {
         .httpBasic(b -> b.disable())
         .logout(l -> l.logoutUrl("/api/v1/sesion/salir").deleteCookies("__Host-CECOM", "CECOM_DEV"));
     return http.build();
+  }
+
+  /**
+   * Registro de sesiones respaldado por la base (Spring Session JDBC). El registro en memoria que
+   * Spring usa por defecto no se entera cuando una sesión vence en la base, crece sin límite y no
+   * sirve con más de un servidor. Este mismo registro permitirá en F1.2 cerrar al instante todas las
+   * sesiones de un usuario bloqueado (decisión D8).
+   */
+  @Bean
+  <S extends Session> SpringSessionBackedSessionRegistry<S> registroSesiones(
+      FindByIndexNameSessionRepository<S> repositorio) {
+    return new SpringSessionBackedSessionRegistry<>(repositorio);
   }
 
   /** Argon2id con los parámetros recomendados por OWASP (19 MiB, 2 iteraciones, 1 hilo). */

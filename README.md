@@ -20,9 +20,9 @@ docker compose up --build
 | `src/main/java/pe/sisol/cecom/dominio` | Reglas de negocio puras: geocerca (Haversine), estados GPS, turnos y ventana de relevo, pulso, texto seguro |
 | `src/main/java/pe/sisol/cecom/config`, `web` | Seguridad HTTP, verificación de arranque, endpoints |
 | `src/main/resources/db/migration` | Migraciones Flyway (modelo de datos, bitácora protegida, privilegios, datos base) |
-| `src/main/resources/db/dev-data` | Datos de prueba (solo perfiles dev/test): catálogo de 32 sedes del demo, sin verificar |
+| `src/main/resources/db/dev-data` | Datos de prueba (solo perfiles dev/test, migración repetible `R__`): catálogo de 32 sedes del demo, sin verificar |
 | `db/init/00_roles.sql` | Crea los usuarios de base de datos (una vez, por el administrador de PostgreSQL) |
-| `db/pruebas/probar_bd.py` | 79 pruebas de la base contra PostgreSQL real |
+| `db/pruebas/probar_bd.py` | 86 pruebas de la base contra PostgreSQL real |
 | `.github/workflows/doble-filtro.yml` | Doble filtro automático en cada subida |
 
 ## Reglas que nunca se rompen

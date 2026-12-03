@@ -24,7 +24,9 @@ services:
       bd: { condition: service_healthy }
     volumes:
       - ./db/init:/db-init:ro
-    entrypoint: ["sh", "-c", "psql -h bd -U postgres -d postgres -v owner_pass=\"$$OWNER\" -v app_pass=\"$$APP\" -v backup_pass=\"$$BACKUP\" -f /db-init/00_roles.sql || echo 'Roles ya existentes: OK'"]
+    # Si los usuarios ya existen, no hace nada. Si falla por otra causa (p. ej. clave equivocada),
+    # se detiene con error en vez de ocultarlo.
+    entrypoint: ["sh", "-c", "if psql -h bd -U postgres -d postgres -tAc \"SELECT 1 FROM pg_roles WHERE rolname='cecom_app'\" | grep -q 1; then echo 'Roles ya existentes: OK'; else psql -h bd -U postgres -d postgres -v owner_pass=\"$$OWNER\" -v app_pass=\"$$APP\" -v backup_pass=\"$$BACKUP\" -f /db-init/00_roles.sql; fi"]
     environment:
       PGPASSWORD: ${POSTGRES_SUPERUSUARIO_CLAVE}
       OWNER: ${CECOM_DB_OWNER_CLAVE:?Falta CECOM_DB_OWNER_CLAVE}
@@ -36,9 +38,15 @@ services:
     build: .
     depends_on:
       roles: { condition: service_completed_successfully }
-    env_file: .env
+    # Solo las variables que el sistema necesita. NO se usa "env_file: .env" porque pasaría también
+    # la clave del superusuario de PostgreSQL y la del usuario de respaldos al sistema.
     environment:
       CECOM_DB_URL: jdbc:postgresql://bd:5432/cecom
+      CECOM_DB_APP_CLAVE: ${CECOM_DB_APP_CLAVE:?Falta CECOM_DB_APP_CLAVE}
+      CECOM_DB_OWNER_CLAVE: ${CECOM_DB_OWNER_CLAVE:?Falta CECOM_DB_OWNER_CLAVE}
+      CECOM_ADMIN_USUARIO: ${CECOM_ADMIN_USUARIO:-}
+      CECOM_ADMIN_CLAVE_INICIAL: ${CECOM_ADMIN_CLAVE_INICIAL:-}
+      CECOM_ESRI_CLAVE: ${CECOM_ESRI_CLAVE:-}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
     ports:
       - "127.0.0.1:8080:8080"

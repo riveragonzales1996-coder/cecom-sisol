@@ -92,9 +92,20 @@ public final class ReglasGps {
     return new Resultado(d, estado, bajaConfianza, salto, horaFutura, tardia);
   }
 
-  /** Velocidad entre dos lecturas mayor al límite = salto imposible (ubicación falsa o error). */
+  /**
+   * Velocidad entre dos lecturas mayor al límite = salto imposible (ubicación falsa o error).
+   *
+   * <p>Se descuenta el margen de error que el propio celular declara en cada lectura: dos lecturas
+   * tomadas con 1 s de diferencia y ±45 m de precisión pueden "verse" a 80 m sin que el agente se
+   * haya movido. Sin este descuento, un agente quieto quedaría marcado como sospechoso.
+   */
   boolean esSaltoImposible(Lectura a, Lectura b) {
-    double metros = Geo.distanciaMetros(a.latitud(), a.longitud(), b.latitud(), b.longitud());
+    double metros =
+        Math.max(
+            0.0,
+            Geo.distanciaMetros(a.latitud(), a.longitud(), b.latitud(), b.longitud())
+                - a.precisionM()
+                - b.precisionM());
     long ms = Math.abs(Duration.between(a.horaCelular(), b.horaCelular()).toMillis());
     if (ms == 0) {
       return metros > 1.0; // dos lugares distintos en el mismo instante

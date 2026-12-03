@@ -27,6 +27,19 @@ class VerificacionArranqueTest {
     assertThrows(IllegalStateException.class, () -> VerificacionArranque.revisar(List.of("prod", "test"), PROD, false));
   }
 
+  @Test @DisplayName("Perfil mal escrito o desconocido: se niega a arrancar")
+  void perfilDesconocido() {
+    assertThrows(IllegalStateException.class, () -> VerificacionArranque.revisar(List.of("Prod"), PROD, false));
+    assertThrows(IllegalStateException.class, () -> VerificacionArranque.revisar(List.of("produccion"), PROD, false));
+  }
+
+  @Test @DisplayName("Desarrollo sin simulador y producción limpia: permitido")
+  void combinacionesValidas() {
+    assertDoesNotThrow(() -> VerificacionArranque.revisar(List.of("dev"), PROD, false));
+    assertDoesNotThrow(() -> VerificacionArranque.revisar(List.of("prod"), PROD, false));
+    assertDoesNotThrow(() -> VerificacionArranque.revisar(List.of(), PROD, false));
+  }
+
   @Test @DisplayName("Pruebas con simulador: permitido")
   void simuladorEnPruebas() {
     assertDoesNotThrow(() -> VerificacionArranque.revisar(List.of("test"), PROD, true));

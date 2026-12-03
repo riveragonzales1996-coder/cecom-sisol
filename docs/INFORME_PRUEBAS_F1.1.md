@@ -47,7 +47,77 @@ Cómo se ejecutaron: las pruebas son JUnit 5 reales. Aquí no hay internet para 
 ## 5. Pruebas manuales para ti (F1.1)
 | # | Pasos | Qué debes ver |
 |---|---|---|
-| 1 | Guía, Parte C, paso 4 | En *Actions*, «doble-filtro» con 3 trabajos. «Filtro BD» en verde con `RESULTADO BD: ejecutadas=79 pasaron=79 fallaron=0`. |
+| 1 | Guía, Parte C, paso 4 | En *Actions*, «doble-filtro» con 3 trabajos. «Filtro BD» en verde con `RESULTADO BD: ejecutadas=86 pasaron=86 fallaron=0` (79 antes de la revisión 2). |
 | 2 | Abre el trabajo «Filtro Java» | Verde, o un error que me copias. |
 | 3 | Guía, Parte D, paso 5 | `{"status":"UP"}` y luego un 401 en `/api/v1/hora`. |
 | 4 | En github.com, *Settings → General* | El repositorio dice **Private**. |
+
+---
+
+# DOBLE FILTRO · revisión 2 (2026-12-03, segunda sesión)
+
+Entorno: espacio de trabajo de Claude, PostgreSQL 16.15 real, Java 21.0.13. Sin acceso a Maven Central ni a GitHub desde aquí.
+**Esta revisión no reemplaza una auditoría independiente.** Hacerla antes de cargar datos reales de personal.
+
+## A. Filtro 1 · estructura y ejecución
+
+| Qué | Resultado |
+|---|---|
+| Base de datos (migraciones V1–V5 + datos de prueba) en base limpia | Aplican sin error. Los datos de prueba se aplicaron **dos veces** sin duplicar nada. |
+| Pruebas de base de datos | **86 ejecutadas, 86 pasaron, 0 fallaron, 0 saltadas** (eran 79; 7 nuevas). Dos pasadas consecutivas limpias. |
+| Respaldo con usuario de solo lectura → restauración en base limpia | 303 registros de bitácora, huella idéntica. |
+| Núcleo Java + guardianas (compilado con `-Xlint:all -Werror`) | **38 ejecutadas, 38 pasaron** (eran 37; 1 nueva). |
+| Verificación de arranque (con sustitutos mínimos de Spring) | 5 de 5 reglas pasan; la lectura de `application.yml` se verificó aparte (perfil por defecto `prod`, simulador apagado). |
+| ¿Las pruebas nuevas detectan el problema? | Sí: contra el código **sin** corregir, las 3 pruebas nuevas de BD y la nueva de GPS **fallan**. |
+| Marcadores de relleno, archivos recortados, secretos escritos, `.env` en el repositorio | Ninguno. |
+| Spring Boot completo, `ArranqueSeguroIT`, SpotBugs, gitleaks, OSV-Scanner | **No se pudo aquí** (sin Maven Central). Se cierra en GitHub Actions. |
+
+## B. Filtro 2 · seguridad y reglas (los 12 puntos)
+
+| # | Punto | Estado |
+|---|---|---|
+| 1 | Permisos en servidor | OK en lo construido: todo cerrado por defecto (401); matriz rol × permiso × zona probada en BD. Chequeo por endpoint: **F1.2**. |
+| 2 | Autenticación | OK: Argon2id (19 MiB, t=2), sesión 15 min, cookies `__Host-` seguras. Bloqueo por intentos y límite de frecuencia: **F1.2** (aún no hay ingreso). |
+| 3 | Inyección / XSS | OK: CSP estricta sin scripts en línea; guardiana contra `innerHTML`/`eval`; texto peligroso se guarda inerte. |
+| 4 | Geocerca | OK: solo servidor, guardiana contra mover ubicaciones, baja precisión, hora real. **Corregido** H4. Pendiente H9. |
+| 5 | Bitácora | OK: solo agregar, cadena SHA-256, anulación con motivo. **Corregido** H6. |
+| 6 | Excepciones | **Corregido** H3: ahora lo exige también la base de datos. |
+| 7 | Secretos | OK en código. **Corregido** H5 (docker-compose). |
+| 8 | Datos personales | Parcial: consentimiento y registro de consultas existen; tarea de borrado a 90 días y «rastreo solo en turno»: **pendientes** (F1.x/F2). Revisión legal pendiente. |
+| 9 | Transporte y respaldo | OK: HSTS, cookies Secure; respaldo restaurado y comparado. **Corregido** H2. |
+| 10 | Casos límite | Sin señal y lecturas duplicadas OK. Reloj del celular desfasado: **pendiente** H9. Usuario bloqueado a mitad de turno: base lista (H7), se completa en F1.2. |
+| 11 | Dependencias | Versiones fijadas en `pom.xml`; Dependabot activo. Acciones de GitHub e imágenes Docker fijadas por etiqueta, no por huella: **pendiente** H12. |
+| 12 | Exportaciones | NO APLICA aún (F1.x). Nota H11 para cuando se construyan. |
+
+## C. Hallazgos
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| H1 | La verificación de arranque corría **después** de migrar la base y abrir el puerto: con perfiles `prod`+`test` mezclados por error, los datos de prueba se cargaban en la base de producción antes de que el sistema se detuviera. Además, un perfil mal escrito («Prod») arrancaba sin aviso. | Alta | `VerificacionArranque.java` | Ahora corre antes de crear cualquier pieza (antes de Flyway y del puerto web) y rechaza perfiles desconocidos. 2 pruebas nuevas. | Corregido (se confirma en GitHub) |
+| H2 | `forward-headers-strategy: framework` cree la cabecera `X-Forwarded-For` de cualquiera: un atacante podría cambiar «su IP» en cada intento y saltarse el límite por IP (D9). | Media | `application.yml` | `native`: solo se cree a proxies internos. Al desplegar se declaran las IP del balanceador. | Corregido |
+| H3 | La base permitía marcar un relevo «validado con excepción» sin que existiera la excepción con motivo (regla 6 dependía solo del código Java). | Media | BD, `relevo` | Disparador en V5: sin excepción registrada, se rechaza. El borrado a 90 días sigue funcionando. 4 pruebas nuevas. | Corregido |
+| H4 | Falso «salto imposible»: un agente **quieto** con GPS de ±45 m y dos lecturas seguidas quedaba marcado como sospechoso (288 km/h aparentes) y sus lecturas no servían para relevo ni pulso. | Media | `ReglasGps.esSaltoImposible` | Se descuenta el margen de error declarado por el celular. Un salto real (10 km/min) se sigue detectando. 1 prueba nueva. | Corregido |
+| H5 | `docker-compose` pasaba **todo** el `.env` al sistema, incluida la clave del superusuario de PostgreSQL y la de respaldos. Además ocultaba cualquier error al crear los usuarios de base. | Media | `docker-compose.yml` | El sistema recibe solo sus 6 variables. Los usuarios se crean solo si no existen; otro error se muestra. | Corregido |
+| H6 | La aplicación podía «gastar» números de bitácora (`nextval`), dejando huecos que parecen registros borrados. | Baja | BD, V3 | V5 le quita ese permiso (el número lo pone la base). 1 prueba nueva. | Corregido |
+| H7 | El límite de 3 sesiones usaba un registro en memoria: no se entera de sesiones vencidas en la base, crece sin límite y no sirve con 2 servidores. | Media | `SeguridadConfig.java` | Registro de sesiones respaldado por la base (Spring Session). Es la base para cortar al instante la sesión de un usuario bloqueado (D8). | Corregido (se confirma en GitHub) |
+| H8 | El doble filtro de GitHub iba a salir **rojo** solo por formato estético: el código nunca pasó por el formateador oficial (no hay internet aquí). Un rojo por estética enseña a ignorar los rojos. | Media | `doble-filtro.yml` | El formato pasa a ser aviso; compilar, pruebas y SpotBugs siguen bloqueando. El formato propuesto se guarda como archivo descargable. | Corregido |
+| H9 | Reloj del celular atrasado más de 3 min: sus pulsos se rechazan como «lectura antigua» (falsa alarma). Adelantado más de 2 min: sus lecturas son «no confiables» y el motivo mostrado es «baja precisión» (engañoso). Usar la hora del servidor abriría una trampa (enviar una lectura vieja guardada). | Media | `ReglasPulso`, `ReglasGps` | **No se cambió** (hoy falla del lado seguro: falsa alarma, no falsa aceptación). Solución para F2: la app envía también su «hora de envío» y el servidor calcula la edad real sin depender del reloj. | Pendiente F2 |
+| H10 | Los datos de prueba se llamaban `V100`: al agregar V5, las bases de desarrollo existentes habrían dado error de Flyway. | Baja | `db/dev-data` | Ahora es repetible (`R__`) y no duplica. | Corregido |
+| H11 | `celdaExcel` antepone un apóstrofo visible: en un .xlsx generado con Apache POI, «+51 999…» se vería «'+51 999…». | Baja | `TextoSeguro` | Para F1.x: en .xlsx, escribir siempre como texto con estilo `quotePrefixed` (sin apóstrofo); el apóstrofo queda solo para CSV. | Pendiente (al construir exportación) |
+| H12 | Acciones de GitHub (`@v4`) e imágenes Docker (`:21-jre`) fijadas por etiqueta, que su dueño puede mover. | Baja | workflow, Dockerfile | Fijar por huella (SHA) cuando haya acceso a internet; Dependabot ya las vigila. | Pendiente |
+| H13 | El reloj de la consola mostraría «FASE_3» toda la tarde (el turno ya pasó su ventana), lo que puede alarmar sin motivo. | Baja | `HoraController` | Para F1.2: la barra muestra la fase solo dentro de la ventana de relevo; el estado de cada sede sale de los relevos. | Pendiente F1.2 |
+| H14 | La ficha CSRF se crea «a demanda»: la pantalla de ingreso no la recibiría y el primer POST daría 403. | Baja | `SeguridadConfig` | Para F1.2 (al construir el ingreso): modo SPA de Spring Security. | Pendiente F1.2 |
+| H15 | Sin plazo de retención para IPs del historial de ingresos y el registro de consultas de ubicación (datos personales). | Baja | BD | Definir plazo con el área legal (pregunta abierta). | Pendiente decisión |
+
+**Fallas críticas abiertas: 0. Altas abiertas: 0** (H1 corregida; se confirma al compilar en GitHub).
+
+## D. Veredicto
+- **Base de datos y reglas de negocio:** aprobadas con doble pasada limpia.
+- **Servidor Spring Boot:** corregido pero **sin compilar** aquí. La fase F1.1 se cierra cuando GitHub Actions muestre los 3 trabajos en verde.
+- **NO está listo para datos reales de personas**: falta el ingreso (F1.2), la tarea de borrado, la revisión legal y una revisión técnica externa.
+
+## E. Qué debe revisar una persona técnica externa
+1. Que el usuario `cecom_app` de verdad no puede alterar la bitácora ni las ubicaciones (pruebas `priv:` y `bitacora:`).
+2. La configuración del proxy HTTPS de la nube y `server.tomcat.remoteip.internal-proxies` (H2).
+3. Los términos de Esri sobre el intermediario de mapas (D2).
+4. El texto de consentimiento y los plazos de retención (abogado, Ley 29733).

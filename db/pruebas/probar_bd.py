@@ -4,7 +4,7 @@ Pruebas de la base de datos de CECOM SISOL contra un PostgreSQL REAL.
 
 Uso:  python3 probar_bd.py --host /tmp/pgsock --port 55432
 Requisito: base 'cecom' creada con db/init/00_roles.sql y migraciones aplicadas
-(incluido db/dev-data/V100__sedes_demo.sql).
+(incluido db/dev-data/R__sedes_demo.sql).
 
 Cada prueba dice qué rol la ejecuta, el SQL, y qué se espera:
   ("ok", None)            -> debe ejecutarse sin error
@@ -193,10 +193,36 @@ PRUEBAS += [
   ("pulso: ronda inexistente (03:00) rechazada", "cecom_app",
    f"INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,ronda,hora_celular,aceptado,motivo_rechazo) VALUES "
    f"('22222222-2222-2222-2222-222222222225',{AG1},{S01},'2026-12-03','03:00',now(),false,'FUERA_GEOCERCA')", ("error", "pulso_ronda_check")),
+  # --- Regla 6: excepción con motivo antes de validar fuera de geocerca (V5) ---
+  ("relevo: 'validado con excepción' SIN excepción registrada rechazado", "cecom_app",
+   f"UPDATE relevo SET estado='VALIDADO_CON_EXCEPCION', validado_por={U}, validado_en=now() WHERE id={REL2}",
+   ("error", "EXCEPCION_REQUERIDA")),
+  ("relevo: tampoco se puede CREAR ya 'validado con excepción'", "cecom_app",
+   f"WITH a AS (INSERT INTO asignacion (agente_id,tipo,sede_id,zona_id,fecha_operativa,turno,inicio,fin) "
+   f"VALUES ({AG2},'TITULAR',{S01},3,'2026-12-05','DIURNO','2026-12-05 12:00Z','2026-12-06 00:00Z') RETURNING id, sede_id) "
+   f"INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno,estado,validado_por,validado_en) "
+   f"SELECT id, sede_id, '2026-12-05','DIURNO','VALIDADO_CON_EXCEPCION',{U},now() FROM a",
+   ("error", "EXCEPCION_REQUERIDA")),
+  ("excepción: con motivo escrito se registra", "cecom_app",
+   f"INSERT INTO excepcion_relevo (relevo_id,motivo,operador_id,distancia_m,lectura_id) VALUES "
+   f"({REL2},'Agente en puerta lateral, confirmado por llamada',{U},95.4,(SELECT id FROM lectura_ubicacion LIMIT 1))",
+   ("ok", None)),
+  ("relevo: con excepción registrada sí se valida", "cecom_app",
+   f"UPDATE relevo SET estado='VALIDADO_CON_EXCEPCION', validado_por={U}, validado_en=now(), "
+   f"lectura_id=(SELECT id FROM lectura_ubicacion LIMIT 1), distancia_m=95.4 WHERE id={REL2}",
+   ("ok", None)),
+  ("priv: app no puede consumir números de la bitácora", "cecom_app",
+   "SELECT nextval('bitacora_id_seq')", ("error", "permission denied")),
   ("retención: borrar lecturas viejas deja el pulso con lectura en blanco", "cecom_app",
    "DELETE FROM lectura_ubicacion WHERE uuid='11111111-1111-1111-1111-111111111111'", ("ok", None)),
   ("retención: el pulso sigue existiendo", "cecom_app",
    "SELECT count(*)||'/'||count(lectura_id) FROM pulso", ("valor", "1/0")),
+  ("retención: el relevo conserva estado y distancia; solo pierde el enlace a la lectura", "cecom_app",
+   f"SELECT estado||'/'||distancia_m||'/'||coalesce(lectura_id::text,'sin-lectura') FROM relevo WHERE id={REL2}",
+   ("valor", "VALIDADO_CON_EXCEPCION/95.4/sin-lectura")),
+  ("retención: la excepción conserva motivo y distancia", "cecom_app",
+   f"SELECT distancia_m||'/'||coalesce(lectura_id::text,'sin-lectura') FROM excepcion_relevo WHERE relevo_id={REL2}",
+   ("valor", "95.4/sin-lectura")),
   ("retención: otros cambios al pulso siguen prohibidos", "cecom_owner", "UPDATE pulso SET aceptado=false, motivo_rechazo='FUERA_GEOCERCA'", ("error", "SOLO_AGREGAR")),
 ]
 
