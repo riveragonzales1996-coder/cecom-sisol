@@ -49,7 +49,8 @@ public class VerificacionArranque implements BeanFactoryPostProcessor, Environme
         activos.contains("prod")
             || (activos.isEmpty() && Arrays.asList(porDefecto).contains("prod"));
     if (prod && simulador) {
-      throw new IllegalStateException("El simulador de agentes NO puede estar activo en producción");
+      throw new IllegalStateException(
+          "El simulador de agentes NO puede estar activo en producción");
     }
     if (prod && (activos.contains("dev") || activos.contains("test"))) {
       throw new IllegalStateException("Perfiles de desarrollo/pruebas mezclados con producción");

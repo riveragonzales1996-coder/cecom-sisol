@@ -121,3 +121,18 @@ Entorno: espacio de trabajo de Claude, PostgreSQL 16.15 real, Java 21.0.13. Sin 
 2. La configuración del proxy HTTPS de la nube y `server.tomcat.remoteip.internal-proxies` (H2).
 3. Los términos de Esri sobre el intermediario de mapas (D2).
 4. El texto de consentimiento y los plazos de retención (abogado, Ley 29733).
+
+---
+
+## F. Cierre en GitHub Actions (2026-12-03, 19:00 Lima)
+
+| Ejecución | Filtro BD | Filtro Java | Filtro seguridad | Qué pasó |
+|---|---|---|---|---|
+| 1 | ❌ | ✅ | ❌ | **Java en verde a la primera**: 44 unitarias + 6 de arranque con PostgreSQL real, SpotBugs 0. BD: 86/86, pero el respaldo falló porque la máquina de GitHub (Ubuntu 26.04) trae `pg_dump` más nuevo que el servidor 16 (`transaction_timeout`). Seguridad: la acción de gitleaks, en la primera subida, pidió el commit anterior al primero y **revisó 0 bytes**. |
+| 2 | ✅ | ✅ | ✅ | Respaldo con herramientas de PostgreSQL 16: restaurado idéntico. gitleaks directo (binario verificado por huella): 3 commits, 179 KB, **sin secretos**. OSV-Scanner: sin vulnerabilidades. |
+| 3 | ver GitHub | ver GitHub | ver GitHub | Formato oficial aplicado (14 archivos; comparados sin comentarios ni espacios: **código idéntico**). El formato vuelve a bloquear. |
+
+Hallazgos cerrados con esto: **H1 y H7 confirmados** (compilan y arrancan), **H8 cerrado** (formato aplicado).
+Hallazgo nuevo **H16 (Baja)**: el repositorio se llama `cecom-sisol.` (con punto final). Windows no admite carpetas que terminan en punto, lo que puede dar problemas al clonarlo con GitHub Desktop. Recomendación: renombrarlo a `cecom-sisol` en *Settings → General* (GitHub redirige el nombre anterior).
+
+**Veredicto F1.1: CERRADA.** Sigue sin estar lista para datos reales de personas (ver §D).

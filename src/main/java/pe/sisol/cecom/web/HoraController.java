@@ -10,7 +10,8 @@ import pe.sisol.cecom.dominio.Turnos;
 @RestController
 public class HoraController {
 
-  public record Hora(Instant ahora, String zona, String fechaOperativa, String turno, String fase) {}
+  public record Hora(
+      Instant ahora, String zona, String fechaOperativa, String turno, String fase) {}
 
   private final Clock reloj;
   private final Turnos turnos;
@@ -24,7 +25,11 @@ public class HoraController {
   public Hora hora() {
     Instant ahora = reloj.instant();
     Turnos.TurnoOperativo t = turnos.propuesto(ahora);
-    return new Hora(ahora, Turnos.LIMA.getId(), t.fechaOperativa().toString(), t.turno().name(),
+    return new Hora(
+        ahora,
+        Turnos.LIMA.getId(),
+        t.fechaOperativa().toString(),
+        t.turno().name(),
         turnos.fase(t, ahora).name());
   }
 }

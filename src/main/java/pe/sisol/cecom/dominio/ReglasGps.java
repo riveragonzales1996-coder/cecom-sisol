@@ -5,8 +5,8 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * Reglas de ubicación. Ninguna función de esta clase (ni del sistema) modifica la
- * ubicación de un agente: solo la clasifica.
+ * Reglas de ubicación. Ninguna función de esta clase (ni del sistema) modifica la ubicación de un
+ * agente: solo la clasifica.
  */
 public final class ReglasGps {
 
@@ -74,7 +74,9 @@ public final class ReglasGps {
   public Resultado clasificar(Geocerca g, Lectura l, Lectura anterior, Instant horaRecepcion) {
     // Se redondea a decímetros (como se guarda y se muestra) ANTES de comparar: así un agente
     // a "80,0 m" nunca queda fuera por un error de decimales del cálculo.
-    double d = Math.round(Geo.distanciaMetros(g.latitud(), g.longitud(), l.latitud(), l.longitud()) * 10) / 10.0;
+    double d =
+        Math.round(Geo.distanciaMetros(g.latitud(), g.longitud(), l.latitud(), l.longitud()) * 10)
+            / 10.0;
     EstadoGps estado;
     if (d <= g.radioM()) {
       estado = EstadoGps.EN_PUESTO; // el borde exacto cuenta como dentro
@@ -87,7 +89,9 @@ public final class ReglasGps {
     boolean horaFutura =
         l.horaCelular().isAfter(horaRecepcion.plus(Duration.ofMinutes(p.horaFuturaMaxMin())));
     boolean tardia =
-        Duration.between(l.horaCelular(), horaRecepcion).compareTo(Duration.ofMinutes(p.lecturaTardiaMin())) > 0;
+        Duration.between(l.horaCelular(), horaRecepcion)
+                .compareTo(Duration.ofMinutes(p.lecturaTardiaMin()))
+            > 0;
     boolean salto = anterior != null && esSaltoImposible(anterior, l);
     return new Resultado(d, estado, bajaConfianza, salto, horaFutura, tardia);
   }
@@ -120,7 +124,9 @@ public final class ReglasGps {
       return EstadoGps.SIN_SENAL;
     }
     Duration edad = Duration.between(horaUltimaLectura, ahora);
-    return edad.compareTo(Duration.ofMinutes(p.sinSenalMin())) > 0 ? EstadoGps.SIN_SENAL : ultimoEstado;
+    return edad.compareTo(Duration.ofMinutes(p.sinSenalMin())) > 0
+        ? EstadoGps.SIN_SENAL
+        : ultimoEstado;
   }
 
   /**

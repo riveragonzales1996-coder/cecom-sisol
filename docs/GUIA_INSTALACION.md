@@ -45,8 +45,7 @@ Instalación de Docker Desktop:
 **Después de subir (cualquiera de los dos caminos):**
 1. En github.com abre tu repositorio → pestaña **Actions**. Verás «doble-filtro» ejecutándose (3 a 8 minutos).
    - ✅ verde = pasó. ❌ rojo = algo falló: entra, copia el texto rojo del paso que falló y pégamelo.
-   - **Es posible que la primera vez falle «Filtro Java»**: esa parte no se pudo compilar donde trabaja Claude. Es normal; con el error que pegues se corrige.
-   - Un aviso amarillo de «formato» **no** es una falla: descarga el archivo `formato-pendiente` (abajo, en *Artifacts*) y envíalo en el chat.
+   - Si falla el paso de formato, no es grave: pide a Claude que aplique el formato pendiente.
 2. Activa las alertas de seguridad: *Settings → Code security* → activa **Dependabot alerts** y **Secret scanning**.
 
 ## Parte D · Ejecutar el sistema en tu PC

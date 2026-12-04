@@ -7,17 +7,28 @@ import java.time.LocalTime;
 import java.util.List;
 
 /**
- * Pulso nocturno: rondas 00:00, 02:30 y 05:00 (hora de Lima) del turno nocturno.
- * Un pulso solo se acepta con una lectura reciente, confiable y dentro de la geocerca.
+ * Pulso nocturno: rondas 00:00, 02:30 y 05:00 (hora de Lima) del turno nocturno. Un pulso solo se
+ * acepta con una lectura reciente, confiable y dentro de la geocerca.
  */
 public final class ReglasPulso {
 
   public static final List<LocalTime> RONDAS =
       List.of(LocalTime.of(0, 0), LocalTime.of(2, 30), LocalTime.of(5, 0));
 
-  public enum Motivo { FUERA_GEOCERCA, LECTURA_ANTIGUA, BAJA_PRECISION, SIN_LECTURA, FUERA_DE_VENTANA }
+  public enum Motivo {
+    FUERA_GEOCERCA,
+    LECTURA_ANTIGUA,
+    BAJA_PRECISION,
+    SIN_LECTURA,
+    FUERA_DE_VENTANA
+  }
 
-  public enum EstadoRonda { NO_INICIADA, EN_CURSO, CUMPLIDA, OMITIDA }
+  public enum EstadoRonda {
+    NO_INICIADA,
+    EN_CURSO,
+    CUMPLIDA,
+    OMITIDA
+  }
 
   private final int toleranciaMin;
   private final int lecturaMaxEdadMin;
@@ -31,7 +42,10 @@ public final class ReglasPulso {
     return new ReglasPulso(10, 3);
   }
 
-  /** Instante de una ronda del turno nocturno de una fecha operativa (las rondas son al día siguiente). */
+  /**
+   * Instante de una ronda del turno nocturno de una fecha operativa (las rondas son al día
+   * siguiente).
+   */
   public Instant horaRonda(LocalDate fechaOperativaNocturno, LocalTime ronda) {
     if (!RONDAS.contains(ronda)) {
       throw new IllegalArgumentException("Ronda inexistente");
@@ -40,8 +54,8 @@ public final class ReglasPulso {
   }
 
   /**
-   * Estado de una ronda. A los 10 minutos EXACTOS sin pulso ya es OMITIDA (alarma).
-   * Suposición a confirmar: el pulso vale desde la hora de la ronda hasta antes de +10 min.
+   * Estado de una ronda. A los 10 minutos EXACTOS sin pulso ya es OMITIDA (alarma). Suposición a
+   * confirmar: el pulso vale desde la hora de la ronda hasta antes de +10 min.
    */
   public EstadoRonda estado(Instant horaRonda, Instant ahora, boolean hayPulsoAceptado) {
     if (hayPulsoAceptado) {
@@ -71,7 +85,10 @@ public final class ReglasPulso {
     if (lectura == null || horaLectura == null) {
       return Motivo.SIN_LECTURA;
     }
-    if (Duration.between(horaLectura, horaPulso).abs().compareTo(Duration.ofMinutes(lecturaMaxEdadMin)) > 0) {
+    if (Duration.between(horaLectura, horaPulso)
+            .abs()
+            .compareTo(Duration.ofMinutes(lecturaMaxEdadMin))
+        > 0) {
       return Motivo.LECTURA_ANTIGUA;
     }
     if (!lectura.confiable()) {

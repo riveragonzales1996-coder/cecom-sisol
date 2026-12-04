@@ -25,63 +25,101 @@ class ProhibicionesTest {
   static List<String> buscar(Pattern patron, String... extensiones) {
     List<String> hallazgos = new ArrayList<>();
     if (!Files.isDirectory(MAIN)) {
-      throw new IllegalStateException("Ejecutar desde la raíz del proyecto (no se encontró src/main)");
+      throw new IllegalStateException(
+          "Ejecutar desde la raíz del proyecto (no se encontró src/main)");
     }
     try (Stream<Path> archivos = Files.walk(MAIN)) {
-      archivos.filter(Files::isRegularFile)
-          .filter(p -> extensiones.length == 0 || Stream.of(extensiones).anyMatch(e -> p.toString().endsWith(e)))
+      archivos
+          .filter(Files::isRegularFile)
+          .filter(
+              p ->
+                  extensiones.length == 0
+                      || Stream.of(extensiones).anyMatch(e -> p.toString().endsWith(e)))
           .filter(p -> !p.toString().contains("vendor")) // librerías de terceros incluidas tal cual
-          .forEach(p -> {
-            try {
-              List<String> lineas = Files.readAllLines(p, StandardCharsets.UTF_8);
-              for (int i = 0; i < lineas.size(); i++) {
-                if (patron.matcher(lineas.get(i)).find()) {
-                  hallazgos.add(p + ":" + (i + 1));
+          .forEach(
+              p -> {
+                try {
+                  List<String> lineas = Files.readAllLines(p, StandardCharsets.UTF_8);
+                  for (int i = 0; i < lineas.size(); i++) {
+                    if (patron.matcher(lineas.get(i)).find()) {
+                      hallazgos.add(p + ":" + (i + 1));
+                    }
+                  }
+                } catch (IOException e) {
+                  throw new UncheckedIOException(e);
                 }
-              }
-            } catch (IOException e) {
-              throw new UncheckedIOException(e);
-            }
-          });
+              });
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
     return hallazgos;
   }
 
-  @Test @DisplayName("Nadie modifica lecturas de ubicación (prohibido mover a un agente)")
+  @Test
+  @DisplayName("Nadie modifica lecturas de ubicación (prohibido mover a un agente)")
   void sinMoverUbicaciones() {
-    List<String> h = buscar(Pattern.compile("(?i)update\\s+lectura_ubicacion|set\\s+latitud\\s*=.*agente"), ".java", ".sql");
-    // En la pantalla: asignar coordenadas a un objeto de agente (como hacía el demo con ag.lat = ...).
-    h.addAll(buscar(Pattern.compile("(?i)\\b(ag|agente|agent)\\w*\\.(lat|lng|lon|latitud|longitud)\\s*=(?!=)"), ".js", ".html"));
+    List<String> h =
+        buscar(
+            Pattern.compile("(?i)update\\s+lectura_ubicacion|set\\s+latitud\\s*=.*agente"),
+            ".java",
+            ".sql");
+    // En la pantalla: asignar coordenadas a un objeto de agente (como hacía el demo con ag.lat =
+    // ...).
+    h.addAll(
+        buscar(
+            Pattern.compile(
+                "(?i)\\b(ag|agente|agent)\\w*\\.(lat|lng|lon|latitud|longitud)\\s*=(?!=)"),
+            ".js",
+            ".html"));
     assertTrue(h.isEmpty(), "Código que modifica ubicaciones: " + h);
   }
 
-  @Test @DisplayName("Sin tiles de Google en ninguna parte")
+  @Test
+  @DisplayName("Sin tiles de Google en ninguna parte")
   void sinGoogleTiles() {
-    List<String> h = buscar(Pattern.compile("(?i)mt[0-3]?\\.google\\.com|google\\.com/vt|maps\\.googleapis"));
+    List<String> h =
+        buscar(Pattern.compile("(?i)mt[0-3]?\\.google\\.com|google\\.com/vt|maps\\.googleapis"));
     assertTrue(h.isEmpty(), "Referencias a tiles de Google: " + h);
   }
 
-  @Test @DisplayName("Sin librerías desde CDN (todo va incluido en el proyecto)")
+  @Test
+  @DisplayName("Sin librerías desde CDN (todo va incluido en el proyecto)")
   void sinCdn() {
-    List<String> h = buscar(Pattern.compile(
-        "(?i)cdn\\.tailwindcss\\.com|unpkg\\.com|cdnjs\\.cloudflare\\.com|cdn\\.jsdelivr\\.net|cdn\\.sheetjs\\.com|fonts\\.googleapis\\.com"),
-        ".html", ".js", ".css");
+    List<String> h =
+        buscar(
+            Pattern.compile(
+                "(?i)cdn\\.tailwindcss\\.com|unpkg\\.com|cdnjs\\.cloudflare\\.com|cdn\\.jsdelivr\\.net|cdn\\.sheetjs\\.com|fonts\\.googleapis\\.com"),
+            ".html",
+            ".js",
+            ".css");
     assertTrue(h.isEmpty(), "Dependencias por CDN: " + h);
   }
 
-  @Test @DisplayName("JavaScript propio sin innerHTML / insertAdjacentHTML / document.write / eval (XSS)")
+  @Test
+  @DisplayName("JavaScript propio sin innerHTML / insertAdjacentHTML / document.write / eval (XSS)")
   void sinHtmlCrudoEnJs() {
-    List<String> h = buscar(Pattern.compile("innerHTML|outerHTML|insertAdjacentHTML|document\\.write|\\beval\\s*\\(|new\\s+Function\\s*\\("), ".js", ".html");
+    List<String> h =
+        buscar(
+            Pattern.compile(
+                "innerHTML|outerHTML|insertAdjacentHTML|document\\.write|\\beval\\s*\\(|new\\s+Function\\s*\\("),
+            ".js",
+            ".html");
     assertTrue(h.isEmpty(), "Pintado de HTML sin sanear: " + h);
   }
 
-  @Test @DisplayName("Sin contraseñas ni claves escritas en el código o la configuración")
+  @Test
+  @DisplayName("Sin contraseñas ni claves escritas en el código o la configuración")
   void sinSecretos() {
-    List<String> h = buscar(Pattern.compile(
-        "(?i)(password|clave|secret|api[_-]?key|token)\\s*[:=]\\s*['\"]?(?!\\$\\{)[A-Za-z0-9*_+/=-]{6,}"),
-        ".java", ".yml", ".yaml", ".properties", ".js", ".html");
+    List<String> h =
+        buscar(
+            Pattern.compile(
+                "(?i)(password|clave|secret|api[_-]?key|token)\\s*[:=]\\s*['\"]?(?!\\$\\{)[A-Za-z0-9*_+/=-]{6,}"),
+            ".java",
+            ".yml",
+            ".yaml",
+            ".properties",
+            ".js",
+            ".html");
     assertTrue(h.isEmpty(), "Posibles secretos escritos en el código: " + h);
   }
 }

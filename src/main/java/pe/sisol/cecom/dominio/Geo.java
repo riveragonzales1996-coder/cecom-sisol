@@ -25,7 +25,12 @@ public final class Geo {
 
   /** Rechaza coordenadas imposibles o no numéricas (NaN, infinito). */
   public static void validar(double lat, double lon) {
-    if (!Double.isFinite(lat) || !Double.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    if (!Double.isFinite(lat)
+        || !Double.isFinite(lon)
+        || lat < -90
+        || lat > 90
+        || lon < -180
+        || lon > 180) {
       throw new IllegalArgumentException("Coordenadas inválidas");
     }
   }

@@ -19,8 +19,8 @@ import org.springframework.session.Session;
 import org.springframework.session.security.SpringSessionBackedSessionRegistry;
 
 /**
- * Seguridad HTTP. Regla de oro: TODO está cerrado salvo lo que se abre aquí explícitamente.
- * Los permisos finos (rol × acción × zona) se revisan además en cada servicio (fase F1.2).
+ * Seguridad HTTP. Regla de oro: TODO está cerrado salvo lo que se abre aquí explícitamente. Los
+ * permisos finos (rol × acción × zona) se revisan además en cada servicio (fase F1.2).
  */
 @Configuration
 @EnableWebSecurity
@@ -36,40 +36,60 @@ public class SeguridadConfig {
   SecurityFilterChain cadena(HttpSecurity http, SessionRegistry registroSesiones) throws Exception {
     CookieCsrfTokenRepository csrfRepo = CookieCsrfTokenRepository.withHttpOnlyFalse();
     csrfRepo.setCookieCustomizer(c -> c.secure(true).sameSite("Strict"));
-    http
-        .authorizeHttpRequests(a -> a
-            .requestMatchers("/ingreso", "/ingreso.html", "/css/**", "/js/ingreso.js", "/vendor/**", "/favicon.ico").permitAll()
-            .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
-            .anyRequest().authenticated())
+    http.authorizeHttpRequests(
+            a ->
+                a.requestMatchers(
+                        "/ingreso",
+                        "/ingreso.html",
+                        "/css/**",
+                        "/js/ingreso.js",
+                        "/vendor/**",
+                        "/favicon.ico")
+                    .permitAll()
+                    .requestMatchers("/actuator/health", "/actuator/health/**")
+                    .permitAll()
+                    .anyRequest()
+                    .authenticated())
         // CSRF: el JavaScript lee la ficha de la cookie y la envía en la cabecera X-XSRF-TOKEN.
-        .csrf(c -> c.csrfTokenRepository(csrfRepo).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+        .csrf(
+            c ->
+                c.csrfTokenRepository(csrfRepo)
+                    .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
         // CORS cerrado: la consola y la API viven en el mismo dominio.
         .cors(c -> c.disable())
-        .sessionManagement(s -> s
-            .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
-            .sessionFixation(f -> f.changeSessionId())
-            // Máximo 3 sesiones por usuario, contadas en la BASE (no en la memoria de un servidor).
-            .maximumSessions(3)
-            .sessionRegistry(registroSesiones))
-        .headers(h -> h
-            .contentSecurityPolicy(c -> c.policyDirectives(CSP))
-            .frameOptions(f -> f.deny())
-            .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
-            .httpStrictTransportSecurity(t -> t.includeSubDomains(true).maxAgeInSeconds(31_536_000))
-            .permissionsPolicyHeader(p -> p.policy("geolocation=(), camera=(), microphone=(), payment=()")))
+        .sessionManagement(
+            s ->
+                s.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
+                    .sessionFixation(f -> f.changeSessionId())
+                    // Máximo 3 sesiones por usuario, contadas en la BASE (no en la memoria de un
+                    // servidor).
+                    .maximumSessions(3)
+                    .sessionRegistry(registroSesiones))
+        .headers(
+            h ->
+                h.contentSecurityPolicy(c -> c.policyDirectives(CSP))
+                    .frameOptions(f -> f.deny())
+                    .referrerPolicy(
+                        r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+                    .httpStrictTransportSecurity(
+                        t -> t.includeSubDomains(true).maxAgeInSeconds(31_536_000))
+                    .permissionsPolicyHeader(
+                        p -> p.policy("geolocation=(), camera=(), microphone=(), payment=()")))
         // Sin sesión: 401 (nunca redirige ni revela si la ruta existe).
-        .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+        .exceptionHandling(
+            e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
         .formLogin(f -> f.disable())
         .httpBasic(b -> b.disable())
-        .logout(l -> l.logoutUrl("/api/v1/sesion/salir").deleteCookies("__Host-CECOM", "CECOM_DEV"));
+        .logout(
+            l -> l.logoutUrl("/api/v1/sesion/salir").deleteCookies("__Host-CECOM", "CECOM_DEV"));
     return http.build();
   }
 
   /**
    * Registro de sesiones respaldado por la base (Spring Session JDBC). El registro en memoria que
    * Spring usa por defecto no se entera cuando una sesión vence en la base, crece sin límite y no
-   * sirve con más de un servidor. Este mismo registro permitirá en F1.2 cerrar al instante todas las
-   * sesiones de un usuario bloqueado (decisión D8).
+   * sirve con más de un servidor. Este mismo registro permitirá en F1.2 cerrar al instante todas
+   * las sesiones de un usuario bloqueado (decisión D8).
    */
   @Bean
   <S extends Session> SpringSessionBackedSessionRegistry<S> registroSesiones(

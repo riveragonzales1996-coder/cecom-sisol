@@ -67,24 +67,23 @@ jobs:
           cache: maven
       - name: Compilar, formatear, pruebas unitarias + integración (Testcontainers), SpotBugs
         run: mvn -B -ntp verify
-      # El formato es estético: NO bloquea (compilar, pruebas y SpotBugs sí bloquean).
-      # El código aún no pasó por el formateador oficial (no hay internet donde se escribe), así que
-      # la primera vez habrá diferencias: se guardan como archivo para aplicarlas en el siguiente cambio.
-      - name: Formato del código (aviso, no bloquea)
+      # El código ya pasó por el formateador oficial (D28): desde ahora un cambio sin formatear BLOQUEA.
+      # La propuesta se guarda como archivo y además se imprime en el registro para poder aplicarla.
+      - name: El código respeta el formato oficial
         run: |
           if git diff --quiet; then
             echo "Formato OK"
           else
             git diff > formato-pendiente.patch
             git diff --stat
-            # Copia legible desde el registro (los archivos adjuntos no siempre se pueden descargar).
             echo "=== FORMATO-INICIO ==="
             gzip -9c formato-pendiente.patch | base64 -w 76
             echo "=== FORMATO-FIN ==="
-            echo "::warning::El formateador cambió archivos. Descarga el archivo 'formato-pendiente' de esta ejecución y envíaselo a Claude."
+            echo "::error::Hay archivos sin el formato oficial. Pide a Claude que aplique 'formato-pendiente'."
+            exit 1
           fi
       - name: Guardar el formato pendiente
-        if: hashFiles('formato-pendiente.patch') != ''
+        if: always() && hashFiles('formato-pendiente.patch') != ''
         uses: actions/upload-artifact@v4
         with:
           name: formato-pendiente

@@ -17,9 +17,17 @@ public final class Turnos {
 
   public static final ZoneId LIMA = ZoneId.of("America/Lima");
 
-  public enum Turno { DIURNO, NOCTURNO }
+  public enum Turno {
+    DIURNO,
+    NOCTURNO
+  }
 
-  public enum Fase { ANTES_DE_VENTANA, FASE_1, FASE_2, FASE_3 }
+  public enum Fase {
+    ANTES_DE_VENTANA,
+    FASE_1,
+    FASE_2,
+    FASE_3
+  }
 
   public record TurnoOperativo(LocalDate fechaOperativa, Turno turno) {}
 
@@ -63,17 +71,17 @@ public final class Turnos {
   }
 
   /**
-   * Turno que la consola propone: el que corresponde a la hora actual, o el siguiente si ya
-   * se abrió su ventana de relevo (10 minutos antes de su inicio).
+   * Turno que la consola propone: el que corresponde a la hora actual, o el siguiente si ya se
+   * abrió su ventana de relevo (10 minutos antes de su inicio).
    */
   public TurnoOperativo propuesto(Instant ahora) {
     return de(ahora.plus(Duration.ofMinutes(10)));
   }
 
   /**
-   * Fase de la ventana de relevo. Se cuentan minutos enteros desde el inicio del turno,
-   * redondeando hacia abajo (06:49:59 es −11; 07:10:59 es +10; 07:11:00 es +11).
-   * Fase 1: −10…+10 · Fase 2: +11…+20 · Fase 3: +21 en adelante.
+   * Fase de la ventana de relevo. Se cuentan minutos enteros desde el inicio del turno, redondeando
+   * hacia abajo (06:49:59 es −11; 07:10:59 es +10; 07:11:00 es +11). Fase 1: −10…+10 · Fase 2:
+   * +11…+20 · Fase 3: +21 en adelante.
    */
   public Fase fase(TurnoOperativo t, Instant ahora) {
     long segundos = Duration.between(inicio(t), ahora).getSeconds();

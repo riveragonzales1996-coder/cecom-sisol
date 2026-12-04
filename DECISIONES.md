@@ -41,11 +41,12 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 | D25 | Los usuarios de base de datos se crean una sola vez con `db/init/00_roles.sql`; cada migración nueva debe conceder permisos explícitos (no hay permisos «por defecto»). | Privilegio mínimo. |
 | D26 | Cabeceras del proxy: `forward-headers-strategy: native` (solo se cree a proxies internos). Al desplegar se declaran las IP del balanceador en `server.tomcat.remoteip.internal-proxies`. | Doble filtro H2: evita falsear la IP y saltarse el límite por IP. |
 | D27 | El límite de sesiones y el cierre de sesiones de un usuario bloqueado usan el registro de sesiones **de la base** (Spring Session), no uno en memoria. | Doble filtro H7; habilita D8. |
-| D28 | En GitHub, el formato del código es un **aviso**; compilar, pruebas y SpotBugs bloquean. Se vuelve bloqueante cuando el código haya pasado una vez por el formateador. | Doble filtro H8. |
+| D28 | El formato oficial (Google Java Format) **bloquea** en GitHub. Fue aviso solo hasta aplicar el primer formateo (2026-12-03, verificado: mismo código, solo presentación). | Doble filtro H8. |
 | D29 | Los datos de prueba son una migración repetible (`R__sedes_demo.sql`), nunca versionada. | Doble filtro H10. |
 | D30 | Ante reloj del celular desfasado, el sistema falla del lado seguro (falsa alarma, nunca falsa aceptación). En F2 la app enviará su «hora de envío» para calcular la edad real de cada lectura. | Doble filtro H9. **Por confirmar.** |
 
 ## Estado
 - F1.0: aprobada (2026-12-03). Falta el documento «Listado de la página principal»: se construye solo el mínimo del prompt; lo demás va a OPCIONES_PENDIENTES.md.
-- F1.1: en curso. Doble filtro (revisión 2, 2026-12-03): BD 86/86, núcleo Java 38/38, respaldo restaurado; 10 hallazgos corregidos, 0 críticos/altos abiertos. **Se cierra cuando GitHub Actions muestre los 3 trabajos en verde** (Spring Boot aún no compilado). Ver `docs/INFORME_PRUEBAS_F1.1.md`.
-- Subida a GitHub (`riveragonzales1996-coder/cecom-sisol`): **pendiente**; la conexión de GitHub de Claude no tenía acceso al repositorio.
+- F1.1: **CERRADA (2026-12-03)**. GitHub Actions con los 3 filtros en verde: BD 86/86 + respaldo restaurado idéntico; Java 44 unitarias + 6 de arranque completo con PostgreSQL real, SpotBugs 0; gitleaks sin secretos en todo el historial; OSV-Scanner sin vulnerabilidades. Ver `docs/INFORME_PRUEBAS_F1.1.md` §F.
+- Repositorio: `riveragonzales1996-coder/cecom-sisol.` (privado; el nombre termina en punto, ver §F del informe).
+- Siguiente: F1.2 (ingreso, sesiones, bloqueo por intentos, permisos por endpoint). Pendiente de respuesta: D30.

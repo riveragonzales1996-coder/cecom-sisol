@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [0.1.2-F1.1] · 2026-12-03 (cierre de F1.1)
+### Integración continua
+- Respaldo y restauración con `pg_dump`/`pg_restore` de la misma versión del servidor (16) y `--exit-on-error`.
+- gitleaks ejecutado directamente (binario verificado por SHA-256) sobre todo el historial.
+- Código formateado con Google Java Format (solo presentación; verificado token por token). El formato vuelve a bloquear.
+
 ## [0.1.1-F1.1] · 2026-12-03 (doble filtro, revisión 2)
 ### Seguridad
 - La verificación de arranque corre antes de migrar la base y de abrir el puerto; rechaza perfiles desconocidos (H1).
