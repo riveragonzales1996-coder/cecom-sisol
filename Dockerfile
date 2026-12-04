@@ -6,7 +6,7 @@ RUN mvn -B -ntp dependency:go-offline
 COPY src ./src
 RUN mvn -B -ntp -DskipTests -Dspotbugs.skip=true package
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:24-jre
 RUN useradd --system --uid 10001 cecom
 WORKDIR /app
 COPY --from=compilar /src/target/cecom-*.jar /app/cecom.jar
