@@ -1,5 +1,5 @@
 # Imagen del sistema. Etapa 1 compila; etapa 2 solo ejecuta (sin compilador ni código fuente).
-FROM maven:3.9-eclipse-temurin-21 AS compilar
+FROM maven:3.10.0-eclipse-temurin-27 AS compilar
 WORKDIR /src
 COPY pom.xml .
 RUN mvn -B -ntp dependency:go-offline
