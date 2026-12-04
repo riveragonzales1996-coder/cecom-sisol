@@ -48,6 +48,12 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 | D32 | Java 21 (soporte largo) fijo; no se salta de versión mayor automáticamente. | Revisión 3 (R11). |
 | D33 | **Control de tareo:** cada doble turno genera una fila de horas extras a nombre del agente saliente que cubre (1 a 12 h). Si el registro se anula en la bitácora, la fila queda «anulada» y no suma para planilla. Requiere un permiso nuevo «Ver control de tareo» y exportación propia. | Pedido del usuario (2026-12-04). |
 | D34 | El mockup aprobado define las pantallas de la consola: Sedes y relevos, Mapa, Pulso nocturno, Bitácora, Control de tareo, Parte diario, Modo televisor; y en Administración: Usuarios, Configuración, Permisos, Importar y exportar. | Pedido del usuario (2026-12-04). Reemplaza el límite de «4 pestañas». |
+| D35 | **El doble turno lo autoriza el supervisor de la zona** (o el ADMIN): el operador lo solicita con las horas, el supervisor autoriza o rechaza, y recién entonces el puesto queda cubierto y las horas pasan al tareo. Solicitud, autorización y rechazo quedan en bitácora. **Reemplaza D5** (el supervisor ya no es solo lectura). | Pedido del usuario (2026-12-04). |
+| D36 | **Cambio de sede en apoyo:** si un agente no llega, la base puede enviar a un agente ya validado de otra sede. Por defecto: de la misma zona y de una sede que quede con al menos un agente. Su llegada la confirma el servidor con la ubicación real de su app (nunca se mueve la ubicación). | Pedido del usuario. Límite de zona **por confirmar**. |
+| D37 | **Personal:** el ADMIN agrega agentes y los da de baja (no se borran; conservan historial). | Pedido del usuario. |
+| D38 | **Programación semanal:** la base ve la de todo el personal y asigna turno y lugar de trabajo por día; el agente la ve en su app. Supervisor: solo la de su zona, sin editar. | Pedido del usuario. |
+| D39 | El ADMIN cambia el rol y la zona de cualquier usuario (por ejemplo, nombrar supervisores) y edita las responsabilidades de cada rol en la matriz. No puede cambiar su propio rol. | Pedido del usuario. |
+| D40 | **App Android del agente** (mockup aprobado como base de diseño): ingreso, consentimiento, reportar llegada, pulso nocturno, novedad, emergencia y «Mi semana». | Pedido del usuario. |
 
 ## Estado
 - F1.0: aprobada (2026-12-03). Falta el documento «Listado de la página principal»: se construye solo el mínimo del prompt; lo demás va a OPCIONES_PENDIENTES.md.
@@ -56,5 +62,6 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 - Instalación en la PC del usuario (Guía, Parte D): **en curso**, va en el paso 1 de 5 (Docker Desktop). Al retomar: preguntar si ve «Engine running».
 - Revisión 3 (2026-12-04): 11 hallazgos corregidos (2 altos), BD 116/116, 4 filtros en verde. Ver informe §G.
 - Mockup interactivo de la consola (datos ficticios): https://claude.ai/artifact/XUbugQDew62Vy1LxmrpkN1 — el usuario lo revisa y dicta cambios antes de construir las pantallas.
-- Mockup ampliado (2026-12-04): todas las pantallas de D34 funcionando con datos ficticios. Pendiente: mockup de la app Android del agente.
+- Mockup ampliado (2026-12-04): todas las pantallas de D34 funcionando con datos ficticios. Incluye consola y app Android (D35 a D40).
+- **Impacto en lo ya construido:** D35–D38 exigen cambios en la base (autorización en contingencias, tabla de apoyos, programación por día, permisos nuevos). Se harán en una migración nueva antes de F1.2.
 - Siguiente: F1.2 (ingreso, sesiones, bloqueo por intentos, permisos por endpoint). Pendiente de respuesta: D30.
