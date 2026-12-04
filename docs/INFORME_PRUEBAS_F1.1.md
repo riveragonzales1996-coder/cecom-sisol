@@ -136,3 +136,28 @@ Hallazgos cerrados con esto: **H1 y H7 confirmados** (compilan y arrancan), **H8
 Hallazgo nuevo **H16 (Baja)**: el repositorio se llama `cecom-sisol.` (con punto final). Windows no admite carpetas que terminan en punto, lo que puede dar problemas al clonarlo con GitHub Desktop. Recomendación: renombrarlo a `cecom-sisol`. **Cerrado:** renombrado el mismo día.
 
 **Veredicto F1.1: CERRADA.** Sigue sin estar lista para datos reales de personas (ver §D).
+
+---
+
+## G. Revisión 3 (2026-12-04)
+
+Se releyó todo el código y se probó la base «como atacante»: con el usuario de la aplicación se intentaron operaciones que rompen reglas del proyecto. **Esta revisión no reemplaza una auditoría independiente.**
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| R1 | La librería de cifrado de contraseñas (BouncyCastle 1.81) tiene 5 vulnerabilidades conocidas (hasta 9,3 de 10). El revisor antiguo (OSV-Scanner 2.0.2) **no las reportaba**: el «sin vulnerabilidades» del 03/12 era un falso verde. | Alta | `pom.xml`, CI | BouncyCastle 1.87 y OSV-Scanner 2.7.1 (que sí las detecta). | Corregido |
+| R2 | La instalación con Docker (la que el usuario hará en su PC) nunca se había probado: ni la imagen ni `docker compose`. | Alta | CI | Nuevo cuarto filtro: enciende base + sistema como en la guía, verifica salud UP, 401 sin sesión, que no corre como root y que vuelve a encender. | Corregido |
+| R3 | Se podía borrar una lectura de ubicación reciente (y agregar otra): en la práctica, «corregir» la ubicación de un agente. | Media | BD | Solo se borran lecturas con el plazo de retención vencido. | Corregido |
+| R4 | Se podía cambiar el pin o el radio de una geocerca sin dejar registro. | Media | BD | Todo cambio exige su registro en el historial en la misma operación. | Corregido |
+| R5 | Se podía crear un SUPERVISOR sin zona (riesgo: que vea todas). | Media | BD | Un SUPERVISOR siempre tiene zona. | Corregido |
+| R6 | La base aceptaba despachar un retén de otra zona, usar un titular como retén, o el mismo retén dos veces. | Media | BD | Retén vigente, de la misma zona y turno, una sola vez (D18). | Corregido |
+| R7 | Horas extras a un agente distinto del que cubrió, o por un despacho de retén. | Media (planilla) | BD | Deben coincidir con el doble turno registrado. | Corregido |
+| R8 | Un relevo validado podía volver a «pendiente» (se perdía quién lo validó) o quedar con una sede distinta a la de su puesto. | Media | BD | No retrocede y debe coincidir con su asignación (D31). | Corregido |
+| R9 | Matriz de permisos: se podía dejar al ADMIN sin permisos, dar acceso de consola a un AGENTE, dar más que el televisor a PANTALLA o «todas las zonas» a un SUPERVISOR. | Media | BD | Límites fijos en la base. | Corregido |
+| R10 | Configuración sin validar: aceptaba radio por defecto de 5000 m o texto donde va un número. | Media | BD | Valor validado por tipo, mínimo y máximo. | Corregido |
+| R11 | Dependabot proponía saltar a Java 24/27 (versiones sin soporte largo) y abría 10 propuestas a la vez. | Baja | `dependabot.yml` | Java 21 fijo (D32). Las propuestas útiles ya se aplicaron. | Corregido |
+| R12 | Los horarios de turno aparecen como configurables, pero el sistema usa 07:00 y 19:00 fijos. | Baja | BD/Java | Decidir en F1.x: o se quitan de la configuración o se conectan. | Pendiente |
+| R13 | La base acepta un pulso de un agente sin asignación nocturna en esa sede. | Baja | BD | Se valida en el servicio de pulso (F1.x), con su prueba. | Pendiente |
+
+**Pruebas:** BD 86 → **116** (30 nuevas; contra la versión sin corregir fallan 25). Núcleo Java 38/38. GitHub Actions: **4 filtros en verde** (BD, Java, seguridad, instalación).
+Código Java: sin errores nuevos; siguen abiertos H9, H11–H15 de la revisión 2.

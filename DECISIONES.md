@@ -44,10 +44,14 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 | D28 | El formato oficial (Google Java Format) **bloquea** en GitHub. Fue aviso solo hasta aplicar el primer formateo (2026-12-03, verificado: mismo código, solo presentación). | Doble filtro H8. |
 | D29 | Los datos de prueba son una migración repetible (`R__sedes_demo.sql`), nunca versionada. | Doble filtro H10. |
 | D30 | Ante reloj del celular desfasado, el sistema falla del lado seguro (falsa alarma, nunca falsa aceptación). En F2 la app enviará su «hora de envío» para calcular la edad real de cada lectura. | Doble filtro H9. **Por confirmar.** |
+| D31 | Un relevo validado o cubierto no vuelve a «pendiente». Si hubo un error, se corrige con un registro nuevo (como la bitácora). | Revisión 3 (R8). **Por confirmar.** |
+| D32 | Java 21 (soporte largo) fijo; no se salta de versión mayor automáticamente. | Revisión 3 (R11). |
 
 ## Estado
 - F1.0: aprobada (2026-12-03). Falta el documento «Listado de la página principal»: se construye solo el mínimo del prompt; lo demás va a OPCIONES_PENDIENTES.md.
 - F1.1: **CERRADA (2026-12-03)**. GitHub Actions con los 3 filtros en verde: BD 86/86 + respaldo restaurado idéntico; Java 44 unitarias + 6 de arranque completo con PostgreSQL real, SpotBugs 0; gitleaks sin secretos en todo el historial; OSV-Scanner sin vulnerabilidades. Ver `docs/INFORME_PRUEBAS_F1.1.md` §F.
 - Repositorio: `riveragonzales1996-coder/cecom-sisol` (privado). Renombrado el 2026-12-03 (antes terminaba en punto; H16 cerrado).
 - Instalación en la PC del usuario (Guía, Parte D): **en curso**, va en el paso 1 de 5 (Docker Desktop). Al retomar: preguntar si ve «Engine running».
+- Revisión 3 (2026-12-04): 11 hallazgos corregidos (2 altos), BD 116/116, 4 filtros en verde. Ver informe §G.
+- Mockup interactivo de la consola (datos ficticios): https://claude.ai/artifact/XUbugQDew62Vy1LxmrpkN1 — el usuario lo revisa y dicta cambios antes de construir las pantallas.
 - Siguiente: F1.2 (ingreso, sesiones, bloqueo por intentos, permisos por endpoint). Pendiente de respuesta: D30.

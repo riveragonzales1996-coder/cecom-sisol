@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [0.1.3-F1.1] · 2026-12-04 (revisión 3)
+### Seguridad
+- BouncyCastle 1.87 (5 vulnerabilidades en 1.81) y OSV-Scanner 2.7.1.
+- V6: candados en la base (retención de lecturas, historial de geocerca, supervisor con zona, retén de la misma zona, horas extras, relevo, matriz de permisos, configuración).
+### Integración continua
+- Cuarto filtro: instalación con Docker igual que la guía. Acciones actualizadas. Dependabot con Java 21 fijo.
+### Pruebas
+- BD: 86 → 116.
+
 ## [0.1.2-F1.1] · 2026-12-03 (cierre de F1.1)
 ### Integración continua
 - Respaldo y restauración con `pg_dump`/`pg_restore` de la misma versión del servidor (16) y `--exit-on-error`.
