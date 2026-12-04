@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CECOM SISOL · Verificar geocercas en mapa satelital</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  html, body { height: 100%; margin: 0; font-family: system-ui, "Segoe UI", Arial, sans-serif; color: #16202e; }
+  body { display: flex; flex-direction: column; }
+  header { background: #0f1b2d; color: #fff; padding: 10px 16px; }
+  header h1 { margin: 0; font-size: 18px; }
+  header p { margin: 2px 0 0; font-size: 13px; color: #c7d2e3; }
+  main { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; }
+  #lado { flex: 1 1 320px; max-width: 400px; min-width: 280px; overflow-y: auto; padding: 12px; background: #f3f5f8; box-sizing: border-box; max-height: 100%; }
+  #mapa { flex: 999 1 480px; min-height: 420px; background: #dfe6ef; }
+  button { font: inherit; cursor: pointer; min-height: 40px; border-radius: 8px; border: 1px solid #94a3b8; background: #fff; color: #16202e; font-weight: 600; padding: 0 12px; }
+  button.p { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+  .sede { display: block; width: 100%; text-align: left; margin: 4px 0; }
+  .sede[aria-pressed="true"] { background: #0f1b2d; border-color: #0f1b2d; color: #fff; }
+  .movida { border-left: 6px solid #8a5200; }
+  .caja { background: #fff; border: 1px solid #d5dbe5; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+  .caja h2 { margin: 0 0 6px; font-size: 16px; }
+  .nota { font-size: 13px; color: #475569; margin: 4px 0; line-height: 1.4; }
+  label { display: block; font-size: 13px; font-weight: 600; margin-top: 8px; }
+  input, textarea, select { font: inherit; box-sizing: border-box; width: 100%; min-height: 40px; border-radius: 8px; border: 1px solid #94a3b8; padding: 6px 10px; }
+  textarea { min-height: 150px; font-family: Consolas, monospace; font-size: 12px; }
+  .fila { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .pin { background: #1d4ed8; color: #fff; border: 2px solid #fff; border-radius: 50%; width: 34px; height: 34px; line-height: 30px; text-align: center; font-size: 11px; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.6); box-sizing: border-box; }
+  .pin.sel { background: #8a5200; }
+  #aviso { background: #fde2e8; color: #8a1030; padding: 12px; font-weight: 600; display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CECOM SISOL · Verificar geocercas en el mapa satelital</h1>
+  <p>Herramienta de prueba para tu computadora. Arrastra cada pin hasta la puerta real de la sede. Nada se envía a ningún lado: al final copias la lista y se la pasas a Claude.</p>
+</header>
+<div id="aviso" role="alert">No se pudo cargar el mapa. Revisa tu conexión a internet y vuelve a abrir este archivo.</div>
+<main>
+  <div id="lado">
+    <div class="caja">
+      <h2 id="selTitulo">Elige una sede</h2>
+      <p class="nota" id="selInfo">Toca una sede de la lista o un pin del mapa.</p>
+      <label for="radio">Radio de la geocerca (40 a 300 m)</label>
+      <input id="radio" type="number" min="40" max="300" step="1" disabled>
+      <div class="fila">
+        <button id="restaurar" disabled>Volver a la posición original</button>
+      </div>
+    </div>
+    <div class="caja">
+      <h2>Vista del mapa</h2>
+      <select id="vista" aria-label="Vista del mapa">
+        <option value="sat">Satelital</option>
+        <option value="mix" selected>Satelital con calles y nombres</option>
+        <option value="calles">Calles</option>
+      </select>
+    </div>
+    <div class="caja">
+      <h2>Lista para enviar</h2>
+      <p class="nota" id="resumen"></p>
+      <div class="fila"><button class="p" id="copiar">Copiar la lista corregida</button><button id="reiniciar">Deshacer todos mis cambios</button></div>
+      <p class="nota" id="copiado" role="status"></p>
+      <textarea id="lista" readonly aria-label="Lista corregida"></textarea>
+    </div>
+    <div class="caja">
+      <h2>Sedes</h2>
+      <p class="nota">Con borde ámbar: las que ya moviste o cambiaste de radio.</p>
+      <div id="sedes"></div>
+    </div>
+  </div>
+  <div id="mapa" aria-label="Mapa satelital con las geocercas"></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  var ORIGINAL = [{"c": "S01", "n": "ATE", "z": "Este", "lat": -12.0265, "lon": -76.9182, "r": 80}, {"c": "S02", "n": "CAMANA", "z": "Centro", "lat": -12.0478, "lon": -77.0365, "r": 80}, {"c": "S03", "n": "SDJ-EXPRES", "z": "Centro", "lat": -12.0532, "lon": -77.0321, "r": 80}, {"c": "S04", "n": "CHORRILLOS", "z": "Sur", "lat": -12.1764, "lon": -77.0145, "r": 80}, {"c": "S05", "n": "COMAS", "z": "Norte", "lat": -11.9442, "lon": -77.0528, "r": 80}, {"c": "S06", "n": "LINCE", "z": "Centro", "lat": -12.0835, "lon": -77.0348, "r": 80}, {"c": "S07", "n": "LOS OLIVOS", "z": "Norte", "lat": -11.9912, "lon": -77.0715, "r": 80}, {"c": "S08", "n": "PUENTE PIEDRA", "z": "Norte", "lat": -11.8668, "lon": -77.0769, "r": 80}, {"c": "S09", "n": "METRO UNI", "z": "Norte", "lat": -12.0175, "lon": -77.0502, "r": 80}, {"c": "S10", "n": "SURQUILLO", "z": "Sur", "lat": -12.1118, "lon": -77.0195, "r": 80}, {"c": "S11", "n": "SURQUILLO ANEXO", "z": "Sur", "lat": -12.1154, "lon": -77.0142, "r": 80}, {"c": "S12", "n": "VILLA EL SALVADOR", "z": "Sur", "lat": -12.2134, "lon": -76.9378, "r": 80}, {"c": "S13", "n": "CM SINCHI ROCA", "z": "Norte", "lat": -11.9348, "lon": -77.0589, "r": 80}, {"c": "S14", "n": "MIRONES", "z": "Centro", "lat": -12.0462, "lon": -77.0724, "r": 80}, {"c": "S15", "n": "LA VICTORIA", "z": "Centro", "lat": -12.0652, "lon": -77.0186, "r": 80}, {"c": "S16", "n": "MAGDALENA DEL MAR", "z": "Centro", "lat": -12.0915, "lon": -77.0698, "r": 80}, {"c": "S17", "n": "PUNTA HERMOSA", "z": "Sur", "lat": -12.3324, "lon": -76.8245, "r": 80}, {"c": "S18", "n": "FLOR DE AMANCAES", "z": "Norte", "lat": -12.0128, "lon": -77.0315, "r": 80}, {"c": "S19", "n": "FLOR DE AMANCAES AMBULANCIA", "z": "Norte", "lat": -12.0141, "lon": -77.0298, "r": 80}, {"c": "S20", "n": "SAN JUAN DE LURIGANCHO", "z": "Este", "lat": -11.9845, "lon": -77.0062, "r": 80}, {"c": "S21", "n": "SJL ARCHIVO", "z": "Este", "lat": -12.0021, "lon": -77.0085, "r": 80}, {"c": "S22", "n": "SAN ISIDRO - ANTONIO PEZET", "z": "Centro", "lat": -12.0998, "lon": -77.0512, "r": 80}, {"c": "S23", "n": "SAN ISIDRO - CARLOS CONCHA", "z": "Centro", "lat": -12.1045, "lon": -77.0468, "r": 80}, {"c": "S24", "n": "SAN MIGUEL - ALMACEN CENTRAL", "z": "Centro", "lat": -12.0768, "lon": -77.0912, "r": 80}, {"c": "S25", "n": "VILLA MARIA DEL TRIUNFO", "z": "Sur", "lat": -12.1628, "lon": -76.9412, "r": 80}, {"c": "S26", "n": "CARABAYLLO", "z": "Norte", "lat": -11.8895, "lon": -77.0342, "r": 80}, {"c": "S27", "n": "EL NAZARENO - SJM", "z": "Sur", "lat": -12.1542, "lon": -76.9715, "r": 80}, {"c": "S28", "n": "PUEBLO LIBRE", "z": "Centro", "lat": -12.0754, "lon": -77.0628, "r": 80}, {"c": "S29", "n": "SANTA EULALIA", "z": "Este", "lat": -11.9012, "lon": -76.6654, "r": 80}, {"c": "S30", "n": "MANCHAY I", "z": "Sur", "lat": -12.1285, "lon": -76.8642, "r": 80}, {"c": "S31", "n": "MANCHAY II", "z": "Sur", "lat": -12.1352, "lon": -76.8589, "r": 80}, {"c": "S32", "n": "SECT BARRIOS ALTOS", "z": "Centro", "lat": -12.0518, "lon": -77.0152, "r": 80}];
+  var CLAVE = 'cecom-geocercas-v1';
+  var $ = function (id) { return document.getElementById(id); };
+  if (!window.L) { $('aviso').style.display = 'block'; return; }
+
+  var datos = ORIGINAL.map(function (s) { return { c: s.c, n: s.n, z: s.z, lat: s.lat, lon: s.lon, r: s.r }; });
+  try {
+    var guardado = JSON.parse(localStorage.getItem(CLAVE) || 'null');
+    if (guardado) datos.forEach(function (d) { var g = guardado[d.c]; if (g && isFinite(g.lat) && isFinite(g.lon) && g.r >= 40 && g.r <= 300) { d.lat = g.lat; d.lon = g.lon; d.r = g.r; } });
+  } catch (e) { /* sin memoria local: se trabaja igual */ }
+
+  var mapa = L.map('mapa', { zoomControl: true }).setView([-12.06, -77.0], 11);
+  var ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+  var credito = 'Imágenes: Esri, Maxar, Earthstar Geographics y la comunidad de usuarios de SIG';
+  var capas = {
+    sat: L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: credito }),
+    nombres: L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }),
+    vias: L.tileLayer(ESRI + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }),
+    calles: L.tileLayer(ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Mapa: Esri' })
+  };
+  function ponerVista(v) {
+    Object.keys(capas).forEach(function (k) { mapa.removeLayer(capas[k]); });
+    if (v === 'calles') { capas.calles.addTo(mapa); return; }
+    capas.sat.addTo(mapa);
+    if (v === 'mix') { capas.vias.addTo(mapa); capas.nombres.addTo(mapa); }
+  }
+  ponerVista('mix');
+  $('vista').addEventListener('change', function () { ponerVista(this.value); });
+  L.control.scale({ imperial: false }).addTo(mapa);
+
+  function original(x) { var c = x.c || x; return ORIGINAL.filter(function (s) { return s.c === c; })[0]; }
+  function metros(a, b) { return mapa.distance([a.lat, a.lon], [b.lat, b.lon]); }
+  function cambiada(d) { var o = original(d.c); return metros(d, o) >= 1 || d.r !== o.r; }
+
+  var sel = null, marcas = {}, circulos = {}, botones = {};
+  function icono(d, activo) { return L.divIcon({ className: '', html: '', iconSize: [34, 34], iconAnchor: [17, 17] }); }
+  function pintarPin(d) {
+    var el = marcas[d.c].getElement(); if (!el) return;
+    el.classList.add('pin');
+    if (sel === d) el.classList.add('sel'); else el.classList.remove('sel');
+    el.textContent = d.c.slice(1);
+    el.setAttribute('title', d.c + ' ' + d.n);
+  }
+  datos.forEach(function (d) {
+    circulos[d.c] = L.circle([d.lat, d.lon], { radius: d.r, color: '#ffffff', weight: 2, fillColor: '#1d4ed8', fillOpacity: 0.25 }).addTo(mapa);
+    var m = L.marker([d.lat, d.lon], { draggable: true, icon: icono(d), keyboard: true, title: d.c + ' ' + d.n }).addTo(mapa);
+    marcas[d.c] = m;
+    m.on('add', function () { pintarPin(d); });
+    m.on('click', function () { elegir(d, false); });
+    m.on('drag', function () { var p = m.getLatLng(); circulos[d.c].setLatLng(p); });
+    m.on('dragend', function () { var p = m.getLatLng(); d.lat = +p.lat.toFixed(6); d.lon = +p.lng.toFixed(6); elegir(d, false); guardar(); });
+    var b = document.createElement('button');
+    b.className = 'sede'; b.type = 'button';
+    b.addEventListener('click', function () { elegir(d, true); });
+    botones[d.c] = b; $('sedes').appendChild(b);
+    pintarPin(d);
+  });
+
+  function elegir(d, volar) {
+    sel = d;
+    if (volar) mapa.setView([d.lat, d.lon], 18);
+    refrescar();
+  }
+  function refrescar() {
+    var cambiadas = 0;
+    datos.forEach(function (d) {
+      var c = cambiada(d); if (c) cambiadas++;
+      botones[d.c].textContent = d.c + ' · ' + d.n + ' (' + d.z + ')';
+      botones[d.c].className = 'sede' + (c ? ' movida' : '');
+      botones[d.c].setAttribute('aria-pressed', sel === d ? 'true' : 'false');
+      pintarPin(d);
+    });
+    if (sel) {
+      var o = original(sel), m = metros(sel, o);
+      $('selTitulo').textContent = sel.c + ' · ' + sel.n;
+      $('selInfo').textContent = 'Zona ' + sel.z + ' · ' + sel.lat.toFixed(6) + ', ' + sel.lon.toFixed(6) + (m >= 1 ? ' · movida ' + m.toFixed(0) + ' m respecto de la original' : ' · en su posición original');
+      $('radio').disabled = false; $('radio').value = sel.r;
+      $('restaurar').disabled = !cambiada(sel);
+    }
+    $('resumen').textContent = cambiadas + ' de ' + datos.length + ' sedes con cambios. La lista incluye las 32, para reemplazar el catálogo completo.';
+    $('lista').value = 'codigo;nombre;latitud;longitud;radio_m;cambio\n' + datos.map(function (d) {
+      var o = original(d), m = metros(d, o);
+      return [d.c, d.n, d.lat.toFixed(6), d.lon.toFixed(6), d.r, cambiada(d) ? 'movida ' + m.toFixed(0) + ' m' + (d.r !== o.r ? ', radio antes ' + o.r : '') : 'sin cambio'].join(';');
+    }).join('\n');
+  }
+  function guardar() {
+    try { var g = {}; datos.forEach(function (d) { g[d.c] = { lat: d.lat, lon: d.lon, r: d.r }; }); localStorage.setItem(CLAVE, JSON.stringify(g)); } catch (e) { /* sin memoria local */ }
+  }
+  $('radio').addEventListener('change', function () {
+    if (!sel) return;
+    var r = Math.round(Number(this.value));
+    if (!isFinite(r) || r < 40 || r > 300) { this.value = sel.r; $('copiado').textContent = 'El radio debe estar entre 40 y 300 metros.'; return; }
+    sel.r = r; circulos[sel.c].setRadius(r); $('copiado').textContent = ''; refrescar(); guardar();
+  });
+  $('restaurar').addEventListener('click', function () {
+    if (!sel) return;
+    var o = original(sel); sel.lat = o.lat; sel.lon = o.lon; sel.r = o.r;
+    marcas[sel.c].setLatLng([o.lat, o.lon]); circulos[sel.c].setLatLng([o.lat, o.lon]); circulos[sel.c].setRadius(o.r);
+    refrescar(); guardar();
+  });
+  var pideConfirmar = false;
+  $('reiniciar').addEventListener('click', function () {
+    if (!pideConfirmar) { pideConfirmar = true; this.textContent = 'Toca otra vez para confirmar'; return; }
+    pideConfirmar = false; this.textContent = 'Deshacer todos mis cambios';
+    datos.forEach(function (d) { var o = original(d.c); d.lat = o.lat; d.lon = o.lon; d.r = o.r; marcas[d.c].setLatLng([o.lat, o.lon]); circulos[d.c].setLatLng([o.lat, o.lon]); circulos[d.c].setRadius(o.r); });
+    refrescar(); guardar();
+  });
+  $('copiar').addEventListener('click', function () {
+    var t = $('lista');
+    function listo() { $('copiado').textContent = 'Lista copiada. Pégala en el chat con Claude.'; }
+    function aMano() { t.focus(); t.select(); $('copiado').textContent = 'Selecciona el texto de abajo y cópialo con Ctrl + C.'; }
+    try { navigator.clipboard.writeText(t.value).then(listo, aMano); } catch (e) { aMano(); }
+  });
+  refrescar();
+})();
+</script>
+</body>
+</html>

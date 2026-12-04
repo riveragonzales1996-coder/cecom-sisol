@@ -60,6 +60,8 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 | D44 | **Descanseros:** personal sin sede fija que cubre los descansos en todas las sedes (10 al inicio). Se programan por día: lista de puestos libres y descansero asignado; un descansero no puede tener dos puestos el mismo día ni trabajar en su día libre. | Pedido del usuario. **Por confirmar:** con 140 agentes descansan unos 20 por día y 10 descanseros no alcanzan. |
 | D45 | Solo el ADMIN crea y edita usuarios (nombre, rol, zona) y personal (datos, tipo, sede, turno). Toda edición queda en bitácora. | Pedido del usuario. |
 | D46 | **App:** el agente ve sus días trabajados y sus horas (normales y extras) de la semana. | Pedido del usuario. |
+| D47 | **Geocercas movibles:** el ADMIN puede mover el centro de una geocerca (arrastrando el pin o con pasos de 5 m) y cambiar su radio. Exige motivo, guarda antes y después en el historial y permite restaurar la posición original. Los agentes nunca se mueven: el servidor recalcula quién queda dentro. | Pedido del usuario (2026-12-04). |
+| D48 | `herramientas/verificar_geocercas.html`: archivo para abrir en la PC con el mapa satelital de Esri, para corregir las coordenadas de las 32 sedes y devolver la lista. Es una herramienta de verificación, no parte del sistema. El sistema real usará la cuenta de Esri de SISOL (D2). | El prototipo no puede cargar mapas externos. |
 
 ## Estado
 - F1.0: aprobada (2026-12-03). Falta el documento «Listado de la página principal»: se construye solo el mínimo del prompt; lo demás va a OPCIONES_PENDIENTES.md.
