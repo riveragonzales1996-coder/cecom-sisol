@@ -54,6 +54,12 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 | D38 | **Programación semanal:** la base ve la de todo el personal y asigna turno y lugar de trabajo por día; el agente la ve en su app. Supervisor: solo la de su zona, sin editar. | Pedido del usuario. |
 | D39 | El ADMIN cambia el rol y la zona de cualquier usuario (por ejemplo, nombrar supervisores) y edita las responsabilidades de cada rol en la matriz. No puede cambiar su propio rol. | Pedido del usuario. |
 | D40 | **App Android del agente** (mockup aprobado como base de diseño): ingreso, consentimiento, reportar llegada, pulso nocturno, novedad, emergencia y «Mi semana». | Pedido del usuario. |
+| D41 | **Cambio de sede:** lo solicita el supervisor (o el operador) con un motivo breve y **lo autoriza el ADMIN**. Recién autorizado, el agente sale de su sede; su llegada la confirma el servidor. Si puede venir de otra zona es un parámetro editable de Configuración (por defecto, no). **Precisa D36.** | Pedido del usuario (2026-12-04). |
+| D42 | **Tareo de cambios de sede:** cada cambio registra día, hora de registro, agente, sede de salida y de destino, turno, motivo, quién solicitó, quién autorizó, hora y distancia de llegada, y estado. Tiene su propia exportación. | Pedido del usuario. |
+| D43 | **Programación:** cada día de un agente es diurno, nocturno, descanso o cambio de sede. El cambio de sede programado pide motivo y queda «por autorizar» si no lo registra el ADMIN. | Pedido del usuario. |
+| D44 | **Descanseros:** personal sin sede fija que cubre los descansos en todas las sedes (10 al inicio). Se programan por día: lista de puestos libres y descansero asignado; un descansero no puede tener dos puestos el mismo día ni trabajar en su día libre. | Pedido del usuario. **Por confirmar:** con 140 agentes descansan unos 20 por día y 10 descanseros no alcanzan. |
+| D45 | Solo el ADMIN crea y edita usuarios (nombre, rol, zona) y personal (datos, tipo, sede, turno). Toda edición queda en bitácora. | Pedido del usuario. |
+| D46 | **App:** el agente ve sus días trabajados y sus horas (normales y extras) de la semana. | Pedido del usuario. |
 
 ## Estado
 - F1.0: aprobada (2026-12-03). Falta el documento «Listado de la página principal»: se construye solo el mínimo del prompt; lo demás va a OPCIONES_PENDIENTES.md.
