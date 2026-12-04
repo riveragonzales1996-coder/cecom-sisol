@@ -41,8 +41,11 @@ INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa, turn
          '2026-12-04 12:00Z','2026-12-05 00:00Z' FROM agente a WHERE dni='40000001';
 INSERT INTO relevo (asignacion_id, sede_id, fecha_operativa, turno)
   SELECT id, sede_id, fecha_operativa, turno FROM asignacion;
+INSERT INTO lectura_ubicacion (uuid, agente_id, latitud, longitud, precision_m, hora_celular, hora_recepcion)
+  SELECT '11111111-1111-1111-1111-111111111111', id, -12.0265, -76.9182, 8, now() - interval '100 days', now() - interval '100 days'
+  FROM agente WHERE dni='40000001';
 INSERT INTO lectura_ubicacion (uuid, agente_id, latitud, longitud, precision_m, hora_celular)
-  SELECT '11111111-1111-1111-1111-111111111111', id, -12.0265, -76.9182, 8, now() FROM agente WHERE dni='40000001';
+  SELECT '22222222-2222-2222-2222-222222222222', id, -12.0265, -76.9182, 8, now() FROM agente WHERE dni='40000001';
 """
 
 U = "(SELECT id FROM usuario WHERE usuario='admin.prueba')"
@@ -125,8 +128,20 @@ PRUEBAS = [
 # --- Restricciones de negocio ---
 PRUEBAS += [
   ("geocerca: radio 39 m rechazado", "cecom_app", f"UPDATE sede SET radio_m=39 WHERE id={S01}", ("error", "radio_m")),
-  ("geocerca: radio 40 m aceptado", "cecom_app", f"UPDATE sede SET radio_m=40 WHERE id={S01}", ("ok", None)),
-  ("geocerca: radio 300 m aceptado", "cecom_app", f"UPDATE sede SET radio_m=300 WHERE id={S01}", ("ok", None)),
+  ("geocerca: radio 40 m aceptado (con su registro en el historial)", "cecom_app",
+   f"WITH h AS (INSERT INTO sede_geocerca_historial (sede_id,latitud_antes,longitud_antes,radio_antes,latitud_nueva,longitud_nueva,radio_nuevo,tipo,usuario_id) SELECT id,latitud,longitud,radio_m,latitud,longitud,40,'EDICION',{U} FROM sede WHERE id={S01} RETURNING 1) UPDATE sede SET radio_m=40 WHERE id={S01}", ("ok", None)),
+  ("geocerca: radio 300 m aceptado (con su registro en el historial)", "cecom_app",
+   f"WITH h AS (INSERT INTO sede_geocerca_historial (sede_id,latitud_antes,longitud_antes,radio_antes,latitud_nueva,longitud_nueva,radio_nuevo,tipo,usuario_id) SELECT id,latitud,longitud,radio_m,latitud,longitud,300,'EDICION',{U} FROM sede WHERE id={S01} RETURNING 1) UPDATE sede SET radio_m=300 WHERE id={S01}", ("ok", None)),
+  ("geocerca: cambiar el radio SIN registro en el historial rechazado", "cecom_app",
+   f"UPDATE sede SET radio_m=120 WHERE id={S01}", ("error", "GEOCERCA_SIN_HISTORIAL")),
+  ("geocerca: mover el pin SIN registro en el historial rechazado", "cecom_app",
+   f"UPDATE sede SET latitud=-12.03 WHERE id={S01}", ("error", "GEOCERCA_SIN_HISTORIAL")),
+  ("geocerca: un historial que no corresponde al cambio no sirve", "cecom_app",
+   f"WITH h AS (INSERT INTO sede_geocerca_historial (sede_id,latitud_antes,longitud_antes,radio_antes,latitud_nueva,longitud_nueva,radio_nuevo,tipo,usuario_id) "
+   f"SELECT id,latitud,longitud,radio_m,latitud,longitud,100,'EDICION',{U} FROM sede WHERE id={S01} RETURNING 1) "
+   f"UPDATE sede SET radio_m=250 WHERE id={S01}", ("error", "GEOCERCA_SIN_HISTORIAL")),
+  ("geocerca: editar otros datos de la sede no exige historial", "cecom_app",
+   f"UPDATE sede SET telefono='(01) 494-1101' WHERE id={S01}", ("ok", None)),
   ("geocerca: radio 301 m rechazado", "cecom_app", f"UPDATE sede SET radio_m=301 WHERE id={S01}", ("error", "radio_m")),
   ("usuario: hash que no es Argon2id rechazado", "cecom_app",
    "INSERT INTO usuario (usuario,nombre,rol_id,hash_clave) VALUES ('x.y','Nombre',2,'clave123')", ("error", "hash_clave")),
@@ -183,7 +198,7 @@ PRUEBAS += [
   ("horas extras: ni el dueño puede modificarlas", "cecom_owner", "UPDATE hora_extra SET horas=1", ("error", "SOLO_AGREGAR")),
   ("pulso: aceptado", "cecom_app",
    f"INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,ronda,hora_celular,lectura_id,aceptado) VALUES "
-   f"('22222222-2222-2222-2222-222222222222',{AG1},{S01},'2026-12-03','00:00',now(),(SELECT id FROM lectura_ubicacion LIMIT 1),true)", ("ok", None)),
+   f"('22222222-2222-2222-2222-222222222222',{AG1},{S01},'2026-12-03','00:00',now(),(SELECT id FROM lectura_ubicacion WHERE uuid='11111111-1111-1111-1111-111111111111'),true)", ("ok", None)),
   ("pulso: segundo aceptado de la misma ronda rechazado", "cecom_app",
    f"INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,ronda,hora_celular,aceptado) VALUES "
    f"('22222222-2222-2222-2222-222222222223',{AG1},{S01},'2026-12-03','00:00',now(),true)", ("error", "duplicate key")),
@@ -205,11 +220,11 @@ PRUEBAS += [
    ("error", "EXCEPCION_REQUERIDA")),
   ("excepción: con motivo escrito se registra", "cecom_app",
    f"INSERT INTO excepcion_relevo (relevo_id,motivo,operador_id,distancia_m,lectura_id) VALUES "
-   f"({REL2},'Agente en puerta lateral, confirmado por llamada',{U},95.4,(SELECT id FROM lectura_ubicacion LIMIT 1))",
+   f"({REL2},'Agente en puerta lateral, confirmado por llamada',{U},95.4,(SELECT id FROM lectura_ubicacion WHERE uuid='11111111-1111-1111-1111-111111111111'))",
    ("ok", None)),
   ("relevo: con excepción registrada sí se valida", "cecom_app",
    f"UPDATE relevo SET estado='VALIDADO_CON_EXCEPCION', validado_por={U}, validado_en=now(), "
-   f"lectura_id=(SELECT id FROM lectura_ubicacion LIMIT 1), distancia_m=95.4 WHERE id={REL2}",
+   f"lectura_id=(SELECT id FROM lectura_ubicacion WHERE uuid='11111111-1111-1111-1111-111111111111'), distancia_m=95.4 WHERE id={REL2}",
    ("ok", None)),
   ("priv: app no puede consumir números de la bitácora", "cecom_app",
    "SELECT nextval('bitacora_id_seq')", ("error", "permission denied")),
@@ -224,6 +239,91 @@ PRUEBAS += [
    f"SELECT distancia_m||'/'||coalesce(lectura_id::text,'sin-lectura') FROM excepcion_relevo WHERE relevo_id={REL2}",
    ("valor", "95.4/sin-lectura")),
   ("retención: otros cambios al pulso siguen prohibidos", "cecom_owner", "UPDATE pulso SET aceptado=false, motivo_rechazo='FUERA_GEOCERCA'", ("error", "SOLO_AGREGAR")),
+]
+
+# --- Candados de la revisión 3 (V6) ---
+RET = "(SELECT id FROM asignacion WHERE tipo='RETEN' AND zona_id=1)"
+PRUEBAS += [
+  ("retención: una lectura reciente NO se puede borrar", "cecom_app",
+   "DELETE FROM lectura_ubicacion WHERE uuid='22222222-2222-2222-2222-222222222222'", ("error", "RETENCION_VIGENTE")),
+  ("retención: borrado masivo de lecturas recientes rechazado", "cecom_app",
+   "DELETE FROM lectura_ubicacion", ("error", "RETENCION_VIGENTE")),
+  ("retención: la lectura reciente sigue ahí", "cecom_app",
+   "SELECT count(*) FROM lectura_ubicacion WHERE uuid='22222222-2222-2222-2222-222222222222'", ("valor", "1")),
+  ("usuario: SUPERVISOR sin zona rechazado", "cecom_app",
+   f"INSERT INTO usuario (usuario,nombre,rol_id,hash_clave) VALUES ('sup.sinzona','Supervisor Sin Zona',3,'{ARGON}')",
+   ("error", "usuario_supervisor_con_zona")),
+  ("usuario: SUPERVISOR con zona aceptado", "cecom_app",
+   f"INSERT INTO usuario (usuario,nombre,rol_id,zona_id,hash_clave) VALUES ('sup.norte','Supervisor Norte',3,1,'{ARGON}')", ("ok", None)),
+  ("usuario: quitarle la zona a un SUPERVISOR rechazado", "cecom_app",
+   "UPDATE usuario SET zona_id=NULL WHERE usuario='sup.norte'", ("error", "usuario_supervisor_con_zona")),
+  ("relevo: un relevo validado no vuelve a pendiente", "cecom_app",
+   f"UPDATE relevo SET estado='PENDIENTE', validado_por=NULL, validado_en=NULL WHERE id={REL2}", ("error", "RELEVO_NO_RETROCEDE")),
+  ("relevo: no se puede cambiar de sede (debe coincidir con su asignación)", "cecom_app",
+   f"UPDATE relevo SET sede_id=(SELECT id FROM sede WHERE codigo='S05') WHERE id={REL}", ("error", "RELEVO_INCOHERENTE")),
+  ("relevo: no se crea con turno distinto al de su asignación", "cecom_app",
+   f"WITH a AS (INSERT INTO asignacion (agente_id,tipo,sede_id,zona_id,fecha_operativa,turno,inicio,fin) "
+   f"VALUES ({AG2},'TITULAR',{S01},3,'2026-12-08','DIURNO','2026-12-08 12:00Z','2026-12-09 00:00Z') RETURNING id, sede_id) "
+   f"INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) SELECT id, sede_id, '2026-12-08','NOCTURNO' FROM a",
+   ("error", "RELEVO_INCOHERENTE")),
+  # Retén: preparación (zona Norte = 1; S05 COMAS es Norte; S01 ATE es Este)
+  ("retén: preparación (agente retén Norte y puesto en COMAS)", "cecom_app",
+   f"INSERT INTO agente (dni,nombres,apellidos,zona_id) VALUES ('40000003','Rosa','Reten',1), ('40000004','Juan','Titular',1); "
+   f"INSERT INTO asignacion (agente_id,tipo,zona_id,fecha_operativa,turno,inicio,fin) "
+   f"SELECT id,'RETEN',1,'2026-12-10','DIURNO','2026-12-10 12:00Z','2026-12-11 00:00Z' FROM agente WHERE dni='40000003'; "
+   f"INSERT INTO asignacion (agente_id,tipo,sede_id,zona_id,fecha_operativa,turno,inicio,fin) "
+   f"SELECT id,'TITULAR',(SELECT id FROM sede WHERE codigo='S05'),1,'2026-12-10','DIURNO','2026-12-10 12:00Z','2026-12-11 00:00Z' FROM agente WHERE dni='40000004'; "
+   f"INSERT INTO asignacion (agente_id,tipo,sede_id,zona_id,fecha_operativa,turno,inicio,fin) "
+   f"SELECT id,'TITULAR',{S01},3,'2026-12-10','DIURNO','2026-12-10 12:00Z','2026-12-11 00:00Z' FROM agente WHERE dni='40000001'; "
+   f"INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) "
+   f"SELECT id,sede_id,fecha_operativa,turno FROM asignacion WHERE fecha_operativa='2026-12-10' AND tipo='TITULAR'", ("ok", None)),
+  ("retén: despachar a una sede de OTRA zona rechazado", "cecom_app",
+   f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,asignacion_reten_id,creado_por) "
+   f"SELECT 'DESPACHO_RETEN', r.id, r.sede_id, r.fecha_operativa, r.turno, (SELECT id FROM agente WHERE dni='40000003'), {RET}, {U} "
+   f"FROM relevo r WHERE r.fecha_operativa='2026-12-10' AND r.sede_id={S01}", ("error", "RETEN_INVALIDO")),
+  ("retén: usar como retén a un titular rechazado", "cecom_app",
+   f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,asignacion_reten_id,creado_por) "
+   f"SELECT 'DESPACHO_RETEN', r.id, r.sede_id, r.fecha_operativa, r.turno, a.agente_id, a.id, {U} "
+   f"FROM relevo r JOIN asignacion a ON a.id=r.asignacion_id WHERE r.fecha_operativa='2026-12-10' AND r.sede_id<>{S01}", ("error", "RETEN_INVALIDO")),
+  ("retén: de la misma zona y turno, aceptado", "cecom_app",
+   f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,asignacion_reten_id,creado_por) "
+   f"SELECT 'DESPACHO_RETEN', r.id, r.sede_id, r.fecha_operativa, r.turno, (SELECT id FROM agente WHERE dni='40000003'), {RET}, {U} "
+   f"FROM relevo r WHERE r.fecha_operativa='2026-12-10' AND r.sede_id<>{S01}", ("ok", None)),
+  ("contingencia: sede distinta a la del puesto rechazada", "cecom_app",
+   f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por) "
+   f"SELECT 'DOBLE_TURNO', r.id, (SELECT id FROM sede WHERE codigo='S09'), r.fecha_operativa, r.turno, {AG2}, {U} "
+   f"FROM relevo r WHERE r.fecha_operativa='2026-12-10' AND r.sede_id={S01}", ("error", "CONTINGENCIA_INCOHERENTE")),
+  ("horas extras: a un agente distinto del que cubrió, rechazado", "cecom_app",
+   f"WITH c AS (INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por) "
+   f"SELECT 'DOBLE_TURNO', r.id, r.sede_id, r.fecha_operativa, r.turno, {AG2}, {U} "
+   f"FROM relevo r WHERE r.fecha_operativa='2026-12-10' AND r.sede_id={S01} RETURNING id) "
+   f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) "
+   f"SELECT (SELECT id FROM agente WHERE dni='40000004'),'2026-12-10','DIURNO',4,id,{U} FROM c", ("error", "HORA_EXTRA_INCOHERENTE")),
+  ("horas extras: por un despacho de retén (no es doble turno), rechazado", "cecom_app",
+   f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) "
+   f"SELECT agente_que_cubre_id, fecha_operativa, turno, 4, id, {U} FROM contingencia WHERE tipo='DESPACHO_RETEN'",
+   ("error", "HORA_EXTRA_INCOHERENTE")),
+  ("matriz: quitarle un permiso al ADMIN rechazado", "cecom_app",
+   "DELETE FROM rol_permiso WHERE rol_id=1 AND permiso_id=21", ("error", "MATRIZ_PROTEGIDA")),
+  ("matriz: dar un permiso de consola al AGENTE rechazado", "cecom_app",
+   "INSERT INTO rol_permiso VALUES (5,1,'TODO')", ("error", "MATRIZ_PROTEGIDA")),
+  ("matriz: dar a PANTALLA algo más que el televisor rechazado", "cecom_app",
+   "INSERT INTO rol_permiso VALUES (4,5,'TODO')", ("error", "MATRIZ_PROTEGIDA")),
+  ("matriz: SUPERVISOR con alcance de todas las zonas rechazado", "cecom_app",
+   "INSERT INTO rol_permiso VALUES (3,7,'TODO')", ("error", "MATRIZ_PROTEGIDA")),
+  ("matriz: el ADMIN sí puede dar y quitar un permiso al OPERADOR", "cecom_app",
+   "INSERT INTO rol_permiso VALUES (2,20,'TODO'); DELETE FROM rol_permiso WHERE rol_id=2 AND permiso_id=20", ("ok", None)),
+  ("config: radio por defecto de 5000 m rechazado", "cecom_app",
+   "UPDATE configuracion SET valor='5000' WHERE clave='geocerca.radio_defecto_m'", ("error", "CONFIG_INVALIDA")),
+  ("config: texto donde va un número rechazado", "cecom_app",
+   "UPDATE configuracion SET valor='diez' WHERE clave='pulso.tolerancia_min'", ("error", "CONFIG_INVALIDA")),
+  ("config: hora 25:00 rechazada", "cecom_app",
+   "UPDATE configuracion SET valor='25:00' WHERE clave='turno.diurno.inicio'", ("error", "CONFIG_INVALIDA")),
+  ("config: ampliar el máximo permitido rechazado", "cecom_app",
+   "UPDATE configuracion SET maximo=99999 WHERE clave='geocerca.radio_defecto_m'", ("error", "CONFIG_INVALIDA")),
+  ("config: valor dentro del rango aceptado", "cecom_app",
+   "UPDATE configuracion SET valor='100' WHERE clave='geocerca.radio_defecto_m'; "
+   "UPDATE configuracion SET valor='80' WHERE clave='geocerca.radio_defecto_m'", ("ok", None)),
 ]
 
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---

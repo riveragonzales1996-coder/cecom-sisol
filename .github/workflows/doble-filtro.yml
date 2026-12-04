@@ -29,7 +29,7 @@ jobs:
       PGPORT: "5432"
       PGPASSWORD: solo_para_ci
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Crear roles y migrar
         run: |
           psql -U postgres -d postgres -v owner_pass=o_ci -v app_pass=a_ci -v backup_pass=b_ci -f db/init/00_roles.sql
@@ -59,8 +59,8 @@ jobs:
     name: Filtro Java (compila, formatea, pruebas, análisis)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -84,13 +84,13 @@ jobs:
           fi
       - name: Guardar el formato pendiente
         if: always() && hashFiles('formato-pendiente.patch') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: formato-pendiente
           path: formato-pendiente.patch
       - name: Publicar resultados de pruebas
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: resultados-pruebas
           path: |
@@ -101,7 +101,7 @@ jobs:
     name: Filtro seguridad (secretos y dependencias)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # revisa TODO el historial, no solo el último cambio
       # Se ejecuta el programa directamente (no la acción): la acción fallaba en la primera subida
@@ -117,7 +117,39 @@ jobs:
           tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
           /tmp/gitleaks git --redact -v --exit-code 1 .
       - name: Dependencias con vulnerabilidades conocidas (OSV-Scanner)
-        uses: google/osv-scanner-action/osv-scanner-action@v2.0.2
+        uses: google/osv-scanner-action/osv-scanner-action@v2.7.1
         with:
           scan-args: |-
             --lockfile=pom.xml
+
+  imagen:
+    name: Filtro instalación (Docker, igual que la guía)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Hace lo mismo que el usuario en su PC (Guía, Parte D): crea el .env y enciende todo.
+      - name: Encender base de datos + sistema con docker compose
+        run: |
+          printf 'POSTGRES_SUPERUSUARIO_CLAVE=ci_super_1\nCECOM_DB_OWNER_CLAVE=ci_owner_1\nCECOM_DB_APP_CLAVE=ci_app_1\nCECOM_DB_BACKUP_CLAVE=ci_backup_1\nSPRING_PROFILES_ACTIVE=dev\n' > .env
+          docker compose up -d --build
+      - name: El sistema responde (salud UP) y está cerrado sin sesión (401)
+        run: |
+          esperar() {
+            for i in $(seq 1 60); do
+              curl -fsS http://127.0.0.1:8080/actuator/health 2>/dev/null | grep -q '"UP"' && return 0
+              sleep 3
+            done
+            return 1
+          }
+          esperar
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/hora)" = "401"
+          # La imagen no corre como administrador (root).
+          test "$(docker compose exec -T app id -u)" = "10001"
+          # Apagar y volver a encender (segundo día de uso): los usuarios de base ya existen.
+          docker compose down
+          docker compose up -d
+          esperar
+          echo "Instalación verificada"
+      - name: Registros si algo falló
+        if: failure()
+        run: docker compose logs --tail 120
