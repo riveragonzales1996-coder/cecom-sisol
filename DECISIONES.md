@@ -46,6 +46,8 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 | D30 | Ante reloj del celular desfasado, el sistema falla del lado seguro (falsa alarma, nunca falsa aceptación). En F2 la app enviará su «hora de envío» para calcular la edad real de cada lectura. | Doble filtro H9. **Por confirmar.** |
 | D31 | Un relevo validado o cubierto no vuelve a «pendiente». Si hubo un error, se corrige con un registro nuevo (como la bitácora). | Revisión 3 (R8). **Por confirmar.** |
 | D32 | Java 21 (soporte largo) fijo; no se salta de versión mayor automáticamente. | Revisión 3 (R11). |
+| D33 | **Control de tareo:** cada doble turno genera una fila de horas extras a nombre del agente saliente que cubre (1 a 12 h). Si el registro se anula en la bitácora, la fila queda «anulada» y no suma para planilla. Requiere un permiso nuevo «Ver control de tareo» y exportación propia. | Pedido del usuario (2026-12-04). |
+| D34 | El mockup aprobado define las pantallas de la consola: Sedes y relevos, Mapa, Pulso nocturno, Bitácora, Control de tareo, Parte diario, Modo televisor; y en Administración: Usuarios, Configuración, Permisos, Importar y exportar. | Pedido del usuario (2026-12-04). Reemplaza el límite de «4 pestañas». |
 
 ## Estado
 - F1.0: aprobada (2026-12-03). Falta el documento «Listado de la página principal»: se construye solo el mínimo del prompt; lo demás va a OPCIONES_PENDIENTES.md.
@@ -54,4 +56,5 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 - Instalación en la PC del usuario (Guía, Parte D): **en curso**, va en el paso 1 de 5 (Docker Desktop). Al retomar: preguntar si ve «Engine running».
 - Revisión 3 (2026-12-04): 11 hallazgos corregidos (2 altos), BD 116/116, 4 filtros en verde. Ver informe §G.
 - Mockup interactivo de la consola (datos ficticios): https://claude.ai/artifact/XUbugQDew62Vy1LxmrpkN1 — el usuario lo revisa y dicta cambios antes de construir las pantallas.
+- Mockup ampliado (2026-12-04): todas las pantallas de D34 funcionando con datos ficticios. Pendiente: mockup de la app Android del agente.
 - Siguiente: F1.2 (ingreso, sesiones, bloqueo por intentos, permisos por endpoint). Pendiente de respuesta: D30.
