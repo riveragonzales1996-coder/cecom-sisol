@@ -65,6 +65,9 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 | D49 | **Tareo de asistencia:** por persona (apellidos y nombres) y por día: hora de ingreso validada, descanso, falta, permiso, descanso médico, vacaciones, feriado y doble turno, con totales. La falta sale sola si había turno y no hubo ingreso; corregirla requiere el permiso «Corregir la asistencia» y queda en bitácora. | Pedido del usuario (2026-12-04). |
 | D50 | **Programación:** cada día puede ser diurno, nocturno, descanso, cambio de sede, permiso, descanso médico, vacaciones o feriado. Todo día sin trabajo deja el puesto libre para un descansero. | Pedido del usuario. Significado de «feriado» **por confirmar**. |
 | D51 | **Relevo de equipos en la app:** tras marcar ingreso, el agente marca lo que recibe: celular, linterna, radio, cuaderno de ocurrencias y Garret; responde si recibe arma y, si es sí, munición, correa y funda. Lo no marcado se avisa a la base como faltante. El arma es un dato informativo: la verificación SUCAMEC sigue fuera de alcance. | Pedido del usuario. |
+| D52 | **Feriados:** solo algunos agentes trabajan. En la programación cada uno queda como «feriado libre» o «feriado trabajado»; el trabajado **se paga doble** y el tareo lo cuenta aparte. **Precisa D50.** | Respuesta del usuario (2026-12-04). |
+| D53 | **Tareo mensual:** una columna por cada día del mes; apellidos y nombres completos; en cada día trabajado solo hora de ingreso, hora de salida y sede. Totales: trabajados, descansos, faltas, permisos, descansos médicos, vacaciones, feriados libres, feriados trabajados y dobles turnos. **Precisa D49.** | Pedido del usuario. |
+| D54 | El relevo de equipos en la app termina con un comentario opcional del agente. | Pedido del usuario. |
 
 ## Estado
 - F1.0: aprobada (2026-12-03). Falta el documento «Listado de la página principal»: se construye solo el mínimo del prompt; lo demás va a OPCIONES_PENDIENTES.md.
