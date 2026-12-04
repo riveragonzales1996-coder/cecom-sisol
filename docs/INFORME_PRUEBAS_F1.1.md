@@ -133,6 +133,6 @@ Entorno: espacio de trabajo de Claude, PostgreSQL 16.15 real, Java 21.0.13. Sin 
 | 3 | ✅ | ✅ | ✅ | Formato oficial aplicado (14 archivos; comparados sin comentarios ni espacios: **código idéntico**). El formato vuelve a bloquear: «Formato OK». BD 86/86, Java 44+6, sin secretos. |
 
 Hallazgos cerrados con esto: **H1 y H7 confirmados** (compilan y arrancan), **H8 cerrado** (formato aplicado).
-Hallazgo nuevo **H16 (Baja)**: el repositorio se llama `cecom-sisol.` (con punto final). Windows no admite carpetas que terminan en punto, lo que puede dar problemas al clonarlo con GitHub Desktop. Recomendación: renombrarlo a `cecom-sisol` en *Settings → General* (GitHub redirige el nombre anterior).
+Hallazgo nuevo **H16 (Baja)**: el repositorio se llama `cecom-sisol.` (con punto final). Windows no admite carpetas que terminan en punto, lo que puede dar problemas al clonarlo con GitHub Desktop. Recomendación: renombrarlo a `cecom-sisol`. **Cerrado:** renombrado el mismo día.
 
 **Veredicto F1.1: CERRADA.** Sigue sin estar lista para datos reales de personas (ver §D).

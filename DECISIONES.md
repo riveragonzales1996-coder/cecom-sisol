@@ -48,5 +48,6 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 ## Estado
 - F1.0: aprobada (2026-12-03). Falta el documento «Listado de la página principal»: se construye solo el mínimo del prompt; lo demás va a OPCIONES_PENDIENTES.md.
 - F1.1: **CERRADA (2026-12-03)**. GitHub Actions con los 3 filtros en verde: BD 86/86 + respaldo restaurado idéntico; Java 44 unitarias + 6 de arranque completo con PostgreSQL real, SpotBugs 0; gitleaks sin secretos en todo el historial; OSV-Scanner sin vulnerabilidades. Ver `docs/INFORME_PRUEBAS_F1.1.md` §F.
-- Repositorio: `riveragonzales1996-coder/cecom-sisol.` (privado; el nombre termina en punto, ver §F del informe).
+- Repositorio: `riveragonzales1996-coder/cecom-sisol` (privado). Renombrado el 2026-12-03 (antes terminaba en punto; H16 cerrado).
+- Instalación en la PC del usuario (Guía, Parte D): **en curso**, va en el paso 1 de 5 (Docker Desktop). Al retomar: preguntar si ve «Engine running».
 - Siguiente: F1.2 (ingreso, sesiones, bloqueo por intentos, permisos por endpoint). Pendiente de respuesta: D30.
