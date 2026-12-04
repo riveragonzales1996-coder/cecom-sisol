@@ -29,7 +29,7 @@ jobs:
       PGPORT: "5432"
       PGPASSWORD: solo_para_ci
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Crear roles y migrar
         run: |
           psql -U postgres -d postgres -v owner_pass=o_ci -v app_pass=a_ci -v backup_pass=b_ci -f db/init/00_roles.sql
@@ -59,7 +59,7 @@ jobs:
     name: Filtro Java (compila, formatea, pruebas, análisis)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -101,7 +101,7 @@ jobs:
     name: Filtro seguridad (secretos y dependencias)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # revisa TODO el historial, no solo el último cambio
       # Se ejecuta el programa directamente (no la acción): la acción fallaba en la primera subida
