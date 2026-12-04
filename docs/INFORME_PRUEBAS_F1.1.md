@@ -130,7 +130,7 @@ Entorno: espacio de trabajo de Claude, PostgreSQL 16.15 real, Java 21.0.13. Sin 
 |---|---|---|---|---|
 | 1 | ❌ | ✅ | ❌ | **Java en verde a la primera**: 44 unitarias + 6 de arranque con PostgreSQL real, SpotBugs 0. BD: 86/86, pero el respaldo falló porque la máquina de GitHub (Ubuntu 26.04) trae `pg_dump` más nuevo que el servidor 16 (`transaction_timeout`). Seguridad: la acción de gitleaks, en la primera subida, pidió el commit anterior al primero y **revisó 0 bytes**. |
 | 2 | ✅ | ✅ | ✅ | Respaldo con herramientas de PostgreSQL 16: restaurado idéntico. gitleaks directo (binario verificado por huella): 3 commits, 179 KB, **sin secretos**. OSV-Scanner: sin vulnerabilidades. |
-| 3 | ver GitHub | ver GitHub | ver GitHub | Formato oficial aplicado (14 archivos; comparados sin comentarios ni espacios: **código idéntico**). El formato vuelve a bloquear. |
+| 3 | ✅ | ✅ | ✅ | Formato oficial aplicado (14 archivos; comparados sin comentarios ni espacios: **código idéntico**). El formato vuelve a bloquear: «Formato OK». BD 86/86, Java 44+6, sin secretos. |
 
 Hallazgos cerrados con esto: **H1 y H7 confirmados** (compilan y arrancan), **H8 cerrado** (formato aplicado).
 Hallazgo nuevo **H16 (Baja)**: el repositorio se llama `cecom-sisol.` (con punto final). Windows no admite carpetas que terminan en punto, lo que puede dar problemas al clonarlo con GitHub Desktop. Recomendación: renombrarlo a `cecom-sisol` en *Settings → General* (GitHub redirige el nombre anterior).
