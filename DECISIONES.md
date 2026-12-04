@@ -68,6 +68,8 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 | D52 | **Feriados:** solo algunos agentes trabajan. En la programación cada uno queda como «feriado libre» o «feriado trabajado»; el trabajado **se paga doble** y el tareo lo cuenta aparte. **Precisa D50.** | Respuesta del usuario (2026-12-04). |
 | D53 | **Tareo mensual:** una columna por cada día del mes; apellidos y nombres completos; en cada día trabajado solo hora de ingreso, hora de salida y sede. Totales: trabajados, descansos, faltas, permisos, descansos médicos, vacaciones, feriados libres, feriados trabajados y dobles turnos. **Precisa D49.** | Pedido del usuario. |
 | D54 | El relevo de equipos en la app termina con un comentario opcional del agente. | Pedido del usuario. |
+| D55 | El descansero que cubre un puesto en feriado **cobra doble**, igual que un titular. Los descanseros llevan su propia fila en el tareo. | Respuesta del usuario (2026-12-04). |
+| D56 | La exportación del tareo de asistencia lleva **siempre a todo el personal** (los 140 agentes y los descanseros), con el mes completo: apellidos y nombres, DNI, tipo, sede, turno, cada día y los totales. La pantalla puede filtrar por sede; el Excel no. | Pedido del usuario. |
 
 ## Estado
 - F1.0: aprobada (2026-12-03). Falta el documento «Listado de la página principal»: se construye solo el mínimo del prompt; lo demás va a OPCIONES_PENDIENTES.md.
