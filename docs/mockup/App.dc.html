@@ -76,6 +76,36 @@ h1,h2{margin:0;font-family:'Space Grotesk',Inter,sans-serif}
   <sc-if value="{{verLlegada}}" hint-placeholder-val="{{ true }}">
   <button class="b" onClick="{{reportar}}" style="min-height: 64px; font-size: 18px">Reportar mi llegada al relevo</button>
   </sc-if>
+  <sc-if value="{{verAsist}}" hint-placeholder-val="{{ false }}">
+  <div class="tar" style="border: 2px solid #8a5200; background: #fdf0d5">
+    <strong style="font-size: 17px; color: #4a2c00">Tu servicio empieza en 2 horas</strong>
+    <span style="font-size: 14px; color: #4a2c00">Hoy, turno diurno de 07:00 a 19:00 en COMAS. Confirma ahora si vas a asistir, para que la base sepa con quién cuenta.</span>
+    <sc-if value="{{asistPregunta}}" hint-placeholder-val="{{ true }}">
+    <button class="b" onClick="{{asistSi}}" style="min-height: 64px; font-size: 18px">Sí, voy a asistir</button>
+    <button class="b2" onClick="{{asistNoIr}}" style="min-height: 56px">No podré ir</button>
+    </sc-if>
+    <sc-if value="{{asistForm}}" hint-placeholder-val="{{ false }}">
+    <label class="campo">¿Por qué no podrás ir?
+      <textarea class="in" value="{{asistMotivo}}" onChange="{{setAsistMotivo}}" maxlength="300" rows="3" style="min-height: 90px; resize: none"></textarea>
+    </label>
+    <sc-if value="{{error}}" hint-placeholder-val="{{ false }}"><div role="alert" style="background: #fde2e8; color: #8a1030; border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 600">{{error}}</div></sc-if>
+    <button class="b" onClick="{{asistEnviarNo}}">Avisar a la base que no iré</button>
+    <button class="b2" onClick="{{asistVolver}}">Volver</button>
+    </sc-if>
+    <button class="b2" onClick="{{sonar}}" style="min-height: 48px; font-size: 14px">Escuchar la alerta sonora</button>
+    <span style="font-size: 12px; color: #4a2c00">En el celular real la alerta suena sola a las 05:00, aunque la app esté cerrada, y se repite si no respondes.</span>
+  </div>
+  </sc-if>
+  <sc-if value="{{asistHecha}}" hint-placeholder-val="{{ false }}">
+  <button class="b2" onClick="{{asistCambiar}}">Cambiar mi respuesta</button>
+  </sc-if>
+  <sc-if value="{{verReporte}}" hint-placeholder-val="{{ false }}">
+  <div class="tar" style="border: 2px solid #8a5200; background: #fdf0d5">
+    <strong style="font-size: 16px; color: #4a2c00">Reporte de las 10:00</strong>
+    <span style="font-size: 14px; color: #4a2c00">Confirma que estás en tu puesto. Tienes hasta las 10:10.</span>
+    <button class="b" onClick="{{enviarReporte}}" style="min-height: 64px; font-size: 18px">Enviar mi reporte</button>
+  </div>
+  </sc-if>
   <sc-if value="{{verPulso}}" hint-placeholder-val="{{ false }}">
   <div class="tar" style="border: 2px solid #8a5200; background: #fdf0d5">
     <strong style="font-size: 16px; color: #4a2c00">Ronda de pulso de las 02:30</strong>
@@ -131,7 +161,7 @@ h1,h2{margin:0;font-family:'Space Grotesk',Inter,sans-serif}
   </div>
   </sc-if>
   <div class="tar">
-    <span style="font-size: 13px; color: #475569; font-weight: 600">Pulso nocturno</span>
+    <span style="font-size: 13px; color: #475569; font-weight: 600">Reportes del turno</span>
     <span style="font-size: 15px">{{pulsoInfo}}</span>
   </div>
   <p class="nota">La distancia a tu puesto la calcula el servidor con la ubicación real de tu celular. La app no puede cambiarla.</p>
@@ -247,21 +277,24 @@ h1,h2{margin:0;font-family:'Space Grotesk',Inter,sans-serif}
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"momento":{"editor":"enum","options":["Inicio del turno diurno · 06:56","Ronda de pulso nocturno · 02:31"],"default":"Inicio del turno diurno · 06:56","section":"Probar la app"},"ubicacion":{"editor":"enum","options":["Dentro de la geocerca (18 m)","Fuera de la geocerca (95 m)","Señal GPS débil (±85 m)"],"default":"Dentro de la geocerca (18 m)","section":"Probar la app"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"momento":{"editor":"enum","options":["2 horas antes del turno · 05:00","Inicio del turno diurno · 06:56","Reporte del turno diurno · 10:00","Ronda de pulso nocturno · 02:31"],"default":"Inicio del turno diurno · 06:56","section":"Probar la app"},"ubicacion":{"editor":"enum","options":["Dentro de la geocerca (18 m)","Fuera de la geocerca (95 m)","Señal GPS débil (±85 m)"],"default":"Dentro de la geocerca (18 m)","section":"Probar la app"},"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
-  get s() { return this.state && this.state.ok ? this.state : { ok: true, pantalla: 'ingreso', dni: '', clave: '', leido: false, error: '', resultado: null, llego: false, pulsoOk: false, texto: '', fotos: [], novedades: [], emergencia: false, eq: {}, arma: '', armaEq: {}, eqHecho: false, eqCom: '' }; }
+  get s() { return this.state && this.state.ok ? this.state : { ok: true, pantalla: 'ingreso', dni: '', clave: '', leido: false, error: '', resultado: null, llego: false, pulsoOk: false, texto: '', fotos: [], novedades: [], emergencia: false, eq: {}, arma: '', armaEq: {}, eqHecho: false, eqCom: '', asist: '', asistNo: false, asistMotivo: '', repOk: false }; }
   up(c) { this.setState(Object.assign({}, this.s, c)); }
   renderVals() {
     const s = this.s;
     const noche = (this.props.momento ?? '').indexOf('Ronda') === 0;
     const ubi = this.props.ubicacion ?? 'Dentro de la geocerca (18 m)';
     const caso = ubi.indexOf('Dentro') === 0 ? 'ok' : ubi.indexOf('Fuera') === 0 ? 'fuera' : 'debil';
-    const hora = noche ? '02:31' : '06:56';
+    const antes = (this.props.momento ?? '').indexOf('2 horas') === 0, rep = (this.props.momento ?? '').indexOf('Reporte') === 0;
+    const hora = noche ? '02:31' : antes ? '05:00' : rep ? '10:00' : '06:56';
+    const sonar = () => { try { const C = window.AudioContext || window.webkitAudioContext, ctx = new C(); [0, 0.35, 0.7].forEach((d) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; g.gain.value = 0.2; o.connect(g); g.connect(ctx.destination); o.start(ctx.currentTime + d); o.stop(ctx.currentTime + d + 0.22); }); } catch (e) { /* sin sonido en este visor */ } };
     const bien = 'background:#d6eaf8;color:#0b3d5c;border:1px solid #9cc7e6', mal = 'background:#fde2e8;color:#8a1030;border:1px solid #f0a8b8', duda = 'background:#fdf0d5;color:#4a2c00;border:1px solid #d9a441';
     const ir = (p) => () => this.up({ pantalla: p, error: '' });
     const enviar = (tipo) => () => {
-      if (caso === 'fuera') return this.up({ resultado: { titulo: tipo === 'pulso' ? 'Pulso rechazado' : 'No se pudo validar tu llegada', t: 'El servidor te ubica a 95 m del punto y la geocerca es de 80 m. Acércate a la sede e intenta de nuevo, o llama a la base.', css: mal } });
+      if (caso === 'fuera') return this.up({ resultado: { titulo: tipo === 'pulso' ? 'Pulso rechazado' : tipo === 'reporte' ? 'Reporte rechazado' : 'No se pudo validar tu llegada', t: 'El servidor te ubica a 95 m del punto y la geocerca es de 80 m. Acércate a la sede e intenta de nuevo, o llama a la base.', css: mal } });
       if (caso === 'debil') return this.up({ resultado: { titulo: 'Señal GPS débil', t: 'Tu ubicación tiene un margen de ±85 m y no sirve para validar. Sal a un lugar abierto, espera unos segundos e intenta de nuevo.', css: duda } });
+      if (tipo === 'reporte') return this.up({ repOk: true, resultado: { titulo: 'Reporte recibido a las 10:00', t: 'Estás a 18 m de tu punto. Próximo reporte: 13:00.', css: bien } });
       if (tipo === 'pulso') return this.up({ pulsoOk: true, resultado: { titulo: 'Pulso recibido a las 02:31', t: 'Estás a 18 m de tu punto. Próxima ronda: 05:00.', css: bien } });
       this.up({ llego: true, resultado: { titulo: 'Llegada registrada a las 06:56', t: 'Estás a 18 m de tu punto, dentro de la geocerca. La base validará tu relevo.', css: bien } });
     };
@@ -293,12 +326,19 @@ class Component extends DCLogic {
       aceptar: () => (this.s.leido ? this.up({ pantalla: 'inicio', consentido: true, error: '' }) : this.up({ error: 'Marca la casilla para confirmar que leíste el aviso.' })),
       noAceptar: () => this.up({ pantalla: 'ingreso', error: 'Sin tu consentimiento la app no puede registrar tu llegada ni tus pulsos. Habla con tu supervisor.', leido: false }),
       turnoSede: 'COMAS', turnoHoras: noche ? 'Nocturno · 19:00 a 07:00' : 'Diurno · 07:00 a 19:00',
-      estadoTxt: noche ? (s.pulsoOk ? 'Pulso de las 02:30 confirmado' : 'En turno · ubicación activa') : s.llego ? 'Llegada registrada · espera validación' : 'Ventana de relevo abierta (06:50 a 07:10)',
-      estadoCss: (noche ? s.pulsoOk : s.llego) ? bien : duda,
-      verLlegada: !noche && !s.llego, verPulso: noche && !s.pulsoOk, reportar: enviar('llegada'), pulso: enviar('pulso'),
+      estadoTxt: antes ? (s.asist === 'si' ? 'Asistencia confirmada' : s.asist === 'no' ? 'Avisaste que no irás' : 'Falta confirmar tu asistencia') : rep ? (s.repOk ? 'Reporte de las 10:00 enviado' : 'En turno · reporte de las 10:00 abierto') : noche ? (s.pulsoOk ? 'Pulso de las 02:30 confirmado' : 'En turno · ubicación activa') : s.llego ? 'Llegada registrada · espera validación' : 'Ventana de relevo abierta (06:50 a 07:10)',
+      estadoCss: (antes ? s.asist === 'si' : rep ? s.repOk : noche ? s.pulsoOk : s.llego) ? bien : antes && s.asist === 'no' ? mal : duda,
+      verLlegada: !noche && !antes && !rep && !s.llego, verPulso: noche && !s.pulsoOk,
+      verReporte: rep && !s.repOk, enviarReporte: enviar('reporte'),
+      verAsist: antes && !s.asist, asistPregunta: antes && !s.asist && !s.asistNo, asistForm: antes && !s.asist && s.asistNo, asistHecha: antes && !!s.asist, sonar: sonar,
+      asistSi: () => this.up({ asist: 'si', asistNo: false, error: '', resultado: { titulo: 'Asistencia confirmada a las 05:00', t: 'La base ya sabe que vas a tu servicio de las 07:00 en COMAS. Recuerda reportar tu llegada entre las 06:50 y las 07:10.', css: bien } }),
+      asistNoIr: () => this.up({ asistNo: true, error: '' }), asistVolver: () => this.up({ asistNo: false, error: '' }),
+      asistMotivo: s.asistMotivo, setAsistMotivo: (e) => this.up({ asistMotivo: e.target.value }),
+      asistEnviarNo: () => { if ((this.s.asistMotivo || '').trim().length < 5) return this.up({ error: 'Escribe el motivo en unas palabras.' }); this.up({ asist: 'no', asistNo: false, error: '', resultado: { titulo: 'Aviso enviado a las 05:00', t: 'La base ya sabe que no irás y buscará quién cubra tu puesto. Esto no reemplaza el permiso: coordina con tu supervisor.', css: duda } }); },
+      asistCambiar: () => this.up({ asist: '', asistNo: false, resultado: null }), reportar: enviar('llegada'), pulso: enviar('pulso'),
       resultado: s.resultado ? s.resultado.t : '', resTitulo: s.resultado ? s.resultado.titulo : '', resCss: s.resultado ? s.resultado.css : '',
-      pulsoInfo: noche ? (s.pulsoOk ? 'Ronda 02:30 cumplida. Siguiente: 05:00.' : 'Ronda 02:30 abierta ahora. Si pasan 10 minutos sin tu pulso, suena la alarma en la base.') : 'Solo en turno nocturno: rondas a las 00:00, 02:30 y 05:00. La app te avisa con sonido.',
-      verEquipos: !noche && s.llego && !s.eqHecho, equiposHechos: !noche && s.llego && s.eqHecho,
+      pulsoInfo: rep ? (s.repOk ? 'Reporte de las 10:00 cumplido. Siguiente: 13:00.' : 'Reporte de las 10:00 abierto ahora. Si pasan 10 minutos sin enviarlo, suena la alarma en la base.') : noche ? (s.pulsoOk ? 'Ronda 02:30 cumplida. Siguiente: 05:00.' : 'Ronda 02:30 abierta ahora. Si pasan 10 minutos sin tu pulso, suena la alarma en la base.') : 'Todos los agentes se reportan. Turno diurno: 10:00, 13:00 y 16:00. Turno nocturno: 21:30, 00:00, 02:30 y 05:00. Los horarios los define el administrador y la app te avisa con sonido. Dos horas antes de tu turno te pedirá confirmar si vas a asistir.',
+      verEquipos: !noche && !antes && !rep && s.llego && !s.eqHecho, equiposHechos: !noche && !antes && !rep && s.llego && s.eqHecho,
       equipos: casillas(EQ, 'eq'), armaItems: casillas(ARMA, 'armaEq'),
       armaEsSi: s.arma === 'si', armaEsNo: s.arma === 'no', armaSiCss: eleccion(s.arma === 'si'), armaNoCss: eleccion(s.arma === 'no'),
       armaSi: () => this.up({ arma: 'si', error: '' }), armaNo: () => this.up({ arma: 'no', armaEq: {}, error: '' }),
