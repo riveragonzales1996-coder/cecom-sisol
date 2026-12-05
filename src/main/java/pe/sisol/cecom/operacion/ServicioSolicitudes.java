@@ -60,6 +60,10 @@ public class ServicioSolicitudes {
       throw ErrorDeNegocio.conflicto(
           "Este puesto ya tiene una solicitud pendiente: espera la decisión o retírala.");
     }
+    if (repo.cambioEnCamino(relevoId).isPresent()) {
+      throw ErrorDeNegocio.conflicto(
+          "Ya hay un cambio de sede autorizado hacia este puesto: confirma su llegada.");
+    }
   }
 
   // ------------------------------------------------------------------ pedir

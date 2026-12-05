@@ -260,8 +260,8 @@ public class OperacionRepositorio {
               LEFT JOIN agente cag ON cag.id = co.agente_que_cubre_id
               LEFT JOIN LATERAL (
                 SELECT sd.nombre FROM solicitud y JOIN sede sd ON sd.id = y.sede_id
-                 WHERE y.relevo_origen_id = r.id AND y.tipo = 'CAMBIO_SEDE'
-                   AND y.estado = 'AUTORIZADA' LIMIT 1) ap ON true
+                 WHERE y.relevo_origen_id = r.id AND y.estado = 'AUTORIZADA'
+                   AND cambio_vigente(y) LIMIT 1) ap ON true
               LEFT JOIN excepcion_relevo ex ON ex.relevo_id = r.id
              WHERE r.fecha_operativa = :f AND r.turno = :t
                AND (CAST(:z AS smallint) IS NULL OR s.zona_id = CAST(:z AS smallint))
@@ -786,6 +786,7 @@ public class OperacionRepositorio {
                   FROM solicitud x JOIN sede s ON s.id = x.sede_id
                  WHERE x.agente_id = :a AND x.estado = 'AUTORIZADA'
                    AND x.fecha_operativa = :f AND x.turno = :t
+                   AND (x.tipo = 'DOBLE_TURNO' OR cambio_vigente(x))
                  ORDER BY x.id DESC LIMIT 1
                 """)
             .param("a", agenteId)
@@ -904,6 +905,26 @@ public class OperacionRepositorio {
         .param("p", BigDecimal.valueOf(precisionM).setScale(1, java.math.RoundingMode.HALF_UP))
         .param("b", bateria, Types.SMALLINT)
         .param("c", fueraConsecutivas)
+        .update();
+  }
+
+  /**
+   * Registra que una persona consultó datos de ubicación (regla 8). Para no llenar el registro con
+   * cada actualización automática de la pantalla, se anota una vez cada 30 minutos por persona y
+   * recurso.
+   */
+  public void registrarAccesoUbicacion(long usuarioId, String recurso, Short zonaId) {
+    jdbc.sql(
+            """
+            INSERT INTO acceso_ubicacion_log (usuario_id, recurso, zona_id)
+            SELECT :u, :r, :z
+             WHERE NOT EXISTS (SELECT 1 FROM acceso_ubicacion_log
+                                WHERE usuario_id = :u AND recurso = :r
+                                  AND hora > now() - interval '30 minutes')
+            """)
+        .param("u", usuarioId)
+        .param("r", recurso)
+        .param("z", zonaId, Types.SMALLINT)
         .update();
   }
 

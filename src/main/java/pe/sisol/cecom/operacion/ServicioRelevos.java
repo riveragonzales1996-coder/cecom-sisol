@@ -35,6 +35,30 @@ public class ServicioRelevos {
     this.bitacora = bitacora;
   }
 
+  /**
+   * Si el puesto tenía un cambio de sede autorizado y el agente aún no llegaba, al cubrirse de otra
+   * forma ese agente vuelve a su sede. Queda en la bitácora de las dos sedes.
+   */
+  private String devolverCambioEnCamino(
+      UsuarioActual quien, OperacionRepositorio.Relevo r, OperacionRepositorio.Solicitud c) {
+    if (c == null) {
+      return "";
+    }
+    Map<String, String> d =
+        detalle(
+            "solicitud",
+            String.valueOf(c.id()),
+            "agente",
+            c.agente(),
+            "vuelve_a",
+            c.sedeOrigen(),
+            "motivo",
+            "El puesto de destino se cubrió antes de que llegara");
+    bitacora.deUsuario(quien, r.sedeId(), "CAMBIO_SEDE_SIN_LLEGADA", d);
+    bitacora.deUsuario(quien, c.sedeOrigenId(), "CAMBIO_SEDE_SIN_LLEGADA", d);
+    return " " + c.agente() + " ya no viene: vuelve a " + c.sedeOrigen() + ".";
+  }
+
   static Map<String, String> detalle(String... claveValor) {
     Map<String, String> m = new LinkedHashMap<>();
     for (int i = 0; i + 1 < claveValor.length; i += 2) {
@@ -59,6 +83,7 @@ public class ServicioRelevos {
               + r.radioM()
               + " m. Solo se valida con una excepción y un motivo escrito.");
     }
+    OperacionRepositorio.Solicitud enCamino = repo.cambioEnCamino(r.id()).orElse(null);
     puestos.cerrar(r, "VALIDADO", l.id(), d, fase, quien);
     bitacora.deUsuario(
         quien,
@@ -72,7 +97,12 @@ public class ServicioRelevos {
             "fase",
             String.valueOf(Puestos.numero(fase))));
     repo.dejarSinEfecto(r.id(), quien.id());
-    return "Relevo validado: " + r.titular() + " a " + Puestos.metros(d) + " del punto.";
+    return "Relevo validado: "
+        + r.titular()
+        + " a "
+        + Puestos.metros(d)
+        + " del punto."
+        + devolverCambioEnCamino(quien, r, enCamino);
   }
 
   @Transactional
@@ -89,6 +119,7 @@ public class ServicioRelevos {
       throw ErrorDeNegocio.conflicto(
           r.titular() + " está dentro de la geocerca: valida el relevo normalmente.");
     }
+    OperacionRepositorio.Solicitud enCamino = repo.cambioEnCamino(r.id()).orElse(null);
     repo.registrarExcepcion(r.id(), motivo, quien.id(), d, l.id());
     puestos.cerrar(r, "VALIDADO_CON_EXCEPCION", l.id(), d, fase, quien);
     bitacora.deUsuario(
@@ -109,7 +140,8 @@ public class ServicioRelevos {
         + r.titular()
         + " a "
         + Puestos.metros(d)
-        + ". El motivo quedó en la bitácora.";
+        + ". El motivo quedó en la bitácora."
+        + devolverCambioEnCamino(quien, r, enCamino);
   }
 
   @Transactional
@@ -141,9 +173,15 @@ public class ServicioRelevos {
     if (repo.marcarRetenDespachado(reten.id(), r.sedeId()) != 1) {
       throw ErrorDeNegocio.conflicto("Ese retén acaba de salir a otra sede. Elige otro.");
     }
+    OperacionRepositorio.Solicitud enCamino = repo.cambioEnCamino(r.id()).orElse(null);
     puestos.cerrar(r, "CUBIERTO_RETEN", null, null, puestos.fase(r), quien);
     repo.dejarSinEfecto(r.id(), quien.id());
-    return "Retén " + reten.agente() + " enviado al puesto de " + r.titular() + ".";
+    return "Retén "
+        + reten.agente()
+        + " enviado al puesto de "
+        + r.titular()
+        + "."
+        + devolverCambioEnCamino(quien, r, enCamino);
   }
 
   @Transactional

@@ -6,7 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import pe.sisol.cecom.dominio.EstadoGps;
+import pe.sisol.cecom.acceso.ErrorDeNegocio;
 import pe.sisol.cecom.dominio.Geo;
 import pe.sisol.cecom.dominio.ReglasGps;
 import pe.sisol.cecom.dominio.Turnos;
@@ -68,45 +68,40 @@ public class ServicioUbicacion {
     Instant recepcion = reloj.instant();
     ReglasGps reglas = new ReglasGps(repo.parametrosGps());
     Optional<OperacionRepositorio.Objetivo> objetivo = objetivo(agenteId, horaCelular);
-    ReglasGps.Resultado r = null;
-    if (objetivo.isPresent()) {
-      OperacionRepositorio.Objetivo g = objetivo.get();
-      ReglasGps.Lectura anterior =
-          repo.anteriorConfiable(agenteId, horaCelular)
-              .map(
-                  a ->
-                      new ReglasGps.Lectura(
-                          a.latitud(), a.longitud(), a.precisionM(), a.horaCelular()))
-              .orElse(null);
-      r =
-          reglas.clasificar(
-              new ReglasGps.Geocerca(g.latitud(), g.longitud(), g.radioM()),
-              new ReglasGps.Lectura(latitud, longitud, precisionM, horaCelular),
-              anterior,
-              recepcion);
+    if (objetivo.isEmpty()) {
+      // Regla 8 (Ley 29733): solo se rastrea durante el turno asignado. Fuera de él, nada se guarda.
+      throw ErrorDeNegocio.conflicto(
+          "El agente no tiene un turno asignado a esa hora: la ubicación no se guarda.");
     }
+    OperacionRepositorio.Objetivo g = objetivo.get();
+    ReglasGps.Lectura anterior =
+        repo.anteriorConfiable(agenteId, horaCelular)
+            .map(a -> new ReglasGps.Lectura(a.latitud(), a.longitud(), a.precisionM(), a.horaCelular()))
+            .orElse(null);
+    ReglasGps.Resultado r =
+        reglas.clasificar(
+            new ReglasGps.Geocerca(g.latitud(), g.longitud(), g.radioM()),
+            new ReglasGps.Lectura(latitud, longitud, precisionM, horaCelular),
+            anterior,
+            recepcion);
     Optional<Long> id =
         repo.guardarLectura(
             uuid, agenteId, latitud, longitud, precisionM, bateria, horaCelular, r, origen);
     if (id.isEmpty()) {
       return Optional.empty(); // el mismo envío ya había llegado: no se duplica
     }
-    int fuera = r == null ? 0 : reglas.actualizarContadorFuera(repo.fueraConsecutivas(agenteId), r);
+    int fuera = reglas.actualizarContadorFuera(repo.fueraConsecutivas(agenteId), r);
     repo.actualizarEstadoAgente(
         agenteId,
         id.get(),
         horaCelular,
-        r == null ? EstadoGps.SIN_SENAL.name() : r.estado().name(),
-        r == null ? null : r.distanciaM(),
+        r.estado().name(),
+        r.distanciaM(),
         precisionM,
         bateria,
         fuera);
     return Optional.of(
         new Registro(
-            id.get(),
-            objetivo.map(OperacionRepositorio.Objetivo::sedeNombre).orElse(null),
-            r == null ? null : r.distanciaM(),
-            r == null ? null : r.estado().name(),
-            r != null && r.confiable()));
+            id.get(), g.sedeNombre(), r.distanciaM(), r.estado().name(), r.confiable()));
   }
 }

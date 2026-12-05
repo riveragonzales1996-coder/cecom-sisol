@@ -105,8 +105,12 @@ public class ServicioTablero {
     repo.crearRelevosDelTurno(t.fechaOperativa(), turno);
     Turnos.Fase fase = turnos.fase(t, ahora);
     boolean conUbicacion = quien.puede("TELEMETRIA_VER");
-    ReglasGps reglas = new ReglasGps(repo.parametrosGps());
-    double factor = repo.parametrosGps().factorTransito();
+    if (conUbicacion) {
+      repo.registrarAccesoUbicacion(quien.id(), "TABLERO_TELEMETRIA", quien.zonaLimitada());
+    }
+    ReglasGps.Parametros parametros = repo.parametrosGps();
+    ReglasGps reglas = new ReglasGps(parametros);
+    double factor = parametros.factorTransito();
 
     Map<Short, List<PuestoVista>> porSede = new LinkedHashMap<>();
     for (OperacionRepositorio.FilaPuesto f :

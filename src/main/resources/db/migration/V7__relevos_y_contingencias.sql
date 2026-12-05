@@ -102,16 +102,27 @@ LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
      WHERE u.id = p_usuario AND u.estado = 'ACTIVO' AND p.codigo = p_permiso)
 $$;
 
+-- ¿El agente de este cambio de sede está fuera de su sede de origen? Sí mientras la solicitud está
+-- pendiente o autorizada, SALVO que el puesto de destino se haya cubierto de otra forma antes de
+-- que llegara (por ejemplo, llegó su titular): entonces vuelve a su sede.
+CREATE FUNCTION cambio_vigente(s solicitud) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+  SELECT s.tipo = 'CAMBIO_SEDE'
+     AND (s.estado = 'PENDIENTE'
+          OR (s.estado = 'AUTORIZADA'
+              AND (s.llegada_en IS NOT NULL
+                   OR (SELECT d.estado FROM relevo d WHERE d.id = s.relevo_id) = 'PENDIENTE')))
+$$;
+
 -- Agentes de una sede que siguen "en su puesto" en un turno, sin contar al puesto indicado ni a
--- quienes salieron por un cambio de sede autorizado.
+-- quienes salieron (o van a salir) por un cambio de sede.
 CREATE FUNCTION agentes_que_quedan(p_sede smallint, p_fecha date, p_turno text, p_excepto bigint)
 RETURNS integer LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
   SELECT count(*)::integer FROM relevo r
    WHERE r.sede_id = p_sede AND r.fecha_operativa = p_fecha AND r.turno = p_turno
      AND r.id <> p_excepto AND r.estado IN ('VALIDADO','VALIDADO_CON_EXCEPCION')
      AND NOT EXISTS (SELECT 1 FROM solicitud s
-                      WHERE s.relevo_origen_id = r.id AND s.tipo = 'CAMBIO_SEDE'
-                        AND s.estado IN ('PENDIENTE','AUTORIZADA'))
+                      WHERE s.relevo_origen_id = r.id AND cambio_vigente(s))
 $$;
 
 CREATE FUNCTION solicitud_reglas() RETURNS trigger
@@ -189,7 +200,9 @@ BEGIN
         RAISE EXCEPTION 'CAMBIO_SEDE_INVALIDO: solo sale un agente que ya validó su relevo'
           USING ERRCODE = 'check_violation';
       END IF;
-      SELECT zona_id INTO zona_origen FROM sede WHERE id = ro.sede_id;
+      -- Candado sobre la sede de origen: si dos personas piden a la vez sacar agentes de la misma
+      -- sede, la segunda espera a la primera y cuenta con su solicitud ya guardada.
+      SELECT zona_id INTO zona_origen FROM sede WHERE id = ro.sede_id FOR UPDATE;
       IF zona_origen <> NEW.zona_id AND coalesce(
            (SELECT valor::integer FROM configuracion WHERE clave = 'cambio_sede.otra_zona'), 0) <> 1 THEN
         RAISE EXCEPTION 'CAMBIO_SEDE_INVALIDO: no se permiten cambios de sede entre zonas'
@@ -286,6 +299,7 @@ BEGIN
     END IF;
     IF NEW.tipo = 'CAMBIO_SEDE' THEN
       SELECT * INTO ro FROM relevo WHERE id = NEW.relevo_origen_id;
+      PERFORM 1 FROM sede WHERE id = ro.sede_id FOR UPDATE;
       IF ro.estado NOT IN ('VALIDADO','VALIDADO_CON_EXCEPCION') THEN
         RAISE EXCEPTION 'CAMBIO_SEDE_INVALIDO: el agente ya no está validado en su sede' USING ERRCODE = 'check_violation';
       END IF;
@@ -373,11 +387,13 @@ GRANT USAGE ON SEQUENCE solicitud_id_seq TO cecom_app;
 GRANT SELECT ON solicitud TO cecom_backup;
 GRANT SELECT ON SEQUENCE solicitud_id_seq TO cecom_backup;
 
-REVOKE ALL ON FUNCTION tiene_permiso(bigint, text), agentes_que_quedan(smallint, date, text, bigint),
+REVOKE ALL ON FUNCTION tiene_permiso(bigint, text), cambio_vigente(solicitud),
+  agentes_que_quedan(smallint, date, text, bigint),
   solicitud_reglas(), relevo_cobertura_requerida(), contingencia_con_autorizacion(),
   hora_extra_segun_autorizacion()
 FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION tiene_permiso(bigint, text), agentes_que_quedan(smallint, date, text, bigint),
+GRANT EXECUTE ON FUNCTION tiene_permiso(bigint, text), cambio_vigente(solicitud),
+  agentes_que_quedan(smallint, date, text, bigint),
   solicitud_reglas(), relevo_cobertura_requerida(), contingencia_con_autorizacion(),
   hora_extra_segun_autorizacion()
 TO cecom_app;

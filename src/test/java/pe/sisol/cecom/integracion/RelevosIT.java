@@ -660,4 +660,84 @@ class RelevosIT extends ConBaseDeDatos {
     Respuesta integra = leer(op, "/api/v1/bitacora/integridad");
     assertThat(integra.<Boolean>json("$.integra")).isTrue();
   }
+  @Test
+  @DisplayName("Si el titular llega antes que el agente en cambio de sede, ese agente vuelve a su sede")
+  void titularLlegaAntesQueElApoyo() throws Exception {
+    Puesto destino = puesto("S15");
+    Puesto o1 = puesto("S14");
+    Puesto o2 = puesto("S14");
+    Cookie op = sesion("OPERADOR", null);
+    Cookie admin = sesion("ADMIN", null);
+    lectura(o1.agente(), "S14", 10, 8);
+    lectura(o2.agente(), "S14", 10, 8);
+    assertThat(enviar(op, "/api/v1/relevos/" + o1.relevo() + "/validar", null).estado())
+        .isEqualTo(200);
+    assertThat(enviar(op, "/api/v1/relevos/" + o2.relevo() + "/validar", null).estado())
+        .isEqualTo(200);
+    Respuesta r =
+        enviar(
+            op,
+            "/api/v1/relevos/" + destino.relevo() + "/cambio-sede",
+            "{\"relevoOrigenId\":" + o1.relevo() + ",\"motivo\":\"Titular no contesta su celular\"}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    long sol = ultimaSolicitud(destino.relevo());
+    assertThat(enviar(admin, "/api/v1/solicitudes/" + sol + "/autorizar", null).estado())
+        .isEqualTo(200);
+    // Con el cambio en camino no se pide otra cobertura para el mismo puesto.
+    long saliente = agente("S15");
+    asignar(saliente, "TITULAR", "S15", "CENTRO", Turnos.anterior(turno()));
+    r =
+        enviar(
+            op,
+            "/api/v1/relevos/" + destino.relevo() + "/doble-turno",
+            "{\"agenteId\":" + saliente + ",\"horas\":4}");
+    assertThat(r.estado()).isEqualTo(409);
+    assertThat(r.cuerpo()).contains("cambio de sede autorizado");
+    // Llega el titular: se valida y el agente en camino vuelve a su sede.
+    lectura(destino.agente(), "S15", 15, 8);
+    r = enviar(op, "/api/v1/relevos/" + destino.relevo() + "/validar", null);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(r.cuerpo()).contains("ya no viene");
+    assertThat(estadoRelevo(destino.relevo())).isEqualTo("VALIDADO");
+    List<String> enApoyo =
+        leer(op, "/api/v1/tablero").json("$.sedes[?(@.codigo=='S14')].puestos[*].enApoyoA");
+    assertThat(enApoyo).containsOnlyNulls();
+    assertThat(
+            contar(
+                "SELECT count(*) FROM bitacora WHERE accion = 'CAMBIO_SEDE_SIN_LLEGADA' AND"
+                    + " detalle->>'solicitud' = CAST(:id AS text)",
+                sol))
+        .isEqualTo(2L);
+  }
+
+  @Test
+  @DisplayName("Fuera de su turno no se guarda la ubicación del agente (Ley 29733)")
+  void sinTurnoNoSeRastrea() {
+    long libre = agente("S20");
+    org.junit.jupiter.api.Assertions.assertThrows(
+        pe.sisol.cecom.acceso.ErrorDeNegocio.class, () -> lectura(libre, "S20", 10, 8));
+    assertThat(contar("SELECT count(*) FROM lectura_ubicacion WHERE agente_id = :id", libre))
+        .isZero();
+  }
+
+  @Test
+  @DisplayName("Ver distancias en el tablero queda registrado (quién consultó ubicaciones)")
+  void accesoAUbicacionRegistrado() throws Exception {
+    Cookie op = sesion("OPERADOR", null);
+    assertThat(leer(op, "/api/v1/tablero").estado()).isEqualTo(200);
+    assertThat(leer(op, "/api/v1/tablero").estado()).isEqualTo(200);
+    long usuario =
+        jdbc.sql(
+                "SELECT max(u.id) FROM usuario u JOIN rol r ON r.id = u.rol_id"
+                    + " WHERE r.codigo = 'OPERADOR'")
+            .query(Long.class)
+            .single();
+    // Una sola anotación aunque la pantalla se actualice varias veces.
+    assertThat(
+            contar(
+                "SELECT count(*) FROM acceso_ubicacion_log WHERE usuario_id = :id"
+                    + " AND recurso = 'TABLERO_TELEMETRIA'",
+                usuario))
+        .isEqualTo(1L);
+  }
 }
