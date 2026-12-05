@@ -48,7 +48,8 @@ Reglas de una clave propia:
 ## 4. La pantalla principal
 
 - **Arriba** se ve la hora del servidor en Lima, el turno en curso, tu usuario y tu rol.
-- **Menú:** «Inicio», «Usuarios» (solo si eres administrador) y «Mi clave».
+- **Menú:** «Inicio», «Sedes y relevos», «Solicitudes», «Bitácora», «Usuarios» (solo el administrador), «Simulador» (solo en la PC de pruebas) y «Mi clave». Cada persona ve solo lo que su rol permite.
+- Al entrar se abre **Sedes y relevos**.
 - **Salir:** cierra tu sesión. Úsalo siempre al terminar, sobre todo en una computadora compartida.
 
 La sesión se cierra sola a los **15 minutos sin uso**. Si pasa, el sistema te devuelve a la pantalla de ingreso.
@@ -117,7 +118,40 @@ Para quien ya no trabajará con el sistema. No podrá ingresar nunca más con es
 | Bloqueado | Lo bloqueó un administrador |
 | De baja | Cuenta cerrada; se conserva solo como historial |
 
-## 7. Reglas de seguridad que conviene conocer
+## 7. Sedes y relevos
+
+Cada tarjeta es una sede del turno. El estado va escrito (no solo con color):
+
+| Estado | Qué significa |
+|---|---|
+| **Cubierta** | Todos sus puestos ya tienen a su agente (validado o cubierto) |
+| **Parcial** | Algunos puestos listos, otros no (antes de los +21 minutos) |
+| **Pendiente** | Ningún puesto listo todavía (antes de los +21 minutos) |
+| **Sin relevo** | Pasaron 21 minutos del inicio del turno y falta al menos un puesto |
+
+Arriba ves el turno, la **fase** (1 normal hasta +10 min, 2 ámbar hasta +20, 3 sin relevo desde +21) y la hora del servidor. La pantalla se actualiza sola cada 20 segundos. Puedes filtrar por zona o ver otro turno con su fecha.
+
+Pulsa una sede para ver sus puestos. En cada puesto:
+
+- **Validar relevo** (operador): el servidor toma la última ubicación del celular del agente (de los últimos 5 minutos y con buena precisión) y mide la distancia al punto de la sede. Si está dentro de la geocerca, queda validado. Si no, te dice a cuántos metros está.
+- **Excepción con motivo** (operador): solo si el agente está fuera de la geocerca. Escribe por qué validas igual (mínimo 10 letras). Queda en la bitácora.
+- **Pedir doble turno** (operador): elige al agente que sale de esa sede y las horas extras (1 a 12). No cubre el puesto todavía: debe autorizarlo el **supervisor de la zona** (o el administrador).
+- **Enviar retén** (operador): elige un retén de la misma zona. El puesto queda cubierto al enviarlo y se avisa al supervisor.
+- **Pedir cambio de sede** (operador o supervisor): elige a un agente ya validado en otra sede de la zona que se quede con al menos otro agente, y escribe el motivo. Lo autoriza el **administrador**. El puesto queda cubierto cuando el servidor confirma su llegada: pulsa **Confirmar llegada** cuando su app esté en la sede. Si antes llega el titular, valídalo: el agente en apoyo vuelve a su sede.
+
+Si no hay ubicación reciente del celular, no se puede validar: usa doble turno, retén o cambio de sede.
+
+## 8. Solicitudes y bitácora
+
+**Solicitudes:** los dobles turnos y cambios de sede pendientes y los resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.
+
+**Urgencia:** si una solicitud lleva **10 minutos** sin respuesta, un supervisor de **otra zona** la ve en «Urgentes de otras zonas» y puede autorizarla escribiendo por qué. Solo ve esa solicitud, no el resto de la otra zona. La urgencia no sirve para rechazar.
+
+**Bitácora:** todo lo que pasa, por día, lo más reciente primero. El operador escribe notas; el supervisor ve solo las sedes de su zona. Un registro equivocado no se borra: el **administrador** lo anula con un motivo y queda un registro nuevo que apunta al original. **Verificar integridad** comprueba que nadie alteró ni borró registros.
+
+**Simulador (solo PC de pruebas):** mientras no existe la app del celular, crea un turno con agentes ficticios y envía ubicaciones ficticias («dentro», «cerca pero fuera», «lejos», «mala precisión»). No existe en el sistema real.
+
+## 9. Reglas de seguridad que conviene conocer
 
 - **5 intentos fallidos** bloquean el usuario **15 minutos**, aunque después escriba la clave correcta.
 - El mensaje de error es siempre el mismo («Usuario o clave incorrectos…»): así nadie puede averiguar qué usuarios existen.
@@ -126,7 +160,7 @@ Para quien ya no trabajará con el sistema. No podrá ingresar nunca más con es
 - Cada alta, bloqueo, baja, cambio de rol y restablecimiento de clave queda en la **bitácora**, que no se puede editar ni borrar. Las claves nunca se escriben en ella.
 - Nunca compartas tu usuario. Cada persona debe tener el suyo: la bitácora dice quién hizo cada cosa.
 
-## 8. Problemas frecuentes
+## 10. Problemas frecuentes
 
 | Qué pasa | Qué hacer |
 |---|---|
@@ -135,9 +169,11 @@ Para quien ya no trabajará con el sistema. No podrá ingresar nunca más con es
 | «La página venció. Recárgala e intenta de nuevo» | Pulsa F5 y vuelve a escribir tus datos |
 | El sistema te saca a la pantalla de ingreso | Pasaron 15 minutos sin uso, o el administrador bloqueó o cambió tu cuenta |
 | El administrador olvidó su clave y no hay otro administrador | En una instalación de prueba: borra todo y reinstala (sección 2). En operación real se resolverá con un procedimiento de recuperación que se definirá antes del despliegue |
+| «No hay una lectura reciente del celular» | El agente no envió ubicación en los últimos 5 minutos. En la PC de pruebas, envíala desde el Simulador |
+| No aparece nadie para doble turno | Solo puede quedarse quien trabajó en esa sede el turno anterior y está libre ahora |
 | `http://localhost:8080` no abre | Revisa que Docker Desktop diga «Engine running» y vuelve a ejecutar `instalar.bat` |
 | «Demasiados intentos desde esta conexión» | Espera 10 minutos |
 
-## 9. Próximos capítulos
+## 11. Próximos capítulos
 
-Se agregarán al terminar cada fase: relevos y contingencias; mapa y geocercas; personal y programación; tareo e intercambio con Excel; reportes y alertas; ocurrencias, emergencia y televisor; app Android del agente; operación en la nube.
+Se agregarán al terminar cada fase: mapa y geocercas; personal y programación; tareo e intercambio con Excel; reportes y alertas; ocurrencias, emergencia y televisor; app Android del agente; operación en la nube.

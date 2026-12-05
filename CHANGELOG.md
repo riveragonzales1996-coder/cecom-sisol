@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## [0.3.0-F1.3] · 2026-12-05 (fase F1.3: relevos y contingencias)
+### Nuevo
+- **Sedes y relevos:** tablero en vivo por zona (cubierta, parcial, pendiente, sin relevo) con la fase del turno calculada con la hora del servidor; detalle por puesto con la ubicación del celular (solo para quien tiene permiso).
+- Validar el relevo con la geocerca que calcula el servidor; excepción con motivo escrito; envío de retén de la misma zona.
+- **Solicitudes con autorización:** doble turno (lo autoriza el supervisor de la zona) y cambio de sede (lo autoriza el administrador; el puesto se cubre cuando el servidor confirma la llegada). Autorización urgente por un supervisor de otra zona a los 10 minutos sin respuesta, con motivo.
+- **Bitácora en la consola:** consulta por día, notas, anulación con motivo (solo el administrador) y verificación de integridad. Cada acción guarda su sede.
+- **Simulador** solo para la PC de pruebas: turno con 148 agentes ficticios y ubicaciones ficticias.
+- Base: V7 con solicitudes, 4 permisos nuevos, 3 parámetros nuevos y candados (cobertura respaldada, horas iguales a las autorizadas, origen con al menos un agente).
+### Seguridad
+- Fuera del turno asignado no se guarda la ubicación de un agente; ver distancias queda registrado.
+### Corregido
+- Al bloquear a una persona, su pantalla vuelve al ingreso en el siguiente clic de pestaña (antes, hasta 1 minuto).
+- «Mi clave» ya no muestra el texto de clave temporal después de cambiarla.
+### Pruebas
+- BD: 128 → 171. Java: 44 → 54 unitarias; integración con PostgreSQL real 22 → 36.
+
 ## [0.2.0-F1.2] · 2026-12-05 (fase F1.2: ingreso y usuarios)
 ### Nuevo
 - Pantalla de ingreso y consola con inicio, usuarios y cambio de clave (sin scripts ni estilos en línea; todo texto se pinta como texto).
