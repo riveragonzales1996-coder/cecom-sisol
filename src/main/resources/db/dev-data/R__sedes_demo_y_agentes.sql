@@ -30,10 +30,13 @@ puestos AS (
     FROM zona z CROSS JOIN (VALUES ('1'), ('2')) AS t(digito)),
 numerados AS (
   SELECT p.*, row_number() OVER (ORDER BY p.dni) AS k FROM puestos p)
+-- El número de vuelta (k / 30) entra en los apellidos: así no hay dos agentes con el mismo nombre.
+-- Si el agente ficticio ya existía (instalación anterior), solo se le corrige el nombre.
 INSERT INTO agente (dni, nombres, apellidos, zona_id, con_arma)
 SELECT q.dni,
        (SELECT n FROM nombres WHERE i = q.k % 30),
-       (SELECT a FROM apellidos WHERE i = (q.k * 7) % 30) || ' ' || (SELECT a FROM apellidos WHERE i = (q.k * 11 + 3) % 30),
+       (SELECT a FROM apellidos WHERE i = (q.k * 7 + q.k / 30) % 30) || ' '
+         || (SELECT a FROM apellidos WHERE i = (q.k * 11 + 3 + (q.k / 30) * 13) % 30),
        q.zona_id, q.con_arma
   FROM numerados q
-ON CONFLICT (dni) DO NOTHING;
+ON CONFLICT (dni) DO UPDATE SET nombres = EXCLUDED.nombres, apellidos = EXCLUDED.apellidos;
