@@ -323,7 +323,7 @@ button{font:inherit;cursor:pointer}
 <sc-if value="{{esTareo}}" hint-placeholder-val="{{ false }}">
 <section class="caja">
   <h2>Control de tareo · asistencia del mes</h2>
-  <p class="nota">Una fila por persona y una columna por cada día del mes. En un día trabajado se ve la hora de ingreso, la hora de salida y la sede. Feriado trabajado se paga doble, también al descansero que cubre ese día. La falta aparece sola cuando el agente tenía turno y no marcó ingreso. La exportación a Excel lleva siempre a todo el personal, con el mes completo.</p>
+  <p class="nota">Una fila por persona y una columna por cada día del mes. En un día trabajado se ve la hora de ingreso, la hora de salida y la sede. Feriado trabajado se paga doble, también al descansero que cubre ese día. Cada doble turno suma un día extra en «Total de días». La falta aparece sola cuando el agente tenía turno y no marcó ingreso. La exportación a Excel lleva siempre a todo el personal, con el mes completo.</p>
   <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
     <label class="campo">Mes
       <select class="in" value="{{mes}}" onChange="{{setMes}}">
@@ -345,7 +345,7 @@ button{font:inherit;cursor:pointer}
     <thead><tr>
       <th style="position: sticky; left: 0; background: #ffffff; z-index: 2; min-width: 190px">Apellidos y nombres</th><th>Sede</th><th>Turno</th>
       <sc-for list="{{asisDias}}" as="n" hint-placeholder-count="30"><th style="min-width: 76px; text-align: center; {{n.css}}">{{n.t}}</th></sc-for>
-      <th>Trabajó</th><th>Desc.</th><th>Faltas</th><th>Perm.</th><th>D. méd.</th><th>Vac.</th><th>Fer. libre</th><th>Fer. trabajado (paga doble)</th><th>Doble turno</th>
+      <th>Trabajó</th><th>Desc.</th><th>Faltas</th><th>Perm.</th><th>D. méd.</th><th>Vac.</th><th>Fer. libre</th><th>Fer. trabajado (paga doble)</th><th>Doble turno (cada uno suma 1 día)</th><th>Total de días</th>
     </tr></thead>
     <tbody>
     <sc-for list="{{asistencia}}" as="f" hint-placeholder-count="4">
@@ -717,6 +717,34 @@ button{font:inherit;cursor:pointer}
   </div>
   </sc-if>
 
+  <sc-if value="{{progSup}}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; flex-direction: column; gap: 12px">
+  <p class="nota">Los supervisores también rotan y descansan. Cada día deben quedar {{supReq}} en servicio (el número se cambia en Configuración). Quien puede editar la programación toca una casilla para pasar de «Trabaja» a «Descansa»; cada cambio queda en la bitácora. La fila de abajo avisa si el día queda completo, si falta o si sobra.</p>
+  <div class="rollo">
+  <table style="min-width: 860px">
+    <thead><tr><th>Supervisor</th><th>Zona</th>
+      <sc-for list="{{supDias}}" as="d" hint-placeholder-count="7"><th>{{d.t}}</th></sc-for>
+    </tr></thead>
+    <tbody>
+    <sc-for list="{{supFilas}}" as="f" hint-placeholder-count="6">
+    <tr>
+      <td style="font-weight: 600">{{f.nombre}}</td><td>{{f.zona}}</td>
+      <sc-for list="{{f.c}}" as="c" hint-placeholder-count="7">
+      <td><button onClick="{{c.ir}}" disabled="{{c.fijo}}" aria-label="{{c.aria}}" style="min-height: 44px; width: 100%; min-width: 86px; border-radius: 8px; font-size: 13px; font-weight: 600; {{c.css}}">{{c.t}}</button></td>
+      </sc-for>
+    </tr>
+    </sc-for>
+    <tr>
+      <td colspan="2" style="font-weight: 700">En servicio cada día</td>
+      <sc-for list="{{supPie}}" as="p" hint-placeholder-count="7">
+      <td><span style="font-weight: 700">{{p.t}}</span> <span class="chip" style="{{p.css}}">{{p.b}}</span></td>
+      </sc-for>
+    </tr>
+    </tbody>
+  </table>
+  </div>
+  </div>
+  </sc-if>
   <sc-if value="{{progDesc}}" hint-placeholder-val="{{ false }}">
   <div style="display: flex; flex-direction: column; gap: 14px">
   <div style="background: #e8f0fe; border: 1px solid #9db7ee; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #12305f">
@@ -1038,12 +1066,13 @@ class Component extends DCLogic {
       retenes: { N: ['Iván Salas', 'Nora Vidal'], S: ['Elena Poma'], C: ['Hugo Paz', 'Sara León'], E: [] },
       log: [{ n: 1, hora: '06:50:02', usuario: 'SISTEMA', sede: '', accion: 'VENTANA_ABIERTA', detalle: 'Se abrió la ventana de relevo del turno diurno.' }],
       matriz: { OPERADOR: marca(todos), SUPERVISOR: marca(['APOYO_SOLICITAR', 'DOBLE_AUTORIZAR', 'PROG_VER', 'TAREO_VER', 'PARTE_VER', 'EXPORTAR', 'OCURR_VER']) },
-      usuarios: [['admin.cecom', 'Administrador CECOM', 'ADMIN', ''], ['operador1', 'Marta Ríos', 'OPERADOR', ''], ['operador2', 'Diego Luna', 'OPERADOR', ''], ['sup.norte', 'Óscar Peña', 'SUPERVISOR', 'N'], ['sup.sur', 'Lucía Vera', 'SUPERVISOR', 'S'], ['sup.este', 'Tomás Gil', 'SUPERVISOR', 'E'], ['sup.centro', 'Inés Soto', 'SUPERVISOR', 'C'], ['tv.sala', 'Televisor de la sala CECOM', 'PANTALLA', '']].map((u) => ({ u: u[0], nombre: u[1], rol: u[2], z: u[3], estado: 'ACTIVO' })),
+      usuarios: [['admin.cecom', 'Administrador CECOM', 'ADMIN', ''], ['operador1', 'Marta Ríos', 'OPERADOR', ''], ['operador2', 'Diego Luna', 'OPERADOR', ''], ['sup.norte', 'Óscar Peña', 'SUPERVISOR', 'N'], ['sup.sur', 'Lucía Vera', 'SUPERVISOR', 'S'], ['sup.este', 'Tomás Gil', 'SUPERVISOR', 'E'], ['sup.centro', 'Inés Soto', 'SUPERVISOR', 'C'], ['sup.centro2', 'Raúl Meza', 'SUPERVISOR', 'C'], ['sup.sur2', 'Carla Ruiz', 'SUPERVISOR', 'S'], ['tv.sala', 'Televisor de la sala CECOM', 'PANTALLA', '']].map((u) => ({ u: u[0], nombre: u[1], rol: u[2], z: u[3], estado: 'ACTIVO' })),
       config: [['geocerca.radio', 'Radio por defecto de una geocerca nueva', 80, 40, 300, 'm'], ['gps.precision', 'Precisión máxima del GPS para validar (lecturas peores no valen)', 50, 5, 500, 'm'], ['gps.transito', '«En tránsito» hasta este múltiplo del radio', 3, 2, 10, 'veces'], ['gps.sinsenal', 'Minutos sin lectura para marcar «sin señal»', 5, 1, 60, 'min'], ['pulso.tolerancia', 'Minutos sin pulso antes de la alarma', 10, 1, 60, 'min'], ['apoyo.otrazona', 'Cambio de sede con agentes de otra zona (0 = no se permite, 1 = sí se permite)', 0, 0, 1, ''], ['seg.intentos', 'Intentos fallidos de clave antes de bloquear', 5, 3, 10, 'intentos'], ['seg.inactividad', 'Cierre de sesión por inactividad', 15, 5, 120, 'min'], ['seg.clave', 'Vigencia de la clave temporal', 60, 10, 1440, 'min'], ['datos.retencion', 'Días que se guardan las ubicaciones', 90, 1, 3650, 'días'], ['ocurr.fotos', 'Fotos como máximo en una ocurrencia', 3, 0, 5, 'fotos'], ['ocurr.retencion', 'Días que se guardan las fotos de ocurrencias', 90, 1, 3650, 'días'], ['serv.agentes', 'Servicios de agentes que se deben cubrir cada día', 142, 1, 500, 'servicios'], ['serv.supervisores', 'Servicios de supervisores que se deben cubrir cada día', 5, 0, 50, 'servicios']].map((c) => ({ clave: c[0], label: c[1], valor: c[2], min: c[3], max: c[4], u: c[5] })),
       cfgTxt: {},
       tareo: [{ fecha: '02/12/2026', turno: 'Nocturno', sede: 'LINCE', z: 'C', agente: 'Pedro Torres', horas: 12, por: 'operador2', autorizo: 'sup.centro', logN: 0 }, { fecha: '03/12/2026', turno: 'Diurno', sede: 'COMAS', z: 'N', agente: 'Elsa Ramos', horas: 6, por: 'operador1', autorizo: 'sup.norte', logN: 0 }],
       personal: personal, prog: {}, progSede: 'S05', progTurno: 'D', progLugar: 'S05', perZona: 'N', np: { dni: '', nombre: '', cel: '', sede: 'S05', turno: 'Diurno', tipo: 'TITULAR', edit: '' }, ruRol: 'OPERADOR', ruZona: '', ruNombre: '', apoyoSel: '', progSub: 'D', progVista: 'sede', descDia: 4, desc: {}, faltas: {}, mes: 'nov', asisSede: 'S05',
       cambios: [{ id: 'c0', origen: 'hist', fecha: '02/12/2026', hora: '06:41:10', agente: 'Raúl Vargas', de: 'METRO UNI', a: 'CARABAYLLO', z: 'N', turno: 'Diurno', motivo: 'Titular con descanso médico', por: 'sup.norte', autorizo: 'admin.cecom', llegada: '06:58:20 · a 14.0 m', estado: 'CUMPLIDO' }],
+      supDesc: {},
       ocurr: [{ id: 'o3', hora: '06:58:40', sede: 'S05', agente: 'Rosa Huamán', turno: 'Diurno', t: 'Persona en estado de ebriedad intenta ingresar por la puerta de emergencia. Se le retiró sin incidentes.', fotos: 2, estado: 'NUEVA' }, { id: 'o2', hora: '06:52:10', sede: 'S12', agente: 'Luis Flores', turno: 'Diurno', t: 'Luminaria del estacionamiento apagada desde la madrugada.', fotos: 1, estado: 'NUEVA' }, { id: 'o1', hora: '03:14:55', sede: 'S17', agente: 'Julia Díaz', turno: 'Nocturno', t: 'Se escucharon ruidos en el cerco posterior. Se hizo la ronda y no se encontró a nadie.', fotos: 0, estado: 'ATENDIDA', por: 'operador2', nota: 'Se avisó al supervisor de la Zona Sur.' }], ocurrVer: '', ocurrNota: '',
       imports: [], imp: false, exp: '', clave: null, tv: false,
       nu: { usuario: '', nombre: '', rol: 'OPERADOR', zona: '' },
@@ -1345,11 +1374,11 @@ class Component extends DCLogic {
         else { esFalta = faltó(a, i); puede = pTareoEdit; trabajó = !esFalta; t = esFalta ? 'FALTA' : ingreso(a, i, tn) + '\n' + salida(a, i, tn) + '\n' + lugar; css = esFalta ? aCss.F : feriado ? aCss.H : cel.t === 'C' ? aCss.C : aCss.T; }
         if (esFalta) cuenta.FA++;
         if (trabajó) { cuenta.T++; if (feriado) { cuenta.H++; t += '\nFERIADO ×2'; if (i === HOY) css = aCss.H; } }
-        if (dt) { cuenta.DT++; t += '\n+' + dt + ' h doble t.'; }
+        if (dt) { cuenta.DT++; t += '\n+1 día: doble t. ' + dt + ' h'; }
         const plano = t.replace(/\n/g, ' ');
         return { t: t, plano: plano, css: css, fijo: !puede, aria: nom + ', ' + diaTxt(i) + ': ' + plano + (puede ? '. Toca para ' + (esFalta ? 'quitar la falta' : 'poner falta') : ''), ir: () => this.anotar(nomSede(a.sede), esFalta ? 'FALTA_RETIRADA' : 'FALTA_REGISTRADA', nom + ', ' + fechaDe(i) + ': ' + (esFalta ? 'se quitó la falta; queda como asistencia con ingreso ' + ingreso(a, i, tn) : 'se registró falta') + '.', { faltas: Object.assign({}, this.s.faltas, { [a.dni + '|' + i]: !esFalta }) }) };
       });
-      return { nombre: nom, dni: a.dni, tipo: a.tipo === 'DESCANSERO' ? 'Descansero' : 'Titular', sede: a.tipo === 'DESCANSERO' ? 'Todas (descansero)' : nomSede(a.sede), turno: a.turno, c: c, tot: [cuenta.T, cuenta.X, cuenta.FA, cuenta.P, cuenta.M, cuenta.V, cuenta.F, cuenta.H, cuenta.DT].map((n) => ({ t: n })), cuenta: cuenta };
+      return { nombre: nom, dni: a.dni, tipo: a.tipo === 'DESCANSERO' ? 'Descansero' : 'Titular', sede: a.tipo === 'DESCANSERO' ? 'Todas (descansero)' : nomSede(a.sede), turno: a.turno, c: c, tot: [cuenta.T, cuenta.X, cuenta.FA, cuenta.P, cuenta.M, cuenta.V, cuenta.F, cuenta.H, cuenta.DT, cuenta.T + cuenta.DT].map((n) => ({ t: n })), cuenta: cuenta };
     };
     const titVis = titulares.filter((a) => rol !== 'SUPERVISOR' || a.z === 'N').slice().sort((a, b) => (a.sede + a.turno + a.nombre < b.sede + b.turno + b.nombre ? -1 : 1));
     const asisSede = s.asisSede === 'TODAS' || s.asisSede === 'DESC' || visibles.some((x) => x.codigo === s.asisSede) ? s.asisSede : visibles[0].codigo;
@@ -1361,10 +1390,16 @@ class Component extends DCLogic {
     const nocheHoy = titulares.filter((a) => a.turno === 'Nocturno');
     const sNoche = nocheHoy.filter((a) => !noTrabaja(celda(a, HOY).t)).length, sNocheDesc = nocheHoy.filter((a) => noTrabaja(celda(a, HOY).t) && cubreA(HOY, a)).length;
     const sNocheLibres = nocheHoy.length - sNoche - sNocheDesc;
-    const sSup = s.usuarios.filter((u) => u.rol === 'SUPERVISOR' && u.estado === 'ACTIVO').length;
+    const supers = s.usuarios.filter((u) => u.rol === 'SUPERVISOR' && u.estado === 'ACTIVO');
+    const supDescansa = (u, i) => { const k = u.u + '|' + i, m = (s.supDesc || {})[k]; return m === undefined ? supers.indexOf(u) % 7 === i : m; };
+    const supEn = (i) => supers.filter((u) => !supDescansa(u, i));
+    const sSup = supEn(HOY).length, supLibres = supers.filter((u) => supDescansa(u, HOY)).map((u) => u.nombre);
+    const sDobles = s.puestos.filter((q) => q.estado === 'CUBIERTO_DOBLE_TURNO').length;
+    const supFilas = supers.map((u) => ({ nombre: u.nombre, zona: 'Zona ' + Z[u.z], c: DIAS.map((d, i) => { const x = supDescansa(u, i); return { t: x ? 'Descansa' : 'Trabaja', fijo: !pEditProg, css: x ? 'background:#f3f5f8;color:#334155;border:1px dashed #64748b' : 'background:#dcf3e3;color:#0d4a23;border:1px solid #1b7a3d', aria: u.nombre + ', ' + d + ': ' + (x ? 'descansa' : 'trabaja') + (pEditProg ? '. Toca para cambiar' : ''), ir: () => this.anotar('Todas las sedes', 'PROGRAMACION_SUPERVISOR', u.nombre + ', ' + d + ': pasa a ' + (x ? 'trabajar' : 'descansar') + '.', { supDesc: Object.assign({}, this.s.supDesc, { [u.u + '|' + i]: !x }) }) }; }) }));
     const sAg = sEnSitio + sPorLlegar + sNoche + sNocheDesc, sConf = sEnSitio + sSup, sProg = sPorLlegar + sNoche + sNocheDesc, sPrev = sConf + sProg, sFalta = Math.max(0, reqAg - sAg) + Math.max(0, reqSup - sSup), sSobra = Math.max(0, sAg - reqAg) + Math.max(0, sSup - reqSup), sDif = sFalta ? -sFalta : sSobra;
     const plural = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
     const balance = (tiene, pide) => (tiene === pide ? 'completo' : tiene < pide ? (pide - tiene === 1 ? 'falta 1' : 'faltan ' + (pide - tiene)) : (tiene - pide === 1 ? 'sobra 1' : 'sobran ' + (tiene - pide)));
+    const supPie = DIAS.map((d, i) => { const n = supEn(i).length; return { t: n + ' de ' + reqSup, b: balance(n, reqSup), css: n === reqSup ? chip.CUBIERTA : n < reqSup ? chip['SIN RELEVO'] : chip.PARCIAL }; });
     const sEscala = Math.max(reqTot, sPrev + sFalta, 1), pct = (n) => (n * 100 / sEscala).toFixed(2) + '%';
     const sVeredicto = sDif === 0 ? 'COMPLETO: los ' + reqTot + ' servicios del día están cubiertos o programados' : sDif < 0 ? (sFalta === 1 ? 'FALTA 1 servicio' : 'FALTAN ' + sFalta + ' servicios') + ' para completar los ' + reqTot + (sSobra ? ' (y ' + (sSobra === 1 ? 'sobra 1' : 'sobran ' + sSobra) + ' en otro grupo)' : '') : 'TE PASASTE POR ' + plural(sDif, 'servicio', 'servicios') + ' sobre los ' + reqTot + ' requeridos';
     const verServ = rol === 'ADMIN' || rol === 'OPERADOR';
@@ -1382,8 +1417,8 @@ class Component extends DCLogic {
       meta: pct(reqTot), metaTxt: 'Meta: ' + reqTot, pasa: sDif > 0,
       leyenda: [{ t: 'Confirmados en su puesto: ' + sConf, css: 'background:#1b7a3d' }, { t: 'Programados, por confirmar: ' + sProg, css: 'background:repeating-linear-gradient(45deg,#9db7ee 0 6px,#d6e2fa 6px 12px)' }, { t: sDif < 0 ? 'Sin cubrir: ' + -sDif : sDif > 0 ? 'De más: ' + sDif : 'Sin cubrir: 0', css: 'background:#ffffff;outline:2px dashed #9f1239;outline-offset:-2px' }],
       filas: [
-        { t: 'Agentes', v: sAg + ' de ' + reqAg, b: balance(sAg, reqAg), css: sAg === reqAg ? chip.CUBIERTA : sAg < reqAg ? chip['SIN RELEVO'] : chip.PARCIAL, nota: 'Turno diurno (en curso): ' + sEnSitio + ' en su puesto y ' + sPorLlegar + ' por llegar · Turno nocturno (19:00): ' + sNoche + ' titulares y ' + plural(sNocheDesc, 'descansero', 'descanseros') + ' programados' + (sNocheLibres ? ' · ' + plural(sNocheLibres, 'puesto de noche sin descansero', 'puestos de noche sin descansero') : '') },
-        { t: 'Supervisores', v: sSup + ' de ' + reqSup, b: balance(sSup, reqSup), css: sSup === reqSup ? chip.CUBIERTA : sSup < reqSup ? chip['SIN RELEVO'] : chip.PARCIAL, nota: 'Supervisores activos en Usuarios' }
+        { t: 'Agentes', v: sAg + ' de ' + reqAg, b: balance(sAg, reqAg), css: sAg === reqAg ? chip.CUBIERTA : sAg < reqAg ? chip['SIN RELEVO'] : chip.PARCIAL, nota: 'Turno diurno (en curso): ' + sEnSitio + ' en su puesto y ' + sPorLlegar + ' por llegar · Turno nocturno (19:00): ' + sNoche + ' titulares y ' + plural(sNocheDesc, 'descansero', 'descanseros') + ' programados' + (sDobles ? ' · ' + plural(sDobles, 'puesto cubierto con doble turno', 'puestos cubiertos con doble turno') : '') + (sNocheLibres ? ' · ' + plural(sNocheLibres, 'puesto de noche sin descansero', 'puestos de noche sin descansero') : '') },
+        { t: 'Supervisores', v: sSup + ' de ' + reqSup, b: balance(sSup, reqSup), css: sSup === reqSup ? chip.CUBIERTA : sSup < reqSup ? chip['SIN RELEVO'] : chip.PARCIAL, nota: 'En servicio hoy según su programación' + (supLibres.length ? ' · Descansa: ' + supLibres.join(', ') : '') }
       ],
       donde: sDonde, hayDonde: sDonde.length + sOtros.length > 0, otros: sOtros, dondeTxt: sDonde.length + sOtros.length ? 'Dónde falta cubrir (toca una sede para abrirla)' : 'No falta cubrir ninguna sede.',
       puedeDesc: pEditProg && sNocheLibres > 0, irDesc: () => this.up({ tab: 'prog', progVista: 'desc', descDia: HOY, form: null, msg: '' })
@@ -1417,7 +1452,7 @@ class Component extends DCLogic {
       if (tipo === 'sedes') return ['Sedes y relevos', 'sedes_relevos.xlsx', ['Código', 'Sede', 'Zona', 'Puestos', 'Estado', 'Radio (m)'], visibles.map((x) => [x.codigo, x.nombre, Z[x.z], info[x.codigo].txt, info[x.codigo].e, s.radios[x.codigo]])];
       if (tipo === 'bitacora') return ['Bitácora', 'bitacora.xlsx', ['N.º', 'Hora', 'Usuario', 'Sede', 'Acción', 'Detalle'], registros.map((r) => [r.n, r.hora, r.usuario, r.sede, r.accion, r.detalle + (r.anulado ? ' [' + r.anuladoTxt + ']' : '')])];
       if (tipo === 'tareo') return ['Control de tareo', 'tareo_horas_extras.xlsx', ['Fecha', 'Turno', 'Sede', 'Agente', 'Horas extras', 'Solicitó', 'Autorizó', 'Estado'], tareoVis.map((h) => [h.fecha, h.turno, h.sede, h.agente, h.horas, h.por, h.autorizo, h.estado])];
-      if (tipo === 'asistencia') return ['Tareo de asistencia · ' + (s.mes === 'dic' ? 'diciembre 2026' : 'noviembre 2026') + ' · todo el personal', 'tareo_asistencia_' + (s.mes === 'dic' ? '2026_12' : '2026_11') + '.xlsx', ['Apellidos y nombres', 'DNI', 'Tipo', 'Sede', 'Turno'].concat(diasMes.map(diaTxt), ['Trabajó', 'Descansos', 'Faltas', 'Permisos', 'Desc. médico', 'Vacaciones', 'Feriados libres', 'Feriados trabajados (paga doble)', 'Dobles turnos']), titVis.concat(descs).map(filaAsis).map((f) => [f.nombre, f.dni, f.tipo, f.sede, f.turno].concat(f.c.map((c) => c.plano), f.tot.map((n) => n.t)))];
+      if (tipo === 'asistencia') return ['Tareo de asistencia · ' + (s.mes === 'dic' ? 'diciembre 2026' : 'noviembre 2026') + ' · todo el personal', 'tareo_asistencia_' + (s.mes === 'dic' ? '2026_12' : '2026_11') + '.xlsx', ['Apellidos y nombres', 'DNI', 'Tipo', 'Sede', 'Turno'].concat(diasMes.map(diaTxt), ['Trabajó', 'Descansos', 'Faltas', 'Permisos', 'Desc. médico', 'Vacaciones', 'Feriados libres', 'Feriados trabajados (paga doble)', 'Dobles turnos (cada uno suma 1 día)', 'Total de días']), titVis.concat(descs).map(filaAsis).map((f) => [f.nombre, f.dni, f.tipo, f.sede, f.turno].concat(f.c.map((c) => c.plano), f.tot.map((n) => n.t)))];
       if (tipo === 'cambios') return ['Cambios de sede', 'cambios_de_sede.xlsx', ['Día', 'Registrado', 'Agente', 'Sale de', 'Va a', 'Turno', 'Motivo', 'Solicitó', 'Autorizó', 'Llegada', 'Estado'], cambiosVis.map((c) => [c.fecha, c.hora, c.agente, c.de, c.a, c.turno, c.motivo, c.por, c.autorizo, c.llegada, c.estadoTxt])];
       return ['Usuarios (sin contraseñas)', 'usuarios.xlsx', ['Usuario', 'Nombre', 'Rol', 'Zona', 'Estado'], usuarios.map((u) => [u.u, u.nombre, u.rol, u.zona, u.estado])];
     };
@@ -1484,8 +1519,8 @@ class Component extends DCLogic {
       apoyoSel: s.apoyoSel, setApoyo: (e) => this.up({ apoyoSel: e.target.value }), cambios: cambiosVis,
       ruRol: s.ruRol, ruZona: s.ruZona, ruNombre: s.ruNombre, ruEsSup: s.ruRol === 'SUPERVISOR', setRuRol: (e) => this.up({ ruRol: e.target.value }), setRuZona: (e) => this.up({ ruZona: e.target.value }), setRuNombre: (e) => this.up({ ruNombre: e.target.value }),
       sedesOpc: visibles.map((x) => ({ v: x.codigo, t: x.nombre })), sedesTodas: s.sedes.map((x) => ({ v: x.codigo, t: x.nombre + ' (' + Z[x.z] + ')' })),
-      progVistas: [['sede', 'Titulares, por sede'], ['desc', 'Descanseros']].map((t) => ({ label: t[1], activa: s.progVista === t[0], css: botonTab(s.progVista === t[0]), ir: () => this.up({ progVista: t[0], form: null, msg: '' }) })),
-      progPorSede: s.progVista !== 'desc', progDesc: s.progVista === 'desc', pEditProg: pEditProg,
+      progVistas: [['sede', 'Titulares, por sede'], ['desc', 'Descanseros'], ['sup', 'Supervisores']].map((t) => ({ label: t[1], activa: s.progVista === t[0], css: botonTab(s.progVista === t[0]), ir: () => this.up({ progVista: t[0], form: null, msg: '' }) })),
+      progPorSede: s.progVista !== 'desc' && s.progVista !== 'sup', progDesc: s.progVista === 'desc', progSup: s.progVista === 'sup', supFilas: supFilas, supPie: supPie, supDias: DIAS.map((d) => ({ t: d })), supReq: reqSup, pEditProg: pEditProg,
       progSede: progSede, setProgSede: (e) => this.up({ progSede: e.target.value, form: null }), progFilas: progFilas,
       progForm: !!fProg, progTitulo: fProg ? aProg.nombre + ' · ' + DIAS[fProg.dia] + ' · ahora: ' + txtCelda(celda(aProg, fProg.dia)) : '',
       progTurno: s.progTurno, progSub: s.progSub, progLugar: s.progLugar, progEsCambio: s.progTurno === 'C',
