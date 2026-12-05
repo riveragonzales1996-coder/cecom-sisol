@@ -4,6 +4,7 @@ Consola web + servidor + modo televisor para 32 sedes y 140 agentes de vigilanci
 Uso en operación real con personas reales.
 
 - **Cómo instalar y arrancar:** [`docs/GUIA_INSTALACION.md`](docs/GUIA_INSTALACION.md)
+- **Plan de construcción (qué falta y en qué orden):** [`docs/PLAN_CONSTRUCCION.md`](docs/PLAN_CONSTRUCCION.md)
 - **Decisiones y estado:** [`DECISIONES.md`](DECISIONES.md) · **Pendiente / fuera de alcance:** [`OPCIONES_PENDIENTES.md`](OPCIONES_PENDIENTES.md)
 - **Pruebas de la fase actual:** [`docs/INFORME_PRUEBAS_F1.1.md`](docs/INFORME_PRUEBAS_F1.1.md) · **Revisión del demo:** [`docs/REVISION_DEMO.md`](docs/REVISION_DEMO.md)
 
