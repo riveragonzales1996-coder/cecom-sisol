@@ -5,7 +5,8 @@ import java.util.Set;
 
 /**
  * La persona que hace la petición, tal como está AHORA en la base de datos. Se vuelve a leer en
- * cada petición: si el administrador bloquea a alguien o le cambia el rol, surte efecto al instante.
+ * cada petición: si el administrador bloquea a alguien o le cambia el rol, surte efecto al
+ * instante.
  */
 public record UsuarioActual(
     long id,

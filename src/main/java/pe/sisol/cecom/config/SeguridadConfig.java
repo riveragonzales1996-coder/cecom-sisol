@@ -23,13 +23,15 @@ import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.session.security.SpringSessionBackedSessionRegistry;
+import org.springframework.session.web.http.CookieSerializer;
+import org.springframework.session.web.http.DefaultCookieSerializer;
 import pe.sisol.cecom.acceso.FiltroUsuarioVigente;
 import pe.sisol.cecom.acceso.UsuarioRepositorio;
 
 /**
  * Seguridad HTTP. Regla de oro: TODO está cerrado salvo lo que se abre aquí explícitamente. Cada
- * función declara además el permiso que exige (anotación PreAuthorize) y el servicio revisa la
- * zona cuando corresponde.
+ * función declara además el permiso que exige (anotación PreAuthorize) y el servicio revisa la zona
+ * cuando corresponde.
  */
 @Configuration
 @EnableWebSecurity
@@ -153,6 +155,24 @@ public class SeguridadConfig {
   <S extends Session> SpringSessionBackedSessionRegistry<S> registroSesiones(
       FindByIndexNameSessionRepository<S> repositorio) {
     return new SpringSessionBackedSessionRegistry<>(repositorio);
+  }
+
+  /**
+   * Cookie de sesión, definida aquí de forma explícita (no se deja a los valores por defecto): no
+   * la puede leer el JavaScript de la página, no se envía desde otros sitios y, salvo en la PC de
+   * pruebas, solo viaja por HTTPS.
+   */
+  @Bean
+  CookieSerializer cookieDeSesion(
+      @Value("${server.servlet.session.cookie.name:__Host-CECOM}") String nombre,
+      @Value("${server.servlet.session.cookie.secure:true}") boolean soloHttps) {
+    DefaultCookieSerializer cookie = new DefaultCookieSerializer();
+    cookie.setCookieName(nombre);
+    cookie.setCookiePath("/");
+    cookie.setUseHttpOnlyCookie(true);
+    cookie.setUseSecureCookie(soloHttps);
+    cookie.setSameSite("Strict");
+    return cookie;
   }
 
   /** Argon2id con los parámetros recomendados por OWASP (19 MiB, 2 iteraciones, 1 hilo). */

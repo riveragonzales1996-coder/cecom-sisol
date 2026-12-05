@@ -1,6 +1,8 @@
 package pe.sisol.cecom.acceso;
 
-/** Una regla del sistema impide la operación. El mensaje está escrito para la persona que la pidió. */
+/**
+ * Una regla del sistema impide la operación. El mensaje está escrito para la persona que la pidió.
+ */
 public class ErrorDeNegocio extends RuntimeException {
 
   private static final long serialVersionUID = 1L;

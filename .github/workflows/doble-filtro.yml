@@ -161,7 +161,7 @@ jobs:
           C=$(grep '^CECOM_ADMIN_CLAVE_INICIAL=' .env | cut -d= -f2)
           test "$U" = "admin.cecom"; test "${#C}" = "16"
           ficha() { curl -fsS -c "$1" -b "$1" $B/api/v1/sesion/csrf | python3 -c 'import sys,json; print(json.load(sys.stdin)["ficha"])'; }
-          entrar() { curl -s -o /tmp/r.json -w '%{http_code}' -c "$1" -b "$1" -H "X-XSRF-TOKEN: $(ficha "$1")" -H 'Content-Type: application/json' -d "{\"usuario\":\"$2\",\"clave\":\"$3\"}" $B/api/v1/sesion/ingresar; }
+          entrar() { curl -s -D /tmp/cabeceras -o /tmp/r.json -w '%{http_code}' -c "$1" -b "$1" -H "X-XSRF-TOKEN: $(ficha "$1")" -H 'Content-Type: application/json' -d "{\"usuario\":\"$2\",\"clave\":\"$3\"}" $B/api/v1/sesion/ingresar; }
           # La pantalla de ingreso es pública; la raíz sin sesión lleva al ingreso; la consola no se entrega.
           test "$(curl -s -o /dev/null -w '%{http_code}' $B/ingreso.html)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: text/html' $B/)" = "302"
@@ -170,8 +170,11 @@ jobs:
           test "$(entrar /tmp/g0 "$U" "clave-equivocada-000")" = "401"
           test "$(entrar /tmp/g1 "$U" "$C")" = "200"
           grep -q '"debeCambiarClave":true' /tmp/r.json
-          # La cookie de sesión no la puede leer el JavaScript de la página (HttpOnly).
+          # La cookie de sesión no la puede leer el JavaScript de la página (HttpOnly) y no se
+          # envía desde otros sitios (SameSite=Strict). "Secure" no aplica aquí: la PC no tiene HTTPS.
           grep -q '^#HttpOnly_.*CECOM_DEV' /tmp/g1
+          grep -i '^set-cookie: CECOM_DEV=' /tmp/cabeceras | grep -qi 'httponly'
+          grep -i '^set-cookie: CECOM_DEV=' /tmp/cabeceras | grep -q 'SameSite=Strict'
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/g1 $B/api/v1/sesion/yo)" = "200"
           # Con clave temporal no se puede usar nada más.
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/g1 $B/api/v1/usuarios)" = "403"

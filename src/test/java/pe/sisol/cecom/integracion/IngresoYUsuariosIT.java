@@ -164,7 +164,8 @@ class IngresoYUsuariosIT extends ConBaseDeDatos {
   }
 
   @Test
-  @DisplayName("El rechazo es idéntico si el usuario no existe, si la clave falla o si está de baja")
+  @DisplayName(
+      "El rechazo es idéntico si el usuario no existe, si la clave falla o si está de baja")
   void rechazoSinPistas() throws Exception {
     String u = nombreNuevo("operador.");
     crear(u, "OPERADOR", null, false);
@@ -197,8 +198,7 @@ class IngresoYUsuariosIT extends ConBaseDeDatos {
     long id = crear(u, "OPERADOR", null, false);
     String ip = ipNueva();
     for (int i = 0; i < 5; i++) {
-      assertThat(intentar(u, "clave-equivocada-" + i, ip).getResponse().getStatus())
-          .isEqualTo(401);
+      assertThat(intentar(u, "clave-equivocada-" + i, ip).getResponse().getStatus()).isEqualTo(401);
     }
     assertThat(intentar(u, CLAVE, ipNueva()).getResponse().getStatus()).isEqualTo(401);
     assertThat(
@@ -254,13 +254,13 @@ class IngresoYUsuariosIT extends ConBaseDeDatos {
     assertThat(estado(post("/api/v1/usuarios/" + id + "/bloquear"), sesionAdmin)).isEqualTo(200);
     assertThat(estado(get("/api/v1/sesion/yo"), sesionUsuario)).isEqualTo(401);
     assertThat(intentar(u, CLAVE, ipNueva()).getResponse().getStatus()).isEqualTo(401);
-    assertThat(estado(post("/api/v1/usuarios/" + id + "/desbloquear"), sesionAdmin))
-        .isEqualTo(200);
+    assertThat(estado(post("/api/v1/usuarios/" + id + "/desbloquear"), sesionAdmin)).isEqualTo(200);
     assertThat(intentar(u, CLAVE, ipNueva()).getResponse().getStatus()).isEqualTo(200);
   }
 
   @Test
-  @DisplayName("Clave temporal: se entrega una vez, obliga a cambiarla y la anterior deja de servir")
+  @DisplayName(
+      "Clave temporal: se entrega una vez, obliga a cambiarla y la anterior deja de servir")
   void claveTemporal() throws Exception {
     String admin = nombreNuevo("admin.");
     crear(admin, "ADMIN", null, false);
@@ -353,8 +353,7 @@ class IngresoYUsuariosIT extends ConBaseDeDatos {
       assertThat(estado(get("/api/v1/usuarios"), sesion)).as(u).isEqualTo(403);
       assertThat(estado(post("/api/v1/usuarios/1/bloquear"), sesion)).as(u).isEqualTo(403);
     }
-    MvcResult lista =
-        mvc.perform(get("/api/v1/usuarios").cookie(entrar(admin, CLAVE))).andReturn();
+    MvcResult lista = mvc.perform(get("/api/v1/usuarios").cookie(entrar(admin, CLAVE))).andReturn();
     assertThat(lista.getResponse().getStatus()).isEqualTo(200);
     assertThat(cuerpo(lista)).contains(operador).doesNotContain("argon2").doesNotContain("hash");
     // Sin sesión, ni siquiera se sabe que la ruta existe.
@@ -374,8 +373,7 @@ class IngresoYUsuariosIT extends ConBaseDeDatos {
     assertThat(crearPorApi(sesion, "Con Espacios", "OPERADOR", null)).isEqualTo(400);
     assertThat(crearPorApi(sesion, u, "OPERADOR", null)).isEqualTo(201);
     assertThat(crearPorApi(sesion, u, "OPERADOR", null)).isEqualTo(409);
-    assertThat(estado(post("/api/v1/usuarios/" + idAdmin + "/bloquear"), sesion))
-        .isEqualTo(409);
+    assertThat(estado(post("/api/v1/usuarios/" + idAdmin + "/bloquear"), sesion)).isEqualTo(409);
     assertThat(estado(post("/api/v1/usuarios/" + idAdmin + "/baja"), sesion)).isEqualTo(409);
     assertThat(estado(post("/api/v1/usuarios/999999/bloquear"), sesion)).isEqualTo(404);
 

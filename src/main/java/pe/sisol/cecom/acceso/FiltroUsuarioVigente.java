@@ -75,16 +75,15 @@ public class FiltroUsuarioVigente extends OncePerRequestFilter {
     SecurityContextHolder.setContext(contexto);
     if (quien.debeCambiarClave() && esDatoProtegido(pedido)) {
       responder(
-          respuesta,
-          403,
-          "CAMBIO_DE_CLAVE",
-          "Antes de continuar debes cambiar tu clave temporal.");
+          respuesta, 403, "CAMBIO_DE_CLAVE", "Antes de continuar debes cambiar tu clave temporal.");
       return;
     }
     cadena.doFilter(pedido, respuesta);
   }
 
-  /** Con clave temporal solo se permite la propia sesión (saber quién soy, cambiar clave, salir). */
+  /**
+   * Con clave temporal solo se permite la propia sesión (saber quién soy, cambiar clave, salir).
+   */
   private static boolean esDatoProtegido(HttpServletRequest pedido) {
     String ruta = pedido.getRequestURI();
     return ruta.startsWith("/api/") && !ruta.startsWith("/api/v1/sesion/");
