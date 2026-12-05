@@ -23,6 +23,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -33,10 +34,14 @@ import pe.sisol.cecom.operacion.ServicioUbicacion;
 /**
  * Fase F1.3: relevos y contingencias con el sistema completo y un PostgreSQL REAL. Cada prueba usa
  * sus propias sedes y agentes, para no depender del orden en que se ejecutan.
+ *
+ * <p>Al terminar se descarta el sistema arrancado: la ayuda de pruebas csrf() reemplaza una pieza
+ * compartida del filtro de seguridad y eso no debe afectar a las otras clases de prueba.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class RelevosIT extends ConBaseDeDatos {
 
   static final String CLAVE = "Clave-De-Prueba-77";
@@ -170,6 +175,11 @@ class RelevosIT extends ConBaseDeDatos {
 
   /** Lectura del celular a esos metros al norte del punto de la sede (por la puerta real). */
   void lectura(long agente, String sede, double metros, double precision) {
+    lectura(agente, sede, metros, precision, 5);
+  }
+
+  /** Igual, tomada hace esos segundos (un agente real no salta entre sedes en un instante). */
+  void lectura(long agente, String sede, double metros, double precision, int segundosAtras) {
     double[] p =
         jdbc.sql("SELECT latitud, longitud FROM sede WHERE codigo = :s")
             .param("s", sede)
@@ -188,7 +198,7 @@ class RelevosIT extends ConBaseDeDatos {
         p[1],
         precision,
         80,
-        reloj.instant().minusSeconds(5),
+        reloj.instant().minusSeconds(segundosAtras),
         "SIMULADOR");
   }
 
@@ -427,9 +437,9 @@ class RelevosIT extends ConBaseDeDatos {
   @Test
   @DisplayName("Urgencia: sin respuesta en 10 minutos, autoriza un supervisor de otra zona, con motivo")
   void autorizacionUrgente() throws Exception {
-    Puesto p = puesto("S18");
-    long saliente = agente("S18");
-    asignar(saliente, "TITULAR", "S18", "NORTE", Turnos.anterior(turno()));
+    Puesto p = puesto("S07");
+    long saliente = agente("S07");
+    asignar(saliente, "TITULAR", "S07", "NORTE", Turnos.anterior(turno()));
     Cookie op = sesion("OPERADOR", null);
     Cookie sur = sesion("SUPERVISOR", "SUR");
     assertThat(
@@ -469,13 +479,14 @@ class RelevosIT extends ConBaseDeDatos {
   @DisplayName("Cambio de sede: lo pide el supervisor, lo autoriza el administrador y el servidor confirma la llegada")
   void cambioDeSede() throws Exception {
     Puesto destino = puesto("S19");
-    Puesto o1 = puesto("S26");
-    Puesto o2 = puesto("S26");
+    // S18 y S19 están a unos 230 m: el agente camina de una a otra en un minuto.
+    Puesto o1 = puesto("S18");
+    Puesto o2 = puesto("S18");
     Cookie op = sesion("OPERADOR", null);
     Cookie norte = sesion("SUPERVISOR", "NORTE");
     Cookie admin = sesion("ADMIN", null);
-    lectura(o1.agente(), "S26", 10, 8);
-    lectura(o2.agente(), "S26", 12, 8);
+    lectura(o1.agente(), "S18", 10, 8, 60);
+    lectura(o2.agente(), "S18", 12, 8, 60);
     assertThat(enviar(op, "/api/v1/relevos/" + o1.relevo() + "/validar", null).estado())
         .isEqualTo(200);
     assertThat(enviar(op, "/api/v1/relevos/" + o2.relevo() + "/validar", null).estado())
@@ -528,7 +539,7 @@ class RelevosIT extends ConBaseDeDatos {
     String destinoNombre =
         jdbc.sql("SELECT nombre FROM sede WHERE codigo = 'S19'").query(String.class).single();
     List<String> enApoyo =
-        leer(op, "/api/v1/tablero").json("$.sedes[?(@.codigo=='S26')].puestos[*].enApoyoA");
+        leer(op, "/api/v1/tablero").json("$.sedes[?(@.codigo=='S18')].puestos[*].enApoyoA");
     assertThat(enApoyo).contains(destinoNombre);
   }
 
@@ -587,6 +598,7 @@ class RelevosIT extends ConBaseDeDatos {
   @DisplayName("Bitácora: nota, anulación con motivo (el original se conserva) y zona del supervisor")
   void bitacora() throws Exception {
     Cookie op = sesion("OPERADOR", null);
+    Cookie admin = sesion("ADMIN", null);
     Cookie norte = sesion("SUPERVISOR", "NORTE");
     Cookie sur = sesion("SUPERVISOR", "SUR");
     short s05 =
@@ -608,18 +620,27 @@ class RelevosIT extends ConBaseDeDatos {
     // El supervisor no escribe ni anula.
     assertThat(enviar(norte, "/api/v1/bitacora/notas", "{\"texto\":\"Nota del supervisor\"}").estado())
         .isEqualTo(403);
+    // Anular es corrección de bitácora: solo el administrador (el operador no tiene el permiso).
     assertThat(
-            enviar(op, "/api/v1/bitacora/" + nota + "/anular", "{\"motivo\":\"corto\"}").estado())
+            enviar(
+                    op,
+                    "/api/v1/bitacora/" + nota + "/anular",
+                    "{\"motivo\":\"Nota escrita en la sede equivocada\"}")
+                .estado())
+        .isEqualTo(403);
+    assertThat(
+            enviar(admin, "/api/v1/bitacora/" + nota + "/anular", "{\"motivo\":\"corto\"}")
+                .estado())
         .isEqualTo(400);
     r =
         enviar(
-            op,
+            admin,
             "/api/v1/bitacora/" + nota + "/anular",
             "{\"motivo\":\"Nota escrita en la sede equivocada\"}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     assertThat(
             enviar(
-                    op,
+                    admin,
                     "/api/v1/bitacora/" + nota + "/anular",
                     "{\"motivo\":\"Segundo intento de anular\"}")
                 .estado())
