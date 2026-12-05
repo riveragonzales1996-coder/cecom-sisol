@@ -70,6 +70,7 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 | D54 | El relevo de equipos en la app termina con un comentario opcional del agente. | Pedido del usuario. |
 | D55 | El descansero que cubre un puesto en feriado **cobra doble**, igual que un titular. Los descanseros llevan su propia fila en el tareo. | Respuesta del usuario (2026-12-04). |
 | D56 | La exportación del tareo de asistencia lleva **siempre a todo el personal** (los 140 agentes y los descanseros), con el mes completo: apellidos y nombres, DNI, tipo, sede, turno, cada día y los totales. La pantalla puede filtrar por sede; el Excel no. | Pedido del usuario. |
+| D57 | **Servicios del día:** la pantalla principal muestra en directo cuántos servicios hay contra los requeridos (142 de agentes y 5 de supervisores; ambos números se editan en Configuración), con una barra: confirmados en su puesto, programados por confirmar y sin cubrir. Dice si está completo, cuántos faltan o cuántos sobran, por grupo. También sale en el parte diario y en el modo televisor. | Pedido del usuario (2026-12-04). **Por confirmar:** cómo se reparten los 142 entre día y noche y cómo se cuenta a un supervisor en servicio. |
 
 ## Estado
 - F1.0: aprobada (2026-12-03). Falta el documento «Listado de la página principal»: se construye solo el mínimo del prompt; lo demás va a OPCIONES_PENDIENTES.md.
