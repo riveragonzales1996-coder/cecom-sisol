@@ -8,11 +8,16 @@ Uso en operación real con personas reales.
 - **Pruebas de la fase actual:** [`docs/INFORME_PRUEBAS_F1.1.md`](docs/INFORME_PRUEBAS_F1.1.md) · **Revisión del demo:** [`docs/REVISION_DEMO.md`](docs/REVISION_DEMO.md)
 
 ## Arranque rápido (con Docker)
+En Windows: abre Docker Desktop y haz **doble clic en `instalar.bat`**. Crea las claves, enciende todo y verifica que responde. Para apagar: `apagar.bat`.
+
+A mano (Linux o Mac):
 ```
-cp .env.ejemplo .env      # y llena las claves
+cp .env.ejemplo .env      # y llena las claves (o: pwsh ./instalar.ps1)
 docker compose up --build
 # http://localhost:8080/actuator/health  ->  {"status":"UP"}
 ```
+
+**Estado real (2026-12-05):** está construida la base segura (F1.1): servidor cerrado por defecto, base de datos con sus candados y filtros automáticos. Todavía **no hay** pantalla de ingreso ni pantallas de operación: lo que se ve en el prototipo (`docs/mockup/`) es el diseño acordado, aún por construir. **No usar con datos reales de personas.**
 
 ## Estructura
 | Carpeta | Contenido |
@@ -22,7 +27,10 @@ docker compose up --build
 | `src/main/resources/db/migration` | Migraciones Flyway (modelo de datos, bitácora protegida, privilegios, datos base) |
 | `src/main/resources/db/dev-data` | Datos de prueba (solo perfiles dev/test, migración repetible `R__`): catálogo de 32 sedes del demo, sin verificar |
 | `db/init/00_roles.sql` | Crea los usuarios de base de datos (una vez, por el administrador de PostgreSQL) |
-| `db/pruebas/probar_bd.py` | 116 pruebas de la base contra PostgreSQL real |
+| `db/init/01_endurecer.sql` | Refuerzos de la base: límites de tiempo y conexiones, respaldo de solo lectura, base cerrada a ajenos (se puede repetir) |
+| `db/pruebas/probar_bd.py` | 128 pruebas de la base contra PostgreSQL real |
+| `instalar.bat`, `instalar.ps1`, `apagar.bat` | Instalación de prueba con doble clic (Windows) |
+| `docs/mockup/` | Prototipo de la consola y de la app del agente (datos ficticios) y sus pruebas |
 | `.github/workflows/doble-filtro.yml` | Doble filtro automático en cada subida |
 
 ## Reglas que nunca se rompen

@@ -189,6 +189,19 @@ jobs:
         if: failure()
         run: docker compose logs --tail 120
 
+  mockup:
+    name: Filtro mockup (prototipo de consola y app)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # El prototipo no es el sistema real, pero es la referencia de lo que se va a construir:
+      # sus pruebas evitan que un cambio rompa una pantalla sin que nadie lo note.
+      - name: Pruebas del prototipo (plantilla, funciones y coherencia de números)
+        run: bash docs/mockup/pruebas/correr.sh
+
   instalador-windows:
     name: Filtro instalador (Windows, doble clic)
     runs-on: windows-latest

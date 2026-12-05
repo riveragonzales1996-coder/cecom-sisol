@@ -161,3 +161,72 @@ Se releyó todo el código y se probó la base «como atacante»: con el usuario
 
 **Pruebas:** BD 86 → **116** (30 nuevas; contra la versión sin corregir fallan 25). Núcleo Java 38/38. GitHub Actions: **4 filtros en verde** (BD, Java, seguridad, instalación).
 Código Java: sin errores nuevos; siguen abiertos H9, H11–H15 de la revisión 2.
+
+## H. Revisión 4 (2026-12-05): doble filtro completo, refuerzos e instalador
+
+Pedido del usuario: auditar, corregir, pasar los filtros de seguridad, agregar más seguridad y dejar lista la instalación. **Esta revisión no reemplaza una auditoría independiente.**
+
+### H.1 Filtro 1 · estructura y ejecución
+
+| Qué | Resultado |
+|---|---|
+| Base de datos (PostgreSQL 16 real) | **128 de 128** pruebas (12 nuevas). Respaldo con el usuario de solo lectura y restauración idéntica. |
+| Java | 44 unitarias + 8 de arranque completo con PostgreSQL real; advertencias del compilador como errores; formato oficial; SpotBugs 0. |
+| Instalación con Docker | El instalador enciende base + sistema desde cero, responde UP, 401 sin sesión, y vuelve a encender al segundo intento. |
+| Instalador en Windows (PowerShell 5.1) | Crea el `.env` con claves fuertes, no lo cambia en una segunda ejecución y rechaza claves débiles. |
+| Prototipo (consola y app) | Cada dato de la plantilla existe en la lógica (498 + 113 datos, 259 + 116 estados); funciones de consola y app sin hallazgos; 20 comprobaciones de coherencia de números. |
+| Archivos incompletos o marcadores de relleno | Ninguno. |
+
+### H.2 Filtro 2 · los 12 puntos, a hoy
+
+| # | Punto | Estado |
+|---|---|---|
+| 1 | Permisos en servidor | OK en lo construido (todo cerrado, 401). Permiso por cada ruta: **F1.2, no existe aún**. |
+| 2 | Autenticación | Base lista (Argon2id, sesiones en la base, cookies seguras). **Sin pantalla ni servicio de ingreso todavía**: bloqueo por intentos y límite de frecuencia son de F1.2. |
+| 3 | Inyección / XSS | OK: CSP estricta, consultas parametrizadas, guardianas. Nuevo: tope de tamaño de envíos. |
+| 4 | Geocerca | OK en reglas y base. Pendiente H9 (reloj del celular desfasado). |
+| 5 | Bitácora | OK: solo agregar, cadena verificada, también tras respaldo y restauración. |
+| 6 | Excepciones | OK: la base exige el motivo. |
+| 7 | Secretos | OK: gitleaks sin hallazgos en todo el historial. Nuevo: el instalador genera las claves; ya nadie las inventa a mano. |
+| 8 | Datos personales | **Parcial**: consentimiento y registro de consultas en la base; tarea de borrado y «rastreo solo en turno» pendientes. Fotos de ocurrencias (D58) y confirmación fuera de turno (D62) agregan puntos a la revisión legal. |
+| 9 | Transporte y respaldo | OK en configuración (HSTS, cookies Secure). HTTPS real: al desplegar en la nube (F1.9). Respaldo probado. |
+| 10 | Casos límite | Sin cambios: H9 pendiente; usuario bloqueado a mitad de turno se completa en F1.2. |
+| 11 | Dependencias | OSV-Scanner sin vulnerabilidades. **Corregido H12 en parte**: acciones de GitHub fijadas por huella. Imágenes Docker siguen por etiqueta. |
+| 12 | Exportaciones | NO APLICA aún (no hay exportación real). |
+
+### H.3 Hallazgos de esta revisión
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| S1 | El usuario de la aplicación no tenía límites: una consulta colgada o una transacción abandonada podía bloquear el sistema. | Media | BD | `01_endurecer.sql`: 30 s por consulta, 10 s por candado, 60 s por transacción abandonada, tope de conexiones. | Corregido |
+| S2 | Cualquier usuario creado en el servidor de base de datos podía conectarse a `cecom` y crear tablas temporales (permiso por defecto de PostgreSQL). | Media | BD | Solo entran los tres usuarios del sistema. | Corregido |
+| S3 | El usuario de respaldos dependía solo de sus permisos para no escribir. | Baja | BD | Además nace en modo de solo lectura. Probadas las dos barreras. | Corregido |
+| S4 | Los contenedores corrían con los permisos por defecto de Docker y podían escribir en su propio disco. | Media | `docker-compose.yml` | Sin capacidades de Linux, sin ganar privilegios, disco de solo lectura, límites de memoria y procesos. | Corregido |
+| S5 | La base de datos quedaba publicada en el puerto 5432 de la PC. | Baja | `docker-compose.yml` | Sin puerto publicado. | Corregido |
+| S6 | El servidor no tenía tope para el tamaño de lo que recibe. | Media | Java | 1 MiB por envío (413 antes de leer), subida de archivos apagada, topes de Tomcat. | Corregido |
+| S7 | Faltaban cabeceras de aislamiento entre sitios. | Baja | Java | COOP, CORP y política de dominios cruzados. | Corregido |
+| S8 | Acciones de GitHub fijadas por etiqueta, que su autor puede mover (H12). | Media | CI | Fijadas por huella; sin credenciales persistentes; tiempo máximo por filtro. | Corregido |
+| S9 | La instalación dependía de que una persona inventara y escribiera cuatro claves. | Media | Instalación | `instalar.bat` las crea al azar (40 caracteres) y restringe el archivo. | Corregido |
+| S10 | En el primer arranque, la base podía darse por «lista» antes de tiempo y fallar la creación de usuarios. | Baja | `docker-compose.yml` | La comprobación de salud usa la red interna. | Corregido |
+| M1 | Prototipo: el tablero del día no descontaba a los titulares que descansan hoy; sus números no coincidían con programación ni tareo. | Media (prototipo) | `docs/mockup` | El tablero sale de la programación: cubre el descansero o el puesto queda «sin asignar». | Corregido |
+| M2 | Prototipo: los dobles turnos se sumaban por nombre y hay nombres ficticios repetidos; los dos de ejemplo no eran de su sede. | Media (prototipo) | `docs/mockup` | Por persona y sede. En el sistema real será siempre por identificador. | Corregido |
+| M3 | Prototipo: dos pruebas quedaron desfasadas al agregar «Total de días» y se leyeron como informativas. | Baja | Pruebas | Actualizadas; ahora cualquier falla detiene el filtro. | Corregido |
+| M4 | Prototipo: detalles visuales (menú de la app, texto de las fotos, título de reportes, texto del panel). | Baja | `docs/mockup` | Ajustados. | Corregido |
+| P1 | **Lo decidido en D33 a D64 existe solo en el prototipo.** El sistema real no tiene ingreso, pantallas ni app. | — | Todo | Migración nueva de la base y fases F1.2 en adelante. | Pendiente |
+| P2 | Imágenes Docker fijadas por etiqueta, no por huella. | Baja | `Dockerfile`, compose | Fijar por huella al preparar el despliegue. | Pendiente |
+| P3 | Dependabot propone Spring Boot 4.2.0 y Spotless 2.46.1. | Baja | `pom.xml` | Revisar al iniciar F1.2 (cambian versión menor y formato). | Pendiente |
+| P4 | Los límites de tiempo de la base son valores por defecto del usuario: protegen de errores, no de un atacante que ya controle la aplicación. | Informativo | BD | Vigilancia de la base al desplegar. | Anotado |
+
+Siguen abiertos de revisiones anteriores: H9, H11, H13 a H15, R12 y R13.
+
+### H.4 Veredicto
+
+La base construida pasa los seis filtros y quedó más cerrada que antes. **NO está lista para datos reales de personas**: no por un hallazgo crítico abierto, sino porque faltan piezas enteras (ingreso, permisos por ruta, pantallas, app) y la revisión legal.
+
+### H.5 Qué debe revisar una persona técnica externa
+
+1. La configuración de seguridad del servidor y de los contenedores, con el sistema ya desplegado en la nube.
+2. Una prueba de intrusión cuando exista el ingreso (F1.2).
+3. La restauración de un respaldo real en otro servidor.
+4. Un abogado: consentimiento, fotos de ocurrencias, confirmación de asistencia fuera de turno y doble turno (Ley 29733 y normas laborales).
+

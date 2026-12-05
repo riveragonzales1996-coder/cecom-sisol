@@ -212,7 +212,7 @@ h1,h2{margin:0;font-family:'Space Grotesk',Inter,sans-serif}
     <strong style="font-size: 16px; white-space: nowrap">{{d.horas}}</strong>
   </div>
   </sc-for>
-  <p class="nota">¿Ves un día o una hora que no coincide? Repórtalo en «Ocurrencia» para que la base lo revise.</p>
+  <p class="nota">¿Ves un día o una hora que no coincide? Repórtalo en «Reportar» para que la base lo revise.</p>
 </div>
 </sc-if>
 
@@ -228,7 +228,7 @@ h1,h2{margin:0;font-family:'Space Grotesk',Inter,sans-serif}
     <div style="display: flex; flex-wrap: wrap; gap: 8px">
       <sc-for list="{{fotos}}" as="h" hint-placeholder-count="1">
       <div style="width: 96px; display: flex; flex-direction: column; gap: 4px">
-        <div role="img" aria-label="{{h.t}}" style="height: 96px; border-radius: 10px; border: 1px solid #94a3b8; background: repeating-linear-gradient(135deg, #e5e7eb 0 10px, #f3f5f8 10px 20px); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; color: #334155; text-align: center">{{h.t}}</div>
+        <div role="img" aria-label="{{h.t}}" style="height: 96px; border-radius: 10px; border: 1px solid #94a3b8; background: repeating-linear-gradient(135deg, #e5e7eb 0 10px, #f3f5f8 10px 20px); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; line-height: 1.35; white-space: pre-line; color: #334155; text-align: center">{{h.t}}</div>
         <button onClick="{{h.quitar}}" aria-label="{{h.aria}}" style="min-height: 44px; border-radius: 10px; border: 1px solid #94a3b8; background: #fff; font-size: 13px; font-weight: 600">Quitar</button>
       </div>
       </sc-for>
@@ -319,7 +319,7 @@ class Component extends DCLogic {
     const eleccion = (activa) => (activa ? 'background:#0f1b2d;color:#ffffff;border:2px solid #0f1b2d' : 'background:#ffffff;color:#0f1b2d;border:1px solid #94a3b8');
     const faltantes = nombres(EQ, 'eq', false).concat(s.arma === 'si' ? nombres(ARMA, 'armaEq', false) : []);
     const p = s.pantalla;
-    const menu = [['inicio', 'Inicio'], ['semana', 'Semana'], ['horas', 'Horas'], ['novedad', 'Ocurrencia'], ['salir', 'Salir']].map((m) => ({ label: m[1], activa: p === m[0], css: p === m[0] ? 'background:#0f1b2d;color:#ffffff;border:1px solid #0f1b2d' : 'background:#ffffff;color:#0f1b2d;border:1px solid #94a3b8', ir: m[0] === 'salir' ? () => this.setState({ ok: true, pantalla: 'ingreso', dni: '', clave: '', leido: s.leido, consentido: s.consentido, error: '', resultado: null, llego: false, pulsoOk: false, texto: '', fotos: [], novedades: [], emergencia: false, eq: {}, arma: '', armaEq: {}, eqHecho: false, eqCom: '' }) : () => this.up({ pantalla: m[0], error: '', emergencia: false }) }));
+    const menu = [['inicio', 'Inicio'], ['semana', 'Semana'], ['horas', 'Horas'], ['novedad', 'Reportar'], ['salir', 'Salir']].map((m) => ({ label: m[1], activa: p === m[0], css: p === m[0] ? 'background:#0f1b2d;color:#ffffff;border:1px solid #0f1b2d' : 'background:#ffffff;color:#0f1b2d;border:1px solid #94a3b8', ir: m[0] === 'salir' ? () => this.setState({ ok: true, pantalla: 'ingreso', dni: '', clave: '', leido: s.leido, consentido: s.consentido, error: '', resultado: null, llego: false, pulsoOk: false, texto: '', fotos: [], novedades: [], emergencia: false, eq: {}, arma: '', armaEq: {}, eqHecho: false, eqCom: '' }) : () => this.up({ pantalla: m[0], error: '', emergencia: false }) }));
     return {
       sub: p === 'ingreso' || p === 'consent' ? 'Prototipo con datos ficticios' : 'Ana Quispe · DNI ' + (s.dni || '40000137'),
       esIngreso: p === 'ingreso', esConsent: p === 'consent', esInicio: p === 'inicio', esSemana: p === 'semana', esNovedad: p === 'novedad', esHoras: p === 'horas', esEmergencia: p === 'emergencia', conMenu: p !== 'ingreso' && p !== 'consent',
@@ -360,7 +360,7 @@ class Component extends DCLogic {
       horasDias: [['Lun 30', 'COMAS', 'Diurno · entrada 06:54 · salida 19:03', '12 h', ''], ['Mar 01', 'COMAS', 'Diurno · entrada 06:57 · salida 19:01', '12 h', ''], ['Mié 02', 'Descanso', 'Sin turno', '—', 'x'], ['Jue 03', 'COMAS', 'Diurno + doble turno de 6 h, autorizado por sup.norte', '12 h + 6 h', 'e'], ['Vie 04', 'COMAS', s.llego ? 'Diurno · entrada 06:56 · en curso' : 'Diurno · aún no registras tu llegada', s.llego ? 'en curso' : '—', 'h']].map((d) => ({ dia: d[0], sede: d[1], detalle: d[2], horas: d[3], css: d[4] === 'h' ? 'background:#0f1b2d;color:#ffffff;border:1px solid #0f1b2d' : d[4] === 'e' ? duda : d[4] === 'x' ? 'background:#e5e7eb;color:#334155;border:1px solid #c3cbd8' : 'background:#ffffff;color:#16202e;border:1px solid #d5dbe5' })),
       enviarNovedad: () => { const t = (this.s.texto || '').trim(); if (t.length < 5) return this.up({ error: 'Describe la ocurrencia con al menos unas palabras.' }); const nf = (this.s.fotos || []).length; this.up({ novedades: [{ hora: hora, t: t, fotos: nf === 0 ? 'sin fotos' : nf === 1 ? '1 foto' : nf + ' fotos' }].concat(this.s.novedades), texto: '', fotos: [], error: '' }); },
       ayudaAbierta: !!s.ayuda, ayudaBoton: s.ayuda ? 'Ocultar las instrucciones' : '¿Cómo se usa esta pantalla?', verAyuda: () => this.up({ ayuda: !this.s.ayuda }), ayudaPasos: (AYUDA[s.pantalla] || []).map((x) => ({ t: x })),
-      irOcurrencia: ir('novedad'), fotos: (s.fotos || []).map((f, i) => ({ t: 'Foto ' + (i + 1) + ' · ' + hora, aria: 'Quitar la foto ' + (i + 1), quitar: () => this.up({ fotos: this.s.fotos.filter((x, j) => j !== i) }) })), fotosTxt: (s.fotos || []).length + ' de 3', puedeFoto: (s.fotos || []).length < 3, tomarFoto: () => this.up({ fotos: (this.s.fotos || []).concat([1]), error: '' }),
+      irOcurrencia: ir('novedad'), fotos: (s.fotos || []).map((f, i) => ({ t: 'Foto ' + (i + 1) + '\n' + hora, aria: 'Quitar la foto ' + (i + 1), quitar: () => this.up({ fotos: this.s.fotos.filter((x, j) => j !== i) }) })), fotosTxt: (s.fotos || []).length + ' de 3', puedeFoto: (s.fotos || []).length < 3, tomarFoto: () => this.up({ fotos: (this.s.fotos || []).concat([1]), error: '' }),
       emPregunta: !s.emergencia, emEnviada: !!s.emergencia, enviarEmergencia: () => this.up({ emergencia: true }),
       irInicio: () => this.up({ pantalla: 'inicio', emergencia: false, error: '' }), irEmergencia: ir('emergencia'), menu: menu
     };

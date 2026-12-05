@@ -43,27 +43,46 @@ Instalación de Docker Desktop:
 6. En github.com → *Settings → General*: el repositorio debe decir **Private**.
 
 **Después de subir (cualquiera de los dos caminos):**
-1. En github.com abre tu repositorio → pestaña **Actions**. Verás «doble-filtro» ejecutándose (3 a 8 minutos).
+1. En github.com abre tu repositorio → pestaña **Actions**. Verás «doble-filtro» ejecutándose (3 a 8 minutos), con seis filtros: base de datos, Java, seguridad, instalación, instalador de Windows y prototipo.
    - ✅ verde = pasó. ❌ rojo = algo falló: entra, copia el texto rojo del paso que falló y pégamelo.
    - Si falla el paso de formato, no es grave: pide a Claude que aplique el formato pendiente.
-2. Activa las alertas de seguridad: *Settings → Code security* → activa **Dependabot alerts** y **Secret scanning**.
+2. Activa las alertas de seguridad: *Settings → Code security* → activa **Dependabot alerts** y **Dependabot security updates**. Si aparece **Secret scanning**, actívalo también (en repositorios privados gratuitos puede no estar disponible; el filtro automático ya busca secretos con gitleaks).
 
 ## Parte D · Ejecutar el sistema en tu PC
+
+### Forma fácil (recomendada): doble clic
+
+1. Abre **Docker Desktop** y espera a que abajo a la izquierda diga **Engine running**.
+2. Abre la carpeta `C:\cecom-sisol` y haz **doble clic en `instalar.bat`**.
+   - Si Windows muestra «Windows protegió su PC»: *Más información* → *Ejecutar de todas formas*.
+   - Si ya habías ejecutado una versión anterior, borra primero la base de prueba: abre PowerShell en la carpeta, escribe `docker compose down -v` y pulsa Enter.
+3. Espera. La primera vez tarda de 5 a 15 minutos (descarga y compila). El instalador hace cuatro cosas y avisa de cada una:
+   1. Crea el archivo `.env` con cuatro claves al azar de 40 caracteres, distintas entre sí.
+   2. Comprueba que Docker esté encendido.
+   3. Enciende la base de datos y el sistema.
+   4. Verifica que el sistema responde y que rechaza a quien no tiene sesión.
+4. Al final debe decir **INSTALACIÓN CORRECTA** en verde. Si dice **NO SE PUDO INSTALAR**, copia el texto de la ventana (nunca el archivo `.env`) y pégaselo a Claude.
+5. Comprueba en el navegador:
+   - `http://localhost:8080/actuator/health` → debe mostrar `{"status":"UP"}`.
+   - `http://localhost:8080/api/v1/hora` → debe responder **401** (sin permiso). **Eso es lo correcto**: todavía no existe la pantalla de ingreso (fase F1.2) y el sistema está cerrado por defecto.
+6. Para apagar: doble clic en **`apagar.bat`**. Los datos de prueba se conservan. Para encender de nuevo: otra vez `instalar.bat` (ya no crea claves nuevas: usa las que existen).
+7. Abre el archivo `.env` con el Bloc de notas y guarda una copia de las claves en tu gestor de contraseñas. No lo envíes a nadie.
+
+Qué deja protegido el instalador: la base de datos no se publica fuera de Docker, el sistema corre sin permisos de administrador y sin poder escribir en su propio disco, y el archivo `.env` solo lo puede leer tu usuario de Windows.
+
+### Forma manual (si prefieres hacerlo paso a paso)
 
 1. En `C:\cecom-sisol`, copia el archivo `.env.ejemplo` y renombra la copia a `.env`.
    - Si Windows oculta las extensiones: en el Explorador, *Vista → Mostrar → Extensiones de nombre de archivo*.
 2. Abre `.env` con el Bloc de notas y llena cada clave con una contraseña larga distinta (generada en el gestor). Deja `CECOM_ESRI_CLAVE` vacía por ahora.
 3. Abre **PowerShell** en la carpeta: en el Explorador, dentro de `C:\cecom-sisol`, escribe `powershell` en la barra de dirección y pulsa Enter.
-4. **Si ya habías ejecutado el sistema antes de esta versión**, borra primero la base de prueba (cambió la forma de cargar los datos de ejemplo): escribe `docker compose down -v` y pulsa Enter.
-5. Escribe y pulsa Enter:
-   ```
-   docker compose up --build
-   ```
-   La primera vez tarda 5 a 15 minutos (descarga y compila). Termina cuando ves una línea con `Started CecomApplication`.
-6. Prueba en el navegador:
-   - `http://localhost:8080/actuator/health` → debe mostrar `{"status":"UP"}`.
-   - `http://localhost:8080/api/v1/hora` → debe responder **401** (sin permiso). **Eso es lo correcto**: todavía no existe la pantalla de ingreso (fase F1.2) y el sistema está cerrado por defecto.
-7. Para apagar: en PowerShell pulsa `Ctrl + C`. Para borrar TODO lo de prueba (incluida la base): `docker compose down -v`.
+4. Escribe `docker compose up --build` y pulsa Enter. Termina cuando ves una línea con `Started CecomApplication`.
+5. Prueba las dos direcciones del punto 5 de arriba.
+6. Para apagar: en PowerShell pulsa `Ctrl + C`. Para borrar TODO lo de prueba (incluida la base): `docker compose down -v`.
+
+### Lo que esta instalación todavía no tiene
+
+Es la base del sistema (fase F1.1). Aún no hay pantalla de ingreso, ni las pantallas de operación, ni la app del agente: se construyen en las fases siguientes. Lo que ves en el prototipo interactivo es el diseño acordado.
 
 ## Qué NO hacer
 - No subas el archivo `.env` a ningún lado ni lo mandes por WhatsApp o correo.

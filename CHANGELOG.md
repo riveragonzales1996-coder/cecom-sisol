@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## [0.1.4-F1.1] · 2026-12-05 (revisión 4: doble filtro, refuerzos e instalador)
+### Seguridad
+- Base: `db/init/01_endurecer.sql` (repetible). La aplicación tiene tiempo máximo por consulta (30 s), por candado (10 s) y por transacción abandonada (60 s), y tope de conexiones; el usuario de respaldos nace en solo lectura; nadie ajeno a los tres usuarios del sistema puede conectarse a la base ni crear tablas temporales; los cambios de estructura quedan en el registro.
+- Contenedores: sin permisos especiales de Linux (`cap_drop: ALL`, `no-new-privileges`), disco de solo lectura para el sistema, límites de memoria y procesos. La base de datos ya no publica ningún puerto.
+- Servidor: tope de 1 MiB por envío (rechazo 413 antes de leer), subida de archivos apagada hasta que exista el envío de fotos, topes de Tomcat, cabeceras de aislamiento entre sitios (COOP, CORP).
+- Filtros automáticos: acciones de GitHub fijadas a su huella exacta, sin credenciales persistentes, con tiempo máximo.
+### Instalación
+- `instalar.bat` / `instalar.ps1` / `apagar.bat`: instalación de prueba con doble clic. Crea el `.env` con claves al azar de 40 caracteres, enciende todo y verifica salud y cierre (401). Probado de verdad en cada subida: completo en Linux y la preparación en Windows (PowerShell 5.1).
+- La comprobación de salud de la base ya no puede dar «lista» antes de tiempo en el primer arranque.
+### Prototipo (mockup)
+- Copia en `docs/mockup/` con sus pruebas (`docs/mockup/pruebas/correr.sh`) y filtro propio.
+- Corregido: el tablero del día ahora sale de la programación (un titular que descansa lo cubre su descansero o el puesto queda «sin asignar»); los dobles turnos se suman por persona y sede, no por nombre.
+### Pruebas
+- BD: 116 → 128. Java: 44 unitarias; integración con PostgreSQL real 6 → 8 (envío gigante, límites de la base) y la de cabeceras ampliada. Prototipo: 5 guiones de prueba. Filtros en GitHub: 4 → 6.
+
 ## [0.1.3-F1.1] · 2026-12-04 (revisión 3)
 ### Seguridad
 - BouncyCastle 1.87 (5 vulnerabilidades en 1.81) y OSV-Scanner 2.7.1.
