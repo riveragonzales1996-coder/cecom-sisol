@@ -2,6 +2,7 @@ package pe.sisol.cecom.integracion;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -31,7 +32,10 @@ class ArranqueSeguroIT {
   static final PostgreSQLContainer PG =
       new PostgreSQLContainer("postgres:16-alpine")
           .withCopyFileToContainer(
-              MountableFile.forHostPath(Path.of("db/init/00_roles.sql")), "/tmp/00_roles.sql");
+              MountableFile.forHostPath(Path.of("db/init/00_roles.sql")), "/tmp/00_roles.sql")
+          .withCopyFileToContainer(
+              MountableFile.forHostPath(Path.of("db/init/01_endurecer.sql")),
+              "/tmp/01_endurecer.sql");
 
   static {
     PG.start();
@@ -53,6 +57,19 @@ class ArranqueSeguroIT {
               "/tmp/00_roles.sql");
       if (r.getExitCode() != 0) {
         throw new IllegalStateException("No se pudieron crear los roles: " + r.getStderr());
+      }
+      var refuerzos =
+          PG.execInContainer(
+              "psql",
+              "-U",
+              PG.getUsername(),
+              "-d",
+              PG.getDatabaseName(),
+              "-f",
+              "/tmp/01_endurecer.sql");
+      if (refuerzos.getExitCode() != 0) {
+        throw new IllegalStateException(
+            "No se pudieron aplicar los refuerzos: " + refuerzos.getStderr());
       }
     } catch (Exception e) {
       throw new IllegalStateException(e);
@@ -115,7 +132,28 @@ class ArranqueSeguroIT {
                     org.hamcrest.Matchers.containsString("frame-ancestors 'none'")))
         .andExpect(header().string("X-Frame-Options", "DENY"))
         .andExpect(header().string("X-Content-Type-Options", "nosniff"))
-        .andExpect(header().string("Referrer-Policy", "no-referrer"));
+        .andExpect(header().string("Referrer-Policy", "no-referrer"))
+        .andExpect(header().string("Cross-Origin-Opener-Policy", "same-origin"))
+        .andExpect(header().string("Cross-Origin-Resource-Policy", "same-origin"))
+        .andExpect(header().string("X-Permitted-Cross-Domain-Policies", "none"));
+  }
+
+  @Test
+  @DisplayName("Un envío gigante se rechaza (413) antes de leerlo; uno normal sigue su camino")
+  void cuerpoGigante() throws Exception {
+    mvc.perform(post("/api/v1/hora").content(new byte[1_048_577])).andExpect(status().is(413));
+    int normal =
+        mvc.perform(post("/api/v1/hora").content(new byte[100]))
+            .andReturn()
+            .getResponse()
+            .getStatus();
+    assertThat(normal).isIn(401, 403);
+  }
+
+  @Test
+  @DisplayName("La aplicación trabaja con los límites de la base (30 s por consulta)")
+  void limitesDeLaBase() {
+    assertThat(jdbc.sql("SHOW statement_timeout").query(String.class).single()).isEqualTo("30s");
   }
 
   @Test

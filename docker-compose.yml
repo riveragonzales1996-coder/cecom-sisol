@@ -1,7 +1,14 @@
 # Para probar en TU computadora: base de datos + sistema.
-#   1) Copia .env.ejemplo como .env y llena las claves.
-#   2) docker compose up --build
-#   3) Abre http://localhost:8080
+#   Lo más fácil: doble clic en instalar.bat (crea las claves y enciende todo).
+#   A mano:  1) copia .env.ejemplo como .env y llena las claves
+#            2) docker compose up --build
+#            3) abre http://localhost:8080/actuator/health
+#
+# Refuerzos de seguridad de los contenedores:
+#   - no-new-privileges: un programa dentro del contenedor no puede ganar más permisos.
+#   - cap_drop ALL: se quitan todos los permisos especiales de Linux que no hacen falta.
+#   - read_only: el sistema no puede escribir en su propio disco (solo en /tmp, en memoria).
+#   - La base de datos NO se publica hacia tu PC ni hacia la red: solo el sistema le habla.
 services:
   bd:
     image: postgres:16
@@ -9,16 +16,19 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSUARIO_CLAVE:?Falta POSTGRES_SUPERUSUARIO_CLAVE en .env}
     volumes:
       - datos_bd:/var/lib/postgresql/data
-      - ./db/init:/db-init:ro
-    ports:
-      - "127.0.0.1:5432:5432"   # solo accesible desde tu PC, nunca desde la red
+    # Sin "ports": nadie fuera de Docker puede conectarse a la base. Si una persona técnica necesita
+    # entrar con una herramienta, que use:  docker compose exec bd psql -U postgres -d cecom
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres"]
+      # Por la red interna (127.0.0.1): durante la primera preparación PostgreSQL arranca un momento
+      # sin red; así no se da por "lista" antes de tiempo.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 5s
       retries: 20
 
   roles:
-    # Crea los usuarios de base de datos una sola vez (si ya existen, falla sin dañar nada).
+    # Crea los usuarios de base de datos una sola vez y aplica los refuerzos en cada arranque.
     image: postgres:16
     depends_on:
       bd: { condition: service_healthy }
@@ -26,13 +36,18 @@ services:
       - ./db/init:/db-init:ro
     # Si los usuarios ya existen, no hace nada. Si falla por otra causa (p. ej. clave equivocada),
     # se detiene con error en vez de ocultarlo.
-    entrypoint: ["sh", "-c", "if psql -h bd -U postgres -d postgres -tAc \"SELECT 1 FROM pg_roles WHERE rolname='cecom_app'\" | grep -q 1; then echo 'Roles ya existentes: OK'; else psql -h bd -U postgres -d postgres -v owner_pass=\"$$OWNER\" -v app_pass=\"$$APP\" -v backup_pass=\"$$BACKUP\" -f /db-init/00_roles.sql; fi"]
+    entrypoint: ["sh", "-c", "if psql -h bd -U postgres -d postgres -tAc \"SELECT 1 FROM pg_roles WHERE rolname='cecom_app'\" | grep -q 1; then echo 'Roles ya existentes: OK'; else psql -h bd -U postgres -d postgres -v owner_pass=\"$$OWNER\" -v app_pass=\"$$APP\" -v backup_pass=\"$$BACKUP\" -f /db-init/00_roles.sql; fi && psql -h bd -U postgres -d postgres -f /db-init/01_endurecer.sql && echo 'Refuerzos de la base aplicados'"]
     environment:
       PGPASSWORD: ${POSTGRES_SUPERUSUARIO_CLAVE}
       OWNER: ${CECOM_DB_OWNER_CLAVE:?Falta CECOM_DB_OWNER_CLAVE}
       APP: ${CECOM_DB_APP_CLAVE:?Falta CECOM_DB_APP_CLAVE}
       BACKUP: ${CECOM_DB_BACKUP_CLAVE:?Falta CECOM_DB_BACKUP_CLAVE}
     restart: "no"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
   app:
     build: .
@@ -49,7 +64,16 @@ services:
       CECOM_ESRI_CLAVE: ${CECOM_ESRI_CLAVE:-}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8080:8080"   # solo accesible desde tu PC, nunca desde la red
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 512
+    mem_limit: 1536m
 
 volumes:
   datos_bd:

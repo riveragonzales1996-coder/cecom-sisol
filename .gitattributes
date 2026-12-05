@@ -1,0 +1,11 @@
+# Los archivos de texto se guardan con saltos de linea de Linux: asi los lee Docker.
+* text=auto eol=lf
+# Los .bat de Windows se guardan tal cual (con saltos de Windows).
+*.bat -text
+# Binarios
+*.png binary
+*.jpg binary
+*.xlsx binary
+*.zip binary
+# Los CSV se guardan tal cual (Excel usa saltos de Windows).
+*.csv -text

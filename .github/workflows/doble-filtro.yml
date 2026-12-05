@@ -9,6 +9,8 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Permiso mínimo: los filtros solo LEEN el código. Las acciones de terceros van fijadas a su
+# huella exacta (no a una etiqueta que alguien podría mover); Dependabot propone las actualizaciones.
 permissions:
   contents: read
 
@@ -16,6 +18,7 @@ jobs:
   base-de-datos:
     name: Filtro BD (PostgreSQL real)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16
@@ -29,10 +32,15 @@ jobs:
       PGPORT: "5432"
       PGPASSWORD: solo_para_ci
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Crear roles y migrar
         run: |
           psql -U postgres -d postgres -v owner_pass=o_ci -v app_pass=a_ci -v backup_pass=b_ci -f db/init/00_roles.sql
+          # Refuerzos: dos veces, para comprobar que repetirlos no falla.
+          psql -U postgres -d postgres -f db/init/01_endurecer.sql
+          psql -U postgres -d postgres -f db/init/01_endurecer.sql
           for f in $(ls src/main/resources/db/migration/V*.sql | sort -V) src/main/resources/db/dev-data/R__sedes_demo.sql; do
             PGPASSWORD=o_ci psql -U cecom_owner -d cecom -v ON_ERROR_STOP=1 -1 -f "$f"
           done
@@ -58,9 +66,12 @@ jobs:
   java:
     name: Filtro Java (compila, formatea, pruebas, análisis)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "21"
@@ -84,13 +95,13 @@ jobs:
           fi
       - name: Guardar el formato pendiente
         if: always() && hashFiles('formato-pendiente.patch') != ''
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: formato-pendiente
           path: formato-pendiente.patch
       - name: Publicar resultados de pruebas
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: resultados-pruebas
           path: |
@@ -100,9 +111,11 @@ jobs:
   seguridad:
     name: Filtro seguridad (secretos y dependencias)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0   # revisa TODO el historial, no solo el último cambio
       # Se ejecuta el programa directamente (no la acción): la acción fallaba en la primera subida
       # y revisaba 0 bytes. Así se revisa SIEMPRE todo el historial.
@@ -117,7 +130,7 @@ jobs:
           tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
           /tmp/gitleaks git --redact -v --exit-code 1 .
       - name: Dependencias con vulnerabilidades conocidas (OSV-Scanner)
-        uses: google/osv-scanner-action/osv-scanner-action@v2.7.1
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         with:
           scan-args: |-
             --lockfile=pom.xml
@@ -125,13 +138,21 @@ jobs:
   imagen:
     name: Filtro instalación (Docker, igual que la guía)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      # Hace lo mismo que el usuario en su PC (Guía, Parte D): crea el .env y enciende todo.
-      - name: Encender base de datos + sistema con docker compose
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Hace lo mismo que el usuario en su PC (Guía, Parte D): ejecuta el instalador, que crea el
+      # archivo .env con claves al azar, enciende todo y verifica que responde.
+      - name: Instalar con el instalador (instalar.ps1)
+        shell: pwsh
+        run: ./instalar.ps1
+      - name: El instalador creó claves fuertes y no las repite
         run: |
-          printf 'POSTGRES_SUPERUSUARIO_CLAVE=ci_super_1\nCECOM_DB_OWNER_CLAVE=ci_owner_1\nCECOM_DB_APP_CLAVE=ci_app_1\nCECOM_DB_BACKUP_CLAVE=ci_backup_1\nSPRING_PROFILES_ACTIVE=dev\n' > .env
-          docker compose up -d --build
+          test "$(stat -c '%a' .env)" = "600"
+          test "$(grep -cE '^(POSTGRES_SUPERUSUARIO_CLAVE|CECOM_DB_OWNER_CLAVE|CECOM_DB_APP_CLAVE|CECOM_DB_BACKUP_CLAVE)=[A-Za-z0-9]{40}$' .env)" = "4"
+          test "$(grep -E '_CLAVE=.{40}$' .env | cut -d= -f2 | sort -u | wc -l)" = "4"
       - name: El sistema responde (salud UP) y está cerrado sin sesión (401)
         run: |
           esperar() {
@@ -145,11 +166,75 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/hora)" = "401"
           # La imagen no corre como administrador (root).
           test "$(docker compose exec -T app id -u)" = "10001"
+          # Refuerzos de los contenedores: disco de solo lectura, sin permisos especiales de Linux.
+          APP=$(docker compose ps -q app)
+          test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$APP")" = "true"
+          docker inspect -f '{{.HostConfig.CapDrop}}' "$APP" | grep -q ALL
+          docker inspect -f '{{.HostConfig.SecurityOpt}}' "$APP" | grep -q no-new-privileges
+          if docker compose exec -T app sh -c 'echo x > /app/intento' 2>/dev/null; then echo "El sistema pudo escribir en su disco"; exit 1; fi
+          docker compose exec -T app sh -c 'echo x > /tmp/prueba && rm /tmp/prueba'
+          # La base de datos no se publica fuera de Docker.
+          if (exec 3<>/dev/tcp/127.0.0.1/5432) 2>/dev/null; then echo "La base quedó expuesta en el puerto 5432"; exit 1; fi
+          test -z "$(docker compose port bd 5432 2>/dev/null)"
+          # Los refuerzos de la base se aplicaron dentro de la instalación.
+          test "$(docker compose exec -T bd psql -U postgres -d postgres -Atc "SELECT rolconnlimit FROM pg_roles WHERE rolname='cecom_app'")" = "40"
+          test "$(docker compose exec -T bd psql -U postgres -d postgres -Atc "SELECT count(*) FROM pg_database d, aclexplode(d.datacl) a WHERE d.datname='cecom' AND a.grantee=0")" = "0"
           # Apagar y volver a encender (segundo día de uso): los usuarios de base ya existen.
           docker compose down
-          docker compose up -d
+          pwsh -NoProfile -File ./instalar.ps1
           esperar
           echo "Instalación verificada"
       - name: Registros si algo falló
         if: failure()
         run: docker compose logs --tail 120
+
+  instalador-windows:
+    name: Filtro instalador (Windows, doble clic)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Igual que el doble clic del usuario, pero sin encender Docker (las máquinas Windows de
+      # GitHub no ejecutan contenedores de Linux): prepara el archivo de claves y se detiene.
+      - name: instalar.bat prepara el archivo .env (PowerShell 5.1 de Windows)
+        shell: cmd
+        env:
+          CECOM_SOLO_PREPARAR: "1"
+          CECOM_SIN_PAUSA: "1"
+        run: call instalar.bat
+      - name: Claves fuertes, archivo legible por Docker y segunda ejecución sin cambios
+        shell: powershell
+        env:
+          CECOM_SOLO_PREPARAR: "1"
+          CECOM_SIN_PAUSA: "1"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $b = [System.IO.File]::ReadAllBytes("$PWD\.env")
+          if ($b[0] -eq 0xEF -or $b[0] -eq 0xFF) { throw 'El .env tiene marca BOM: Docker no lo leería bien' }
+          if ($b -contains 13) { throw 'El .env tiene saltos de línea de Windows' }
+          $claves = @{}
+          Get-Content .env | Where-Object { $_ -match '^[A-Z_]+=' } | ForEach-Object { $p = $_.Split('=', 2); $claves[$p[0]] = $p[1] }
+          foreach ($k in 'POSTGRES_SUPERUSUARIO_CLAVE', 'CECOM_DB_OWNER_CLAVE', 'CECOM_DB_APP_CLAVE', 'CECOM_DB_BACKUP_CLAVE') {
+            if ($claves[$k] -notmatch '^[A-Za-z0-9]{40}$') { throw "Clave débil o ausente: $k" }
+          }
+          if (@($claves.Values | Where-Object { $_.Length -eq 40 } | Sort-Object -Unique).Count -ne 4) { throw 'Hay claves repetidas' }
+          $antes = (Get-FileHash .env).Hash
+          cmd /c "call instalar.bat"
+          if ($LASTEXITCODE -ne 0) { throw 'La segunda ejecución falló' }
+          if ((Get-FileHash .env).Hash -ne $antes) { throw 'Una segunda ejecución cambió las claves' }
+          $s = [System.IO.File]::ReadAllBytes("$PWD\instalar.ps1")
+          if ($s[0] -ne 0xEF) { throw 'instalar.ps1 perdió la marca BOM (PowerShell 5.1 leería mal las tildes)' }
+          Write-Host 'Instalador de Windows verificado'
+      - name: Un .env con claves débiles se rechaza
+        shell: powershell
+        env:
+          CECOM_SOLO_PREPARAR: "1"
+          CECOM_SIN_PAUSA: "1"
+        run: |
+          [System.IO.File]::WriteAllText("$PWD\.env", "POSTGRES_SUPERUSUARIO_CLAVE=corta`nCECOM_DB_OWNER_CLAVE=x`nCECOM_DB_APP_CLAVE=y`nCECOM_DB_BACKUP_CLAVE=z`n")
+          cmd /c "call instalar.bat"
+          if ($LASTEXITCODE -eq 0) { throw 'El instalador aceptó claves débiles' }
+          Write-Host 'Claves débiles rechazadas, como debe ser'
+

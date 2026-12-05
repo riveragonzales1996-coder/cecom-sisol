@@ -3,7 +3,7 @@
 Pruebas de la base de datos de CECOM SISOL contra un PostgreSQL REAL.
 
 Uso:  python3 probar_bd.py --host /tmp/pgsock --port 55432
-Requisito: base 'cecom' creada con db/init/00_roles.sql y migraciones aplicadas
+Requisito: base 'cecom' creada con db/init/00_roles.sql + 01_endurecer.sql y migraciones aplicadas
 (incluido db/dev-data/R__sedes_demo.sql).
 
 Cada prueba dice qué rol la ejecuta, el SQL, y qué se espera:
@@ -87,8 +87,30 @@ PRUEBAS = [
   ("priv: app no puede borrar usuarios", "cecom_app", f"DELETE FROM usuario", ("error", "permission denied")),
   ("priv: app no puede borrar sedes", "cecom_app", "DELETE FROM sede", ("error", "permission denied")),
   ("priv: app no toca la cabeza de la bitácora", "cecom_app", "UPDATE bitacora_cabeza SET ultimo_id=0", ("error", "permission denied")),
-  ("priv: respaldo no puede escribir", "cecom_backup", "INSERT INTO zona VALUES (9,'NORTE','x')", ("error", "permission denied")),
+  ("priv: respaldo no puede escribir (sesión de solo lectura)", "cecom_backup", "INSERT INTO zona VALUES (9,'NORTE','x')", ("error", "read-only transaction")),
+  ("priv: respaldo tampoco puede escribir si fuerza el modo de escritura", "cecom_backup",
+   "BEGIN READ WRITE; INSERT INTO zona VALUES (9,'NORTE','x')", ("error", "permission denied")),
   ("priv: respaldo sí puede leer", "cecom_backup", "SELECT count(*) FROM zona", ("valor", "4")),
+  # --- Refuerzos de db/init/01_endurecer.sql ---
+  ("endurecido: una consulta de la app dura como máximo 30 s", "cecom_app", "SHOW statement_timeout", ("valor", "30s")),
+  ("endurecido: la app espera un candado como máximo 10 s", "cecom_app", "SHOW lock_timeout", ("valor", "10s")),
+  ("endurecido: transacción abandonada de la app se corta al minuto", "cecom_app",
+   "SHOW idle_in_transaction_session_timeout", ("valor", "1min")),
+  ("endurecido: una consulta que excede el tiempo se cancela", "cecom_app",
+   "SET statement_timeout='300ms'; SELECT pg_sleep(2)", ("error", "statement timeout")),
+  ("endurecido: la app no puede crear tablas temporales", "cecom_app",
+   "CREATE TEMP TABLE intento (x int)", ("error", "permission denied")),
+  ("endurecido: el respaldo nace en solo lectura", "cecom_backup", "SHOW default_transaction_read_only", ("valor", "on")),
+  ("endurecido: el respaldo no puede crear tablas temporales", "cecom_backup",
+   "BEGIN READ WRITE; CREATE TEMP TABLE intento (x int)", ("error", "permission denied")),
+  ("endurecido: límites de conexiones app/respaldo/dueño", "postgres",
+   "SELECT string_agg(rolconnlimit::text, '/' ORDER BY rolname) FROM pg_roles WHERE rolname IN ('cecom_app','cecom_backup','cecom_owner')",
+   ("valor", "40/3/5")),
+  ("endurecido: PUBLIC no tiene ningún permiso sobre la base", "postgres",
+   "SELECT count(*) FROM pg_database d, aclexplode(d.datacl) a WHERE d.datname='cecom' AND a.grantee=0", ("valor", "0")),
+  ("endurecido: un usuario ajeno no puede conectarse a la base", "postgres",
+   "SELECT has_database_privilege('pg_monitor','cecom','CONNECT')", ("valor", "f")),
+  ("endurecido: los cambios de estructura quedan registrados", "cecom_app", "SHOW log_statement", ("valor", "ddl")),
   # --- Bitácora ---
   ("bitacora: app agrega un registro", "cecom_app", bit('{"nota":"inicio"}'), ("ok", None)),
   ("bitacora: app NO puede UPDATE", "cecom_app", "UPDATE bitacora SET accion='X'", ("error", "permission denied")),

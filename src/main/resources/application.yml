@@ -29,6 +29,11 @@ spring:
     timeout: 15m
   jackson:
     time-zone: UTC
+  servlet:
+    multipart:
+      # Subida de archivos APAGADA: hoy ninguna función la necesita. Se encenderá, con tope de
+      # tamaño, cuando se construya el envío de fotos de ocurrencias (decisión D58).
+      enabled: false
 
 server:
   shutdown: graceful
@@ -37,6 +42,13 @@ server:
   # inventar su IP y saltarse el límite de intentos por IP. Si el balanceador de la nube usa otras
   # IP, se declaran en server.tomcat.remoteip.internal-proxies al desplegar (fase F1.9).
   forward-headers-strategy: native
+  # Topes contra abusos: cabeceras gigantes y conexiones que se quedan abiertas sin enviar nada.
+  max-http-request-header-size: 16KB
+  tomcat:
+    connection-timeout: 10s
+    keep-alive-timeout: 20s
+    max-http-form-post-size: 256KB
+    max-swallow-size: 2MB
   error:
     include-stacktrace: never
     include-message: never

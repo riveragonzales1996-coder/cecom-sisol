@@ -13,7 +13,10 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.header.writers.CrossOriginOpenerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.CrossOriginResourcePolicyHeaderWriter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.session.security.SpringSessionBackedSessionRegistry;
@@ -74,7 +77,21 @@ public class SeguridadConfig {
                     .httpStrictTransportSecurity(
                         t -> t.includeSubDomains(true).maxAgeInSeconds(31_536_000))
                     .permissionsPolicyHeader(
-                        p -> p.policy("geolocation=(), camera=(), microphone=(), payment=()")))
+                        p -> p.policy("geolocation=(), camera=(), microphone=(), payment=()"))
+                    // Aislamiento entre sitios: otra página abierta en el navegador no puede
+                    // tocar la ventana de la consola ni cargar sus recursos.
+                    .crossOriginOpenerPolicy(
+                        o ->
+                            o.policy(
+                                CrossOriginOpenerPolicyHeaderWriter.CrossOriginOpenerPolicy
+                                    .SAME_ORIGIN))
+                    .crossOriginResourcePolicy(
+                        o ->
+                            o.policy(
+                                CrossOriginResourcePolicyHeaderWriter.CrossOriginResourcePolicy
+                                    .SAME_ORIGIN))
+                    .addHeaderWriter(
+                        new StaticHeadersWriter("X-Permitted-Cross-Domain-Policies", "none")))
         // Sin sesión: 401 (nunca redirige ni revela si la ruta existe).
         .exceptionHandling(
             e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
