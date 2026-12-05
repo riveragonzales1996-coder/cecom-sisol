@@ -163,6 +163,7 @@ jobs:
             return 1
           }
           esperar
+          set -x   # muestra cada comprobación: si una falla, se ve cuál fue
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/hora)" = "401"
           # La imagen no corre como administrador (root).
           test "$(docker compose exec -T app id -u)" = "10001"
@@ -175,7 +176,7 @@ jobs:
           docker compose exec -T app sh -c 'echo x > /tmp/prueba && rm /tmp/prueba'
           # La base de datos no se publica fuera de Docker.
           if (exec 3<>/dev/tcp/127.0.0.1/5432) 2>/dev/null; then echo "La base quedó expuesta en el puerto 5432"; exit 1; fi
-          test -z "$(docker compose port bd 5432 2>/dev/null)"
+          test "$(docker inspect -f '{{json .HostConfig.PortBindings}}' "$(docker compose ps -q bd)")" = "{}"
           # Los refuerzos de la base se aplicaron dentro de la instalación.
           test "$(docker compose exec -T bd psql -U postgres -d postgres -Atc "SELECT rolconnlimit FROM pg_roles WHERE rolname='cecom_app'")" = "40"
           test "$(docker compose exec -T bd psql -U postgres -d postgres -Atc "SELECT count(*) FROM pg_database d, aclexplode(d.datacl) a WHERE d.datname='cecom' AND a.grantee=0")" = "0"
@@ -212,20 +213,20 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $b = [System.IO.File]::ReadAllBytes("$PWD\.env")
-          if ($b[0] -eq 0xEF -or $b[0] -eq 0xFF) { throw 'El .env tiene marca BOM: Docker no lo leería bien' }
-          if ($b -contains 13) { throw 'El .env tiene saltos de línea de Windows' }
+          if ($b[0] -eq 0xEF -or $b[0] -eq 0xFF) { throw 'El .env tiene marca BOM: Docker no lo leeria bien' }
+          if ($b -contains 13) { throw 'El .env tiene saltos de linea de Windows' }
           $claves = @{}
           Get-Content .env | Where-Object { $_ -match '^[A-Z_]+=' } | ForEach-Object { $p = $_.Split('=', 2); $claves[$p[0]] = $p[1] }
           foreach ($k in 'POSTGRES_SUPERUSUARIO_CLAVE', 'CECOM_DB_OWNER_CLAVE', 'CECOM_DB_APP_CLAVE', 'CECOM_DB_BACKUP_CLAVE') {
-            if ($claves[$k] -notmatch '^[A-Za-z0-9]{40}$') { throw "Clave débil o ausente: $k" }
+            if ($claves[$k] -notmatch '^[A-Za-z0-9]{40}$') { throw "Clave debil o ausente: $k" }
           }
           if (@($claves.Values | Where-Object { $_.Length -eq 40 } | Sort-Object -Unique).Count -ne 4) { throw 'Hay claves repetidas' }
           $antes = (Get-FileHash .env).Hash
           cmd /c "call instalar.bat"
-          if ($LASTEXITCODE -ne 0) { throw 'La segunda ejecución falló' }
-          if ((Get-FileHash .env).Hash -ne $antes) { throw 'Una segunda ejecución cambió las claves' }
+          if ($LASTEXITCODE -ne 0) { throw 'La segunda ejecucion fallo' }
+          if ((Get-FileHash .env).Hash -ne $antes) { throw 'Una segunda ejecucion cambio las claves' }
           $s = [System.IO.File]::ReadAllBytes("$PWD\instalar.ps1")
-          if ($s[0] -ne 0xEF) { throw 'instalar.ps1 perdió la marca BOM (PowerShell 5.1 leería mal las tildes)' }
+          if ($s[0] -ne 0xEF) { throw 'instalar.ps1 perdio la marca BOM (PowerShell 5.1 leeria mal las tildes)' }
           Write-Host 'Instalador de Windows verificado'
       - name: Un .env con claves débiles se rechaza
         shell: powershell
@@ -235,6 +236,7 @@ jobs:
         run: |
           [System.IO.File]::WriteAllText("$PWD\.env", "POSTGRES_SUPERUSUARIO_CLAVE=corta`nCECOM_DB_OWNER_CLAVE=x`nCECOM_DB_APP_CLAVE=y`nCECOM_DB_BACKUP_CLAVE=z`n")
           cmd /c "call instalar.bat"
-          if ($LASTEXITCODE -eq 0) { throw 'El instalador aceptó claves débiles' }
-          Write-Host 'Claves débiles rechazadas, como debe ser'
+          if ($LASTEXITCODE -eq 0) { throw 'El instalador acepto claves debiles' }
+          Write-Host 'Claves debiles rechazadas, como debe ser'
+          exit 0   # el codigo 1 del instalador era lo esperado: este paso termina bien
 
