@@ -41,7 +41,7 @@ jobs:
           # Refuerzos: dos veces, para comprobar que repetirlos no falla.
           psql -U postgres -d postgres -f db/init/01_endurecer.sql
           psql -U postgres -d postgres -f db/init/01_endurecer.sql
-          for f in $(ls src/main/resources/db/migration/V*.sql | sort -V) src/main/resources/db/dev-data/R__sedes_demo.sql; do
+          for f in $(ls src/main/resources/db/migration/V*.sql | sort -V) $(LC_ALL=C ls src/main/resources/db/dev-data/R__*.sql); do
             PGPASSWORD=o_ci psql -U cecom_owner -d cecom -v ON_ERROR_STOP=1 -1 -f "$f"
           done
       - name: Pruebas de base de datos

@@ -103,6 +103,11 @@ server:
         # En la PC local no hay HTTPS: el navegador no aceptaría "__Host-" ni "Secure".
         name: CECOM_DEV
         secure: false
+cecom:
+  simulador:
+    # En la PC de pruebas se puede simular el turno y la ubicación de agentes ficticios (F1.3).
+    # En producción está prohibido: el sistema no arranca si alguien lo activa.
+    habilitado: true
 ---
 spring:
   config:

@@ -3,11 +3,15 @@
   const N = CECOM.nodo;
   const ROLES = { ADMIN: 'Administrador', OPERADOR: 'Operador', SUPERVISOR: 'Supervisor', PANTALLA: 'Pantalla (televisor)' };
   const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
-  const VISTAS = ['inicio', 'usuarios', 'clave'];
+  const VISTAS = ['inicio', 'relevos', 'solicitudes', 'bitacora', 'simulador', 'usuarios', 'clave'];
   let yo = null;
-  let vistaActual = 'inicio';
+  let vistaActual = null;
+  let conSimulador = false;
 
   function porId(id) { return document.getElementById(id); }
+
+  /* Texto normal de «Mi clave» (el de la página), para restaurarlo tras dejar la clave temporal. */
+  const TEXTO_CLAVE = porId('clave-motivo').textContent;
 
   function irAlIngreso() { window.location.replace('/ingreso.html'); }
 
@@ -32,13 +36,19 @@
       b.setAttribute('aria-pressed', b.dataset.vista === vista ? 'true' : 'false');
     }
     avisar('aviso-general', '');
+    // Cada cambio de pestaña consulta al servidor: si la sesión se cerró (por ejemplo, el
+    // administrador bloqueó a esta persona), la pantalla vuelve al ingreso en ese mismo clic.
+    cargarTurno();
     if (vista === 'usuarios') { cargarUsuarios(); }
+    OPERACION.mostrar(vista);
   }
 
   function armarMenu() {
     const menu = porId('menu');
     CECOM.vaciar(menu);
-    const opciones = [['inicio', 'Inicio', true], ['usuarios', 'Usuarios', yo.permisos.indexOf('USUARIOS_GESTIONAR') >= 0], ['clave', 'Mi clave', true]];
+    const p = function (x) { return yo.permisos.indexOf(x) >= 0; };
+    const opciones = [['inicio', 'Inicio', true], ['relevos', 'Sedes y relevos', p('SEDES_VER')], ['solicitudes', 'Solicitudes', p('SEDES_VER')],
+      ['bitacora', 'Bitácora', p('BITACORA_VER')], ['simulador', 'Simulador', conSimulador], ['usuarios', 'Usuarios', p('USUARIOS_GESTIONAR')], ['clave', 'Mi clave', true]];
     for (const o of opciones) {
       if (!o[2]) { continue; }
       menu.appendChild(N('button', { type: 'button', clase: 'boton-2', 'data-vista': o[0], 'aria-pressed': 'false', texto: o[1], alClic: function () { mostrar(o[0]); } }));
@@ -68,6 +78,7 @@
     avisar('clave-aviso', 'Clave cambiada. Úsala desde tu próximo ingreso.', 'aviso-bien');
     if (yo.debeCambiarClave) {
       await iniciar();
+      avisar('clave-aviso', '');
       avisar('aviso-general', 'Clave cambiada. Ya puedes usar el sistema.', 'aviso-bien');
     }
   }
@@ -189,14 +200,23 @@
       porId('turno').textContent = 'Cambia tu clave para continuar';
       return;
     }
+    // Ya no tiene clave temporal: el texto de «Mi clave» vuelve a ser el de siempre.
+    porId('clave-motivo').textContent = TEXTO_CLAVE;
+    // El simulador solo existe en la PC de pruebas: si el servidor no lo tiene, la pestaña no aparece.
+    conSimulador = false;
+    if (yo.permisos.indexOf('ASIGNACIONES_EDITAR') >= 0) {
+      const s = await pedir('GET', '/api/v1/simulador/estado');
+      conSimulador = s.bien;
+    }
     armarMenu();
-    mostrar(vistaActual === 'clave' ? 'inicio' : vistaActual);
-    cargarTurno();
+    const inicial = yo.permisos.indexOf('SEDES_VER') >= 0 ? 'relevos' : 'inicio';
+    mostrar(!vistaActual || vistaActual === 'clave' ? inicial : vistaActual);
   }
 
   porId('salir').addEventListener('click', async function () {
     try { await CECOM.api('POST', '/api/v1/sesion/salir'); } finally { irAlIngreso(); }
   });
+  OPERACION.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   porId('form-clave').addEventListener('submit', guardarClave);
   porId('form-usuario').addEventListener('submit', crearUsuario);
   porId('nuevo-rol').addEventListener('change', function () { porId('nuevo-zona-campo').hidden = porId('nuevo-rol').value !== 'SUPERVISOR'; });

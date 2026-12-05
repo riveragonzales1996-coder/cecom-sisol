@@ -41,6 +41,11 @@ INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa, turn
          '2026-12-04 12:00Z','2026-12-05 00:00Z' FROM agente a WHERE dni='40000001';
 INSERT INTO relevo (asignacion_id, sede_id, fecha_operativa, turno)
   SELECT id, sede_id, fecha_operativa, turno FROM asignacion;
+-- Agente 2: titular de S01 el turno ANTERIOR (2026-12-03 diurno): es el «saliente» que puede
+-- quedarse en doble turno el nocturno. Se crea después de los relevos para no agregar un puesto.
+INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa, turno, inicio, fin)
+  SELECT a.id,'TITULAR',(SELECT id FROM sede WHERE codigo='S01'),3,'2026-12-03','DIURNO',
+         '2026-12-03 12:00Z','2026-12-04 00:00Z' FROM agente a WHERE dni='40000002';
 INSERT INTO lectura_ubicacion (uuid, agente_id, latitud, longitud, precision_m, hora_celular, hora_recepcion)
   SELECT '11111111-1111-1111-1111-111111111111', id, -12.0265, -76.9182, 8, now() - interval '100 days', now() - interval '100 days'
   FROM agente WHERE dni='40000001';
@@ -55,6 +60,16 @@ REL = "(SELECT min(id) FROM relevo)"
 REL2 = "(SELECT max(id) FROM relevo)"
 S01 = "(SELECT id FROM sede WHERE codigo='S01')"
 
+def doble_autorizado(rel, agente, horas):
+    """Solicitud de doble turno + autorización del ADMIN de prueba (como haría el sistema)."""
+    return (f"INSERT INTO solicitud (tipo,relevo_id,sede_id,zona_id,fecha_operativa,turno,agente_id,horas,solicitado_por) "
+            f"SELECT 'DOBLE_TURNO', r.id, r.sede_id, s.zona_id, r.fecha_operativa, r.turno, {agente}, {horas}, {U} "
+            f"FROM relevo r JOIN sede s ON s.id=r.sede_id WHERE r.id={rel}; "
+            f"UPDATE solicitud SET estado='AUTORIZADA', resuelto_por={U} WHERE relevo_id={rel} AND estado='PENDIENTE'; ")
+
+def autorizada(rel):
+    return f"(SELECT id FROM solicitud WHERE relevo_id={rel} AND estado='AUTORIZADA')"
+
 def bit(detalle="{}", extra_cols="", extra_vals=""):
     return (f"INSERT INTO bitacora (usuario_id, usuario_nombre, rol, accion, detalle, origen{extra_cols}) "
             f"VALUES ({U}, 'admin.prueba', 'ADMIN', 'NOTA_MANUAL', '{detalle}', 'USUARIO'{extra_vals})")
@@ -67,7 +82,7 @@ PRUEBAS = [
   ("catalogo: dotación 70 diurno / 70 nocturno", "cecom_app",
    "SELECT sum(dot_diurno_con_arma+dot_diurno_sin_arma)||'/'||sum(dot_nocturno_con_arma+dot_nocturno_sin_arma) FROM sede", ("valor", "70/70")),
   # --- Matriz de permisos ---
-  ("matriz: ADMIN tiene los 25 permisos", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=1", ("valor", "25")),
+  ("matriz: ADMIN tiene los 29 permisos", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=1", ("valor", "29")),
   ("matriz: PANTALLA solo TV_VER", "cecom_app",
    "SELECT string_agg(p.codigo, ',') FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=4", ("valor", "TV_VER")),
   ("matriz: PANTALLA sin DATOS_PERSONALES_VER ni EXPORTAR", "cecom_app",
@@ -191,11 +206,15 @@ PRUEBAS += [
    f"UPDATE relevo SET estado='VALIDADO' WHERE id={REL}", ("error", "relevo_validado_completo")),
   ("excepción: motivo de menos de 10 letras rechazado", "cecom_app",
    f"INSERT INTO excepcion_relevo (relevo_id,motivo,operador_id) VALUES ({REL},'   corto  ',{U})", ("error", "excepcion_relevo_motivo_check")),
-  ("contingencia: doble turno registrado", "cecom_app",
+  ("contingencia: doble turno SIN autorización rechazado", "cecom_app",
    f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por) VALUES ('DOBLE_TURNO',{REL},{S01},'2026-12-03','NOCTURNO',{AG2},{U})",
+   ("error", "DOBLE_TURNO_SIN_AUTORIZACION")),
+  ("contingencia: doble turno autorizado (12 h) registrado", "cecom_app",
+   doble_autorizado(REL, AG2, 12) +
+   f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por,solicitud_id) VALUES ('DOBLE_TURNO',{REL},{S01},'2026-12-03','NOCTURNO',{AG2},{U},{autorizada(REL)})",
    ("ok", None)),
   ("contingencia: segunda contingencia del mismo puesto rechazada", "cecom_app",
-   f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por) VALUES ('DOBLE_TURNO',{REL},{S01},'2026-12-03','NOCTURNO',{AG2},{U})",
+   f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por,solicitud_id) VALUES ('DOBLE_TURNO',{REL},{S01},'2026-12-03','NOCTURNO',{AG2},{U},{autorizada(REL)})",
    ("error", "duplicate key")),
   ("horas extras: 0 horas rechazado", "cecom_app",
    f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) VALUES ({AG2},'2026-12-03','NOCTURNO',0,(SELECT max(id) FROM contingencia),{U})",
@@ -207,11 +226,18 @@ PRUEBAS += [
    f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) VALUES ({AG2},'2026-12-03','NOCTURNO',12,(SELECT max(id) FROM contingencia),{U})",
    ("ok", None)),
   ("horas extras: doble registro mismo agente/fecha/turno rechazado", "cecom_app",
-   f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) VALUES ({AG2},'2026-12-03','NOCTURNO',1,(SELECT max(id) FROM contingencia),{U})",
+   f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) VALUES ({AG2},'2026-12-03','NOCTURNO',12,(SELECT max(id) FROM contingencia),{U})",
    ("error", "duplicate key")),
+  ("horas extras: distintas de las autorizadas (5 en vez de 12) rechazado", "cecom_app",
+   f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) VALUES ({AG2},'2026-12-03','NOCTURNO',5,(SELECT max(id) FROM contingencia),{U})",
+   ("error", "HORA_EXTRA_INCOHERENTE")),
   ("horas extras: 1 hora aceptado (otro turno)", "cecom_app",
-   f"WITH c AS (INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por) "
-   f"VALUES ('DOBLE_TURNO',{REL2},{S01},'2026-12-04','DIURNO',{AG2},{U}) RETURNING id) "
+   # El agente 2 trabajó el nocturno del 03 en S01: puede quedarse en doble turno el diurno del 04.
+   f"INSERT INTO asignacion (agente_id,tipo,sede_id,zona_id,fecha_operativa,turno,inicio,fin) "
+   f"VALUES ({AG2},'TITULAR',{S01},3,'2026-12-03','NOCTURNO','2026-12-04 00:00Z','2026-12-04 12:00Z'); " +
+   doble_autorizado(REL2, AG2, 1) +
+   f"WITH c AS (INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por,solicitud_id) "
+   f"VALUES ('DOBLE_TURNO',{REL2},{S01},'2026-12-04','DIURNO',{AG2},{U},{autorizada(REL2)}) RETURNING id) "
    f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) "
    f"SELECT {AG2},'2026-12-04','DIURNO',1,id,{U} FROM c", ("ok", None)),
   ("horas extras: total del agente = 13 h en dos turnos", "cecom_app",
@@ -265,6 +291,7 @@ PRUEBAS += [
 
 # --- Candados de la revisión 3 (V6) ---
 RET = "(SELECT id FROM asignacion WHERE tipo='RETEN' AND zona_id=1)"
+R10 = f"(SELECT id FROM relevo WHERE fecha_operativa='2026-12-10' AND sede_id={S01})"
 PRUEBAS += [
   ("retención: una lectura reciente NO se puede borrar", "cecom_app",
    "DELETE FROM lectura_ubicacion WHERE uuid='22222222-2222-2222-2222-222222222222'", ("error", "RETENCION_VIGENTE")),
@@ -316,9 +343,12 @@ PRUEBAS += [
    f"SELECT 'DOBLE_TURNO', r.id, (SELECT id FROM sede WHERE codigo='S09'), r.fecha_operativa, r.turno, {AG2}, {U} "
    f"FROM relevo r WHERE r.fecha_operativa='2026-12-10' AND r.sede_id={S01}", ("error", "CONTINGENCIA_INCOHERENTE")),
   ("horas extras: a un agente distinto del que cubrió, rechazado", "cecom_app",
-   f"WITH c AS (INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por) "
-   f"SELECT 'DOBLE_TURNO', r.id, r.sede_id, r.fecha_operativa, r.turno, {AG2}, {U} "
-   f"FROM relevo r WHERE r.fecha_operativa='2026-12-10' AND r.sede_id={S01} RETURNING id) "
+   f"INSERT INTO asignacion (agente_id,tipo,sede_id,zona_id,fecha_operativa,turno,inicio,fin) "
+   f"VALUES ({AG2},'TITULAR',{S01},3,'2026-12-09','NOCTURNO','2026-12-10 00:00Z','2026-12-10 12:00Z'); " +
+   doble_autorizado(R10, AG2, 4) +
+   f"WITH c AS (INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por,solicitud_id) "
+   f"SELECT 'DOBLE_TURNO', r.id, r.sede_id, r.fecha_operativa, r.turno, {AG2}, {U}, {autorizada(R10)} "
+   f"FROM relevo r WHERE r.id={R10} RETURNING id) "
    f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) "
    f"SELECT (SELECT id FROM agente WHERE dni='40000004'),'2026-12-10','DIURNO',4,id,{U} FROM c", ("error", "HORA_EXTRA_INCOHERENTE")),
   ("horas extras: por un despacho de retén (no es doble turno), rechazado", "cecom_app",
@@ -346,6 +376,142 @@ PRUEBAS += [
   ("config: valor dentro del rango aceptado", "cecom_app",
    "UPDATE configuracion SET valor='100' WHERE clave='geocerca.radio_defecto_m'; "
    "UPDATE configuracion SET valor='80' WHERE clave='geocerca.radio_defecto_m'", ("ok", None)),
+]
+
+# --- F1.3 (V7): solicitudes, autorizaciones y coberturas ---
+# Zona Norte (1): S05 COMAS, S07 LOS OLIVOS, S09 METRO UNI, S13 CM SINCHI ROCA, S26 CARABAYLLO.
+# Zona Este (3): S01 ATE. Turno de prueba: diurno del 2026-12-20.
+def sede(c): return f"(SELECT id FROM sede WHERE codigo='{c}')"
+def ag(dni): return f"(SELECT id FROM agente WHERE dni='{dni}')"
+def puesto(c, dni): return (f"(SELECT r.id FROM relevo r JOIN asignacion a ON a.id=r.asignacion_id "
+                            f"WHERE r.sede_id={sede(c)} AND a.agente_id={ag(dni)} AND r.fecha_operativa='2026-12-20')")
+def usr(u): return f"(SELECT id FROM usuario WHERE usuario='{u}')"
+def tit(dni, c, zona, fecha='2026-12-20', turno='DIURNO', ini='2026-12-20 12:00Z', fin='2026-12-21 00:00Z'):
+    return (f"INSERT INTO asignacion (agente_id,tipo,sede_id,zona_id,fecha_operativa,turno,inicio,fin) "
+            f"VALUES ({ag(dni)},'TITULAR',{sede(c)},{zona},'{fecha}','{turno}','{ini}','{fin}'); ")
+def sol(tipo, rel, dni, extra_cols="", extra_vals=""):
+    return (f"INSERT INTO solicitud (tipo,relevo_id,sede_id,zona_id,fecha_operativa,turno,agente_id,solicitado_por{extra_cols}) "
+            f"SELECT '{tipo}', r.id, r.sede_id, s.zona_id, r.fecha_operativa, r.turno, {ag(dni)}, {usr('op.prueba')}{extra_vals} "
+            f"FROM relevo r JOIN sede s ON s.id=r.sede_id WHERE r.id={rel}")
+P05 = puesto('S05', '40000010')
+P13 = puesto('S13', '40000015')
+SD = f"(SELECT id FROM solicitud WHERE relevo_id={P05} AND tipo='DOBLE_TURNO')"
+SC = f"(SELECT id FROM solicitud WHERE relevo_id={P13} AND tipo='CAMBIO_SEDE')"
+PRUEBAS += [
+  ("F1.3 preparación: usuarios, agentes, puestos y validaciones", "cecom_app",
+   f"INSERT INTO usuario (usuario,nombre,rol_id,hash_clave) VALUES ('op.prueba','Operador Prueba',2,'{ARGON}'); "
+   f"INSERT INTO usuario (usuario,nombre,rol_id,zona_id,hash_clave) VALUES ('sup.sur','Supervisor Sur',3,2,'{ARGON}'); "
+   "INSERT INTO agente (dni,nombres,apellidos,zona_id) VALUES "
+   "('40000010','Titular','Comas',1),('40000011','Uno','Olivos',1),('40000012','Dos','Olivos',1),"
+   "('40000013','Saliente','Comas',1),('40000014','Solo','MetroUni',1),('40000015','Titular','Sinchi',1),"
+   "('40000016','Titular','Carabayllo',1),('40000017','Uno','Ate',3),('40000018','Dos','Ate',3); " +
+   tit('40000010','S05',1) + tit('40000011','S07',1) + tit('40000012','S07',1) + tit('40000014','S09',1) +
+   tit('40000015','S13',1) + tit('40000016','S26',1) + tit('40000017','S01',3) + tit('40000018','S01',3) +
+   tit('40000013','S05',1,'2026-12-19','NOCTURNO','2026-12-20 00:00Z','2026-12-20 12:00Z') +
+   "INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) "
+   "SELECT id,sede_id,fecha_operativa,turno FROM asignacion WHERE fecha_operativa='2026-12-20'; "
+   f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en=now() WHERE id IN "
+   f"({puesto('S07','40000011')},{puesto('S07','40000012')},{puesto('S09','40000014')},{puesto('S01','40000017')},{puesto('S01','40000018')})",
+   ("ok", None)),
+  ("matriz: SUPERVISOR solo autoriza dobles turnos, pide cambios de sede y autoriza urgencias", "cecom_app",
+   "SELECT string_agg(p.codigo, ',' ORDER BY p.codigo) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id "
+   "WHERE rp.rol_id=3 AND p.id BETWEEN 26 AND 29", ("valor", "AUTORIZACION_URGENTE,CAMBIO_SEDE_SOLICITAR,DOBLE_TURNO_AUTORIZAR")),
+  ("matriz: OPERADOR no autoriza nada", "cecom_app",
+   "SELECT count(*) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rp.rol_id=2 "
+   "AND p.codigo IN ('DOBLE_TURNO_AUTORIZAR','CAMBIO_SEDE_AUTORIZAR','AUTORIZACION_URGENTE')", ("valor", "0")),
+  ("solicitud: no puede nacer ya autorizada", "cecom_app",
+   sol('DOBLE_TURNO', P05, '40000013', ",horas,estado,resuelto_por,resuelto_en", f",6,'AUTORIZADA',{U},now()"),
+   ("error", "SOLICITUD_INVALIDA")),
+  ("doble turno: solo cubre quien trabajó en esa sede el turno anterior", "cecom_app",
+   sol('DOBLE_TURNO', P05, '40000016', ",horas", ",6"), ("error", "DOBLE_TURNO_INVALIDO")),
+  ("doble turno: sin horas rechazado", "cecom_app",
+   sol('DOBLE_TURNO', P05, '40000013'), ("error", "solicitud_doble_con_horas")),
+  ("doble turno: el saliente lo solicita el operador (pendiente)", "cecom_app",
+   sol('DOBLE_TURNO', P05, '40000013', ",horas", ",6"), ("ok", None)),
+  ("doble turno: la hora de la solicitud la pone la base", "cecom_app",
+   f"SELECT (solicitado_en > now() - interval '1 minute')::text FROM solicitud WHERE id={SD}", ("valor", "true")),
+  ("doble turno: segunda solicitud pendiente del mismo puesto rechazada", "cecom_app",
+   sol('DOBLE_TURNO', P05, '40000013', ",horas", ",4"), ("error", "duplicate key")),
+  ("doble turno: el operador no puede autorizar", "cecom_app",
+   f"UPDATE solicitud SET estado='AUTORIZADA', resuelto_por={usr('op.prueba')} WHERE id={SD}", ("error", "AUTORIZACION_INVALIDA")),
+  ("doble turno: el supervisor de otra zona no autoriza (sin urgencia)", "cecom_app",
+   f"UPDATE solicitud SET estado='AUTORIZADA', resuelto_por={usr('sup.sur')} WHERE id={SD}", ("error", "AUTORIZACION_INVALIDA")),
+  ("urgencia: antes de los 10 minutos rechazada", "cecom_app",
+   f"UPDATE solicitud SET estado='AUTORIZADA', resuelto_por={usr('sup.sur')}, urgente=true, "
+   f"motivo_resolucion='Supervisor Norte no contesta el teléfono' WHERE id={SD}", ("error", "AUTORIZACION_ANTICIPADA")),
+  ("urgencia: (preparación) la solicitud lleva 15 minutos sin respuesta", "postgres",
+   f"SET session_replication_role = replica; UPDATE solicitud SET solicitado_en = now() - interval '15 minutes' WHERE id={SD}",
+   ("ok", None)),
+  ("urgencia: el supervisor de la MISMA zona no usa la vía urgente", "cecom_app",
+   f"UPDATE solicitud SET estado='AUTORIZADA', resuelto_por={usr('sup.norte')}, urgente=true, "
+   f"motivo_resolucion='Probando la vía urgente sin serlo' WHERE id={SD}", ("error", "AUTORIZACION_INVALIDA")),
+  ("urgencia: no sirve para rechazar", "cecom_app",
+   f"UPDATE solicitud SET estado='RECHAZADA', resuelto_por={usr('sup.sur')}, urgente=true, "
+   f"motivo_resolucion='Rechazo urgente que no corresponde' WHERE id={SD}", ("error", "AUTORIZACION_INVALIDA")),
+  ("urgencia: sin motivo escrito rechazada", "cecom_app",
+   f"UPDATE solicitud SET estado='AUTORIZADA', resuelto_por={usr('sup.sur')}, urgente=true WHERE id={SD}",
+   ("error", "solicitud_urgente_con_motivo")),
+  ("urgencia: supervisor de otra zona, tras la espera y con motivo, autoriza", "cecom_app",
+   f"UPDATE solicitud SET estado='AUTORIZADA', resuelto_por={usr('sup.sur')}, urgente=true, "
+   f"motivo_resolucion='Supervisor Norte no contesta el teléfono' WHERE id={SD}", ("ok", None)),
+  ("solicitud: ya resuelta no cambia de decisión", "cecom_app",
+   f"UPDATE solicitud SET estado='RECHAZADA' WHERE id={SD}", ("error", "SOLICITUD_RESUELTA")),
+  ("solicitud: lo que se pidió no se modifica (horas)", "cecom_app",
+   f"UPDATE solicitud SET horas=12 WHERE id={SD}", ("error", "SOLICITUD_INMUTABLE")),
+  ("solicitud: la app no puede borrarla", "cecom_app", f"DELETE FROM solicitud WHERE id={SD}", ("error", "permission denied")),
+  ("solicitud: ni el dueño puede borrarla", "cecom_owner", f"DELETE FROM solicitud WHERE id={SD}", ("error", "SOLO_AGREGAR")),
+  ("cobertura: 'cubierto por doble turno' sin contingencia rechazado", "cecom_app",
+   f"UPDATE relevo SET estado='CUBIERTO_DOBLE_TURNO', validado_por={U}, validado_en=now() WHERE id={P05}", ("error", "COBERTURA_REQUERIDA")),
+  ("cobertura: 'cubierto por retén' sin despacho rechazado", "cecom_app",
+   f"UPDATE relevo SET estado='CUBIERTO_RETEN', validado_por={U}, validado_en=now() WHERE id={P05}", ("error", "COBERTURA_REQUERIDA")),
+  ("doble turno autorizado: contingencia, 6 h extras y puesto cubierto", "cecom_app",
+   f"WITH c AS (INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por,solicitud_id) "
+   f"SELECT 'DOBLE_TURNO', id, sede_id, fecha_operativa, turno, {ag('40000013')}, {U}, {SD} FROM relevo WHERE id={P05} RETURNING id) "
+   f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) "
+   f"SELECT {ag('40000013')},'2026-12-20','DIURNO',6,id,{U} FROM c; "
+   f"UPDATE relevo SET estado='CUBIERTO_DOBLE_TURNO', validado_por={U}, validado_en=now() WHERE id={P05}", ("ok", None)),
+  ("contingencia: sobre un puesto ya cubierto rechazada", "cecom_app",
+   f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por,solicitud_id) "
+   f"SELECT 'DOBLE_TURNO', id, sede_id, fecha_operativa, turno, {ag('40000013')}, {U}, {SD} FROM relevo WHERE id={P05}",
+   ("error", "CONTINGENCIA_INVALIDA")),
+  ("solicitud: sobre un puesto ya cubierto rechazada", "cecom_app",
+   sol('CAMBIO_SEDE', P05, '40000011', ",sede_origen_id,relevo_origen_id,motivo",
+       f",{sede('S07')},{puesto('S07','40000011')},'Apoyo por puesto vacío en Comas'"), ("error", "SOLICITUD_INVALIDA")),
+  ("cambio de sede: sin motivo rechazado", "cecom_app",
+   sol('CAMBIO_SEDE', P13, '40000012', ",sede_origen_id,relevo_origen_id",
+       f",{sede('S07')},{puesto('S07','40000012')}"), ("error", "solicitud_cambio_con_motivo")),
+  ("cambio de sede: de una sede que se quedaría sola rechazado", "cecom_app",
+   sol('CAMBIO_SEDE', P13, '40000014', ",sede_origen_id,relevo_origen_id,motivo",
+       f",{sede('S09')},{puesto('S09','40000014')},'Apoyo por puesto vacío en Sinchi Roca'"), ("error", "ORIGEN_SIN_AGENTES")),
+  ("cambio de sede: entre zonas rechazado (configuración por defecto)", "cecom_app",
+   sol('CAMBIO_SEDE', P13, '40000017', ",sede_origen_id,relevo_origen_id,motivo",
+       f",{sede('S01')},{puesto('S01','40000017')},'Apoyo desde otra zona de la ciudad'"), ("error", "CAMBIO_SEDE_INVALIDO")),
+  ("cambio de sede: el agente debe salir de su propio puesto", "cecom_app",
+   sol('CAMBIO_SEDE', P13, '40000012', ",sede_origen_id,relevo_origen_id,motivo",
+       f",{sede('S07')},{puesto('S07','40000011')},'Apoyo por puesto vacío en Sinchi Roca'"), ("error", "CAMBIO_SEDE_INVALIDO")),
+  ("cambio de sede: misma zona, origen con otro agente, solicitado", "cecom_app",
+   sol('CAMBIO_SEDE', P13, '40000012', ",sede_origen_id,relevo_origen_id,motivo",
+       f",{sede('S07')},{puesto('S07','40000012')},'Apoyo por puesto vacío en Sinchi Roca'"), ("ok", None)),
+  ("cambio de sede: el último agente del origen ya no puede salir", "cecom_app",
+   sol('CAMBIO_SEDE', puesto('S26','40000016'), '40000011', ",sede_origen_id,relevo_origen_id,motivo",
+       f",{sede('S07')},{puesto('S07','40000011')},'Apoyo por puesto vacío en Carabayllo'"), ("error", "ORIGEN_SIN_AGENTES")),
+  ("cambio de sede: el supervisor no lo autoriza (solo el administrador)", "cecom_app",
+   f"UPDATE solicitud SET estado='AUTORIZADA', resuelto_por={usr('sup.norte')} WHERE id={SC}", ("error", "AUTORIZACION_INVALIDA")),
+  ("cambio de sede: llegada antes de autorizar rechazada", "cecom_app",
+   f"UPDATE solicitud SET llegada_en=now(), llegada_distancia_m=12.3 WHERE id={SC}", ("error", "LLEGADA_INVALIDA")),
+  ("cambio de sede: otra persona no lo deja sin efecto mientras el puesto sigue pendiente", "cecom_app",
+   f"UPDATE solicitud SET estado='SIN_EFECTO', resuelto_por={U} WHERE id={SC}", ("error", "SOLICITUD_INVALIDA")),
+  ("cambio de sede: el administrador autoriza", "cecom_app",
+   f"UPDATE solicitud SET estado='AUTORIZADA', resuelto_por={U} WHERE id={SC}", ("ok", None)),
+  ("cobertura: 'cubierto por cambio de sede' sin llegada rechazado", "cecom_app",
+   f"UPDATE relevo SET estado='CUBIERTO_CAMBIO_SEDE', validado_por={U}, validado_en=now() WHERE id={P13}", ("error", "COBERTURA_REQUERIDA")),
+  ("cambio de sede: se registra la llegada", "cecom_app",
+   f"UPDATE solicitud SET llegada_en=now(), llegada_distancia_m=12.3 WHERE id={SC}", ("ok", None)),
+  ("cambio de sede: la llegada no se registra dos veces", "cecom_app",
+   f"UPDATE solicitud SET llegada_en=now(), llegada_distancia_m=40 WHERE id={SC}", ("error", "LLEGADA_INVALIDA")),
+  ("cobertura: con llegada, el puesto queda cubierto por cambio de sede", "cecom_app",
+   f"UPDATE relevo SET estado='CUBIERTO_CAMBIO_SEDE', validado_por={U}, validado_en=now(), distancia_m=12.3 WHERE id={P13}", ("ok", None)),
+  ("respaldo: puede leer las solicitudes", "cecom_backup", "SELECT count(*) > 0 FROM solicitud", ("valor", "t")),
 ]
 
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---

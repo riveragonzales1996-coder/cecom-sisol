@@ -23,8 +23,137 @@
   <section class="caja" id="vista-inicio" hidden>
     <h2>Inicio</h2>
     <p id="saludo"></p>
-    <p class="nota">Esta versión tiene la primera parte del sistema: ingreso seguro y administración de usuarios. Las pantallas de operación (relevos, mapa, programación, tareo, reportes y ocurrencias) se agregan en las fases siguientes, según el plan de construcción.</p>
+    <p class="nota">Esta versión tiene el ingreso seguro, la administración de usuarios y la operación de relevos: el tablero de sedes en vivo, la validación del relevo con la geocerca que calcula el servidor, las excepciones con motivo, los dobles turnos y cambios de sede con su autorización, los retenes y la bitácora. El mapa, la programación, el tareo, los reportes y las ocurrencias se agregan en las fases siguientes.</p>
     <p class="nota">La sesión se cierra sola a los 15 minutos sin uso. Al terminar, pulsa «Salir».</p>
+  </section>
+
+  <section class="caja" id="vista-relevos" hidden>
+    <h2>Sedes y relevos</h2>
+    <details class="ayuda">
+      <summary>¿Cómo se usa esta pantalla?</summary>
+      <ol>
+        <li>Cada tarjeta es una sede. Dice si todos sus puestos del turno ya tienen a su agente («Cubierta»), si faltan algunos («Parcial»), si aún no llega nadie («Pendiente») o si ya pasaron 21 minutos y falta alguien («Sin relevo»).</li>
+        <li>Pulsa una sede para ver sus puestos. Ahí validas el relevo: el servidor mide la distancia con la última ubicación del celular del agente.</li>
+        <li>Si el agente está fuera de la geocerca, solo se valida con una excepción y un motivo escrito.</li>
+        <li>Si el agente no llega, pide un doble turno (lo autoriza el supervisor de la zona), envía un retén de la zona o pide un cambio de sede (lo autoriza el administrador).</li>
+        <li>La pantalla se actualiza sola cada 20 segundos. Todo queda en la bitácora.</li>
+      </ol>
+    </details>
+    <div class="fila">
+      <div class="dato-turno"><strong id="rel-turno">—</strong> <span id="rel-fase" class="chip"></span> <span class="nota" id="rel-hora"></span></div>
+      <label class="campo campo-corto" id="rel-zona-campo">Zona
+        <select id="rel-zona">
+          <option value="">Todas</option>
+          <option value="NORTE">Norte</option>
+          <option value="SUR">Sur</option>
+          <option value="ESTE">Este</option>
+          <option value="CENTRO">Centro</option>
+        </select>
+      </label>
+      <label class="campo campo-corto">Otro turno: fecha
+        <input id="rel-fecha" type="date">
+      </label>
+      <label class="campo campo-corto">Turno
+        <select id="rel-turno-sel">
+          <option value="DIURNO">Diurno</option>
+          <option value="NOCTURNO">Nocturno</option>
+        </select>
+      </label>
+      <button type="button" class="boton-2" id="rel-ver">Ver ese turno</button>
+      <button type="button" class="boton-2" id="rel-actual">Turno actual</button>
+    </div>
+    <div id="rel-resumen" class="resumen" aria-live="polite"></div>
+    <div id="rel-aviso" role="alert" hidden></div>
+    <div id="rel-sedes" class="tablero"></div>
+    <div id="rel-detalle" class="detalle" hidden></div>
+  </section>
+
+  <section class="caja" id="vista-solicitudes" hidden>
+    <h2>Solicitudes</h2>
+    <details class="ayuda">
+      <summary>¿Cómo se usa esta pantalla?</summary>
+      <ol>
+        <li>Aquí están los dobles turnos y cambios de sede pendientes de autorizar, y los resueltos en las últimas 24 horas.</li>
+        <li>El doble turno lo autoriza el supervisor de la zona (o el administrador). El cambio de sede lo autoriza el administrador.</li>
+        <li>Si una solicitud de otra zona lleva demasiado tiempo sin respuesta, un supervisor puede autorizarla con un motivo escrito: aparece en «Urgentes de otras zonas».</li>
+        <li>Quien pidió una solicitud puede retirarla mientras siga pendiente.</li>
+      </ol>
+    </details>
+    <div id="sol-aviso" role="alert" hidden></div>
+    <div id="sol-urgentes-caja" hidden>
+      <h3>Urgentes de otras zonas</h3>
+      <p class="nota" id="sol-urgentes-nota"></p>
+      <div class="rollo"><table>
+        <thead><tr><th>Tipo</th><th>Sede</th><th>Agente</th><th>Detalle</th><th>Pidió</th><th>Espera</th><th>Acciones</th></tr></thead>
+        <tbody id="sol-urgentes"></tbody>
+      </table></div>
+    </div>
+    <h3>Pendientes y de las últimas 24 horas</h3>
+    <div class="rollo"><table>
+      <thead><tr><th>Tipo</th><th>Sede</th><th>Agente</th><th>Detalle</th><th>Pidió</th><th>Estado</th><th>Acciones</th></tr></thead>
+      <tbody id="sol-filas"></tbody>
+    </table></div>
+  </section>
+
+  <section class="caja" id="vista-bitacora" hidden>
+    <h2>Bitácora</h2>
+    <details class="ayuda">
+      <summary>¿Cómo se usa esta pantalla?</summary>
+      <ol>
+        <li>La bitácora guarda todo lo que pasa en el sistema. Nada se borra ni se edita.</li>
+        <li>Elige un día para verlo. Los registros más recientes aparecen primero.</li>
+        <li>Si un registro estuvo mal, se anula con un motivo: queda un registro nuevo que apunta al original, y el original se conserva.</li>
+        <li>«Verificar integridad» comprueba que nadie haya alterado ni borrado registros.</li>
+      </ol>
+    </details>
+    <div class="fila">
+      <label class="campo campo-corto">Día
+        <input id="bit-fecha" type="date">
+      </label>
+      <button type="button" class="boton-2" id="bit-ver">Ver</button>
+      <button type="button" class="boton-2" id="bit-integridad">Verificar integridad</button>
+    </div>
+    <form id="bit-nota" class="fila" novalidate hidden>
+      <label class="campo campo-ancho">Nota para la bitácora
+        <textarea id="bit-texto" maxlength="1000" rows="2"></textarea>
+      </label>
+      <label class="campo campo-corto">Sede (opcional)
+        <select id="bit-sede"><option value="">Ninguna</option></select>
+      </label>
+      <button type="submit" class="boton">Guardar nota</button>
+    </form>
+    <div id="bit-aviso" role="alert" hidden></div>
+    <div class="rollo"><table>
+      <thead><tr><th>N.º</th><th>Hora</th><th>Usuario</th><th>Sede</th><th>Qué pasó</th><th>Detalle</th><th>Anulación</th></tr></thead>
+      <tbody id="bit-filas"></tbody>
+    </table></div>
+  </section>
+
+  <section class="caja" id="vista-simulador" hidden>
+    <h2>Simulador (solo en la PC de pruebas)</h2>
+    <p class="aviso-simulador">Esta pantalla NO existe en el sistema real. Crea un turno con agentes ficticios y envía ubicaciones ficticias, para probar los relevos mientras no existe la app del celular. Todo lo simulado queda marcado como «SIMULADOR».</p>
+    <p id="sim-estado" class="nota"></p>
+    <div class="fila">
+      <button type="button" class="boton" id="sim-turno">Crear turno de prueba</button>
+      <button type="button" class="boton-2" data-modo="DENTRO">Todos dentro de su geocerca</button>
+      <button type="button" class="boton-2" data-modo="FUERA">Todos cerca pero fuera</button>
+      <button type="button" class="boton-2" data-modo="LEJOS">Todos lejos (3 km)</button>
+    </div>
+    <form id="sim-uno" class="fila" novalidate>
+      <label class="campo campo-ancho">Agente
+        <select id="sim-agente"></select>
+      </label>
+      <label class="campo campo-corto">Lectura
+        <select id="sim-modo">
+          <option value="DENTRO">Dentro de la geocerca</option>
+          <option value="FUERA">Cerca, pero fuera</option>
+          <option value="LEJOS">Lejos (3 km)</option>
+          <option value="IMPRECISA">Con mala precisión (±120 m)</option>
+        </select>
+      </label>
+      <button type="submit" class="boton">Enviar lectura</button>
+    </form>
+    <div id="sim-aviso" role="alert" hidden></div>
   </section>
 
   <section class="caja" id="vista-clave" hidden>
@@ -84,6 +213,7 @@
   </section>
 </div>
 <script src="/js/comun.js"></script>
+<script src="/js/operacion.js"></script>
 <script src="/js/consola.js"></script>
 </body>
 </html>

@@ -1,0 +1,242 @@
+package pe.sisol.cecom.operacion;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pe.sisol.cecom.acceso.UsuarioActual;
+import pe.sisol.cecom.dominio.EstadoGps;
+import pe.sisol.cecom.dominio.EstadoSede;
+import pe.sisol.cecom.dominio.Geo;
+import pe.sisol.cecom.dominio.ReglasGps;
+import pe.sisol.cecom.dominio.Turnos;
+
+/**
+ * Estado en vivo de las sedes y sus puestos en un turno. Lo calcula el servidor con su propia hora.
+ * El supervisor solo recibe su zona. La ubicación (distancia, precisión) solo va a quien tiene el
+ * permiso de verla; las coordenadas nunca salen en esta pantalla.
+ */
+@Service
+public class ServicioTablero {
+
+  public record Gps(
+      String estado, Double distanciaM, Double precisionM, Long minutos, boolean confiable) {}
+
+  public record SolicitudVista(
+      long id,
+      String tipo,
+      String estado,
+      String agente,
+      Integer horas,
+      String origen,
+      String por,
+      Integer minutos,
+      boolean llegada,
+      boolean puedoDecidir) {}
+
+  public record PuestoVista(
+      long relevoId,
+      String agente,
+      boolean conArma,
+      String estado,
+      Double distanciaM,
+      String validadoHora,
+      String validadoPor,
+      Gps gps,
+      SolicitudVista solicitud,
+      String coberturaTipo,
+      String coberturaAgente,
+      String enApoyoA,
+      String excepcion) {}
+
+  public record SedeVista(
+      short id,
+      String codigo,
+      String nombre,
+      String zona,
+      int radioM,
+      String estado,
+      int listos,
+      int total,
+      List<PuestoVista> puestos) {}
+
+  public record Resumen(
+      int cubiertas, int parciales, int pendientes, int sinRelevo, int puestos, int listos) {}
+
+  public record Tablero(
+      String fechaOperativa,
+      String turno,
+      String fase,
+      String horaServidor,
+      boolean conUbicacion,
+      Resumen resumen,
+      List<SedeVista> sedes) {}
+
+  private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss");
+
+  private final OperacionRepositorio repo;
+  private final Turnos turnos;
+  private final Clock reloj;
+
+  public ServicioTablero(OperacionRepositorio repo, Turnos turnos, Clock reloj) {
+    this.repo = repo;
+    this.turnos = turnos;
+    this.reloj = reloj;
+  }
+
+  /** Turno a mostrar: el pedido o, si no se indica, el que la consola propone ahora. */
+  public Turnos.TurnoOperativo turno(LocalDate fecha, String turno) {
+    if (fecha == null || turno == null) {
+      return turnos.propuesto(reloj.instant());
+    }
+    return new Turnos.TurnoOperativo(fecha, Turnos.Turno.valueOf(turno));
+  }
+
+  @Transactional
+  public Tablero tablero(UsuarioActual quien, Turnos.TurnoOperativo t) {
+    Instant ahora = reloj.instant();
+    String turno = t.turno().name();
+    repo.crearRelevosDelTurno(t.fechaOperativa(), turno);
+    Turnos.Fase fase = turnos.fase(t, ahora);
+    boolean conUbicacion = quien.puede("TELEMETRIA_VER");
+    ReglasGps reglas = new ReglasGps(repo.parametrosGps());
+    double factor = repo.parametrosGps().factorTransito();
+
+    Map<Short, List<PuestoVista>> porSede = new LinkedHashMap<>();
+    for (OperacionRepositorio.FilaPuesto f : repo.puestos(t.fechaOperativa(), turno, quien.zonaLimitada())) {
+      porSede
+          .computeIfAbsent(f.sedeId(), k -> new ArrayList<>())
+          .add(vista(quien, f, conUbicacion, reglas, factor, ahora));
+    }
+
+    List<SedeVista> sedes = new ArrayList<>();
+    int cubiertas = 0;
+    int parciales = 0;
+    int pendientes = 0;
+    int sinRelevo = 0;
+    int puestosTotal = 0;
+    int listosTotal = 0;
+    for (OperacionRepositorio.SedeFila s : repo.sedes(quien.zonaLimitada())) {
+      List<PuestoVista> ps = porSede.getOrDefault(s.id(), List.of());
+      int listos = (int) ps.stream().filter(p -> EstadoSede.listo(p.estado())).count();
+      // Un agente que salió por cambio de sede ya no está en su puesto.
+      int fuera =
+          (int)
+              ps.stream()
+                  .filter(p -> p.enApoyoA() != null && EstadoSede.listo(p.estado()))
+                  .count();
+      EstadoSede e = EstadoSede.calcular(fase, listos - fuera, ps.size());
+      switch (e) {
+        case CUBIERTA -> cubiertas++;
+        case PARCIAL -> parciales++;
+        case PENDIENTE -> pendientes++;
+        case SIN_RELEVO -> sinRelevo++;
+        case SIN_PUESTOS -> {
+          // no cuenta
+        }
+      }
+      puestosTotal += ps.size();
+      listosTotal += listos - fuera;
+      sedes.add(
+          new SedeVista(
+              s.id(),
+              s.codigo(),
+              s.nombre(),
+              s.zona(),
+              s.radioM(),
+              e.name(),
+              listos - fuera,
+              ps.size(),
+              ps));
+    }
+    return new Tablero(
+        t.fechaOperativa().toString(),
+        turno,
+        fase.name(),
+        HORA.format(ahora.atZone(Turnos.LIMA)),
+        conUbicacion,
+        new Resumen(cubiertas, parciales, pendientes, sinRelevo, puestosTotal, listosTotal),
+        sedes);
+  }
+
+  private static PuestoVista vista(
+      UsuarioActual quien,
+      OperacionRepositorio.FilaPuesto f,
+      boolean conUbicacion,
+      ReglasGps reglas,
+      double factor,
+      Instant ahora) {
+    Gps gps = null;
+    if (conUbicacion) {
+      OperacionRepositorio.Lectura l = f.lectura();
+      if (l == null) {
+        gps = new Gps(EstadoGps.SIN_SENAL.name(), null, null, null, false);
+      } else {
+        double d =
+            Math.round(
+                    Geo.distanciaMetros(f.sedeLatitud(), f.sedeLongitud(), l.latitud(), l.longitud())
+                        * 10)
+                / 10.0;
+        EstadoGps estado;
+        if (d <= f.radioM()) {
+          estado = EstadoGps.EN_PUESTO;
+        } else if (d <= f.radioM() * factor) {
+          estado = EstadoGps.EN_TRANSITO;
+        } else {
+          estado = EstadoGps.FUERA_RANGO;
+        }
+        estado = reglas.estadoVisible(estado, l.horaCelular(), ahora);
+        gps =
+            new Gps(
+                estado.name(),
+                estado == EstadoGps.SIN_SENAL ? null : d,
+                l.precisionM(),
+                Math.max(0, l.edadSegundos() / 60),
+                l.confiable());
+      }
+    }
+    SolicitudVista sv = null;
+    if (f.solicitudId() != null) {
+      Short z = quien.zonaLimitada();
+      boolean puedo =
+          "PENDIENTE".equals(f.solicitudEstado())
+              && quien.puede(
+                  "DOBLE_TURNO".equals(f.solicitudTipo())
+                      ? "DOBLE_TURNO_AUTORIZAR"
+                      : "CAMBIO_SEDE_AUTORIZAR")
+              && (z == null || z.shortValue() == f.zonaId());
+      sv =
+          new SolicitudVista(
+              f.solicitudId(),
+              f.solicitudTipo(),
+              f.solicitudEstado(),
+              f.solicitudAgente(),
+              f.solicitudHoras(),
+              f.solicitudOrigen(),
+              f.solicitudPor(),
+              f.solicitudMinutos(),
+              f.solicitudLlegada(),
+              puedo);
+    }
+    return new PuestoVista(
+        f.relevoId(),
+        f.agente(),
+        f.conArma(),
+        f.estado(),
+        conUbicacion ? f.distanciaM() : null,
+        f.validadoHora(),
+        f.validadoPor(),
+        gps,
+        sv,
+        f.coberturaTipo(),
+        f.coberturaAgente(),
+        f.enApoyoA(),
+        f.excepcionMotivo());
+  }
+}

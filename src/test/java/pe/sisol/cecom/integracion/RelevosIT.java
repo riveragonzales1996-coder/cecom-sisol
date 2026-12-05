@@ -1,0 +1,637 @@
+package pe.sisol.cecom.integracion;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.jayway.jsonpath.JsonPath;
+import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
+import java.sql.Types;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import pe.sisol.cecom.dominio.Geo;
+import pe.sisol.cecom.dominio.Turnos;
+import pe.sisol.cecom.operacion.ServicioUbicacion;
+
+/**
+ * Fase F1.3: relevos y contingencias con el sistema completo y un PostgreSQL REAL. Cada prueba usa
+ * sus propias sedes y agentes, para no depender del orden en que se ejecutan.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class RelevosIT extends ConBaseDeDatos {
+
+  static final String CLAVE = "Clave-De-Prueba-77";
+  static final AtomicInteger SERIE = new AtomicInteger(500);
+
+  @Autowired MockMvc mvc;
+  @Autowired JdbcClient jdbc;
+  @Autowired PasswordEncoder codificador;
+  @Autowired Turnos turnos;
+  @Autowired Clock reloj;
+  @Autowired ServicioUbicacion ubicacion;
+
+  // ---------------------------------------------------------------- personas y sesiones
+
+  /** Crea un usuario de consola (con su clave ya definitiva) y entra con él. */
+  Cookie sesion(String rol, String zona) throws Exception {
+    String usuario = rol.toLowerCase() + ".r" + SERIE.incrementAndGet();
+    jdbc.sql(
+            "INSERT INTO usuario (usuario, nombre, rol_id, zona_id, hash_clave, debe_cambiar_clave)"
+                + " VALUES (:u, 'Persona de Prueba', (SELECT id FROM rol WHERE codigo = :r),"
+                + " (SELECT id FROM zona WHERE codigo = :z), :h, false)")
+        .param("u", usuario)
+        .param("r", rol)
+        .param("z", zona, Types.VARCHAR)
+        .param("h", codificador.encode(CLAVE))
+        .update();
+    String ip = "10.7." + (SERIE.incrementAndGet() % 250) + "." + (SERIE.incrementAndGet() % 250);
+    MvcResult r =
+        mvc.perform(
+                post("/api/v1/sesion/ingresar")
+                    .with(csrf())
+                    .with(
+                        pedido -> {
+                          pedido.setRemoteAddr(ip);
+                          return pedido;
+                        })
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"usuario\":\"" + usuario + "\",\"clave\":\"" + CLAVE + "\"}"))
+            .andReturn();
+    assertThat(r.getResponse().getStatus()).as("ingreso de " + usuario).isEqualTo(200);
+    for (Cookie c : r.getResponse().getCookies()) {
+      if (!c.getName().contains("XSRF")) {
+        return c;
+      }
+    }
+    throw new AssertionError("Sin cookie de sesión");
+  }
+
+  record Respuesta(int estado, String cuerpo) {
+    <T> T json(String ruta) {
+      return JsonPath.read(cuerpo, ruta);
+    }
+  }
+
+  Respuesta enviar(Cookie c, String ruta, String json) throws Exception {
+    MvcResult r =
+        mvc.perform(
+                post(ruta)
+                    .cookie(c)
+                    .with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json == null ? "{}" : json))
+            .andReturn();
+    return new Respuesta(
+        r.getResponse().getStatus(), r.getResponse().getContentAsString(StandardCharsets.UTF_8));
+  }
+
+  Respuesta leer(Cookie c, String ruta) throws Exception {
+    MvcResult r = mvc.perform(get(ruta).cookie(c)).andReturn();
+    return new Respuesta(
+        r.getResponse().getStatus(), r.getResponse().getContentAsString(StandardCharsets.UTF_8));
+  }
+
+  // ---------------------------------------------------------------- turno, agentes y puestos
+
+  Turnos.TurnoOperativo turno() {
+    return turnos.propuesto(reloj.instant());
+  }
+
+  long agente(String sede) {
+    String dni = String.valueOf(60_000_000 + SERIE.incrementAndGet());
+    return jdbc.sql(
+            "INSERT INTO agente (dni, nombres, apellidos, zona_id) VALUES (:d, 'Agente', :a,"
+                + " (SELECT zona_id FROM sede WHERE codigo = :s)) RETURNING id")
+        .param("d", dni)
+        .param("a", "Prueba " + dni)
+        .param("s", sede)
+        .query(Long.class)
+        .single();
+  }
+
+  long asignar(long agente, String tipo, String sede, String zona, Turnos.TurnoOperativo t) {
+    return jdbc.sql(
+            "INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa, turno,"
+                + " inicio, fin) VALUES (:a, :tipo, (SELECT id FROM sede WHERE codigo = :s),"
+                + " (SELECT id FROM zona WHERE codigo = :z), :f, :t, :i, :fin) RETURNING id")
+        .param("a", agente)
+        .param("tipo", tipo)
+        .param("s", sede, Types.VARCHAR)
+        .param("z", zona)
+        .param("f", t.fechaOperativa())
+        .param("t", t.turno().name())
+        .param("i", OffsetDateTime.ofInstant(turnos.inicio(t), ZoneOffset.UTC))
+        .param("fin", OffsetDateTime.ofInstant(turnos.fin(t), ZoneOffset.UTC))
+        .query(Long.class)
+        .single();
+  }
+
+  String zonaDe(String sede) {
+    return jdbc.sql("SELECT z.codigo FROM sede s JOIN zona z ON z.id = s.zona_id WHERE s.codigo = :s")
+        .param("s", sede)
+        .query(String.class)
+        .single();
+  }
+
+  /** Un puesto del turno actual: crea el agente titular, su asignación y su relevo. */
+  record Puesto(long relevo, long agente) {}
+
+  Puesto puesto(String sede) {
+    long a = agente(sede);
+    long asig = asignar(a, "TITULAR", sede, zonaDe(sede), turno());
+    long rel =
+        jdbc.sql(
+                "INSERT INTO relevo (asignacion_id, sede_id, fecha_operativa, turno) SELECT id,"
+                    + " sede_id, fecha_operativa, turno FROM asignacion WHERE id = :a RETURNING id")
+            .param("a", asig)
+            .query(Long.class)
+            .single();
+    return new Puesto(rel, a);
+  }
+
+  /** Lectura del celular a esos metros al norte del punto de la sede (por la puerta real). */
+  void lectura(long agente, String sede, double metros, double precision) {
+    double[] p =
+        jdbc.sql("SELECT latitud, longitud FROM sede WHERE codigo = :s")
+            .param("s", sede)
+            .query(
+                (rs, n) ->
+                    new double[] {
+                      rs.getBigDecimal("latitud").doubleValue(),
+                      rs.getBigDecimal("longitud").doubleValue()
+                    })
+            .single();
+    double lat = p[0] + Math.toDegrees(metros / Geo.RADIO_TIERRA_M);
+    ubicacion.registrar(
+        UUID.randomUUID(),
+        agente,
+        lat,
+        p[1],
+        precision,
+        80,
+        reloj.instant().minusSeconds(5),
+        "SIMULADOR");
+  }
+
+  String estadoRelevo(long relevo) {
+    return jdbc.sql("SELECT estado FROM relevo WHERE id = :r")
+        .param("r", relevo)
+        .query(String.class)
+        .single();
+  }
+
+  long contar(String sql, long id) {
+    return jdbc.sql(sql).param("id", id).query(Long.class).single();
+  }
+
+  void envejecer(long solicitud, int minutos) throws Exception {
+    var r =
+        PG.execInContainer(
+            "psql",
+            "-U",
+            PG.getUsername(),
+            "-d",
+            "cecom",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-c",
+            "SET session_replication_role = replica; UPDATE solicitud SET solicitado_en = now() -"
+                + " interval '"
+                + minutos
+                + " minutes' WHERE id = "
+                + solicitud);
+    assertThat(r.getExitCode()).as(r.getStderr()).isZero();
+  }
+
+  long ultimaSolicitud(long relevo) {
+    return jdbc.sql("SELECT max(id) FROM solicitud WHERE relevo_id = :r")
+        .param("r", relevo)
+        .query(Long.class)
+        .single();
+  }
+
+  // ---------------------------------------------------------------- pruebas
+
+  @Test
+  @DisplayName("Validar dentro de la geocerca: el servidor mide, valida y deja registro")
+  void validarDentro() throws Exception {
+    Cookie op = sesion("OPERADOR", null);
+    Puesto p = puesto("S05");
+    lectura(p.agente(), "S05", 20, 8);
+    Respuesta r = enviar(op, "/api/v1/relevos/" + p.relevo() + "/validar", null);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(estadoRelevo(p.relevo())).isEqualTo("VALIDADO");
+    assertThat(
+            jdbc.sql("SELECT distancia_m FROM relevo WHERE id = :r")
+                .param("r", p.relevo())
+                .query(Double.class)
+                .single())
+        .isBetween(19.5, 20.5);
+    assertThat(
+            contar(
+                "SELECT count(*) FROM bitacora WHERE accion = 'RELEVO_VALIDADO' AND sede_id ="
+                    + " (SELECT sede_id FROM relevo WHERE id = :id)",
+                p.relevo()))
+        .isPositive();
+    // Un puesto validado no se valida dos veces.
+    assertThat(enviar(op, "/api/v1/relevos/" + p.relevo() + "/validar", null).estado())
+        .isEqualTo(409);
+  }
+
+  @Test
+  @DisplayName("Fuera de la geocerca: no se valida solo; con excepción y motivo escrito, sí")
+  void fueraYExcepcion() throws Exception {
+    Cookie op = sesion("OPERADOR", null);
+    Puesto p = puesto("S07");
+    lectura(p.agente(), "S07", 150, 8);
+    Respuesta r = enviar(op, "/api/v1/relevos/" + p.relevo() + "/validar", null);
+    assertThat(r.estado()).isEqualTo(409);
+    assertThat(r.cuerpo()).contains("excepción");
+    assertThat(estadoRelevo(p.relevo())).isEqualTo("PENDIENTE");
+    // Motivo demasiado corto: no hay excepción.
+    assertThat(
+            enviar(op, "/api/v1/relevos/" + p.relevo() + "/excepcion", "{\"motivo\":\"corto\"}")
+                .estado())
+        .isEqualTo(400);
+    r =
+        enviar(
+            op,
+            "/api/v1/relevos/" + p.relevo() + "/excepcion",
+            "{\"motivo\":\"Agente en la puerta lateral, confirmado por llamada\"}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(estadoRelevo(p.relevo())).isEqualTo("VALIDADO_CON_EXCEPCION");
+    assertThat(
+            jdbc.sql("SELECT motivo FROM excepcion_relevo WHERE relevo_id = :r")
+                .param("r", p.relevo())
+                .query(String.class)
+                .single())
+        .contains("puerta lateral");
+  }
+
+  @Test
+  @DisplayName("Sin lectura reciente o con mala precisión: el sistema no valida")
+  void sinLecturaConfiable() throws Exception {
+    Cookie op = sesion("OPERADOR", null);
+    Puesto p = puesto("S08");
+    Respuesta r = enviar(op, "/api/v1/relevos/" + p.relevo() + "/validar", null);
+    assertThat(r.estado()).isEqualTo(409);
+    assertThat(r.cuerpo()).contains("No hay una lectura reciente");
+    lectura(p.agente(), "S08", 10, 120);
+    r = enviar(op, "/api/v1/relevos/" + p.relevo() + "/validar", null);
+    assertThat(r.estado()).isEqualTo(409);
+    assertThat(r.cuerpo()).contains("no es confiable");
+    assertThat(estadoRelevo(p.relevo())).isEqualTo("PENDIENTE");
+  }
+
+  @Test
+  @DisplayName("El supervisor solo ve su zona y no valida relevos; la pantalla no ve el tablero")
+  void permisosYZona() throws Exception {
+    Puesto norte = puesto("S26");
+    Cookie sur = sesion("SUPERVISOR", "SUR");
+    Respuesta t = leer(sur, "/api/v1/tablero");
+    assertThat(t.estado()).isEqualTo(200);
+    List<String> zonas = t.json("$.sedes[*].zona");
+    assertThat(zonas).isNotEmpty().containsOnly("SUR");
+    assertThat(enviar(sur, "/api/v1/relevos/" + norte.relevo() + "/validar", null).estado())
+        .isEqualTo(403);
+    assertThat(leer(sur, "/api/v1/relevos/" + norte.relevo() + "/opciones").estado())
+        .isEqualTo(403);
+    Cookie tv = sesion("PANTALLA", null);
+    assertThat(leer(tv, "/api/v1/tablero").estado()).isEqualTo(403);
+    // El operador ve todas las zonas.
+    Cookie op = sesion("OPERADOR", null);
+    List<String> todas = leer(op, "/api/v1/tablero").json("$.sedes[*].zona");
+    assertThat(todas).contains("NORTE", "SUR", "ESTE", "CENTRO");
+  }
+
+  @Test
+  @DisplayName("Doble turno: lo pide el operador y SOLO lo autoriza el supervisor de la zona")
+  void dobleTurno() throws Exception {
+    Puesto p = puesto("S09");
+    long saliente = agente("S09");
+    asignar(saliente, "TITULAR", "S09", "NORTE", Turnos.anterior(turno()));
+    Cookie op = sesion("OPERADOR", null);
+    Cookie norte = sesion("SUPERVISOR", "NORTE");
+    Cookie sur = sesion("SUPERVISOR", "SUR");
+
+    List<Integer> salientes =
+        leer(op, "/api/v1/relevos/" + p.relevo() + "/opciones").json("$.salientes[*].agenteId");
+    assertThat(salientes).contains((int) saliente);
+    // Un agente que no salió de esta sede no puede quedarse.
+    long otro = agente("S09");
+    assertThat(
+            enviar(
+                    op,
+                    "/api/v1/relevos/" + p.relevo() + "/doble-turno",
+                    "{\"agenteId\":" + otro + ",\"horas\":6}")
+                .estado())
+        .isEqualTo(409);
+    Respuesta r =
+        enviar(
+            op,
+            "/api/v1/relevos/" + p.relevo() + "/doble-turno",
+            "{\"agenteId\":" + saliente + ",\"horas\":6}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(
+            enviar(
+                    op,
+                    "/api/v1/relevos/" + p.relevo() + "/doble-turno",
+                    "{\"agenteId\":" + saliente + ",\"horas\":6}")
+                .estado())
+        .isEqualTo(409);
+    long sol = ultimaSolicitud(p.relevo());
+    // Pedirlo NO cubre el puesto.
+    assertThat(estadoRelevo(p.relevo())).isEqualTo("PENDIENTE");
+    // Ni el operador ni el supervisor de otra zona (sin urgencia) pueden autorizar.
+    assertThat(enviar(op, "/api/v1/solicitudes/" + sol + "/autorizar", null).estado())
+        .isEqualTo(403);
+    Respuesta antes =
+        enviar(
+            sur,
+            "/api/v1/solicitudes/" + sol + "/autorizar",
+            "{\"motivo\":\"El supervisor Norte no contesta\"}");
+    assertThat(antes.estado()).isEqualTo(409);
+    assertThat(antes.cuerpo()).contains("Aún no puedes");
+
+    r = enviar(norte, "/api/v1/solicitudes/" + sol + "/autorizar", null);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(estadoRelevo(p.relevo())).isEqualTo("CUBIERTO_DOBLE_TURNO");
+    assertThat(
+            jdbc.sql("SELECT horas FROM hora_extra WHERE agente_id = :a")
+                .param("a", saliente)
+                .query(Integer.class)
+                .single())
+        .isEqualTo(6);
+    assertThat(
+            contar(
+                "SELECT count(*) FROM contingencia WHERE solicitud_id = :id AND bitacora_id IS NOT"
+                    + " NULL",
+                sol))
+        .isEqualTo(1L);
+    // Ya resuelta: no se decide otra vez.
+    assertThat(enviar(norte, "/api/v1/solicitudes/" + sol + "/rechazar", null).estado())
+        .isEqualTo(409);
+  }
+
+  @Test
+  @DisplayName("Doble turno rechazado: el puesto sigue pendiente y queda en la bitácora")
+  void dobleTurnoRechazado() throws Exception {
+    Puesto p = puesto("S13");
+    long saliente = agente("S13");
+    asignar(saliente, "TITULAR", "S13", "NORTE", Turnos.anterior(turno()));
+    Cookie op = sesion("OPERADOR", null);
+    Cookie norte = sesion("SUPERVISOR", "NORTE");
+    assertThat(
+            enviar(
+                    op,
+                    "/api/v1/relevos/" + p.relevo() + "/doble-turno",
+                    "{\"agenteId\":" + saliente + ",\"horas\":4}")
+                .estado())
+        .isEqualTo(200);
+    long sol = ultimaSolicitud(p.relevo());
+    Respuesta r =
+        enviar(
+            norte,
+            "/api/v1/solicitudes/" + sol + "/rechazar",
+            "{\"motivo\":\"El titular avisó que llega en cinco minutos\"}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(estadoRelevo(p.relevo())).isEqualTo("PENDIENTE");
+    assertThat(contar("SELECT count(*) FROM hora_extra WHERE agente_id = :id", saliente)).isZero();
+    assertThat(
+            contar(
+                "SELECT count(*) FROM bitacora WHERE accion = 'DOBLE_TURNO_RECHAZADO' AND"
+                    + " detalle->>'solicitud' = CAST(:id AS text)",
+                sol))
+        .isEqualTo(1L);
+  }
+
+  @Test
+  @DisplayName("Urgencia: sin respuesta en 10 minutos, autoriza un supervisor de otra zona, con motivo")
+  void autorizacionUrgente() throws Exception {
+    Puesto p = puesto("S18");
+    long saliente = agente("S18");
+    asignar(saliente, "TITULAR", "S18", "NORTE", Turnos.anterior(turno()));
+    Cookie op = sesion("OPERADOR", null);
+    Cookie sur = sesion("SUPERVISOR", "SUR");
+    assertThat(
+            enviar(
+                    op,
+                    "/api/v1/relevos/" + p.relevo() + "/doble-turno",
+                    "{\"agenteId\":" + saliente + ",\"horas\":12}")
+                .estado())
+        .isEqualTo(200);
+    long sol = ultimaSolicitud(p.relevo());
+    envejecer(sol, 15);
+    // El supervisor Sur ve SOLO esa solicitud entre las urgentes (no el resto de la zona Norte).
+    List<Integer> urgentes = leer(sur, "/api/v1/solicitudes").json("$.urgentes[*].solicitud.id");
+    assertThat(urgentes).contains((int) sol);
+    // Sin motivo, no.
+    assertThat(enviar(sur, "/api/v1/solicitudes/" + sol + "/autorizar", null).estado())
+        .isEqualTo(400);
+    // Urgencia no sirve para rechazar.
+    assertThat(enviar(sur, "/api/v1/solicitudes/" + sol + "/rechazar", null).estado())
+        .isEqualTo(403);
+    Respuesta r =
+        enviar(
+            sur,
+            "/api/v1/solicitudes/" + sol + "/autorizar",
+            "{\"motivo\":\"El supervisor Norte no contesta el teléfono\"}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(
+            jdbc.sql("SELECT urgente FROM solicitud WHERE id = :s")
+                .param("s", sol)
+                .query(Boolean.class)
+                .single())
+        .isTrue();
+    assertThat(estadoRelevo(p.relevo())).isEqualTo("CUBIERTO_DOBLE_TURNO");
+  }
+
+  @Test
+  @DisplayName("Cambio de sede: lo pide el supervisor, lo autoriza el administrador y el servidor confirma la llegada")
+  void cambioDeSede() throws Exception {
+    Puesto destino = puesto("S19");
+    Puesto o1 = puesto("S26");
+    Puesto o2 = puesto("S26");
+    Cookie op = sesion("OPERADOR", null);
+    Cookie norte = sesion("SUPERVISOR", "NORTE");
+    Cookie admin = sesion("ADMIN", null);
+    lectura(o1.agente(), "S26", 10, 8);
+    lectura(o2.agente(), "S26", 12, 8);
+    assertThat(enviar(op, "/api/v1/relevos/" + o1.relevo() + "/validar", null).estado())
+        .isEqualTo(200);
+    assertThat(enviar(op, "/api/v1/relevos/" + o2.relevo() + "/validar", null).estado())
+        .isEqualTo(200);
+
+    List<Integer> candidatos =
+        leer(norte, "/api/v1/relevos/" + destino.relevo() + "/opciones").json("$.cambios[*].id");
+    assertThat(candidatos).contains((int) o1.relevo());
+    // Sin motivo, no.
+    assertThat(
+            enviar(
+                    norte,
+                    "/api/v1/relevos/" + destino.relevo() + "/cambio-sede",
+                    "{\"relevoOrigenId\":" + o1.relevo() + "}")
+                .estado())
+        .isEqualTo(400);
+    Respuesta r =
+        enviar(
+            norte,
+            "/api/v1/relevos/" + destino.relevo() + "/cambio-sede",
+            "{\"relevoOrigenId\":"
+                + o1.relevo()
+                + ",\"motivo\":\"Titular con descanso médico de último momento\"}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    long sol = ultimaSolicitud(destino.relevo());
+    // El supervisor y el operador no autorizan cambios de sede.
+    assertThat(enviar(norte, "/api/v1/solicitudes/" + sol + "/autorizar", null).estado())
+        .isEqualTo(403);
+    assertThat(enviar(op, "/api/v1/solicitudes/" + sol + "/autorizar", null).estado())
+        .isEqualTo(403);
+    r = enviar(admin, "/api/v1/solicitudes/" + sol + "/autorizar", null);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    // Autorizado no es cubierto: falta que llegue.
+    assertThat(estadoRelevo(destino.relevo())).isEqualTo("PENDIENTE");
+    r = enviar(op, "/api/v1/relevos/" + destino.relevo() + "/llegada", null);
+    assertThat(r.estado()).isEqualTo(409);
+    assertThat(r.cuerpo()).contains("aún no llega");
+    // Su app reporta desde la sede de destino: el servidor confirma la llegada.
+    lectura(o1.agente(), "S19", 15, 8);
+    r = enviar(op, "/api/v1/relevos/" + destino.relevo() + "/llegada", null);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(estadoRelevo(destino.relevo())).isEqualTo("CUBIERTO_CAMBIO_SEDE");
+    assertThat(
+            contar(
+                "SELECT count(*) FROM solicitud WHERE id = :id AND llegada_en IS NOT NULL AND"
+                    + " llegada_distancia_m BETWEEN 14 AND 16",
+                sol))
+        .isEqualTo(1L);
+    // En el tablero, el agente aparece fuera de su sede de origen.
+    String destinoNombre =
+        jdbc.sql("SELECT nombre FROM sede WHERE codigo = 'S19'").query(String.class).single();
+    List<String> enApoyo =
+        leer(op, "/api/v1/tablero").json("$.sedes[?(@.codigo=='S26')].puestos[*].enApoyoA");
+    assertThat(enApoyo).contains(destinoNombre);
+  }
+
+  @Test
+  @DisplayName("Cambio de sede: una sede no puede quedarse sin agentes")
+  void origenNoQuedaSolo() throws Exception {
+    Puesto destino = puesto("S02");
+    Puesto solo = puesto("S03");
+    Cookie op = sesion("OPERADOR", null);
+    lectura(solo.agente(), "S03", 10, 8);
+    assertThat(enviar(op, "/api/v1/relevos/" + solo.relevo() + "/validar", null).estado())
+        .isEqualTo(200);
+    List<Integer> candidatos =
+        leer(op, "/api/v1/relevos/" + destino.relevo() + "/opciones").json("$.cambios[*].id");
+    assertThat(candidatos).doesNotContain((int) solo.relevo());
+    Respuesta r =
+        enviar(
+            op,
+            "/api/v1/relevos/" + destino.relevo() + "/cambio-sede",
+            "{\"relevoOrigenId\":" + solo.relevo() + ",\"motivo\":\"Apoyo por puesto vacío\"}");
+    assertThat(r.estado()).isEqualTo(409);
+  }
+
+  @Test
+  @DisplayName("Retén: solo de la misma zona; al enviarlo, el puesto queda cubierto")
+  void reten() throws Exception {
+    Puesto p = puesto("S01");
+    long reten = agente("S01");
+    long asigReten = asignar(reten, "RETEN", null, "ESTE", turno());
+    long retenSur = agente("S04");
+    long asigSur = asignar(retenSur, "RETEN", null, "SUR", turno());
+    Cookie op = sesion("OPERADOR", null);
+    List<Integer> retenes =
+        leer(op, "/api/v1/relevos/" + p.relevo() + "/opciones").json("$.retenes[*].id");
+    assertThat(retenes).contains((int) asigReten).doesNotContain((int) asigSur);
+    assertThat(
+            enviar(
+                    op,
+                    "/api/v1/relevos/" + p.relevo() + "/reten",
+                    "{\"asignacionId\":" + asigSur + "}")
+                .estado())
+        .isEqualTo(409);
+    Respuesta r =
+        enviar(op, "/api/v1/relevos/" + p.relevo() + "/reten", "{\"asignacionId\":" + asigReten + "}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(estadoRelevo(p.relevo())).isEqualTo("CUBIERTO_RETEN");
+    assertThat(
+            jdbc.sql("SELECT estado FROM asignacion WHERE id = :a")
+                .param("a", asigReten)
+                .query(String.class)
+                .single())
+        .isEqualTo("DESPACHADO");
+  }
+
+  @Test
+  @DisplayName("Bitácora: nota, anulación con motivo (el original se conserva) y zona del supervisor")
+  void bitacora() throws Exception {
+    Cookie op = sesion("OPERADOR", null);
+    Cookie norte = sesion("SUPERVISOR", "NORTE");
+    Cookie sur = sesion("SUPERVISOR", "SUR");
+    short s05 =
+        jdbc.sql("SELECT id FROM sede WHERE codigo = 'S05'").query(Short.class).single();
+    Respuesta r =
+        enviar(
+            op,
+            "/api/v1/bitacora/notas",
+            "{\"texto\":\"<script>alert(1)</script> Ronda conforme\",\"sedeId\":" + s05 + "}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    long nota =
+        jdbc.sql("SELECT max(id) FROM bitacora WHERE accion = 'NOTA_MANUAL'")
+            .query(Long.class)
+            .single();
+    List<Integer> vistosNorte = leer(norte, "/api/v1/bitacora").json("$[*].id");
+    assertThat(vistosNorte).contains((int) nota);
+    List<Integer> vistosSur = leer(sur, "/api/v1/bitacora").json("$[*].id");
+    assertThat(vistosSur).doesNotContain((int) nota);
+    // El supervisor no escribe ni anula.
+    assertThat(enviar(norte, "/api/v1/bitacora/notas", "{\"texto\":\"Nota del supervisor\"}").estado())
+        .isEqualTo(403);
+    assertThat(
+            enviar(op, "/api/v1/bitacora/" + nota + "/anular", "{\"motivo\":\"corto\"}").estado())
+        .isEqualTo(400);
+    r =
+        enviar(
+            op,
+            "/api/v1/bitacora/" + nota + "/anular",
+            "{\"motivo\":\"Nota escrita en la sede equivocada\"}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(
+            enviar(
+                    op,
+                    "/api/v1/bitacora/" + nota + "/anular",
+                    "{\"motivo\":\"Segundo intento de anular\"}")
+                .estado())
+        .isEqualTo(409);
+    // El original sigue tal cual.
+    assertThat(
+            jdbc.sql("SELECT detalle->>'nota' FROM bitacora WHERE id = :n")
+                .param("n", nota)
+                .query(String.class)
+                .single())
+        .contains("Ronda conforme");
+    Respuesta integra = leer(op, "/api/v1/bitacora/integridad");
+    assertThat(integra.<Boolean>json("$.integra")).isTrue();
+  }
+}

@@ -1,0 +1,916 @@
+package pe.sisol.cecom.operacion;
+
+import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import pe.sisol.cecom.dominio.ReglasGps;
+
+/**
+ * Consultas de relevos, solicitudes, contingencias y lecturas. Siempre con parámetros: nunca se
+ * arma SQL con texto que venga de una persona.
+ */
+@Repository
+public class OperacionRepositorio {
+
+  /** Un puesto del turno con todo lo que la consola necesita mostrar. */
+  public record FilaPuesto(
+      long relevoId,
+      String estado,
+      Double distanciaM,
+      String validadoHora,
+      String validadoPor,
+      short sedeId,
+      String sedeCodigo,
+      String sedeNombre,
+      short zonaId,
+      String zona,
+      int radioM,
+      double sedeLatitud,
+      double sedeLongitud,
+      long agenteId,
+      String agente,
+      boolean conArma,
+      Lectura lectura,
+      Long solicitudId,
+      String solicitudTipo,
+      String solicitudEstado,
+      String solicitudAgente,
+      Integer solicitudHoras,
+      String solicitudOrigen,
+      String solicitudPor,
+      Integer solicitudMinutos,
+      boolean solicitudLlegada,
+      String coberturaTipo,
+      String coberturaAgente,
+      String enApoyoA,
+      String excepcionMotivo) {}
+
+  /** Un puesto, para decidir una acción sobre él. */
+  public record Relevo(
+      long id,
+      long asignacionId,
+      String estado,
+      LocalDate fechaOperativa,
+      String turno,
+      short sedeId,
+      String sedeCodigo,
+      String sedeNombre,
+      short zonaId,
+      double sedeLatitud,
+      double sedeLongitud,
+      int radioM,
+      long titularId,
+      String titular) {}
+
+  /** Una lectura de ubicación tal como llegó (nunca se modifica). */
+  public record Lectura(
+      long id,
+      double latitud,
+      double longitud,
+      double precisionM,
+      Instant horaCelular,
+      boolean bajaConfianza,
+      boolean saltoImposible,
+      boolean horaFutura,
+      long edadSegundos) {
+
+    public boolean confiable() {
+      return !bajaConfianza && !saltoImposible && !horaFutura;
+    }
+  }
+
+  public record Solicitud(
+      long id,
+      String tipo,
+      long relevoId,
+      short sedeId,
+      String sedeNombre,
+      short zonaId,
+      String zona,
+      LocalDate fechaOperativa,
+      String turno,
+      long agenteId,
+      String agente,
+      Integer horas,
+      Short sedeOrigenId,
+      String sedeOrigen,
+      Long relevoOrigenId,
+      String motivo,
+      String estado,
+      long solicitadoPorId,
+      String solicitadoPor,
+      String solicitadoHora,
+      int minutos,
+      String resueltoPor,
+      String resueltoHora,
+      boolean urgente,
+      String motivoResolucion,
+      String llegadaHora,
+      Double llegadaDistanciaM) {}
+
+  /** Agente que puede cubrir un puesto (doble turno, retén o cambio de sede). */
+  public record Opcion(long id, long agenteId, String agente, String detalle) {}
+
+  /** A qué geocerca debe estar un agente en un momento dado (o ninguna). */
+  public record Objetivo(
+      short sedeId, String sedeNombre, double latitud, double longitud, int radioM) {}
+
+  private final JdbcClient jdbc;
+
+  public OperacionRepositorio(JdbcClient jdbc) {
+    this.jdbc = jdbc;
+  }
+
+  // ------------------------------------------------------------------ utilidades
+
+  static Double decimal(ResultSet rs, String columna) throws SQLException {
+    BigDecimal b = rs.getBigDecimal(columna);
+    return b == null ? null : b.doubleValue();
+  }
+
+  static Instant instante(ResultSet rs, String columna) throws SQLException {
+    OffsetDateTime o = rs.getObject(columna, OffsetDateTime.class);
+    return o == null ? null : o.toInstant();
+  }
+
+  static Integer entero(ResultSet rs, String columna) throws SQLException {
+    int v = rs.getInt(columna);
+    return rs.wasNull() ? null : v;
+  }
+
+  static Long largo(ResultSet rs, String columna) throws SQLException {
+    long v = rs.getLong(columna);
+    return rs.wasNull() ? null : v;
+  }
+
+  public int configEntero(String nombre, int porDefecto) {
+    return jdbc.sql("SELECT valor FROM configuracion WHERE clave = :c")
+        .param("c", nombre)
+        .query(String.class)
+        .optional()
+        .map(Integer::parseInt)
+        .orElse(porDefecto);
+  }
+
+  public double configDecimal(String nombre, double porDefecto) {
+    return jdbc.sql("SELECT valor FROM configuracion WHERE clave = :c")
+        .param("c", nombre)
+        .query(String.class)
+        .optional()
+        .map(Double::parseDouble)
+        .orElse(porDefecto);
+  }
+
+  /** Parámetros de GPS vigentes (los edita el administrador en Configuración). */
+  public ReglasGps.Parametros parametrosGps() {
+    ReglasGps.Parametros d = ReglasGps.Parametros.porDefecto();
+    return new ReglasGps.Parametros(
+        configDecimal("gps.factor_transito", d.factorTransito()),
+        configEntero("gps.sin_senal_min", d.sinSenalMin()),
+        configDecimal("gps.precision_max_m", d.precisionMaxM()),
+        configEntero("gps.lecturas_fuera_alerta", d.lecturasFueraParaAlerta()),
+        configDecimal("gps.velocidad_max_kmh", d.velocidadMaxKmh()),
+        configEntero("gps.hora_futura_max_min", d.horaFuturaMaxMin()),
+        configEntero("gps.lectura_tardia_min", d.lecturaTardiaMin()));
+  }
+
+  // ------------------------------------------------------------------ puestos
+
+  /** Crea el registro de relevo de cada puesto programado del turno (si aún no existe). */
+  public int crearRelevosDelTurno(LocalDate fecha, String turno) {
+    return jdbc.sql(
+            """
+            INSERT INTO relevo (asignacion_id, sede_id, fecha_operativa, turno)
+            SELECT a.id, a.sede_id, a.fecha_operativa, a.turno FROM asignacion a
+             WHERE a.tipo = 'TITULAR' AND a.estado <> 'CANCELADA'
+               AND a.fecha_operativa = :f AND a.turno = :t
+            ON CONFLICT (asignacion_id) DO NOTHING
+            """)
+        .param("f", fecha)
+        .param("t", turno)
+        .update();
+  }
+
+  private static final String CAMPOS_LECTURA =
+      "l.id AS l_id, l.latitud AS l_lat, l.longitud AS l_lon, l.precision_m AS l_prec,"
+          + " l.hora_celular AS l_hora, l.baja_confianza AS l_baja, l.salto_imposible AS l_salto,"
+          + " l.hora_futura AS l_futura,"
+          + " floor(extract(epoch FROM now() - l.hora_celular))::bigint AS l_edad";
+
+  static Lectura leerLectura(ResultSet rs) throws SQLException {
+    Long id = largo(rs, "l_id");
+    if (id == null) {
+      return null;
+    }
+    return new Lectura(
+        id,
+        rs.getBigDecimal("l_lat").doubleValue(),
+        rs.getBigDecimal("l_lon").doubleValue(),
+        rs.getBigDecimal("l_prec").doubleValue(),
+        instante(rs, "l_hora"),
+        rs.getBoolean("l_baja"),
+        rs.getBoolean("l_salto"),
+        rs.getBoolean("l_futura"),
+        rs.getLong("l_edad"));
+  }
+
+  /** Todos los puestos de un turno (de una zona, si zona no es null). */
+  public List<FilaPuesto> puestos(LocalDate fecha, String turno, Short zona) {
+    return jdbc.sql(
+            """
+            SELECT r.id, r.estado, r.distancia_m,
+                   to_char(r.validado_en AT TIME ZONE 'America/Lima', 'HH24:MI') AS validado_hora,
+                   uv.usuario AS validado_por,
+                   s.id AS sede_id, s.codigo AS sede_codigo, s.nombre AS sede_nombre,
+                   s.zona_id, z.codigo AS zona, s.radio_m, s.latitud AS s_lat, s.longitud AS s_lon,
+                   ag.id AS agente_id, ag.apellidos || ', ' || ag.nombres AS agente, ag.con_arma,
+                   lu.*,
+                   so.id AS so_id, so.tipo AS so_tipo, so.estado AS so_estado,
+                   sag.apellidos || ', ' || sag.nombres AS so_agente, so.horas AS so_horas,
+                   sor.nombre AS so_origen, sus.usuario AS so_por,
+                   floor(extract(epoch FROM now() - so.solicitado_en) / 60)::int AS so_minutos,
+                   (so.llegada_en IS NOT NULL) AS so_llegada,
+                   co.tipo AS co_tipo, cag.apellidos || ', ' || cag.nombres AS co_agente,
+                   ap.nombre AS en_apoyo_a, ex.motivo AS excepcion
+              FROM relevo r
+              JOIN asignacion a ON a.id = r.asignacion_id
+              JOIN agente ag ON ag.id = a.agente_id
+              JOIN sede s ON s.id = r.sede_id
+              JOIN zona z ON z.id = s.zona_id
+              LEFT JOIN usuario uv ON uv.id = r.validado_por
+              LEFT JOIN LATERAL (
+                SELECT %s FROM lectura_ubicacion l WHERE l.agente_id = ag.id
+                 ORDER BY l.hora_celular DESC LIMIT 1) lu ON true
+              LEFT JOIN LATERAL (
+                SELECT * FROM solicitud x WHERE x.relevo_id = r.id
+                   AND x.estado IN ('PENDIENTE','AUTORIZADA')
+                 ORDER BY x.id DESC LIMIT 1) so ON true
+              LEFT JOIN agente sag ON sag.id = so.agente_id
+              LEFT JOIN sede sor ON sor.id = so.sede_origen_id
+              LEFT JOIN usuario sus ON sus.id = so.solicitado_por
+              LEFT JOIN contingencia co ON co.relevo_id = r.id
+              LEFT JOIN agente cag ON cag.id = co.agente_que_cubre_id
+              LEFT JOIN LATERAL (
+                SELECT sd.nombre FROM solicitud y JOIN sede sd ON sd.id = y.sede_id
+                 WHERE y.relevo_origen_id = r.id AND y.tipo = 'CAMBIO_SEDE'
+                   AND y.estado = 'AUTORIZADA' LIMIT 1) ap ON true
+              LEFT JOIN excepcion_relevo ex ON ex.relevo_id = r.id
+             WHERE r.fecha_operativa = :f AND r.turno = :t
+               AND (CAST(:z AS smallint) IS NULL OR s.zona_id = CAST(:z AS smallint))
+             ORDER BY s.codigo, ag.apellidos, ag.nombres
+            """
+                .formatted(CAMPOS_LECTURA))
+        .param("f", fecha)
+        .param("t", turno)
+        .param("z", zona, Types.SMALLINT)
+        .query(
+            (rs, n) ->
+                new FilaPuesto(
+                    rs.getLong("id"),
+                    rs.getString("estado"),
+                    decimal(rs, "distancia_m"),
+                    rs.getString("validado_hora"),
+                    rs.getString("validado_por"),
+                    rs.getShort("sede_id"),
+                    rs.getString("sede_codigo"),
+                    rs.getString("sede_nombre"),
+                    rs.getShort("zona_id"),
+                    rs.getString("zona"),
+                    rs.getInt("radio_m"),
+                    rs.getBigDecimal("s_lat").doubleValue(),
+                    rs.getBigDecimal("s_lon").doubleValue(),
+                    rs.getLong("agente_id"),
+                    rs.getString("agente"),
+                    rs.getBoolean("con_arma"),
+                    leerLectura(rs),
+                    largo(rs, "so_id"),
+                    rs.getString("so_tipo"),
+                    rs.getString("so_estado"),
+                    rs.getString("so_agente"),
+                    entero(rs, "so_horas"),
+                    rs.getString("so_origen"),
+                    rs.getString("so_por"),
+                    entero(rs, "so_minutos"),
+                    rs.getBoolean("so_llegada"),
+                    rs.getString("co_tipo"),
+                    rs.getString("co_agente"),
+                    rs.getString("en_apoyo_a"),
+                    rs.getString("excepcion")))
+        .list();
+  }
+
+  /** Sede activa (para mostrar también las que no tienen puestos en el turno). */
+  public record SedeFila(short id, String codigo, String nombre, String zona, int radioM) {}
+
+  /** Sedes activas (de una zona, si zona no es null). */
+  public List<SedeFila> sedes(Short zona) {
+    return jdbc.sql(
+            """
+            SELECT s.id, s.codigo, s.nombre, z.codigo AS zona, s.radio_m FROM sede s
+              JOIN zona z ON z.id = s.zona_id
+             WHERE s.activa AND (CAST(:z AS smallint) IS NULL OR s.zona_id = CAST(:z AS smallint))
+             ORDER BY s.codigo
+            """)
+        .param("z", zona, Types.SMALLINT)
+        .query(
+            (rs, n) ->
+                new SedeFila(
+                    rs.getShort("id"),
+                    rs.getString("codigo"),
+                    rs.getString("nombre"),
+                    rs.getString("zona"),
+                    rs.getInt("radio_m")))
+        .list();
+  }
+
+  public Optional<Relevo> relevo(long id) {
+    return jdbc.sql(
+            """
+            SELECT r.id, r.asignacion_id, r.estado, r.fecha_operativa, r.turno,
+                   s.id AS sede_id, s.codigo, s.nombre, s.zona_id, s.latitud, s.longitud, s.radio_m,
+                   ag.id AS agente_id, ag.apellidos || ', ' || ag.nombres AS agente
+              FROM relevo r JOIN asignacion a ON a.id = r.asignacion_id
+              JOIN agente ag ON ag.id = a.agente_id JOIN sede s ON s.id = r.sede_id
+             WHERE r.id = :id
+            """)
+        .param("id", id)
+        .query(
+            (rs, n) ->
+                new Relevo(
+                    rs.getLong("id"),
+                    rs.getLong("asignacion_id"),
+                    rs.getString("estado"),
+                    rs.getObject("fecha_operativa", LocalDate.class),
+                    rs.getString("turno"),
+                    rs.getShort("sede_id"),
+                    rs.getString("codigo"),
+                    rs.getString("nombre"),
+                    rs.getShort("zona_id"),
+                    rs.getBigDecimal("latitud").doubleValue(),
+                    rs.getBigDecimal("longitud").doubleValue(),
+                    rs.getInt("radio_m"),
+                    rs.getLong("agente_id"),
+                    rs.getString("agente")))
+        .optional();
+  }
+
+  /** Última lectura del agente (la más reciente según la hora del celular). */
+  public Optional<Lectura> ultimaLectura(long agenteId) {
+    return jdbc.sql(
+            "SELECT "
+                + CAMPOS_LECTURA
+                + " FROM lectura_ubicacion l WHERE l.agente_id = :a"
+                + " ORDER BY l.hora_celular DESC LIMIT 1")
+        .param("a", agenteId)
+        .query((rs, n) -> leerLectura(rs))
+        .optional();
+  }
+
+  /**
+   * Marca un puesto como validado o cubierto. Solo si sigue PENDIENTE: si otra persona lo resolvió
+   * un instante antes, no cambia nada y devuelve 0.
+   */
+  public int cerrarPuesto(
+      long relevoId,
+      String estado,
+      Long lecturaId,
+      Double distanciaM,
+      Integer fase,
+      long usuarioId) {
+    return jdbc.sql(
+            """
+            UPDATE relevo SET estado = :e, lectura_id = :l, distancia_m = :d,
+                   fase_al_validar = :f, validado_por = :u, validado_en = now(),
+                   version = version + 1
+             WHERE id = :id AND estado = 'PENDIENTE'
+            """)
+        .param("e", estado)
+        .param("l", lecturaId, Types.BIGINT)
+        .param("d", distanciaM, Types.NUMERIC)
+        .param("f", fase, Types.SMALLINT)
+        .param("u", usuarioId)
+        .param("id", relevoId)
+        .update();
+  }
+
+  public void registrarExcepcion(
+      long relevoId, String motivo, long usuarioId, Double distanciaM, Long lecturaId) {
+    jdbc.sql(
+            """
+            INSERT INTO excepcion_relevo (relevo_id, motivo, operador_id, distancia_m, lectura_id)
+            VALUES (:r, :m, :u, :d, :l)
+            """)
+        .param("r", relevoId)
+        .param("m", motivo)
+        .param("u", usuarioId)
+        .param("d", distanciaM, Types.NUMERIC)
+        .param("l", lecturaId, Types.BIGINT)
+        .update();
+  }
+
+  // ------------------------------------------------------------------ opciones para cubrir
+
+  /** Quienes trabajaron en la sede el turno anterior y hoy no tienen puesto: pueden quedarse. */
+  public List<Opcion> salientes(
+      short sedeId, LocalDate fechaAnterior, String turnoAnterior, LocalDate fecha, String turno) {
+    return jdbc.sql(
+            """
+            SELECT a.id, ag.id AS agente_id, ag.apellidos || ', ' || ag.nombres AS agente
+              FROM asignacion a JOIN agente ag ON ag.id = a.agente_id
+             WHERE a.tipo = 'TITULAR' AND a.estado <> 'CANCELADA' AND ag.activo
+               AND a.sede_id = :s AND a.fecha_operativa = :fa AND a.turno = :ta
+               AND NOT EXISTS (SELECT 1 FROM asignacion b WHERE b.agente_id = ag.id
+                                  AND b.estado <> 'CANCELADA'
+                                  AND b.fecha_operativa = :f AND b.turno = :t)
+               AND NOT EXISTS (SELECT 1 FROM solicitud x WHERE x.agente_id = ag.id
+                                  AND x.fecha_operativa = :f AND x.turno = :t
+                                  AND x.estado IN ('PENDIENTE','AUTORIZADA'))
+             ORDER BY ag.apellidos, ag.nombres
+            """)
+        .param("s", sedeId)
+        .param("fa", fechaAnterior)
+        .param("ta", turnoAnterior)
+        .param("f", fecha)
+        .param("t", turno)
+        .query(
+            (rs, n) ->
+                new Opcion(
+                    rs.getLong("id"),
+                    rs.getLong("agente_id"),
+                    rs.getString("agente"),
+                    "Salió de esta sede el turno anterior"))
+        .list();
+  }
+
+  /** Retenes de la zona y del turno que aún no fueron enviados a ninguna sede. */
+  public List<Opcion> retenesDisponibles(short zonaId, LocalDate fecha, String turno) {
+    return jdbc.sql(
+            """
+            SELECT a.id, ag.id AS agente_id, ag.apellidos || ', ' || ag.nombres AS agente
+              FROM asignacion a JOIN agente ag ON ag.id = a.agente_id
+             WHERE a.tipo = 'RETEN' AND a.estado = 'PROGRAMADA' AND ag.activo
+               AND a.zona_id = :z AND a.fecha_operativa = :f AND a.turno = :t
+             ORDER BY ag.apellidos, ag.nombres
+            """)
+        .param("z", zonaId)
+        .param("f", fecha)
+        .param("t", turno)
+        .query(
+            (rs, n) ->
+                new Opcion(
+                    rs.getLong("id"),
+                    rs.getLong("agente_id"),
+                    rs.getString("agente"),
+                    "Retén de la zona"))
+        .list();
+  }
+
+  /**
+   * Agentes ya validados en OTRA sede que pueden salir en apoyo: su sede se queda con al menos otro
+   * agente y no están en otro cambio de sede. Si zona no es null, solo de esa zona.
+   */
+  public List<Opcion> candidatosCambio(
+      long relevoDestino, LocalDate fecha, String turno, short sedeDestino, Short zona) {
+    return jdbc.sql(
+            """
+            SELECT r.id, ag.id AS agente_id, ag.apellidos || ', ' || ag.nombres AS agente,
+                   s.nombre AS sede, z.nombre AS zona
+              FROM relevo r JOIN asignacion a ON a.id = r.asignacion_id
+              JOIN agente ag ON ag.id = a.agente_id JOIN sede s ON s.id = r.sede_id
+              JOIN zona z ON z.id = s.zona_id
+             WHERE r.fecha_operativa = :f AND r.turno = :t AND r.sede_id <> :sd AND r.id <> :rd
+               AND r.estado IN ('VALIDADO','VALIDADO_CON_EXCEPCION')
+               AND (CAST(:z AS smallint) IS NULL OR s.zona_id = CAST(:z AS smallint))
+               AND agentes_que_quedan(r.sede_id, r.fecha_operativa, r.turno, r.id) >= 1
+               AND NOT EXISTS (SELECT 1 FROM solicitud x WHERE x.agente_id = ag.id
+                                  AND x.fecha_operativa = :f AND x.turno = :t
+                                  AND x.estado IN ('PENDIENTE','AUTORIZADA'))
+             ORDER BY s.codigo, ag.apellidos
+            """)
+        .param("f", fecha)
+        .param("t", turno)
+        .param("sd", sedeDestino)
+        .param("rd", relevoDestino)
+        .param("z", zona, Types.SMALLINT)
+        .query(
+            (rs, n) ->
+                new Opcion(
+                    rs.getLong("id"),
+                    rs.getLong("agente_id"),
+                    rs.getString("agente"),
+                    rs.getString("sede") + " (" + rs.getString("zona") + ")"))
+        .list();
+  }
+
+  // ------------------------------------------------------------------ solicitudes
+
+  public long crearDobleTurno(Relevo r, long agenteId, int horas, long usuarioId) {
+    return jdbc.sql(
+            """
+            INSERT INTO solicitud (tipo, relevo_id, sede_id, zona_id, fecha_operativa, turno,
+                                   agente_id, horas, solicitado_por)
+            VALUES ('DOBLE_TURNO', :r, :s, :z, :f, :t, :a, :h, :u) RETURNING id
+            """)
+        .param("r", r.id())
+        .param("s", r.sedeId())
+        .param("z", r.zonaId())
+        .param("f", r.fechaOperativa())
+        .param("t", r.turno())
+        .param("a", agenteId)
+        .param("h", horas)
+        .param("u", usuarioId)
+        .query(Long.class)
+        .single();
+  }
+
+  public long crearCambioSede(Relevo destino, Relevo origen, String motivo, long usuarioId) {
+    return jdbc.sql(
+            """
+            INSERT INTO solicitud (tipo, relevo_id, sede_id, zona_id, fecha_operativa, turno,
+                                   agente_id, sede_origen_id, relevo_origen_id, motivo,
+                                   solicitado_por)
+            VALUES ('CAMBIO_SEDE', :r, :s, :z, :f, :t, :a, :so, :ro, :m, :u) RETURNING id
+            """)
+        .param("r", destino.id())
+        .param("s", destino.sedeId())
+        .param("z", destino.zonaId())
+        .param("f", destino.fechaOperativa())
+        .param("t", destino.turno())
+        .param("a", origen.titularId())
+        .param("so", origen.sedeId())
+        .param("ro", origen.id())
+        .param("m", motivo)
+        .param("u", usuarioId)
+        .query(Long.class)
+        .single();
+  }
+
+  private static final String CAMPOS_SOLICITUD =
+      """
+      SELECT x.id, x.tipo, x.relevo_id, x.sede_id, s.nombre AS sede, x.zona_id, z.codigo AS zona,
+             x.fecha_operativa, x.turno, x.agente_id, ag.apellidos || ', ' || ag.nombres AS agente,
+             x.horas, x.sede_origen_id, so.nombre AS sede_origen, x.relevo_origen_id, x.motivo,
+             x.estado, x.solicitado_por, us.usuario AS por,
+             to_char(x.solicitado_en AT TIME ZONE 'America/Lima', 'DD/MM HH24:MI') AS por_hora,
+             floor(extract(epoch FROM now() - x.solicitado_en) / 60)::int AS minutos,
+             ur.usuario AS resuelto_por,
+             to_char(x.resuelto_en AT TIME ZONE 'America/Lima', 'DD/MM HH24:MI') AS resuelto_hora,
+             x.urgente, x.motivo_resolucion,
+             to_char(x.llegada_en AT TIME ZONE 'America/Lima', 'HH24:MI') AS llegada_hora,
+             x.llegada_distancia_m
+        FROM solicitud x JOIN sede s ON s.id = x.sede_id JOIN zona z ON z.id = x.zona_id
+        JOIN agente ag ON ag.id = x.agente_id JOIN usuario us ON us.id = x.solicitado_por
+        LEFT JOIN sede so ON so.id = x.sede_origen_id
+        LEFT JOIN usuario ur ON ur.id = x.resuelto_por
+      """;
+
+  static Solicitud leerSolicitud(ResultSet rs) throws SQLException {
+    short origen = rs.getShort("sede_origen_id");
+    Short sedeOrigenId = rs.wasNull() ? null : origen;
+    return new Solicitud(
+        rs.getLong("id"),
+        rs.getString("tipo"),
+        rs.getLong("relevo_id"),
+        rs.getShort("sede_id"),
+        rs.getString("sede"),
+        rs.getShort("zona_id"),
+        rs.getString("zona"),
+        rs.getObject("fecha_operativa", LocalDate.class),
+        rs.getString("turno"),
+        rs.getLong("agente_id"),
+        rs.getString("agente"),
+        entero(rs, "horas"),
+        sedeOrigenId,
+        rs.getString("sede_origen"),
+        largo(rs, "relevo_origen_id"),
+        rs.getString("motivo"),
+        rs.getString("estado"),
+        rs.getLong("solicitado_por"),
+        rs.getString("por"),
+        rs.getString("por_hora"),
+        rs.getInt("minutos"),
+        rs.getString("resuelto_por"),
+        rs.getString("resuelto_hora"),
+        rs.getBoolean("urgente"),
+        rs.getString("motivo_resolucion"),
+        rs.getString("llegada_hora"),
+        decimal(rs, "llegada_distancia_m"));
+  }
+
+  public Optional<Solicitud> solicitud(long id) {
+    return jdbc.sql(CAMPOS_SOLICITUD + " WHERE x.id = :id")
+        .param("id", id)
+        .query((rs, n) -> leerSolicitud(rs))
+        .optional();
+  }
+
+  public boolean tienePendiente(long relevoId) {
+    return jdbc.sql(
+            "SELECT EXISTS (SELECT 1 FROM solicitud WHERE relevo_id = :r AND estado = 'PENDIENTE')")
+        .param("r", relevoId)
+        .query(Boolean.class)
+        .single();
+  }
+
+  /** Cambio de sede autorizado hacia este puesto, aún sin llegada. */
+  public Optional<Solicitud> cambioEnCamino(long relevoId) {
+    return jdbc.sql(
+            CAMPOS_SOLICITUD
+                + " WHERE x.relevo_id = :r AND x.tipo = 'CAMBIO_SEDE' AND x.estado = 'AUTORIZADA'"
+                + " AND x.llegada_en IS NULL")
+        .param("r", relevoId)
+        .query((rs, n) -> leerSolicitud(rs))
+        .optional();
+  }
+
+  /**
+   * Solicitudes pendientes y las resueltas en las últimas 24 horas (de una zona, si zona no es
+   * null), más recientes primero.
+   */
+  public List<Solicitud> solicitudesRecientes(Short zona) {
+    return jdbc.sql(
+            CAMPOS_SOLICITUD
+                + " WHERE (x.estado = 'PENDIENTE' OR x.resuelto_en > now() - interval '24 hours')"
+                + " AND (CAST(:z AS smallint) IS NULL OR x.zona_id = CAST(:z AS smallint))"
+                + " ORDER BY (x.estado = 'PENDIENTE') DESC, x.solicitado_en DESC LIMIT 200")
+        .param("z", zona, Types.SMALLINT)
+        .query((rs, n) -> leerSolicitud(rs))
+        .list();
+  }
+
+  /** Pendientes de OTRAS zonas que llevan al menos esos minutos sin respuesta (D69). */
+  public List<Solicitud> urgentesDeOtrasZonas(short miZona, int minutos) {
+    return jdbc.sql(
+            CAMPOS_SOLICITUD
+                + " WHERE x.estado = 'PENDIENTE' AND x.zona_id <> :z"
+                + " AND x.solicitado_en <= now() - make_interval(mins => CAST(:m AS integer))"
+                + " ORDER BY x.solicitado_en")
+        .param("z", miZona)
+        .param("m", minutos)
+        .query((rs, n) -> leerSolicitud(rs))
+        .list();
+  }
+
+  /** Decide una solicitud pendiente. Devuelve 0 si ya no estaba pendiente. */
+  public int resolver(
+      long id, String estado, Long usuarioId, boolean urgente, String motivoResolucion) {
+    return jdbc.sql(
+            """
+            UPDATE solicitud SET estado = :e, resuelto_por = :u, urgente = :g,
+                   motivo_resolucion = :m, version = version + 1
+             WHERE id = :id AND estado = 'PENDIENTE'
+            """)
+        .param("e", estado)
+        .param("u", usuarioId, Types.BIGINT)
+        .param("g", urgente)
+        .param("m", motivoResolucion, Types.VARCHAR)
+        .param("id", id)
+        .update();
+  }
+
+  /** Lo pendiente de un puesto que ya se cubrió de otra forma queda sin efecto. */
+  public List<Long> dejarSinEfecto(long relevoId, long usuarioId) {
+    return jdbc.sql(
+            """
+            UPDATE solicitud SET estado = 'SIN_EFECTO', resuelto_por = :u, version = version + 1
+             WHERE relevo_id = :r AND estado = 'PENDIENTE' RETURNING id
+            """)
+        .param("u", usuarioId)
+        .param("r", relevoId)
+        .query(Long.class)
+        .list();
+  }
+
+  public void registrarLlegada(long solicitudId, double distanciaM, long lecturaId) {
+    jdbc.sql(
+            """
+            UPDATE solicitud SET llegada_en = now(), llegada_distancia_m = :d,
+                   llegada_lectura_id = :l, version = version + 1
+             WHERE id = :id
+            """)
+        .param("d", distanciaM)
+        .param("l", lecturaId)
+        .param("id", solicitudId)
+        .update();
+  }
+
+  // ------------------------------------------------------------------ contingencias
+
+  public long registrarContingencia(
+      String tipo,
+      Relevo r,
+      long agenteQueCubre,
+      Long asignacionReten,
+      Long solicitudId,
+      long bitacoraId,
+      String detalle,
+      long usuarioId) {
+    return jdbc.sql(
+            """
+            INSERT INTO contingencia (tipo, relevo_id, sede_id, fecha_operativa, turno,
+                   agente_que_cubre_id, asignacion_reten_id, solicitud_id, bitacora_id, detalle,
+                   creado_por)
+            VALUES (:tipo, :r, :s, :f, :t, :a, :ar, :so, :b, :d, :u) RETURNING id
+            """)
+        .param("tipo", tipo)
+        .param("r", r.id())
+        .param("s", r.sedeId())
+        .param("f", r.fechaOperativa())
+        .param("t", r.turno())
+        .param("a", agenteQueCubre)
+        .param("ar", asignacionReten, Types.BIGINT)
+        .param("so", solicitudId, Types.BIGINT)
+        .param("b", bitacoraId)
+        .param("d", detalle, Types.VARCHAR)
+        .param("u", usuarioId)
+        .query(Long.class)
+        .single();
+  }
+
+  public void registrarHorasExtra(
+      long agenteId, Relevo r, int horas, long contingenciaId, long usuarioId) {
+    jdbc.sql(
+            """
+            INSERT INTO hora_extra (agente_id, fecha_operativa, turno, horas, contingencia_id,
+                                    creado_por)
+            VALUES (:a, :f, :t, :h, :c, :u)
+            """)
+        .param("a", agenteId)
+        .param("f", r.fechaOperativa())
+        .param("t", r.turno())
+        .param("h", horas)
+        .param("c", contingenciaId)
+        .param("u", usuarioId)
+        .update();
+  }
+
+  /** Retén de la zona y turno del puesto, aún sin despachar. */
+  public Optional<Opcion> retenDisponible(long asignacionId, short zonaId, LocalDate f, String t) {
+    return retenesDisponibles(zonaId, f, t).stream().filter(o -> o.id() == asignacionId).findFirst();
+  }
+
+  public int marcarRetenDespachado(long asignacionId, short sedeId) {
+    return jdbc.sql(
+            """
+            UPDATE asignacion SET estado = 'DESPACHADO', sede_despacho_id = :s,
+                   version = version + 1
+             WHERE id = :id AND tipo = 'RETEN' AND estado = 'PROGRAMADA'
+            """)
+        .param("s", sedeId)
+        .param("id", asignacionId)
+        .update();
+  }
+
+  // ------------------------------------------------------------------ ubicación
+
+  /**
+   * Geocerca a la que debe estar el agente en ese instante: la del puesto que cubre por un doble
+   * turno o un cambio de sede autorizados en ese turno; si no, la de su retén despachado o la de su
+   * propio puesto.
+   */
+  public Optional<Objetivo> objetivo(long agenteId, Instant hora, LocalDate fecha, String turno) {
+    Optional<Objetivo> porSolicitud =
+        jdbc.sql(
+                """
+                SELECT s.id, s.nombre, s.latitud, s.longitud, s.radio_m
+                  FROM solicitud x JOIN sede s ON s.id = x.sede_id
+                 WHERE x.agente_id = :a AND x.estado = 'AUTORIZADA'
+                   AND x.fecha_operativa = :f AND x.turno = :t
+                 ORDER BY x.id DESC LIMIT 1
+                """)
+            .param("a", agenteId)
+            .param("f", fecha)
+            .param("t", turno)
+            .query(OperacionRepositorio::leerObjetivo)
+            .optional();
+    if (porSolicitud.isPresent()) {
+      return porSolicitud;
+    }
+    return jdbc.sql(
+            """
+            SELECT s.id, s.nombre, s.latitud, s.longitud, s.radio_m
+              FROM asignacion a
+              JOIN sede s ON s.id = coalesce(a.sede_despacho_id, a.sede_id)
+             WHERE a.agente_id = :a AND a.estado <> 'CANCELADA'
+               AND CAST(:h AS timestamptz) BETWEEN a.inicio - interval '10 minutes' AND a.fin
+             ORDER BY a.inicio DESC LIMIT 1
+            """)
+        .param("a", agenteId)
+        .param("h", OffsetDateTime.ofInstant(hora, java.time.ZoneOffset.UTC))
+        .query(OperacionRepositorio::leerObjetivo)
+        .optional();
+  }
+
+  static Objetivo leerObjetivo(ResultSet rs, int n) throws SQLException {
+    return new Objetivo(
+        rs.getShort("id"),
+        rs.getString("nombre"),
+        rs.getBigDecimal("latitud").doubleValue(),
+        rs.getBigDecimal("longitud").doubleValue(),
+        rs.getInt("radio_m"));
+  }
+
+  /** Última lectura confiable ANTERIOR a esa hora (para detectar saltos imposibles). */
+  public Optional<Lectura> anteriorConfiable(long agenteId, Instant hora) {
+    return jdbc.sql(
+            "SELECT "
+                + CAMPOS_LECTURA
+                + " FROM lectura_ubicacion l WHERE l.agente_id = :a AND l.hora_celular < :h"
+                + " AND NOT l.baja_confianza AND NOT l.salto_imposible AND NOT l.hora_futura"
+                + " ORDER BY l.hora_celular DESC LIMIT 1")
+        .param("a", agenteId)
+        .param("h", OffsetDateTime.ofInstant(hora, java.time.ZoneOffset.UTC))
+        .query((rs, n) -> leerLectura(rs))
+        .optional();
+  }
+
+  /** Guarda una lectura nueva. Si el mismo envío llega dos veces (mismo uuid), no se duplica. */
+  public Optional<Long> guardarLectura(
+      java.util.UUID uuid,
+      long agenteId,
+      double latitud,
+      double longitud,
+      double precisionM,
+      Integer bateria,
+      Instant horaCelular,
+      ReglasGps.Resultado r,
+      String origen) {
+    return jdbc.sql(
+            """
+            INSERT INTO lectura_ubicacion (uuid, agente_id, latitud, longitud, precision_m, bateria,
+                   hora_celular, distancia_m, estado, baja_confianza, salto_imposible, hora_futura,
+                   tardia, origen)
+            VALUES (:uuid, :a, :lat, :lon, :p, :b, :h, :d, :e, :baja, :salto, :fut, :tar, :o)
+            ON CONFLICT (uuid) DO NOTHING RETURNING id
+            """)
+        .param("uuid", uuid)
+        .param("a", agenteId)
+        .param("lat", BigDecimal.valueOf(latitud).setScale(6, java.math.RoundingMode.HALF_UP))
+        .param("lon", BigDecimal.valueOf(longitud).setScale(6, java.math.RoundingMode.HALF_UP))
+        .param("p", BigDecimal.valueOf(precisionM).setScale(1, java.math.RoundingMode.HALF_UP))
+        .param("b", bateria, Types.SMALLINT)
+        .param("h", OffsetDateTime.ofInstant(horaCelular, java.time.ZoneOffset.UTC))
+        .param("d", r == null ? null : r.distanciaM(), Types.NUMERIC)
+        .param("e", r == null ? null : r.estado().name(), Types.VARCHAR)
+        .param("baja", r != null && r.bajaConfianza())
+        .param("salto", r != null && r.saltoImposible())
+        .param("fut", r != null && r.horaFutura())
+        .param("tar", r != null && r.tardia())
+        .param("o", origen)
+        .query(Long.class)
+        .optional();
+  }
+
+  /** Resumen vivo del agente: solo avanza con lecturas más nuevas que la que ya tiene. */
+  public void actualizarEstadoAgente(
+      long agenteId,
+      long lecturaId,
+      Instant horaCelular,
+      String estadoGps,
+      Double distanciaM,
+      double precisionM,
+      Integer bateria,
+      int fueraConsecutivas) {
+    jdbc.sql(
+            """
+            INSERT INTO estado_agente_actual (agente_id, ultima_lectura_id, hora_ultima_lectura,
+                   estado_gps, distancia_m, precision_m, bateria, lecturas_fuera_consecutivas,
+                   actualizado_en)
+            VALUES (:a, :l, :h, :e, :d, :p, :b, :c, now())
+            ON CONFLICT (agente_id) DO UPDATE SET ultima_lectura_id = EXCLUDED.ultima_lectura_id,
+                   hora_ultima_lectura = EXCLUDED.hora_ultima_lectura,
+                   estado_gps = EXCLUDED.estado_gps, distancia_m = EXCLUDED.distancia_m,
+                   precision_m = EXCLUDED.precision_m, bateria = EXCLUDED.bateria,
+                   lecturas_fuera_consecutivas = EXCLUDED.lecturas_fuera_consecutivas,
+                   actualizado_en = now()
+             WHERE estado_agente_actual.hora_ultima_lectura IS NULL
+                OR estado_agente_actual.hora_ultima_lectura <= EXCLUDED.hora_ultima_lectura
+            """)
+        .param("a", agenteId)
+        .param("l", lecturaId)
+        .param("h", OffsetDateTime.ofInstant(horaCelular, java.time.ZoneOffset.UTC))
+        .param("e", estadoGps)
+        .param("d", distanciaM, Types.NUMERIC)
+        .param("p", BigDecimal.valueOf(precisionM).setScale(1, java.math.RoundingMode.HALF_UP))
+        .param("b", bateria, Types.SMALLINT)
+        .param("c", fueraConsecutivas)
+        .update();
+  }
+
+  public int fueraConsecutivas(long agenteId) {
+    return jdbc.sql(
+            "SELECT lecturas_fuera_consecutivas FROM estado_agente_actual WHERE agente_id = :a")
+        .param("a", agenteId)
+        .query(Integer.class)
+        .optional()
+        .orElse(0);
+  }
+}

@@ -1,0 +1,162 @@
+package pe.sisol.cecom.operacion;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Locale;
+import org.springframework.stereotype.Component;
+import pe.sisol.cecom.acceso.ErrorDeNegocio;
+import pe.sisol.cecom.acceso.UsuarioActual;
+import pe.sisol.cecom.dominio.Geo;
+import pe.sisol.cecom.dominio.TextoSeguro;
+import pe.sisol.cecom.dominio.Turnos;
+
+/** Reglas comunes a toda acción sobre un puesto. Toda hora sale del reloj del SERVIDOR. */
+@Component
+public class Puestos {
+
+  private final OperacionRepositorio repo;
+  private final Turnos turnos;
+  private final Clock reloj;
+
+  public Puestos(OperacionRepositorio repo, Turnos turnos, Clock reloj) {
+    this.repo = repo;
+    this.turnos = turnos;
+    this.reloj = reloj;
+  }
+
+  /** El puesto, si existe y es de la zona de quien lo pide (el supervisor solo ve la suya). */
+  public OperacionRepositorio.Relevo cargar(UsuarioActual quien, long relevoId) {
+    OperacionRepositorio.Relevo r =
+        repo.relevo(relevoId).orElseThrow(() -> ErrorDeNegocio.noExiste("Ese puesto no existe."));
+    verificarZona(quien, r.zonaId());
+    return r;
+  }
+
+  public static void verificarZona(UsuarioActual quien, short zonaId) {
+    Short z = quien.zonaLimitada();
+    if (z != null && z.shortValue() != zonaId) {
+      throw new ErrorDeNegocio(403, "Ese puesto no es de tu zona.");
+    }
+  }
+
+  public static void exigirPendiente(OperacionRepositorio.Relevo r) {
+    if (!"PENDIENTE".equals(r.estado())) {
+      throw ErrorDeNegocio.conflicto(
+          "Este puesto ya está validado o cubierto. Si hubo un error, anótalo en la bitácora.");
+    }
+  }
+
+  public static Turnos.TurnoOperativo turnoDe(OperacionRepositorio.Relevo r) {
+    return new Turnos.TurnoOperativo(r.fechaOperativa(), Turnos.Turno.valueOf(r.turno()));
+  }
+
+  public Turnos.Fase fase(OperacionRepositorio.Relevo r) {
+    return turnos.fase(turnoDe(r), reloj.instant());
+  }
+
+  /** Número de fase para guardar (1, 2 o 3), o null antes de la ventana. */
+  public static Integer numero(Turnos.Fase f) {
+    return switch (f) {
+      case FASE_1 -> 1;
+      case FASE_2 -> 2;
+      case FASE_3 -> 3;
+      case ANTES_DE_VENTANA -> null;
+    };
+  }
+
+  /** El turno no terminó. Cubrir un puesto (retén, doble turno) se puede antes de la ventana. */
+  public void exigirTurnoAbierto(OperacionRepositorio.Relevo r) {
+    if (!reloj.instant().isBefore(turnos.fin(turnoDe(r)))) {
+      throw ErrorDeNegocio.conflicto("Ese turno ya terminó.");
+    }
+  }
+
+  /** Para validar con el celular: la ventana de relevo ya se abrió (10 minutos antes). */
+  public Turnos.Fase exigirVentana(OperacionRepositorio.Relevo r) {
+    exigirTurnoAbierto(r);
+    Turnos.Fase f = fase(r);
+    if (f == Turnos.Fase.ANTES_DE_VENTANA) {
+      throw ErrorDeNegocio.conflicto(
+          "Aún no empieza la ventana de relevo: se abre 10 minutos antes del turno.");
+    }
+    return f;
+  }
+
+  /**
+   * Última lectura del celular del agente, si es reciente y confiable (regla 3). Si no lo es, se
+   * explica por qué: el sistema nunca valida con una lectura dudosa.
+   */
+  public OperacionRepositorio.Lectura lecturaValida(long agenteId, String agente) {
+    int edadMax = repo.configEntero("relevo.lectura_max_edad_min", 5);
+    OperacionRepositorio.Lectura l = repo.ultimaLectura(agenteId).orElse(null);
+    if (l == null || l.edadSegundos() > edadMax * 60L) {
+      throw ErrorDeNegocio.conflicto(
+          "No hay una lectura reciente del celular de "
+              + agente
+              + " (últimos "
+              + edadMax
+              + " minutos). Espera a que su app envíe la ubicación, o cubre el puesto con doble"
+              + " turno, retén o cambio de sede.");
+    }
+    if (!l.confiable()) {
+      throw ErrorDeNegocio.conflicto(
+          "La última lectura de "
+              + agente
+              + " no es confiable"
+              + (l.bajaConfianza()
+                  ? " (precisión de ±" + metros(l.precisionM()) + ")"
+                  : l.horaFutura() ? " (la hora del celular está adelantada)" : " (salto imposible)")
+              + ". Espera una lectura nueva antes de validar.");
+    }
+    return l;
+  }
+
+  /** Distancia del agente al punto de la sede, en metros, redondeada a decímetros. */
+  public static double distancia(OperacionRepositorio.Relevo r, OperacionRepositorio.Lectura l) {
+    double d = Geo.distanciaMetros(r.sedeLatitud(), r.sedeLongitud(), l.latitud(), l.longitud());
+    return Math.round(d * 10) / 10.0;
+  }
+
+  public static String metros(double m) {
+    return String.format(Locale.ROOT, "%.1f m", m);
+  }
+
+  /** Motivo escrito por una persona: limpio, entre 10 y 500 caracteres. */
+  public static String motivo(String texto, String queFalta) {
+    String m = TextoSeguro.limpiar(texto == null ? "" : texto, 500);
+    if (m.codePointCount(0, m.length()) < 10) {
+      throw ErrorDeNegocio.invalido(queFalta);
+    }
+    return m;
+  }
+
+  /** Motivo opcional: vacío = sin motivo; si se escribe, al menos 10 caracteres. */
+  public static String motivoOpcional(String texto) {
+    String m = TextoSeguro.limpiar(texto == null ? "" : texto, 500);
+    if (m.isEmpty()) {
+      return null;
+    }
+    if (m.codePointCount(0, m.length()) < 10) {
+      throw ErrorDeNegocio.invalido("Si escribes un motivo, que tenga al menos 10 letras.");
+    }
+    return m;
+  }
+
+  /** Cierra el puesto si sigue pendiente; si otra persona se adelantó, avisa. */
+  public void cerrar(
+      OperacionRepositorio.Relevo r,
+      String estado,
+      Long lecturaId,
+      Double distanciaM,
+      Turnos.Fase fase,
+      UsuarioActual quien) {
+    if (repo.cerrarPuesto(r.id(), estado, lecturaId, distanciaM, numero(fase), quien.id()) != 1) {
+      throw ErrorDeNegocio.conflicto(
+          "Otra persona resolvió este puesto un instante antes. Actualiza la pantalla.");
+    }
+  }
+
+  public Instant ahora() {
+    return reloj.instant();
+  }
+}

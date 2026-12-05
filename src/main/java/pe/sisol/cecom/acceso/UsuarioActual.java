@@ -27,4 +27,17 @@ public record UsuarioActual(
   public boolean puede(String permiso) {
     return permisos.contains(permiso);
   }
+
+  /**
+   * Zona a la que se limita lo que esta persona ve y hace, o null si ve todas. Un SUPERVISOR
+   * siempre trabaja "solo en su zona" (la base lo garantiza: su alcance en la matriz es ZONA y
+   * siempre tiene zona asignada).
+   */
+  public Short zonaLimitada() {
+    if (!"SUPERVISOR".equals(rol)) {
+      return null;
+    }
+    // Si por un error faltara la zona, no ve nada (nunca "todas").
+    return zonaId == null ? Short.valueOf((short) -1) : zonaId;
+  }
 }

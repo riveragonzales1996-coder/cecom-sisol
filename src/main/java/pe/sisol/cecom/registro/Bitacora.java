@@ -21,30 +21,67 @@ public class Bitacora {
 
   /** Acción hecha por una persona con sesión. */
   public void deUsuario(UsuarioActual quien, String accion, Map<String, String> detalle) {
-    insertar(quien.id(), quien.usuario(), quien.rol(), accion, detalle, "USUARIO");
+    insertar(quien.id(), quien.usuario(), quien.rol(), null, accion, detalle, "USUARIO", null, null);
+  }
+
+  /**
+   * Acción de una persona sobre una sede (así el supervisor de esa zona la ve en su bitácora).
+   *
+   * @return número del registro
+   */
+  public long deUsuario(
+      UsuarioActual quien, Short sedeId, String accion, Map<String, String> detalle) {
+    return insertar(
+        quien.id(), quien.usuario(), quien.rol(), sedeId, accion, detalle, "USUARIO", null, null);
   }
 
   /** Acción hecha por el propio sistema (por ejemplo, un bloqueo automático). */
   public void delSistema(String accion, Map<String, String> detalle) {
-    insertar(null, "sistema", "SISTEMA", accion, detalle, "SISTEMA");
+    insertar(null, "sistema", "SISTEMA", null, accion, detalle, "SISTEMA", null, null);
   }
 
-  private void insertar(
+  /**
+   * Anula un registro: crea uno NUEVO que lo referencia, con el motivo. El original no cambia.
+   *
+   * @return número del registro de anulación
+   */
+  public long anular(UsuarioActual quien, long registro, Short sedeId, String motivo) {
+    return insertar(
+        quien.id(),
+        quien.usuario(),
+        quien.rol(),
+        sedeId,
+        "REGISTRO_ANULADO",
+        Map.of("registro", String.valueOf(registro)),
+        "USUARIO",
+        registro,
+        motivo);
+  }
+
+  private long insertar(
       Long usuarioId,
       String nombre,
       String rol,
+      Short sedeId,
       String accion,
       Map<String, String> detalle,
-      String origen) {
-    jdbc.sql(
-            "INSERT INTO bitacora (usuario_id, usuario_nombre, rol, accion, detalle, origen) "
-                + "VALUES (:uid, :nombre, :rol, :accion, CAST(:detalle AS jsonb), :origen)")
+      String origen,
+      Long anulaA,
+      String motivoAnulacion) {
+    return jdbc.sql(
+            "INSERT INTO bitacora (usuario_id, usuario_nombre, rol, sede_id, accion, detalle,"
+                + " origen, anula_a, motivo_anulacion) VALUES (:uid, :nombre, :rol, :sede,"
+                + " :accion, CAST(:detalle AS jsonb), :origen, :anula, :motivo) RETURNING id")
         .param("uid", usuarioId, Types.BIGINT)
         .param("nombre", nombre)
         .param("rol", rol)
+        .param("sede", sedeId, Types.SMALLINT)
         .param("accion", accion)
         .param("detalle", Json.objeto(detalle))
         .param("origen", origen)
-        .update();
+        .param("anula", anulaA, Types.BIGINT)
+        .param("motivo", motivoAnulacion, Types.VARCHAR)
+        .query(Long.class)
+        .single();
   }
 }

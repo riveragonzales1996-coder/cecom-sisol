@@ -59,6 +59,13 @@ public final class Turnos {
     return new TurnoOperativo(l.toLocalDate().minusDays(1), Turno.NOCTURNO);
   }
 
+  /** Turno inmediatamente anterior: el de quien sale (y puede quedarse en doble turno). */
+  public static TurnoOperativo anterior(TurnoOperativo t) {
+    return t.turno() == Turno.DIURNO
+        ? new TurnoOperativo(t.fechaOperativa().minusDays(1), Turno.NOCTURNO)
+        : new TurnoOperativo(t.fechaOperativa(), Turno.DIURNO);
+  }
+
   public Instant inicio(TurnoOperativo t) {
     LocalTime h = t.turno() == Turno.DIURNO ? inicioDiurno : inicioNocturno;
     return t.fechaOperativa().atTime(h).atZone(LIMA).toInstant();
