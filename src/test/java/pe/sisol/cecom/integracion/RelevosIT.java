@@ -660,8 +660,10 @@ class RelevosIT extends ConBaseDeDatos {
     Respuesta integra = leer(op, "/api/v1/bitacora/integridad");
     assertThat(integra.<Boolean>json("$.integra")).isTrue();
   }
+
   @Test
-  @DisplayName("Si el titular llega antes que el agente en cambio de sede, ese agente vuelve a su sede")
+  @DisplayName(
+      "Si el titular llega antes que el agente en cambio de sede, ese agente vuelve a su sede")
   void titularLlegaAntesQueElApoyo() throws Exception {
     Puesto destino = puesto("S15");
     Puesto o1 = puesto("S14");
@@ -678,7 +680,9 @@ class RelevosIT extends ConBaseDeDatos {
         enviar(
             op,
             "/api/v1/relevos/" + destino.relevo() + "/cambio-sede",
-            "{\"relevoOrigenId\":" + o1.relevo() + ",\"motivo\":\"Titular no contesta su celular\"}");
+            "{\"relevoOrigenId\":"
+                + o1.relevo()
+                + ",\"motivo\":\"Titular no contesta su celular\"}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     long sol = ultimaSolicitud(destino.relevo());
     assertThat(enviar(admin, "/api/v1/solicitudes/" + sol + "/autorizar", null).estado())

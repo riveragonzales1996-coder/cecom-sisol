@@ -69,14 +69,18 @@ public class ServicioUbicacion {
     ReglasGps reglas = new ReglasGps(repo.parametrosGps());
     Optional<OperacionRepositorio.Objetivo> objetivo = objetivo(agenteId, horaCelular);
     if (objetivo.isEmpty()) {
-      // Regla 8 (Ley 29733): solo se rastrea durante el turno asignado. Fuera de él, nada se guarda.
+      // Regla 8 (Ley 29733): solo se rastrea durante el turno asignado. Fuera de él, nada se
+      // guarda.
       throw ErrorDeNegocio.conflicto(
           "El agente no tiene un turno asignado a esa hora: la ubicación no se guarda.");
     }
     OperacionRepositorio.Objetivo g = objetivo.get();
     ReglasGps.Lectura anterior =
         repo.anteriorConfiable(agenteId, horaCelular)
-            .map(a -> new ReglasGps.Lectura(a.latitud(), a.longitud(), a.precisionM(), a.horaCelular()))
+            .map(
+                a ->
+                    new ReglasGps.Lectura(
+                        a.latitud(), a.longitud(), a.precisionM(), a.horaCelular()))
             .orElse(null);
     ReglasGps.Resultado r =
         reglas.clasificar(
@@ -101,7 +105,6 @@ public class ServicioUbicacion {
         bateria,
         fuera);
     return Optional.of(
-        new Registro(
-            id.get(), g.sedeNombre(), r.distanciaM(), r.estado().name(), r.confiable()));
+        new Registro(id.get(), g.sedeNombre(), r.distanciaM(), r.estado().name(), r.confiable()));
   }
 }
