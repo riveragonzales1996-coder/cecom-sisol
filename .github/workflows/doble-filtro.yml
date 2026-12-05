@@ -81,6 +81,7 @@ jobs:
       # El código ya pasó por el formateador oficial (D28): desde ahora un cambio sin formatear BLOQUEA.
       # La propuesta se guarda como archivo y además se imprime en el registro para poder aplicarla.
       - name: El código respeta el formato oficial
+        if: always()   # aunque fallen las pruebas, se muestra también el formato pendiente
         run: |
           if git diff --quiet; then
             echo "Formato OK"
@@ -169,6 +170,8 @@ jobs:
           test "$(entrar /tmp/g0 "$U" "clave-equivocada-000")" = "401"
           test "$(entrar /tmp/g1 "$U" "$C")" = "200"
           grep -q '"debeCambiarClave":true' /tmp/r.json
+          # La cookie de sesión no la puede leer el JavaScript de la página (HttpOnly).
+          grep -q '^#HttpOnly_.*CECOM_DEV' /tmp/g1
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/g1 $B/api/v1/sesion/yo)" = "200"
           # Con clave temporal no se puede usar nada más.
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/g1 $B/api/v1/usuarios)" = "403"

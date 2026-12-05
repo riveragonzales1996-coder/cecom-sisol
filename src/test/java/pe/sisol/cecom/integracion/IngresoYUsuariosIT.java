@@ -140,7 +140,13 @@ class IngresoYUsuariosIT extends ConBaseDeDatos {
     assertThat(JsonPath.<String>read(cuerpo(r), "$.rol")).isEqualTo("OPERADOR");
     assertThat(cuerpo(r)).doesNotContain("argon2").doesNotContain(CLAVE);
     Cookie sesion = cookieDeSesion(r);
-    assertThat(sesion.isHttpOnly()).isTrue();
+    // La cookie de sesión no la puede leer el JavaScript de la página, solo viaja por HTTPS y no
+    // se envía desde otros sitios.
+    assertThat(String.join(" | ", r.getResponse().getHeaders("Set-Cookie")))
+        .contains(sesion.getName() + "=")
+        .contains("HttpOnly")
+        .contains("Secure")
+        .contains("SameSite=Strict");
     MvcResult yo = mvc.perform(get("/api/v1/sesion/yo").cookie(sesion)).andReturn();
     assertThat(yo.getResponse().getStatus()).isEqualTo(200);
     assertThat(JsonPath.<String>read(cuerpo(yo), "$.usuario")).isEqualTo(u);
