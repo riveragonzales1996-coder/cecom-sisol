@@ -151,7 +151,8 @@ class RelevosIT extends ConBaseDeDatos {
   }
 
   String zonaDe(String sede) {
-    return jdbc.sql("SELECT z.codigo FROM sede s JOIN zona z ON z.id = s.zona_id WHERE s.codigo = :s")
+    return jdbc.sql(
+            "SELECT z.codigo FROM sede s JOIN zona z ON z.id = s.zona_id WHERE s.codigo = :s")
         .param("s", sede)
         .query(String.class)
         .single();
@@ -435,7 +436,8 @@ class RelevosIT extends ConBaseDeDatos {
   }
 
   @Test
-  @DisplayName("Urgencia: sin respuesta en 10 minutos, autoriza un supervisor de otra zona, con motivo")
+  @DisplayName(
+      "Urgencia: sin respuesta en 10 minutos, autoriza un supervisor de otra zona, con motivo")
   void autorizacionUrgente() throws Exception {
     Puesto p = puesto("S07");
     long saliente = agente("S07");
@@ -476,7 +478,8 @@ class RelevosIT extends ConBaseDeDatos {
   }
 
   @Test
-  @DisplayName("Cambio de sede: lo pide el supervisor, lo autoriza el administrador y el servidor confirma la llegada")
+  @DisplayName(
+      "Cambio de sede: lo pide el supervisor, lo autoriza el administrador y el servidor confirma la llegada")
   void cambioDeSede() throws Exception {
     Puesto destino = puesto("S19");
     // S18 y S19 están a unos 230 m: el agente camina de una a otra en un minuto.
@@ -583,7 +586,8 @@ class RelevosIT extends ConBaseDeDatos {
                 .estado())
         .isEqualTo(409);
     Respuesta r =
-        enviar(op, "/api/v1/relevos/" + p.relevo() + "/reten", "{\"asignacionId\":" + asigReten + "}");
+        enviar(
+            op, "/api/v1/relevos/" + p.relevo() + "/reten", "{\"asignacionId\":" + asigReten + "}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     assertThat(estadoRelevo(p.relevo())).isEqualTo("CUBIERTO_RETEN");
     assertThat(
@@ -595,14 +599,14 @@ class RelevosIT extends ConBaseDeDatos {
   }
 
   @Test
-  @DisplayName("Bitácora: nota, anulación con motivo (el original se conserva) y zona del supervisor")
+  @DisplayName(
+      "Bitácora: nota, anulación con motivo (el original se conserva) y zona del supervisor")
   void bitacora() throws Exception {
     Cookie op = sesion("OPERADOR", null);
     Cookie admin = sesion("ADMIN", null);
     Cookie norte = sesion("SUPERVISOR", "NORTE");
     Cookie sur = sesion("SUPERVISOR", "SUR");
-    short s05 =
-        jdbc.sql("SELECT id FROM sede WHERE codigo = 'S05'").query(Short.class).single();
+    short s05 = jdbc.sql("SELECT id FROM sede WHERE codigo = 'S05'").query(Short.class).single();
     Respuesta r =
         enviar(
             op,
@@ -618,7 +622,8 @@ class RelevosIT extends ConBaseDeDatos {
     List<Integer> vistosSur = leer(sur, "/api/v1/bitacora").json("$[*].id");
     assertThat(vistosSur).doesNotContain((int) nota);
     // El supervisor no escribe ni anula.
-    assertThat(enviar(norte, "/api/v1/bitacora/notas", "{\"texto\":\"Nota del supervisor\"}").estado())
+    assertThat(
+            enviar(norte, "/api/v1/bitacora/notas", "{\"texto\":\"Nota del supervisor\"}").estado())
         .isEqualTo(403);
     // Anular es corrección de bitácora: solo el administrador (el operador no tiene el permiso).
     assertThat(

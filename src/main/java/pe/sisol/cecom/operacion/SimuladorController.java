@@ -52,11 +52,7 @@ public class SimuladorController {
   private final Bitacora bitacora;
 
   public SimuladorController(
-      JdbcClient jdbc,
-      Turnos turnos,
-      Clock reloj,
-      ServicioUbicacion ubicacion,
-      Bitacora bitacora) {
+      JdbcClient jdbc, Turnos turnos, Clock reloj, ServicioUbicacion ubicacion, Bitacora bitacora) {
     this.jdbc = jdbc;
     this.turnos = turnos;
     this.reloj = reloj;

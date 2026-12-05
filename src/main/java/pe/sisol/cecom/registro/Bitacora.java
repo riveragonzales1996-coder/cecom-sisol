@@ -21,7 +21,8 @@ public class Bitacora {
 
   /** Acción hecha por una persona con sesión. */
   public void deUsuario(UsuarioActual quien, String accion, Map<String, String> detalle) {
-    insertar(quien.id(), quien.usuario(), quien.rol(), null, accion, detalle, "USUARIO", null, null);
+    insertar(
+        quien.id(), quien.usuario(), quien.rol(), null, accion, detalle, "USUARIO", null, null);
   }
 
   /**

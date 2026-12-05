@@ -754,7 +754,9 @@ public class OperacionRepositorio {
 
   /** Retén de la zona y turno del puesto, aún sin despachar. */
   public Optional<Opcion> retenDisponible(long asignacionId, short zonaId, LocalDate f, String t) {
-    return retenesDisponibles(zonaId, f, t).stream().filter(o -> o.id() == asignacionId).findFirst();
+    return retenesDisponibles(zonaId, f, t).stream()
+        .filter(o -> o.id() == asignacionId)
+        .findFirst();
   }
 
   public int marcarRetenDespachado(long asignacionId, short sedeId) {

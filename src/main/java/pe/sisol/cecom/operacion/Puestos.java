@@ -105,7 +105,9 @@ public class Puestos {
               + " no es confiable"
               + (l.bajaConfianza()
                   ? " (precisión de ±" + metros(l.precisionM()) + ")"
-                  : l.horaFutura() ? " (la hora del celular está adelantada)" : " (salto imposible)")
+                  : l.horaFutura()
+                      ? " (la hora del celular está adelantada)"
+                      : " (salto imposible)")
               + ". Espera una lectura nueva antes de validar.");
     }
     return l;

@@ -109,7 +109,8 @@ public class ServicioTablero {
     double factor = repo.parametrosGps().factorTransito();
 
     Map<Short, List<PuestoVista>> porSede = new LinkedHashMap<>();
-    for (OperacionRepositorio.FilaPuesto f : repo.puestos(t.fechaOperativa(), turno, quien.zonaLimitada())) {
+    for (OperacionRepositorio.FilaPuesto f :
+        repo.puestos(t.fechaOperativa(), turno, quien.zonaLimitada())) {
       porSede
           .computeIfAbsent(f.sedeId(), k -> new ArrayList<>())
           .add(vista(quien, f, conUbicacion, reglas, factor, ahora));
@@ -128,9 +129,7 @@ public class ServicioTablero {
       // Un agente que salió por cambio de sede ya no está en su puesto.
       int fuera =
           (int)
-              ps.stream()
-                  .filter(p -> p.enApoyoA() != null && EstadoSede.listo(p.estado()))
-                  .count();
+              ps.stream().filter(p -> p.enApoyoA() != null && EstadoSede.listo(p.estado())).count();
       EstadoSede e = EstadoSede.calcular(fase, listos - fuera, ps.size());
       switch (e) {
         case CUBIERTA -> cubiertas++;
@@ -180,7 +179,8 @@ public class ServicioTablero {
       } else {
         double d =
             Math.round(
-                    Geo.distanciaMetros(f.sedeLatitud(), f.sedeLongitud(), l.latitud(), l.longitud())
+                    Geo.distanciaMetros(
+                            f.sedeLatitud(), f.sedeLongitud(), l.latitud(), l.longitud())
                         * 10)
                 / 10.0;
         EstadoGps estado;

@@ -94,9 +94,7 @@ public class RelevosController {
   @PostMapping("/api/v1/relevos/{id}/excepcion")
   @PreAuthorize("hasAuthority('RELEVO_EXCEPCION')")
   public Map<String, String> excepcion(
-      @AuthenticationPrincipal UsuarioActual quien,
-      @PathVariable long id,
-      @RequestBody Motivo m) {
+      @AuthenticationPrincipal UsuarioActual quien, @PathVariable long id, @RequestBody Motivo m) {
     return listo(relevos.excepcion(quien, id, m.motivo()));
   }
 

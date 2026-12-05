@@ -23,8 +23,7 @@ class ManejoDeErroresTest {
                 "ERROR: ORIGEN_SIN_AGENTES: la sede de origen se quedaría sin ningún agente\n"
                     + "  Where: PL/pgSQL function solicitud_reglas() line 80 at RAISE"));
     assertEquals(
-        "La sede de origen se quedaría sin ningún agente.",
-        ManejoDeErrores.mensajeDeLaBase(e));
+        "La sede de origen se quedaría sin ningún agente.", ManejoDeErrores.mensajeDeLaBase(e));
   }
 
   @Test

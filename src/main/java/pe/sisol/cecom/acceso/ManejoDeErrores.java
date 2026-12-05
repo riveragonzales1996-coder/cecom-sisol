@@ -14,8 +14,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class ManejoDeErrores {
 
   /**
-   * Candados de la base (V5, V6, V7): sus mensajes empiezan con un código en mayúsculas y siguen con
-   * una explicación escrita para la persona. Solo esa explicación sale del servidor.
+   * Candados de la base (V5, V6, V7): sus mensajes empiezan con un código en mayúsculas y siguen
+   * con una explicación escrita para la persona. Solo esa explicación sale del servidor.
    */
   private static final Pattern CANDADO =
       Pattern.compile("ERROR:\\s+([A-Z][A-Z_]{3,40}):\\s+([^\\n]{1,300})");

@@ -222,7 +222,8 @@ public class ServicioSolicitudes {
       motivo = Puestos.motivoOpcional(texto);
     }
     OperacionRepositorio.Relevo r =
-        repo.relevo(s.relevoId()).orElseThrow(() -> ErrorDeNegocio.noExiste("El puesto no existe."));
+        repo.relevo(s.relevoId())
+            .orElseThrow(() -> ErrorDeNegocio.noExiste("El puesto no existe."));
     if (!"PENDIENTE".equals(r.estado())) {
       repo.dejarSinEfecto(r.id(), quien.id());
       bitacora.deUsuario(
