@@ -3,7 +3,7 @@
 Consola web + servidor + modo televisor para 32 sedes y 140 agentes de vigilancia de SISOL (Lima).
 Uso en operación real con personas reales.
 
-- **Cómo instalar y arrancar:** [`docs/GUIA_INSTALACION.md`](docs/GUIA_INSTALACION.md)
+- **Cómo instalar y arrancar:** [`docs/GUIA_INSTALACION.md`](docs/GUIA_INSTALACION.md) · **Cómo se usa:** [`docs/MANUAL_DE_USO.md`](docs/MANUAL_DE_USO.md)
 - **Plan de construcción (qué falta y en qué orden):** [`docs/PLAN_CONSTRUCCION.md`](docs/PLAN_CONSTRUCCION.md)
 - **Decisiones y estado:** [`DECISIONES.md`](DECISIONES.md) · **Pendiente / fuera de alcance:** [`OPCIONES_PENDIENTES.md`](OPCIONES_PENDIENTES.md)
 - **Pruebas de la fase actual:** [`docs/INFORME_PRUEBAS_F1.1.md`](docs/INFORME_PRUEBAS_F1.1.md) · **Revisión del demo:** [`docs/REVISION_DEMO.md`](docs/REVISION_DEMO.md)
@@ -18,13 +18,15 @@ docker compose up --build
 # http://localhost:8080/actuator/health  ->  {"status":"UP"}
 ```
 
-**Estado real (2026-12-05):** está construida la base segura (F1.1): servidor cerrado por defecto, base de datos con sus candados y filtros automáticos. Todavía **no hay** pantalla de ingreso ni pantallas de operación: lo que se ve en el prototipo (`docs/mockup/`) es el diseño acordado, aún por construir. **No usar con datos reales de personas.**
+**Estado real (2026-12-05):** están construidas la base segura (F1.1) y el ingreso con administración de usuarios (F1.2). Después de instalar se entra por `http://localhost:8080` con el administrador que crea el instalador. Todavía **no hay** pantallas de operación ni app del agente: lo que se ve en el prototipo (`docs/mockup/`) es el diseño acordado, aún por construir según `docs/PLAN_CONSTRUCCION.md`. **No usar con datos reales de personas.**
 
 ## Estructura
 | Carpeta | Contenido |
 |---|---|
 | `src/main/java/pe/sisol/cecom/dominio` | Reglas de negocio puras: geocerca (Haversine), estados GPS, turnos y ventana de relevo, pulso, texto seguro |
 | `src/main/java/pe/sisol/cecom/config`, `web` | Seguridad HTTP, verificación de arranque, endpoints |
+| `src/main/java/pe/sisol/cecom/acceso`, `registro` | Ingreso, sesiones, usuarios y permisos; escritura en la bitácora |
+| `src/main/resources/static` | Pantallas de la consola (HTML, CSS y JavaScript propios, sin librerías externas) |
 | `src/main/resources/db/migration` | Migraciones Flyway (modelo de datos, bitácora protegida, privilegios, datos base) |
 | `src/main/resources/db/dev-data` | Datos de prueba (solo perfiles dev/test, migración repetible `R__`): catálogo de 32 sedes del demo, sin verificar |
 | `db/init/00_roles.sql` | Crea los usuarios de base de datos (una vez, por el administrador de PostgreSQL) |

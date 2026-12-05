@@ -5,6 +5,11 @@ La referencia de qué debe hacer cada pantalla es el prototipo (`docs/mockup/`) 
 
 Reglas de trabajo (no cambian): una fase a la vez; cada fase trae su migración de base de datos, su código, sus pantallas y sus pruebas; no se pasa a la siguiente hasta que los filtros automáticos estén en verde y el usuario la haya probado en su PC.
 
+## Avance
+
+- **F1.2 Ingreso y usuarios: terminada y verificada el 2026-12-05** (seis filtros en verde). Falta la prueba del usuario en su PC.
+- Siguiente: F1.3 Relevos y contingencias.
+
 ## Fases
 
 | Fase | Qué queda funcionando | Cómo se sabe que está lista | Qué necesita Claude del usuario |

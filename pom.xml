@@ -14,7 +14,7 @@
 
   <groupId>pe.sisol</groupId>
   <artifactId>cecom</artifactId>
-  <version>0.1.4-F1.1</version>
+  <version>0.2.0-F1.2</version>
   <name>Centro de Control CECOM SISOL</name>
 
   <properties>

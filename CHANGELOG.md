@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## [0.2.0-F1.2] · 2026-12-05 (fase F1.2: ingreso y usuarios)
+### Nuevo
+- Pantalla de ingreso y consola con inicio, usuarios y cambio de clave (sin scripts ni estilos en línea; todo texto se pinta como texto).
+- Ingreso: respuesta única ante cualquier fallo, bloqueo a los 5 intentos por 15 minutos, tope de 30 fallos por conexión en 10 minutos, historial de ingresos.
+- Sesiones en la base: vencen a los 15 minutos sin uso, máximo 3 por persona, sesión nueva en cada ingreso. El rol y los permisos se leen de la base en cada petición: un bloqueo o cambio de rol surte efecto al instante.
+- Clave temporal: se entrega una sola vez, vence en 60 minutos y obliga a elegir una clave propia (mínimo 12 caracteres) antes de usar cualquier otra función.
+- Usuarios: crear, bloquear, desbloquear, dar de baja, clave temporal y cambio de rol y zona, con bitácora. El sistema nunca queda sin administrador.
+- El instalador crea al primer administrador y muestra su clave temporal.
+- Manual de uso: `docs/MANUAL_DE_USO.md`.
+### Seguridad
+- La cookie de sesión se define de forma explícita (HttpOnly, SameSite=Strict y solo HTTPS fuera de la PC de pruebas). Una prueba detectó que con los valores por defecto del marco no llevaba esas marcas en el entorno de pruebas.
+### Pruebas
+- Integración con PostgreSQL real: 8 → 22 (14 nuevas de ingreso y usuarios). El filtro de instalación hace un ingreso real de extremo a extremo contra el sistema encendido.
+
 ## [0.1.4-F1.1] · 2026-12-05 (revisión 4: doble filtro, refuerzos e instalador)
 ### Seguridad
 - Base: `db/init/01_endurecer.sql` (repetible). La aplicación tiene tiempo máximo por consulta (30 s), por candado (10 s) y por transacción abandonada (60 s), y tope de conexiones; el usuario de respaldos nace en solo lectura; nadie ajeno a los tres usuarios del sistema puede conectarse a la base ni crear tablas temporales; los cambios de estructura quedan en el registro.

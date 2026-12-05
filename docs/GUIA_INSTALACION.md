@@ -61,10 +61,9 @@ Instalación de Docker Desktop:
    2. Comprueba que Docker esté encendido.
    3. Enciende la base de datos y el sistema.
    4. Verifica que el sistema responde y que rechaza a quien no tiene sesión.
-4. Al final debe decir **INSTALACIÓN CORRECTA** en verde. Si dice **NO SE PUDO INSTALAR**, copia el texto de la ventana (nunca el archivo `.env`) y pégaselo a Claude.
-5. Comprueba en el navegador:
-   - `http://localhost:8080/actuator/health` → debe mostrar `{"status":"UP"}`.
-   - `http://localhost:8080/api/v1/hora` → debe responder **401** (sin permiso). **Eso es lo correcto**: todavía no existe la pantalla de ingreso (fase F1.2) y el sistema está cerrado por defecto.
+4. Al final debe decir **INSTALACIÓN CORRECTA** en verde, con la dirección, el usuario del primer administrador (`admin.cecom`) y su **clave temporal**. Anótalos. Si dice **NO SE PUDO INSTALAR**, copia el texto de la ventana (nunca el archivo `.env`) y pégaselo a Claude.
+5. Abre `http://localhost:8080` en el navegador, ingresa con ese usuario y esa clave temporal, y elige tu propia clave cuando el sistema te lo pida. El paso a paso está en `docs/MANUAL_DE_USO.md`.
+   - Comprobación técnica opcional: `http://localhost:8080/actuator/health` debe mostrar `{"status":"UP"}`.
 6. Para apagar: doble clic en **`apagar.bat`**. Los datos de prueba se conservan. Para encender de nuevo: otra vez `instalar.bat` (ya no crea claves nuevas: usa las que existen).
 7. Abre el archivo `.env` con el Bloc de notas y guarda una copia de las claves en tu gestor de contraseñas. No lo envíes a nadie.
 
@@ -77,12 +76,12 @@ Qué deja protegido el instalador: la base de datos no se publica fuera de Docke
 2. Abre `.env` con el Bloc de notas y llena cada clave con una contraseña larga distinta (generada en el gestor). Deja `CECOM_ESRI_CLAVE` vacía por ahora.
 3. Abre **PowerShell** en la carpeta: en el Explorador, dentro de `C:\cecom-sisol`, escribe `powershell` en la barra de dirección y pulsa Enter.
 4. Escribe `docker compose up --build` y pulsa Enter. Termina cuando ves una línea con `Started CecomApplication`.
-5. Prueba las dos direcciones del punto 5 de arriba.
+5. Para crear al primer administrador a mano, llena antes en `.env` las líneas `CECOM_ADMIN_USUARIO` y `CECOM_ADMIN_CLAVE_INICIAL` (mínimo 12 caracteres). Luego entra a `http://localhost:8080`.
 6. Para apagar: en PowerShell pulsa `Ctrl + C`. Para borrar TODO lo de prueba (incluida la base): `docker compose down -v`.
 
 ### Lo que esta instalación todavía no tiene
 
-Es la base del sistema (fase F1.1). Aún no hay pantalla de ingreso, ni las pantallas de operación, ni la app del agente: se construyen en las fases siguientes. Lo que ves en el prototipo interactivo es el diseño acordado.
+Tiene el ingreso seguro y la administración de usuarios (fase F1.2). Aún no hay pantallas de operación ni app del agente: se construyen en las fases siguientes (`docs/PLAN_CONSTRUCCION.md`). Lo que ves en el prototipo interactivo es el diseño acordado.
 
 ## Qué NO hacer
 - No subas el archivo `.env` a ningún lado ni lo mandes por WhatsApp o correo.

@@ -50,7 +50,7 @@
       const r = await pedir('GET', '/api/v1/hora');
       if (r.bien && r.datos) {
         const hora = new Date(r.datos.ahora).toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit' });
-        porId('turno').textContent = 'Hora del servidor (Lima): ' + hora + ' · Turno: ' + r.datos.turno.toLowerCase() + ' · ' + r.datos.fechaOperativa;
+        porId('turno').textContent = 'Hora del servidor (Lima): ' + hora + ' · Turno: ' + r.datos.turno.toLowerCase() + ' · ' + r.datos.fechaOperativa.split('-').reverse().join('/');
       }
     } catch (e) { /* ya se redirigió al ingreso o no hay red: se reintenta en el próximo ciclo */ }
   }
