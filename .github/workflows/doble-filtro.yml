@@ -153,6 +153,34 @@ jobs:
           test "$(stat -c '%a' .env)" = "600"
           test "$(grep -cE '^(POSTGRES_SUPERUSUARIO_CLAVE|CECOM_DB_OWNER_CLAVE|CECOM_DB_APP_CLAVE|CECOM_DB_BACKUP_CLAVE)=[A-Za-z0-9]{40}$' .env)" = "4"
           test "$(grep -E '_CLAVE=.{40}$' .env | cut -d= -f2 | sort -u | wc -l)" = "4"
+      - name: Ingreso real por HTTP con el administrador que creó el instalador
+        run: |
+          B=http://127.0.0.1:8080
+          U=$(grep '^CECOM_ADMIN_USUARIO=' .env | cut -d= -f2)
+          C=$(grep '^CECOM_ADMIN_CLAVE_INICIAL=' .env | cut -d= -f2)
+          test "$U" = "admin.cecom"; test "${#C}" = "16"
+          ficha() { curl -fsS -c "$1" -b "$1" $B/api/v1/sesion/csrf | python3 -c 'import sys,json; print(json.load(sys.stdin)["ficha"])'; }
+          entrar() { curl -s -o /tmp/r.json -w '%{http_code}' -c "$1" -b "$1" -H "X-XSRF-TOKEN: $(ficha "$1")" -H 'Content-Type: application/json' -d "{\"usuario\":\"$2\",\"clave\":\"$3\"}" $B/api/v1/sesion/ingresar; }
+          # La pantalla de ingreso es pública; la raíz sin sesión lleva al ingreso; la consola no se entrega.
+          test "$(curl -s -o /dev/null -w '%{http_code}' $B/ingreso.html)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: text/html' $B/)" = "302"
+          test "$(curl -s -o /dev/null -w '%{http_code}' $B/js/consola.js)" = "401"
+          # Clave equivocada: 401. Clave correcta: 200 y obliga a cambiarla.
+          test "$(entrar /tmp/g0 "$U" "clave-equivocada-000")" = "401"
+          test "$(entrar /tmp/g1 "$U" "$C")" = "200"
+          grep -q '"debeCambiarClave":true' /tmp/r.json
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/g1 $B/api/v1/sesion/yo)" = "200"
+          # Con clave temporal no se puede usar nada más.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/g1 $B/api/v1/usuarios)" = "403"
+          # Cambia la clave y ya puede administrar usuarios.
+          N="Clave-Nueva-De-Prueba-2026"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c /tmp/g1 -b /tmp/g1 -H "X-XSRF-TOKEN: $(ficha /tmp/g1)" -H 'Content-Type: application/json' -d "{\"actual\":\"$C\",\"nueva\":\"$N\"}" $B/api/v1/sesion/clave)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/g1 $B/api/v1/usuarios)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/g1 $B/)" = "200"
+          # Salir cierra la sesión.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c /tmp/g1 -b /tmp/g1 -X POST -H "X-XSRF-TOKEN: $(ficha /tmp/g1)" $B/api/v1/sesion/salir)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/g1 $B/api/v1/sesion/yo)" = "401"
+          echo "Ingreso verificado de extremo a extremo"
       - name: El sistema responde (salud UP) y está cerrado sin sesión (401)
         run: |
           esperar() {

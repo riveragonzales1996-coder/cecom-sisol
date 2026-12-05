@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Centro de Control CECOM SISOL</title>
+<link rel="stylesheet" href="/css/cecom.css">
+</head>
+<body>
+<header class="cabecera">
+  <div>
+    <h1>Centro de Control CECOM · SISOL</h1>
+    <div class="sub" id="turno">Cargando…</div>
+  </div>
+  <div class="dato">Usuario: <strong id="quien">—</strong></div>
+  <button id="salir" type="button" class="boton-2">Salir</button>
+</header>
+
+<div class="contenido">
+  <nav class="menu" id="menu" aria-label="Secciones"></nav>
+  <div id="aviso-general" role="status" class="aviso" hidden></div>
+
+  <section class="caja" id="vista-inicio" hidden>
+    <h2>Inicio</h2>
+    <p id="saludo"></p>
+    <p class="nota">Esta versión tiene la primera parte del sistema: ingreso seguro y administración de usuarios. Las pantallas de operación (relevos, mapa, programación, tareo, reportes y ocurrencias) se agregan en las fases siguientes, según el plan de construcción.</p>
+    <p class="nota">La sesión se cierra sola a los 15 minutos sin uso. Al terminar, pulsa «Salir».</p>
+  </section>
+
+  <section class="caja" id="vista-clave" hidden>
+    <h2>Cambiar mi clave</h2>
+    <p class="nota" id="clave-motivo">Usa al menos 12 caracteres. Una frase larga que recuerdes es mejor que una clave corta y complicada. No la compartas con nadie.</p>
+    <form id="form-clave" class="fila" novalidate>
+      <label class="campo">Clave actual
+        <input id="clave-actual" type="password" autocomplete="current-password" maxlength="128" required>
+      </label>
+      <label class="campo">Clave nueva (mínimo 12 caracteres)
+        <input id="clave-nueva" type="password" autocomplete="new-password" maxlength="128" required>
+      </label>
+      <label class="campo">Repite la clave nueva
+        <input id="clave-repetida" type="password" autocomplete="new-password" maxlength="128" required>
+      </label>
+      <button type="submit" class="boton">Guardar clave</button>
+    </form>
+    <div id="clave-aviso" role="alert" hidden></div>
+  </section>
+
+  <section class="caja" id="vista-usuarios" hidden>
+    <h2>Usuarios de la consola</h2>
+    <p class="nota">Aquí se crean las cuentas de quienes entran a la consola. Al crear una cuenta o pedir una clave temporal, el sistema muestra la clave <strong>una sola vez</strong>: entrégasela a la persona, que deberá cambiarla al ingresar. Bloquear o dar de baja cierra sus sesiones al instante. Nada se borra: todo queda en la bitácora.</p>
+    <form id="form-usuario" class="fila" novalidate>
+      <label class="campo">Usuario (por ejemplo: maria.rios)
+        <input id="nuevo-usuario" type="text" maxlength="40" autocapitalize="none" spellcheck="false" autocomplete="off" required>
+      </label>
+      <label class="campo">Nombre completo
+        <input id="nuevo-nombre" type="text" maxlength="120" autocomplete="off" required>
+      </label>
+      <label class="campo">Rol
+        <select id="nuevo-rol">
+          <option value="OPERADOR">Operador</option>
+          <option value="SUPERVISOR">Supervisor</option>
+          <option value="ADMIN">Administrador</option>
+          <option value="PANTALLA">Pantalla (televisor)</option>
+        </select>
+      </label>
+      <label class="campo" id="nuevo-zona-campo" hidden>Zona del supervisor
+        <select id="nuevo-zona">
+          <option value="NORTE">Norte</option>
+          <option value="SUR">Sur</option>
+          <option value="ESTE">Este</option>
+          <option value="CENTRO">Centro</option>
+        </select>
+      </label>
+      <button type="submit" class="boton">Crear usuario</button>
+    </form>
+    <div id="usuarios-aviso" role="alert" hidden></div>
+    <div id="clave-entregada" class="clave-entregada" role="status" hidden></div>
+    <div class="rollo">
+      <table>
+        <thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Zona</th><th>Estado</th><th>Último ingreso</th><th>Acciones</th></tr></thead>
+        <tbody id="usuarios-filas"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+<script src="/js/comun.js"></script>
+<script src="/js/consola.js"></script>
+</body>
+</html>

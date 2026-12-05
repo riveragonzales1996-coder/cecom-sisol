@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,11 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.MountableFile;
 
 /**
  * Arranca el sistema completo contra un PostgreSQL REAL (Testcontainers), con los mismos roles de
@@ -27,62 +22,7 @@ import org.testcontainers.utility.MountableFile;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class ArranqueSeguroIT {
-
-  static final PostgreSQLContainer PG =
-      new PostgreSQLContainer("postgres:16-alpine")
-          .withCopyFileToContainer(
-              MountableFile.forHostPath(Path.of("db/init/00_roles.sql")), "/tmp/00_roles.sql")
-          .withCopyFileToContainer(
-              MountableFile.forHostPath(Path.of("db/init/01_endurecer.sql")),
-              "/tmp/01_endurecer.sql");
-
-  static {
-    PG.start();
-    try {
-      var r =
-          PG.execInContainer(
-              "psql",
-              "-U",
-              PG.getUsername(),
-              "-d",
-              PG.getDatabaseName(),
-              "-v",
-              "owner_pass=prueba_owner",
-              "-v",
-              "app_pass=prueba_app",
-              "-v",
-              "backup_pass=prueba_backup",
-              "-f",
-              "/tmp/00_roles.sql");
-      if (r.getExitCode() != 0) {
-        throw new IllegalStateException("No se pudieron crear los roles: " + r.getStderr());
-      }
-      var refuerzos =
-          PG.execInContainer(
-              "psql",
-              "-U",
-              PG.getUsername(),
-              "-d",
-              PG.getDatabaseName(),
-              "-f",
-              "/tmp/01_endurecer.sql");
-      if (refuerzos.getExitCode() != 0) {
-        throw new IllegalStateException(
-            "No se pudieron aplicar los refuerzos: " + refuerzos.getStderr());
-      }
-    } catch (Exception e) {
-      throw new IllegalStateException(e);
-    }
-  }
-
-  @DynamicPropertySource
-  static void propiedades(DynamicPropertyRegistry r) {
-    String url = "jdbc:postgresql://" + PG.getHost() + ":" + PG.getMappedPort(5432) + "/cecom";
-    r.add("CECOM_DB_URL", () -> url);
-    r.add("CECOM_DB_APP_CLAVE", () -> "prueba_app");
-    r.add("CECOM_DB_OWNER_CLAVE", () -> "prueba_owner");
-  }
+class ArranqueSeguroIT extends ConBaseDeDatos {
 
   @Autowired MockMvc mvc;
   @Autowired JdbcClient jdbc;

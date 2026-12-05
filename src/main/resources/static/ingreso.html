@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ingresar · Centro de Control CECOM SISOL</title>
+<link rel="stylesheet" href="/css/cecom.css">
+</head>
+<body class="pagina-ingreso">
+<main class="tarjeta-ingreso">
+  <h1>Centro de Control CECOM · SISOL</h1>
+  <p class="nota">Ingresa con tu usuario y tu clave.</p>
+  <form id="formulario" novalidate>
+    <label for="usuario">Usuario</label>
+    <input id="usuario" name="usuario" type="text" autocomplete="username" maxlength="40" autocapitalize="none" spellcheck="false" required>
+    <label for="secreto">Clave</label>
+    <input id="secreto" name="secreto" type="password" autocomplete="current-password" maxlength="128" required>
+    <div id="aviso" role="alert" class="aviso-error" hidden></div>
+    <button id="entrar" type="submit" class="boton">Ingresar</button>
+  </form>
+  <p class="nota">Tu usuario lo crea el administrador. Si olvidaste tu clave, pídele una temporal. Tras 5 intentos fallidos el acceso se bloquea 15 minutos.</p>
+</main>
+<script src="/js/comun.js"></script>
+<script src="/js/ingreso.js"></script>
+</body>
+</html>

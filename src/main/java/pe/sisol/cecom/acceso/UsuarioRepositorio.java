@@ -1,0 +1,263 @@
+package pe.sisol.cecom.acceso;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** Todas las consultas sobre usuarios. Siempre con parámetros: nunca se arma SQL con texto. */
+@Repository
+public class UsuarioRepositorio {
+
+  /** Lo que se necesita para decidir un ingreso. Incluye la huella de la clave: no sale de aquí. */
+  public record ParaIngresar(
+      UsuarioActual usuario,
+      String estado,
+      String huellaClave,
+      boolean bloqueadoAhora,
+      boolean temporalVencida) {}
+
+  /** Lo que ve el administrador en la lista. Sin huellas de claves. */
+  public record Vista(
+      long id,
+      String usuario,
+      String nombre,
+      String rol,
+      String zona,
+      String estado,
+      boolean debeCambiarClave,
+      boolean bloqueadoPorIntentos,
+      String ultimoIngreso) {}
+
+  private static final String CAMPOS =
+      "u.id, u.usuario, u.nombre, r.codigo AS rol, u.zona_id, z.codigo AS zona, u.estado, "
+          + "u.hash_clave, u.debe_cambiar_clave, "
+          + "(u.bloqueado_hasta IS NOT NULL AND u.bloqueado_hasta > now()) AS bloqueado_ahora, "
+          + "(u.clave_temporal_vence IS NOT NULL AND u.clave_temporal_vence < now()) "
+          + "AS temporal_vencida, "
+          + "(SELECT string_agg(p.codigo, ',') FROM rol_permiso rp "
+          + "JOIN permiso p ON p.id = rp.permiso_id WHERE rp.rol_id = u.rol_id) AS permisos "
+          + "FROM usuario u JOIN rol r ON r.id = u.rol_id LEFT JOIN zona z ON z.id = u.zona_id ";
+
+  private final JdbcClient jdbc;
+
+  public UsuarioRepositorio(JdbcClient jdbc) {
+    this.jdbc = jdbc;
+  }
+
+  private static ParaIngresar leer(ResultSet rs) throws SQLException {
+    short zonaId = rs.getShort("zona_id");
+    Short zona = rs.wasNull() ? null : zonaId;
+    String permisos = rs.getString("permisos");
+    UsuarioActual u =
+        new UsuarioActual(
+            rs.getLong("id"),
+            rs.getString("usuario"),
+            rs.getString("nombre"),
+            rs.getString("rol"),
+            zona,
+            rs.getString("zona"),
+            rs.getBoolean("debe_cambiar_clave"),
+            permisos == null || permisos.isEmpty() ? Set.of() : Set.of(permisos.split(",")));
+    return new ParaIngresar(
+        u,
+        rs.getString("estado"),
+        rs.getString("hash_clave"),
+        rs.getBoolean("bloqueado_ahora"),
+        rs.getBoolean("temporal_vencida"));
+  }
+
+  public Optional<ParaIngresar> porUsuario(String usuario) {
+    return jdbc.sql("SELECT " + CAMPOS + "WHERE lower(u.usuario) = :u")
+        .param("u", usuario)
+        .query((rs, n) -> leer(rs))
+        .optional();
+  }
+
+  public Optional<ParaIngresar> porId(long id) {
+    return jdbc.sql("SELECT " + CAMPOS + "WHERE u.id = :id")
+        .param("id", id)
+        .query((rs, n) -> leer(rs))
+        .optional();
+  }
+
+  /** El usuario solo si sigue ACTIVO. Se consulta en cada petición. */
+  public Optional<UsuarioActual> vigente(String usuario) {
+    return jdbc.sql("SELECT " + CAMPOS + "WHERE lower(u.usuario) = :u AND u.estado = 'ACTIVO'")
+        .param("u", usuario)
+        .query((rs, n) -> leer(rs).usuario())
+        .optional();
+  }
+
+  /** Suma un intento fallido; al llegar al máximo bloquea. Devuelve si quedó bloqueado. */
+  public boolean registrarFallo(long id, int maximo, int minutosDeBloqueo) {
+    return jdbc.sql(
+            "UPDATE usuario SET "
+                + "bloqueado_hasta = CASE WHEN intentos_fallidos + 1 >= :max "
+                + "THEN now() + make_interval(mins => CAST(:min AS integer)) "
+                + "ELSE bloqueado_hasta END, "
+                + "intentos_fallidos = CASE WHEN intentos_fallidos + 1 >= :max THEN 0 "
+                + "ELSE intentos_fallidos + 1 END, "
+                + "actualizado_en = now() WHERE id = :id "
+                + "RETURNING (bloqueado_hasta IS NOT NULL AND bloqueado_hasta > now())")
+        .param("max", maximo)
+        .param("min", minutosDeBloqueo)
+        .param("id", id)
+        .query(Boolean.class)
+        .single();
+  }
+
+  public void registrarExito(long id) {
+    jdbc.sql(
+            "UPDATE usuario SET intentos_fallidos = 0, bloqueado_hasta = NULL, "
+                + "actualizado_en = now() WHERE id = :id")
+        .param("id", id)
+        .update();
+  }
+
+  /** Historial de ingresos (solo se agrega). */
+  public void historial(Long usuarioId, String intentado, String ip, String navegador, String res) {
+    jdbc.sql(
+            "INSERT INTO ingreso_historial "
+                + "(usuario_id, usuario_intentado, ip, agente_navegador, resultado) "
+                + "VALUES (:uid, :intentado, CAST(:ip AS inet), :nav, :res)")
+        .param("uid", usuarioId, Types.BIGINT)
+        .param("intentado", intentado)
+        .param("ip", ip, Types.VARCHAR)
+        .param("nav", navegador, Types.VARCHAR)
+        .param("res", res)
+        .update();
+  }
+
+  /** Intentos fallidos desde una misma conexión en los últimos 10 minutos. */
+  public long fallosRecientesDe(String ip) {
+    return jdbc.sql(
+            "SELECT count(*) FROM ingreso_historial WHERE ip = CAST(:ip AS inet) "
+                + "AND hora > now() - interval '10 minutes' AND resultado IN "
+                + "('CLAVE_INCORRECTA','USUARIO_INEXISTENTE','BLOQUEADO','BAJA','VENCIMIENTO')")
+        .param("ip", ip, Types.VARCHAR)
+        .query(Long.class)
+        .single();
+  }
+
+  /** Clave definitiva elegida por la propia persona. */
+  public void guardarClavePropia(long id, String huella) {
+    jdbc.sql(
+            "UPDATE usuario SET hash_clave = :h, debe_cambiar_clave = false, "
+                + "clave_temporal_vence = NULL, intentos_fallidos = 0, bloqueado_hasta = NULL, "
+                + "actualizado_en = now(), version = version + 1 WHERE id = :id")
+        .param("h", huella)
+        .param("id", id)
+        .update();
+  }
+
+  /** Clave temporal puesta por el administrador: obliga a cambiarla y vence. */
+  public void guardarClaveTemporal(long id, String huella, int minutos) {
+    jdbc.sql(
+            "UPDATE usuario SET hash_clave = :h, debe_cambiar_clave = true, "
+                + "clave_temporal_vence = now() + make_interval(mins => CAST(:min AS integer)), "
+                + "intentos_fallidos = 0, bloqueado_hasta = NULL, actualizado_en = now(), "
+                + "version = version + 1 WHERE id = :id")
+        .param("h", huella)
+        .param("min", minutos)
+        .param("id", id)
+        .update();
+  }
+
+  public long crear(
+      String usuario, String nombre, String rol, String zona, String huella, Integer minutos) {
+    return jdbc.sql(
+            "INSERT INTO usuario "
+                + "(usuario, nombre, rol_id, zona_id, hash_clave, debe_cambiar_clave, "
+                + "clave_temporal_vence) VALUES (:u, :n, "
+                + "(SELECT id FROM rol WHERE codigo = :rol), "
+                + "(SELECT id FROM zona WHERE codigo = :zona), :h, true, "
+                + "CASE WHEN CAST(:min AS integer) IS NULL THEN NULL "
+                + "ELSE now() + make_interval(mins => CAST(:min AS integer)) END) RETURNING id")
+        .param("u", usuario)
+        .param("n", nombre)
+        .param("rol", rol)
+        .param("zona", zona, Types.VARCHAR)
+        .param("h", huella)
+        .param("min", minutos, Types.INTEGER)
+        .query(Long.class)
+        .single();
+  }
+
+  public void cambiarEstado(long id, String estado) {
+    jdbc.sql(
+            "UPDATE usuario SET estado = :e, intentos_fallidos = 0, bloqueado_hasta = NULL, "
+                + "baja_en = CASE WHEN :e = 'BAJA' THEN now() ELSE NULL END, "
+                + "actualizado_en = now(), version = version + 1 WHERE id = :id")
+        .param("e", estado)
+        .param("id", id)
+        .update();
+  }
+
+  public void cambiarRol(long id, String rol, String zona) {
+    jdbc.sql(
+            "UPDATE usuario SET rol_id = (SELECT id FROM rol WHERE codigo = :rol), "
+                + "zona_id = (SELECT id FROM zona WHERE codigo = :zona), "
+                + "actualizado_en = now(), version = version + 1 WHERE id = :id")
+        .param("rol", rol)
+        .param("zona", zona, Types.VARCHAR)
+        .param("id", id)
+        .update();
+  }
+
+  /** Administradores activos distintos de la persona indicada. */
+  public long otrosAdministradoresActivos(long exceptoId) {
+    return jdbc.sql(
+            "SELECT count(*) FROM usuario u JOIN rol r ON r.id = u.rol_id "
+                + "WHERE r.codigo = 'ADMIN' AND u.estado = 'ACTIVO' AND u.id <> :id")
+        .param("id", exceptoId)
+        .query(Long.class)
+        .single();
+  }
+
+  public long administradoresNoDadosDeBaja() {
+    return jdbc.sql(
+            "SELECT count(*) FROM usuario u JOIN rol r ON r.id = u.rol_id "
+                + "WHERE r.codigo = 'ADMIN' AND u.estado <> 'BAJA'")
+        .query(Long.class)
+        .single();
+  }
+
+  public List<Vista> listar() {
+    return jdbc.sql(
+            "SELECT u.id, u.usuario, u.nombre, r.codigo AS rol, z.codigo AS zona, u.estado, "
+                + "u.debe_cambiar_clave, "
+                + "(u.bloqueado_hasta IS NOT NULL AND u.bloqueado_hasta > now()) AS bloqueado, "
+                + "(SELECT to_char(max(h.hora) AT TIME ZONE 'America/Lima', 'DD/MM/YYYY HH24:MI') "
+                + "FROM ingreso_historial h WHERE h.usuario_id = u.id AND h.resultado = 'EXITO') "
+                + "AS ultimo FROM usuario u JOIN rol r ON r.id = u.rol_id "
+                + "LEFT JOIN zona z ON z.id = u.zona_id "
+                + "WHERE r.codigo <> 'AGENTE' ORDER BY u.estado, lower(u.usuario)")
+        .query(
+            (rs, n) ->
+                new Vista(
+                    rs.getLong("id"),
+                    rs.getString("usuario"),
+                    rs.getString("nombre"),
+                    rs.getString("rol"),
+                    rs.getString("zona"),
+                    rs.getString("estado"),
+                    rs.getBoolean("debe_cambiar_clave"),
+                    rs.getBoolean("bloqueado"),
+                    rs.getString("ultimo")))
+        .list();
+  }
+
+  public int entero(String clave, int porDefecto) {
+    return jdbc.sql("SELECT valor FROM configuracion WHERE clave = :c")
+        .param("c", clave)
+        .query(String.class)
+        .optional()
+        .map(Integer::parseInt)
+        .orElse(porDefecto);
+  }
+}

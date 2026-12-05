@@ -1,16 +1,19 @@
 package pe.sisol.cecom.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpStatus;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.session.SessionRegistry;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.header.writers.CrossOriginOpenerPolicyHeaderWriter;
@@ -20,13 +23,17 @@ import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.session.security.SpringSessionBackedSessionRegistry;
+import pe.sisol.cecom.acceso.FiltroUsuarioVigente;
+import pe.sisol.cecom.acceso.UsuarioRepositorio;
 
 /**
- * Seguridad HTTP. Regla de oro: TODO está cerrado salvo lo que se abre aquí explícitamente. Los
- * permisos finos (rol × acción × zona) se revisan además en cada servicio (fase F1.2).
+ * Seguridad HTTP. Regla de oro: TODO está cerrado salvo lo que se abre aquí explícitamente. Cada
+ * función declara además el permiso que exige (anotación PreAuthorize) y el servicio revisa la
+ * zona cuando corresponde.
  */
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SeguridadConfig {
 
   /** Política CSP: solo recursos propios; sin scripts en línea; sin marcos; sin plugins. */
@@ -36,9 +43,16 @@ public class SeguridadConfig {
           + "frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
   @Bean
-  SecurityFilterChain cadena(HttpSecurity http, SessionRegistry registroSesiones) throws Exception {
+  SecurityFilterChain cadena(
+      HttpSecurity http,
+      SessionRegistry registroSesiones,
+      UsuarioRepositorio usuarios,
+      @Value("${server.servlet.session.cookie.secure:true}") boolean cookiesSoloHttps)
+      throws Exception {
     CookieCsrfTokenRepository csrfRepo = CookieCsrfTokenRepository.withHttpOnlyFalse();
-    csrfRepo.setCookieCustomizer(c -> c.secure(true).sameSite("Strict"));
+    // Igual que la cookie de sesión: siempre "solo HTTPS", salvo en la PC de pruebas (perfil dev),
+    // donde no hay HTTPS y el navegador la descartaría.
+    csrfRepo.setCookieCustomizer(c -> c.secure(cookiesSoloHttps).sameSite("Strict"));
     http.authorizeHttpRequests(
             a ->
                 a.requestMatchers(
@@ -46,10 +60,14 @@ public class SeguridadConfig {
                         "/ingreso.html",
                         "/css/**",
                         "/js/ingreso.js",
+                        "/js/comun.js",
                         "/vendor/**",
                         "/favicon.ico")
                     .permitAll()
                     .requestMatchers("/actuator/health", "/actuator/health/**")
+                    .permitAll()
+                    // Lo único de la API que funciona sin sesión: pedir la ficha y entrar.
+                    .requestMatchers("/api/v1/sesion/csrf", "/api/v1/sesion/ingresar")
                     .permitAll()
                     .anyRequest()
                     .authenticated())
@@ -92,14 +110,37 @@ public class SeguridadConfig {
                                     .SAME_ORIGIN))
                     .addHeaderWriter(
                         new StaticHeadersWriter("X-Permitted-Cross-Domain-Policies", "none")))
-        // Sin sesión: 401 (nunca redirige ni revela si la ruta existe).
-        .exceptionHandling(
-            e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+        // Sin sesión: la API responde 401 (nunca revela si la ruta existe); una página del
+        // navegador se envía a la pantalla de ingreso.
+        .exceptionHandling(e -> e.authenticationEntryPoint(sinSesion()))
         .formLogin(f -> f.disable())
         .httpBasic(b -> b.disable())
         .logout(
-            l -> l.logoutUrl("/api/v1/sesion/salir").deleteCookies("__Host-CECOM", "CECOM_DEV"));
+            l ->
+                l.logoutUrl("/api/v1/sesion/salir")
+                    .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler())
+                    .deleteCookies("__Host-CECOM", "CECOM_DEV"))
+        // Después de leer la sesión y antes de revisar permisos: ¿esta persona sigue activa?
+        .addFilterBefore(new FiltroUsuarioVigente(usuarios), AuthorizationFilter.class);
     return http.build();
+  }
+
+  static AuthenticationEntryPoint sinSesion() {
+    return (pedido, respuesta, error) -> {
+      String acepta = pedido.getHeader("Accept");
+      String ruta = pedido.getRequestURI();
+      boolean esPagina =
+          "GET".equals(pedido.getMethod())
+              && acepta != null
+              && acepta.contains("text/html")
+              && !ruta.startsWith("/api/")
+              && !ruta.startsWith("/actuator/");
+      if (esPagina) {
+        respuesta.sendRedirect("/ingreso.html");
+      } else {
+        respuesta.setStatus(401);
+      }
+    };
   }
 
   /**

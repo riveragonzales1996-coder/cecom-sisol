@@ -103,9 +103,9 @@ if (-not (Test-Path -LiteralPath $rutaEnv)) {
     "CECOM_DB_APP_CLAVE=$(Nueva-Clave)",
     "CECOM_DB_BACKUP_CLAVE=$(Nueva-Clave)",
     '',
-    '# Primer administrador (se usará en la fase F1.2; por ahora queda vacío)',
-    'CECOM_ADMIN_USUARIO=',
-    'CECOM_ADMIN_CLAVE_INICIAL=',
+    '# Primer administrador. Su clave es temporal: el sistema obliga a cambiarla al entrar.',
+    'CECOM_ADMIN_USUARIO=admin.cecom',
+    "CECOM_ADMIN_CLAVE_INICIAL=$(Nueva-Clave 16)",
     '',
     '# Clave de Esri. Vacía = mapas desactivados.',
     'CECOM_ESRI_CLAVE=',
@@ -132,6 +132,17 @@ if (-not (Test-Path -LiteralPath $rutaEnv)) {
 }
 
 $valores = Leer-Env
+# Un .env antiguo no trae al primer administrador: se agrega, sin tocar lo demás.
+$faltaAdmin = (-not $valores.ContainsKey('CECOM_ADMIN_USUARIO')) -or ($valores['CECOM_ADMIN_USUARIO'] -eq '') -or
+  (-not $valores.ContainsKey('CECOM_ADMIN_CLAVE_INICIAL')) -or ($valores['CECOM_ADMIN_CLAVE_INICIAL'] -eq '')
+if ($faltaAdmin) {
+  $conservar = @([System.IO.File]::ReadAllLines($rutaEnv) | Where-Object { $_ -notmatch '^\s*CECOM_ADMIN_(USUARIO|CLAVE_INICIAL)\s*=' })
+  $conservar += 'CECOM_ADMIN_USUARIO=admin.cecom'
+  $conservar += "CECOM_ADMIN_CLAVE_INICIAL=$(Nueva-Clave 16)"
+  [System.IO.File]::WriteAllText($rutaEnv, (($conservar -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+  $valores = Leer-Env
+  Decir '     Se agregó el primer administrador al archivo .env.'
+}
 foreach ($k in $obligatorias) {
   if (-not $valores.ContainsKey($k) -or $valores[$k].Length -lt 12) {
     Fallar "en el archivo .env, la clave $k está vacía o es muy corta (mínimo 12 caracteres). Corrígela, o borra el archivo .env y vuelve a ejecutar para que se cree solo."
@@ -185,9 +196,12 @@ if ($cerrado -ne 401) {
 
 Decir ''
 Decir 'INSTALACIÓN CORRECTA' 'Green'
-Decir '  - El sistema responde: http://localhost:8080/actuator/health  (debe decir UP)'
-Decir '  - Sin sesión responde 401: está cerrado por defecto, como debe ser.'
-Decir '  - Todavía no hay pantalla de ingreso: llega en la fase F1.2.'
+Decir '  - Abre en tu navegador:  http://localhost:8080'
+Decir "  - Usuario:        $($valores['CECOM_ADMIN_USUARIO'])"
+Decir "  - Clave temporal: $($valores['CECOM_ADMIN_CLAVE_INICIAL'])"
+Decir '    (solo sirve la primera vez: el sistema te pedirá elegir tu propia clave.'
+Decir '     Si ya la cambiaste, entra con la tuya.)'
+Decir '  - Sin sesión el sistema responde 401: está cerrado por defecto, como debe ser.'
 Decir '  - Para apagar: doble clic en apagar.bat. Los datos de prueba se conservan.'
 Decir '  - No pongas datos reales de agentes en esta instalación de prueba.' 'Yellow'
 exit 0

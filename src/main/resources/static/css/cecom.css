@@ -1,0 +1,49 @@
+/* Centro de Control CECOM SISOL · estilos de la consola. Sin fuentes ni recursos externos. */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { font-size: 16px; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #16202e; background: #f3f5f8; line-height: 1.45; }
+h1, h2, h3 { margin: 0; line-height: 1.2; }
+h1 { font-size: 1.25rem; }
+h2 { font-size: 1.15rem; }
+p { margin: 0; }
+.nota { font-size: 0.875rem; color: #475569; }
+.cabecera { background: #0f1b2d; color: #ffffff; padding: 14px 20px; display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; justify-content: space-between; }
+.cabecera .sub { font-size: 0.8rem; color: #c9d3e0; }
+.cabecera .dato { font-size: 0.9rem; }
+.cabecera strong { font-weight: 700; }
+.contenido { max-width: 1180px; margin: 0 auto; padding: 18px 20px 40px; display: flex; flex-direction: column; gap: 14px; }
+.menu { display: flex; flex-wrap: wrap; gap: 8px; }
+.boton { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; font: inherit; font-weight: 600; font-size: 0.9rem; cursor: pointer; }
+.boton:hover { background: #1a43bb; }
+.boton:disabled { opacity: 0.55; cursor: not-allowed; }
+.boton-2 { min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #94a3b8; background: #ffffff; color: #16202e; font: inherit; font-weight: 600; font-size: 0.9rem; cursor: pointer; }
+.boton-2:hover { background: #eef2f7; }
+.boton-2[aria-pressed="true"] { background: #0f1b2d; color: #ffffff; border-color: #0f1b2d; }
+.boton-peligro { border-color: #9f1239; color: #7a0d2a; }
+.boton:focus-visible, .boton-2:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.caja { background: #ffffff; border: 1px solid #d5dbe5; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.fila { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.campo { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; font-weight: 600; flex: 1 1 200px; }
+input, select { min-height: 44px; padding: 8px 12px; border-radius: 8px; border: 1px solid #94a3b8; font: inherit; font-size: 0.95rem; background: #ffffff; color: #16202e; width: 100%; }
+.aviso { background: #e8f0fe; border: 1px solid #9db7ee; color: #12305f; border-radius: 8px; padding: 10px 12px; font-size: 0.9rem; }
+.aviso-error { background: #fde2e8; border: 1px solid #f0a8b8; color: #7a0d2a; border-radius: 8px; padding: 10px 12px; font-size: 0.9rem; font-weight: 600; }
+.aviso-bien { background: #dcf3e3; border: 1px solid #8fcea4; color: #0d4a23; border-radius: 8px; padding: 10px 12px; font-size: 0.9rem; font-weight: 600; }
+.clave-entregada { background: #fdf0d5; border: 2px solid #8a5200; color: #4a2c00; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.clave-entregada code { font-family: ui-monospace, Consolas, monospace; font-size: 1.35rem; font-weight: 700; letter-spacing: 1px; user-select: all; }
+.rollo { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+th { text-align: left; font-size: 0.78rem; color: #475569; font-weight: 700; padding: 8px 10px; border-bottom: 2px solid #d5dbe5; white-space: nowrap; }
+td { padding: 8px 10px; border-bottom: 1px solid #e6eaf0; vertical-align: middle; }
+.acciones { display: flex; flex-wrap: wrap; gap: 6px; }
+.acciones .boton-2 { min-height: 38px; font-size: 0.82rem; padding: 0 10px; }
+.chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+.chip-activo { background: #d6eaf8; color: #0b3d5c; }
+.chip-bloqueado { background: #fde2e8; color: #7a0d2a; }
+.chip-baja { background: #e5e7eb; color: #334155; }
+.chip-pendiente { background: #fdf0d5; color: #4a2c00; }
+.pagina-ingreso { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: #0f1b2d; }
+.tarjeta-ingreso { width: 100%; max-width: 400px; background: #ffffff; border-radius: 14px; padding: 26px; display: flex; flex-direction: column; gap: 14px; }
+.tarjeta-ingreso form { display: flex; flex-direction: column; gap: 10px; }
+.tarjeta-ingreso label { font-size: 0.85rem; font-weight: 600; }
+.tarjeta-ingreso .boton { min-height: 50px; font-size: 1rem; margin-top: 6px; }
