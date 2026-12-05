@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>App Android del agente CECOM</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#16202e}
+a{color:#1d4ed8}a:hover{color:#1e3a8a}
+button{font:inherit;cursor:pointer}
+h1,h2{margin:0;font-family:'Space Grotesk',Inter,sans-serif}
+.b{min-height:52px;border-radius:12px;border:1px solid #1d4ed8;background:#1d4ed8;color:#fff;font-weight:700;font-size:16px;padding:0 16px}
+.b2{min-height:52px;border-radius:12px;border:1px solid #94a3b8;background:#fff;color:#16202e;font-weight:600;font-size:16px;padding:0 16px}
+.in{min-height:52px;box-sizing:border-box;width:100%;padding:10px 14px;border-radius:12px;border:1px solid #94a3b8;font:inherit;font-size:16px;background:#fff;color:#16202e}
+.campo{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+.tar{background:#fff;border:1px solid #d5dbe5;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.nota{margin:0;font-size:13px;color:#475569;line-height:1.4}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #f3f5f8; display: flex; flex-direction: column; overflow: hidden">
+
+<header style="background: #0f1b2d; color: #ffffff; padding: 16px 18px; display: flex; flex-direction: column; gap: 2px">
+  <h1 style="font-size: 20px">CECOM SISOL · Agente</h1>
+  <span style="font-size: 13px; color: #c7d2e3">{{sub}}</span>
+</header>
+
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+
+<sc-if value="{{esIngreso}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+  <h2 style="font-size: 22px">Ingresar</h2>
+  <label class="campo">DNI
+    <input class="in" value="{{dni}}" onChange="{{setDni}}" maxlength="8" inputmode="numeric">
+  </label>
+  <label class="campo">Contraseña
+    <input class="in" type="password" value="{{clave}}" onChange="{{setClave}}" maxlength="64">
+  </label>
+  <sc-if value="{{error}}" hint-placeholder-val="{{ false }}"><div role="alert" style="background: #fde2e8; color: #8a1030; border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 600">{{error}}</div></sc-if>
+  <button class="b" onClick="{{ingresar}}">Ingresar</button>
+  <p class="nota">Tu usuario lo crea la base. Si olvidaste tu contraseña, pide una clave temporal al administrador. A los 5 intentos fallidos el acceso se bloquea 15 minutos.</p>
+  <p class="nota">Prototipo: escribe cualquier DNI de 8 dígitos y cualquier contraseña.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{esConsent}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+  <h2 style="font-size: 22px">Uso de tu ubicación</h2>
+  <div class="tar">
+    <p style="margin: 0; font-size: 15px; line-height: 1.5">SISOL registrará la ubicación de tu celular <strong>solo durante tu turno asignado</strong>, para verificar tu presencia en el puesto y cuidar tu seguridad.</p>
+    <p style="margin: 0; font-size: 15px; line-height: 1.5">Fuera de tu turno la app no envía tu ubicación. Los datos se guardan 90 días y solo los ve personal autorizado.</p>
+    <p style="margin: 0; font-size: 15px; line-height: 1.5">Puedes pedir ver, corregir o retirar tus datos (Ley 29733) en [ÁREA RESPONSABLE].</p>
+    <p class="nota">Texto versión 0.1 · borrador pendiente de revisión legal.</p>
+  </div>
+  <label style="display: flex; gap: 12px; align-items: center; min-height: 48px; font-size: 15px; font-weight: 600">
+    <input type="checkbox" checked="{{leido}}" onChange="{{togLeido}}" style="width: 24px; height: 24px"> He leído y entiendo este aviso
+  </label>
+  <sc-if value="{{error}}" hint-placeholder-val="{{ false }}"><div role="alert" style="background: #fde2e8; color: #8a1030; border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 600">{{error}}</div></sc-if>
+  <button class="b" onClick="{{aceptar}}">Acepto</button>
+  <button class="b2" onClick="{{noAceptar}}">No acepto</button>
+</div>
+</sc-if>
+
+<sc-if value="{{esInicio}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+  <div class="tar">
+    <span style="font-size: 13px; color: #475569; font-weight: 600">Tu turno de hoy · viernes 04/12</span>
+    <strong style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px">{{turnoSede}}</strong>
+    <span style="font-size: 15px">{{turnoHoras}} · son las <strong>{{hora}}</strong></span>
+    <span style="display: inline-block; align-self: flex-start; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; {{estadoCss}}">{{estadoTxt}}</span>
+  </div>
+  <sc-if value="{{verLlegada}}" hint-placeholder-val="{{ true }}">
+  <button class="b" onClick="{{reportar}}" style="min-height: 64px; font-size: 18px">Reportar mi llegada al relevo</button>
+  </sc-if>
+  <sc-if value="{{verPulso}}" hint-placeholder-val="{{ false }}">
+  <div class="tar" style="border: 2px solid #8a5200; background: #fdf0d5">
+    <strong style="font-size: 16px; color: #4a2c00">Ronda de pulso de las 02:30</strong>
+    <span style="font-size: 14px; color: #4a2c00">Confirma que estás en tu puesto. Tienes hasta las 02:40.</span>
+    <button class="b" onClick="{{pulso}}" style="min-height: 64px; font-size: 18px">Confirmar pulso</button>
+  </div>
+  </sc-if>
+  <button class="b2" onClick="{{irOcurrencia}}" style="min-height: 56px">Reportar ocurrencia (con foto)</button>
+  <sc-if value="{{verEquipos}}" hint-placeholder-val="{{ false }}">
+  <div class="tar" style="border: 2px solid #1d4ed8">
+    <strong style="font-size: 17px">Relevo de equipos</strong>
+    <span style="font-size: 14px; color: #334155">Marca lo que estás recibiendo del turno saliente. Lo que no marques se avisa a la base como faltante.</span>
+    <sc-for list="{{equipos}}" as="q" hint-placeholder-count="5">
+    <label style="display: flex; gap: 12px; align-items: center; min-height: 48px; font-size: 16px; font-weight: 600; border-bottom: 1px solid #e6eaf0">
+      <input type="checkbox" checked="{{q.ok}}" onChange="{{q.tog}}" style="width: 26px; height: 26px; flex-shrink: 0"> {{q.label}}
+    </label>
+    </sc-for>
+    <strong style="font-size: 16px; margin-top: 4px">¿Recibes arma?</strong>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+      <button onClick="{{armaSi}}" aria-pressed="{{armaEsSi}}" style="min-height: 52px; border-radius: 12px; font-weight: 700; font-size: 16px; {{armaSiCss}}">Sí</button>
+      <button onClick="{{armaNo}}" aria-pressed="{{armaEsNo}}" style="min-height: 52px; border-radius: 12px; font-weight: 700; font-size: 16px; {{armaNoCss}}">No</button>
+    </div>
+    <sc-if value="{{armaEsSi}}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-direction: column">
+      <sc-for list="{{armaItems}}" as="q" hint-placeholder-count="3">
+      <label style="display: flex; gap: 12px; align-items: center; min-height: 48px; font-size: 16px; font-weight: 600; border-bottom: 1px solid #e6eaf0">
+        <input type="checkbox" checked="{{q.ok}}" onChange="{{q.tog}}" style="width: 26px; height: 26px; flex-shrink: 0"> {{q.label}}
+      </label>
+      </sc-for>
+    </div>
+    </sc-if>
+    <sc-if value="{{error}}" hint-placeholder-val="{{ false }}"><div role="alert" style="background: #fde2e8; color: #8a1030; border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 600">{{error}}</div></sc-if>
+    <label class="campo" style="margin-top: 4px">Comentario (opcional)
+      <textarea class="in" value="{{eqComentario}}" onChange="{{setEqComentario}}" maxlength="300" rows="3" style="min-height: 84px; resize: none"></textarea>
+    </label>
+    <span class="nota">Por ejemplo: «la radio tiene poca batería» o «el cuaderno está por terminarse».</span>
+    <button class="b" onClick="{{confirmarEquipos}}">Confirmar lo que recibo</button>
+  </div>
+  </sc-if>
+  <sc-if value="{{equiposHechos}}" hint-placeholder-val="{{ false }}">
+  <div class="tar">
+    <span style="font-size: 13px; color: #475569; font-weight: 600">Relevo de equipos · enviado a la base a las 06:57</span>
+    <span style="font-size: 15px"><strong>Recibiste:</strong> {{eqRecibido}}</span>
+    <sc-if value="{{eqFalta}}" hint-placeholder-val="{{ false }}"><span style="font-size: 15px; background: #fdf0d5; color: #4a2c00; border-radius: 8px; padding: 8px 10px"><strong>No recibiste:</strong> {{eqFalta}}. La base ya fue avisada.</span></sc-if>
+    <span style="font-size: 15px"><strong>Arma:</strong> {{eqArma}}</span>
+    <sc-if value="{{eqComentarioFinal}}" hint-placeholder-val="{{ false }}"><span style="font-size: 15px"><strong>Tu comentario:</strong> {{eqComentarioFinal}}</span></sc-if>
+  </div>
+  </sc-if>
+  <sc-if value="{{resultado}}" hint-placeholder-val="{{ false }}">
+  <div role="status" style="border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 6px; {{resCss}}">
+    <strong style="font-size: 16px">{{resTitulo}}</strong>
+    <span style="font-size: 14px; line-height: 1.4">{{resultado}}</span>
+  </div>
+  </sc-if>
+  <div class="tar">
+    <span style="font-size: 13px; color: #475569; font-weight: 600">Pulso nocturno</span>
+    <span style="font-size: 15px">{{pulsoInfo}}</span>
+  </div>
+  <p class="nota">La distancia a tu puesto la calcula el servidor con la ubicación real de tu celular. La app no puede cambiarla.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{esSemana}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 10px">
+  <h2 style="font-size: 22px">Mi semana</h2>
+  <p class="nota">Tu programación la define la base. Si cambia, te llega un aviso y se actualiza aquí.</p>
+  <sc-for list="{{semana}}" as="d" hint-placeholder-count="7">
+  <div style="border-radius: 12px; padding: 12px 14px; display: flex; gap: 12px; align-items: center; {{d.css}}">
+    <strong style="width: 64px; flex-shrink: 0; white-space: nowrap; font-size: 15px">{{d.dia}}</strong>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <strong style="font-size: 15px">{{d.titulo}}</strong>
+      <span style="font-size: 13px">{{d.detalle}}</span>
+    </div>
+  </div>
+  </sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{esHoras}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 10px">
+  <h2 style="font-size: 22px">Mis días y horas</h2>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+    <sc-for list="{{horasResumen}}" as="r" hint-placeholder-count="3">
+    <div class="tar" style="padding: 10px; gap: 2px">
+      <strong style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px">{{r.valor}}</strong>
+      <span style="font-size: 12px; color: #475569; font-weight: 600">{{r.label}}</span>
+    </div>
+    </sc-for>
+  </div>
+  <p class="nota">Semana del 30/11 al 06/12. Las horas las registra el servidor: desde tu llegada validada hasta tu relevo. Las horas extras solo cuentan si el supervisor autorizó el doble turno.</p>
+  <sc-for list="{{horasDias}}" as="d" hint-placeholder-count="5">
+  <div style="border-radius: 12px; padding: 12px 14px; display: flex; gap: 12px; align-items: center; justify-content: space-between; {{d.css}}">
+    <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+      <strong style="font-size: 15px">{{d.dia}} · {{d.sede}}</strong>
+      <span style="font-size: 13px">{{d.detalle}}</span>
+    </div>
+    <strong style="font-size: 16px; white-space: nowrap">{{d.horas}}</strong>
+  </div>
+  </sc-for>
+  <p class="nota">¿Ves un día o una hora que no coincide? Repórtalo en «Ocurrencia» para que la base lo revise.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{esNovedad}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+  <h2 style="font-size: 22px">Reportar ocurrencia</h2>
+  <label class="campo">¿Qué pasó?
+    <textarea class="in" value="{{texto}}" onChange="{{setTexto}}" maxlength="1000" rows="5" style="min-height: 140px; resize: none"></textarea>
+  </label>
+  <sc-if value="{{error}}" hint-placeholder-val="{{ false }}"><div role="alert" style="background: #fde2e8; color: #8a1030; border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 600">{{error}}</div></sc-if>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <span style="font-size: 14px; font-weight: 600">Fotos ({{fotosTxt}})</span>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <sc-for list="{{fotos}}" as="h" hint-placeholder-count="1">
+      <div style="width: 96px; display: flex; flex-direction: column; gap: 4px">
+        <div role="img" aria-label="{{h.t}}" style="height: 96px; border-radius: 10px; border: 1px solid #94a3b8; background: repeating-linear-gradient(135deg, #e5e7eb 0 10px, #f3f5f8 10px 20px); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; color: #334155; text-align: center">{{h.t}}</div>
+        <button onClick="{{h.quitar}}" aria-label="{{h.aria}}" style="min-height: 44px; border-radius: 10px; border: 1px solid #94a3b8; background: #fff; font-size: 13px; font-weight: 600">Quitar</button>
+      </div>
+      </sc-for>
+    </div>
+    <sc-if value="{{puedeFoto}}" hint-placeholder-val="{{ true }}"><button class="b2" onClick="{{tomarFoto}}">Tomar foto</button></sc-if>
+    <span style="font-size: 12px; color: #475569">Solo con la cámara, en el momento. La foto guarda la hora y tu sede. Evita fotografiar el rostro de pacientes si no es necesario.</span>
+  </div>
+  <button class="b" onClick="{{enviarNovedad}}">Enviar a la base</button>
+  <sc-for list="{{novedades}}" as="n" hint-placeholder-count="1">
+  <div class="tar">
+    <span style="font-size: 13px; color: #475569; font-weight: 600">Enviada a las {{n.hora}} · {{n.fotos}} · recibida por la base</span>
+    <span style="font-size: 15px">{{n.t}}</span>
+  </div>
+  </sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{esEmergencia}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+  <h2 style="font-size: 22px">Emergencia</h2>
+  <sc-if value="{{emPregunta}}" hint-placeholder-val="{{ true }}">
+  <div style="display: flex; flex-direction: column; gap: 14px">
+    <div class="tar"><span style="font-size: 16px; line-height: 1.5">Se enviará una <strong>alerta de emergencia</strong> a la base con tu ubicación actual. Úsala solo si hay peligro real.</span></div>
+    <button onClick="{{enviarEmergencia}}" style="min-height: 72px; border-radius: 14px; border: 2px solid #7f1d3a; background: #9f1239; color: #ffffff; font-weight: 700; font-size: 20px">Sí, enviar alerta</button>
+    <button class="b2" onClick="{{irInicio}}">Cancelar</button>
+  </div>
+  </sc-if>
+  <sc-if value="{{emEnviada}}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; flex-direction: column; gap: 14px">
+    <div role="alert" style="background: #9f1239; color: #ffffff; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 6px">
+      <strong style="font-size: 18px">Alerta enviada a las {{hora}}</strong>
+      <span style="font-size: 15px; line-height: 1.4">La base ya la recibió con tu ubicación y te llamará. Si puedes, ponte a salvo.</span>
+    </div>
+    <a href="tel:105" style="display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 12px; border: 1px solid #94a3b8; background: #ffffff; color: #16202e; font-weight: 600; font-size: 16px; text-decoration: none">Llamar al 105 (Policía)</a>
+    <button class="b2" onClick="{{irInicio}}">Volver al inicio</button>
+  </div>
+  </sc-if>
+</div>
+</sc-if>
+
+</div>
+
+<sc-if value="{{conMenu}}" hint-placeholder-val="{{ false }}">
+<div style="background: #ffffff; border-top: 1px solid #d5dbe5; padding: 10px 12px 14px; display: flex; flex-direction: column; gap: 10px">
+  <button onClick="{{irEmergencia}}" style="min-height: 52px; border-radius: 12px; border: 2px solid #7f1d3a; background: #9f1239; color: #ffffff; font-weight: 700; font-size: 16px">Emergencia</button>
+  <nav aria-label="Menú" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px">
+    <sc-for list="{{menu}}" as="m" hint-placeholder-count="5">
+    <button onClick="{{m.ir}}" aria-pressed="{{m.activa}}" style="min-height: 48px; border-radius: 10px; font-size: 12px; font-weight: 700; padding: 0 2px; {{m.css}}">{{m.label}}</button>
+    </sc-for>
+  </nav>
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"momento":{"editor":"enum","options":["Inicio del turno diurno · 06:56","Ronda de pulso nocturno · 02:31"],"default":"Inicio del turno diurno · 06:56","section":"Probar la app"},"ubicacion":{"editor":"enum","options":["Dentro de la geocerca (18 m)","Fuera de la geocerca (95 m)","Señal GPS débil (±85 m)"],"default":"Dentro de la geocerca (18 m)","section":"Probar la app"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  get s() { return this.state && this.state.ok ? this.state : { ok: true, pantalla: 'ingreso', dni: '', clave: '', leido: false, error: '', resultado: null, llego: false, pulsoOk: false, texto: '', fotos: [], novedades: [], emergencia: false, eq: {}, arma: '', armaEq: {}, eqHecho: false, eqCom: '' }; }
+  up(c) { this.setState(Object.assign({}, this.s, c)); }
+  renderVals() {
+    const s = this.s;
+    const noche = (this.props.momento ?? '').indexOf('Ronda') === 0;
+    const ubi = this.props.ubicacion ?? 'Dentro de la geocerca (18 m)';
+    const caso = ubi.indexOf('Dentro') === 0 ? 'ok' : ubi.indexOf('Fuera') === 0 ? 'fuera' : 'debil';
+    const hora = noche ? '02:31' : '06:56';
+    const bien = 'background:#d6eaf8;color:#0b3d5c;border:1px solid #9cc7e6', mal = 'background:#fde2e8;color:#8a1030;border:1px solid #f0a8b8', duda = 'background:#fdf0d5;color:#4a2c00;border:1px solid #d9a441';
+    const ir = (p) => () => this.up({ pantalla: p, error: '' });
+    const enviar = (tipo) => () => {
+      if (caso === 'fuera') return this.up({ resultado: { titulo: tipo === 'pulso' ? 'Pulso rechazado' : 'No se pudo validar tu llegada', t: 'El servidor te ubica a 95 m del punto y la geocerca es de 80 m. Acércate a la sede e intenta de nuevo, o llama a la base.', css: mal } });
+      if (caso === 'debil') return this.up({ resultado: { titulo: 'Señal GPS débil', t: 'Tu ubicación tiene un margen de ±85 m y no sirve para validar. Sal a un lugar abierto, espera unos segundos e intenta de nuevo.', css: duda } });
+      if (tipo === 'pulso') return this.up({ pulsoOk: true, resultado: { titulo: 'Pulso recibido a las 02:31', t: 'Estás a 18 m de tu punto. Próxima ronda: 05:00.', css: bien } });
+      this.up({ llego: true, resultado: { titulo: 'Llegada registrada a las 06:56', t: 'Estás a 18 m de tu punto, dentro de la geocerca. La base validará tu relevo.', css: bien } });
+    };
+    const semana = [['Lun 30', 'D', 'COMAS'], ['Mar 01', 'D', 'COMAS'], ['Mié 02', 'X', ''], ['Jue 03', 'D', 'COMAS'], ['Vie 04', noche ? 'N' : 'D', 'COMAS'], ['Sáb 05', 'A', 'LOS OLIVOS'], ['Dom 06', 'D', 'COMAS']].map((d) => ({
+      dia: d[0],
+      titulo: d[1] === 'X' ? 'Descanso' : d[1] === 'A' ? 'Cambio de sede: ' + d[2] : (d[1] === 'N' ? 'Nocturno en ' : 'Diurno en ') + d[2],
+      detalle: d[1] === 'X' ? 'Sin turno: la app no registra tu ubicación' : d[1] === 'A' ? 'Diurno 07:00 a 19:00 · autorizado por el administrador' : d[1] === 'N' ? '19:00 a 07:00 · pulsos 00:00, 02:30 y 05:00' : '07:00 a 19:00',
+      css: d[0] === 'Vie 04' ? 'background:#0f1b2d;color:#ffffff;border:1px solid #0f1b2d' : d[1] === 'A' ? duda : d[1] === 'X' ? 'background:#e5e7eb;color:#334155;border:1px solid #c3cbd8' : 'background:#ffffff;color:#16202e;border:1px solid #d5dbe5'
+    }));
+    const EQ = [['celular', 'Celular'], ['linterna', 'Linterna'], ['radio', 'Radio'], ['cuaderno', 'Cuaderno de ocurrencias'], ['garret', 'Garret (detector de metales)']];
+    const ARMA = [['municion', 'Munición'], ['correa', 'Correa'], ['funda', 'Funda']];
+    const casillas = (lista, campo) => lista.map((q) => ({ label: q[1], ok: !!s[campo][q[0]], tog: () => this.up({ [campo]: Object.assign({}, this.s[campo], { [q[0]]: !this.s[campo][q[0]] }), error: '' }) }));
+    const nombres = (lista, campo, si) => lista.filter((q) => !!s[campo][q[0]] === si).map((q) => q[1].toLowerCase());
+    const eleccion = (activa) => (activa ? 'background:#0f1b2d;color:#ffffff;border:2px solid #0f1b2d' : 'background:#ffffff;color:#0f1b2d;border:1px solid #94a3b8');
+    const faltantes = nombres(EQ, 'eq', false).concat(s.arma === 'si' ? nombres(ARMA, 'armaEq', false) : []);
+    const p = s.pantalla;
+    const menu = [['inicio', 'Inicio'], ['semana', 'Semana'], ['horas', 'Horas'], ['novedad', 'Ocurrencia'], ['salir', 'Salir']].map((m) => ({ label: m[1], activa: p === m[0], css: p === m[0] ? 'background:#0f1b2d;color:#ffffff;border:1px solid #0f1b2d' : 'background:#ffffff;color:#0f1b2d;border:1px solid #94a3b8', ir: m[0] === 'salir' ? () => this.setState({ ok: true, pantalla: 'ingreso', dni: '', clave: '', leido: s.leido, consentido: s.consentido, error: '', resultado: null, llego: false, pulsoOk: false, texto: '', fotos: [], novedades: [], emergencia: false, eq: {}, arma: '', armaEq: {}, eqHecho: false, eqCom: '' }) : () => this.up({ pantalla: m[0], error: '', emergencia: false }) }));
+    return {
+      sub: p === 'ingreso' || p === 'consent' ? 'Prototipo con datos ficticios' : 'Ana Quispe · DNI ' + (s.dni || '40000137'),
+      esIngreso: p === 'ingreso', esConsent: p === 'consent', esInicio: p === 'inicio', esSemana: p === 'semana', esNovedad: p === 'novedad', esHoras: p === 'horas', esEmergencia: p === 'emergencia', conMenu: p !== 'ingreso' && p !== 'consent',
+      dni: s.dni, clave: s.clave, error: s.error, leido: s.leido, texto: s.texto, hora: hora,
+      setDni: (e) => this.up({ dni: e.target.value.replace(/[^0-9]/g, '') }), setClave: (e) => this.up({ clave: e.target.value }), setTexto: (e) => this.up({ texto: e.target.value }),
+      togLeido: () => this.up({ leido: !this.s.leido, error: '' }),
+      ingresar: () => {
+        if (!/^[0-9]{8}$/.test(this.s.dni)) return this.up({ error: 'Escribe tu DNI de 8 dígitos.' });
+        if (!this.s.clave) return this.up({ error: 'Escribe tu contraseña.' });
+        this.up({ pantalla: this.s.consentido ? 'inicio' : 'consent', clave: '', error: '' });
+      },
+      aceptar: () => (this.s.leido ? this.up({ pantalla: 'inicio', consentido: true, error: '' }) : this.up({ error: 'Marca la casilla para confirmar que leíste el aviso.' })),
+      noAceptar: () => this.up({ pantalla: 'ingreso', error: 'Sin tu consentimiento la app no puede registrar tu llegada ni tus pulsos. Habla con tu supervisor.', leido: false }),
+      turnoSede: 'COMAS', turnoHoras: noche ? 'Nocturno · 19:00 a 07:00' : 'Diurno · 07:00 a 19:00',
+      estadoTxt: noche ? (s.pulsoOk ? 'Pulso de las 02:30 confirmado' : 'En turno · ubicación activa') : s.llego ? 'Llegada registrada · espera validación' : 'Ventana de relevo abierta (06:50 a 07:10)',
+      estadoCss: (noche ? s.pulsoOk : s.llego) ? bien : duda,
+      verLlegada: !noche && !s.llego, verPulso: noche && !s.pulsoOk, reportar: enviar('llegada'), pulso: enviar('pulso'),
+      resultado: s.resultado ? s.resultado.t : '', resTitulo: s.resultado ? s.resultado.titulo : '', resCss: s.resultado ? s.resultado.css : '',
+      pulsoInfo: noche ? (s.pulsoOk ? 'Ronda 02:30 cumplida. Siguiente: 05:00.' : 'Ronda 02:30 abierta ahora. Si pasan 10 minutos sin tu pulso, suena la alarma en la base.') : 'Solo en turno nocturno: rondas a las 00:00, 02:30 y 05:00. La app te avisa con sonido.',
+      verEquipos: !noche && s.llego && !s.eqHecho, equiposHechos: !noche && s.llego && s.eqHecho,
+      equipos: casillas(EQ, 'eq'), armaItems: casillas(ARMA, 'armaEq'),
+      armaEsSi: s.arma === 'si', armaEsNo: s.arma === 'no', armaSiCss: eleccion(s.arma === 'si'), armaNoCss: eleccion(s.arma === 'no'),
+      armaSi: () => this.up({ arma: 'si', error: '' }), armaNo: () => this.up({ arma: 'no', armaEq: {}, error: '' }),
+      confirmarEquipos: () => (this.s.arma ? this.up({ eqHecho: true, error: '', resultado: null }) : this.up({ error: 'Responde si recibes arma: Sí o No.' })),
+      eqComentario: s.eqCom, setEqComentario: (e) => this.up({ eqCom: e.target.value }), eqComentarioFinal: (s.eqCom || '').trim(),
+      eqRecibido: nombres(EQ, 'eq', true).join(', ') || 'nada',
+      eqFalta: faltantes.join(', '),
+      eqArma: s.arma === 'si' ? 'sí' + (nombres(ARMA, 'armaEq', true).length ? ', con ' + nombres(ARMA, 'armaEq', true).join(', ') : ', sin accesorios marcados') : 'no',
+      semana: semana, novedades: s.novedades,
+      horasResumen: [{ valor: s.llego ? '4' : '3', label: 'días trabajados' }, { valor: '36 h', label: 'horas normales' }, { valor: '6 h', label: 'horas extras' }],
+      horasDias: [['Lun 30', 'COMAS', 'Diurno · entrada 06:54 · salida 19:03', '12 h', ''], ['Mar 01', 'COMAS', 'Diurno · entrada 06:57 · salida 19:01', '12 h', ''], ['Mié 02', 'Descanso', 'Sin turno', '—', 'x'], ['Jue 03', 'COMAS', 'Diurno + doble turno de 6 h, autorizado por sup.norte', '12 h + 6 h', 'e'], ['Vie 04', 'COMAS', s.llego ? 'Diurno · entrada 06:56 · en curso' : 'Diurno · aún no registras tu llegada', s.llego ? 'en curso' : '—', 'h']].map((d) => ({ dia: d[0], sede: d[1], detalle: d[2], horas: d[3], css: d[4] === 'h' ? 'background:#0f1b2d;color:#ffffff;border:1px solid #0f1b2d' : d[4] === 'e' ? duda : d[4] === 'x' ? 'background:#e5e7eb;color:#334155;border:1px solid #c3cbd8' : 'background:#ffffff;color:#16202e;border:1px solid #d5dbe5' })),
+      enviarNovedad: () => { const t = (this.s.texto || '').trim(); if (t.length < 5) return this.up({ error: 'Describe la ocurrencia con al menos unas palabras.' }); const nf = (this.s.fotos || []).length; this.up({ novedades: [{ hora: hora, t: t, fotos: nf === 0 ? 'sin fotos' : nf === 1 ? '1 foto' : nf + ' fotos' }].concat(this.s.novedades), texto: '', fotos: [], error: '' }); },
+      irOcurrencia: ir('novedad'), fotos: (s.fotos || []).map((f, i) => ({ t: 'Foto ' + (i + 1) + ' · ' + hora, aria: 'Quitar la foto ' + (i + 1), quitar: () => this.up({ fotos: this.s.fotos.filter((x, j) => j !== i) }) })), fotosTxt: (s.fotos || []).length + ' de 3', puedeFoto: (s.fotos || []).length < 3, tomarFoto: () => this.up({ fotos: (this.s.fotos || []).concat([1]), error: '' }),
+      emPregunta: !s.emergencia, emEnviada: !!s.emergencia, enviarEmergencia: () => this.up({ emergencia: true }),
+      irInicio: () => this.up({ pantalla: 'inicio', emergencia: false, error: '' }), irEmergencia: ir('emergencia'), menu: menu
+    };
+  }
+}
+</script>
+</body>
+</html>

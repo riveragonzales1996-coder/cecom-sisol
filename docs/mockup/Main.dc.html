@@ -1,0 +1,1580 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Consola CECOM SISOL</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#f3f5f8;font-family:Inter,system-ui,sans-serif;color:#16202e}
+a{color:#1d4ed8}a:hover{color:#1e3a8a}
+h2{margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:18px}
+th{text-align:left;font-size:12px;font-weight:600;color:#475569;padding:8px 10px;border-bottom:1px solid #d5dbe5;white-space:nowrap}
+td{padding:6px 10px;border-bottom:1px solid #e6eaf0;font-size:14px;vertical-align:middle}
+table{border-collapse:collapse;width:100%}
+button{font:inherit;cursor:pointer}
+.b{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #1d4ed8;background:#1d4ed8;color:#fff;font-weight:600;font-size:14px}
+.b2{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid #94a3b8;background:#fff;color:#16202e;font-weight:600;font-size:14px}
+.in{min-height:44px;box-sizing:border-box;padding:8px 12px;border-radius:8px;border:1px solid #94a3b8;font:inherit;font-size:14px;background:#fff;color:#16202e}
+.chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.caja{background:#fff;border:1px solid #d5dbe5;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.nota{margin:0;font-size:13px;color:#475569}
+.campo{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
+.aviso{background:#e8f0fe;border:1px solid #9db7ee;color:#12305f;border-radius:8px;padding:8px 12px;font-size:14px;font-weight:500}
+.rollo{overflow:auto}
+</style>
+</helmet>
+
+<sc-if value="{{tv}}" hint-placeholder-val="{{ false }}">
+<div style="min-height: 100vh; box-sizing: border-box; background: #0b1524; color: #ffffff; padding: 28px 32px; display: flex; flex-direction: column; gap: 22px">
+  <div style="display: flex; flex-wrap: wrap; gap: 12px 32px; align-items: center; justify-content: space-between">
+    <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 34px">CECOM SISOL · Estado de sedes</h1>
+    <div style="display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 44px; font-weight: 700">{{hora}}</span>
+      <span style="padding: 6px 16px; border-radius: 999px; font-weight: 700; font-size: 18px; {{faseCss}}">{{faseTxt}}</span>
+      <sc-if value="{{tvSalir}}" hint-placeholder-val="{{ true }}"><button class="b2" onClick="{{salirTv}}">Salir del modo televisor</button></sc-if>
+    </div>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px">
+    <sc-for list="{{kpis}}" as="k" hint-placeholder-count="6">
+    <div style="background: #14233a; border: 1px solid #2b3f5e; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 16px; color: #c7d2e3">{{k.label}}</span>
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 52px; font-weight: 700; {{k.cssTv}}">{{k.valor}}</span>
+    </div>
+    </sc-for>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px">
+    <sc-for list="{{sedes}}" as="s" hint-placeholder-count="12">
+    <div style="border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; {{s.tvCss}}">
+      <strong style="font-size: 15px">{{s.nombre}}</strong>
+      <span style="font-size: 14px; font-weight: 700">{{s.estado}} · {{s.puestosTxt}}</span>
+    </div>
+    </sc-for>
+  </div>
+  <span style="font-size: 14px; color: #c7d2e3">Pantalla sin datos personales: no muestra nombres, DNI ni celulares. Se actualiza sola.</span>
+</div>
+</sc-if>
+
+<sc-if value="{{consola}}" hint-placeholder-val="{{ true }}">
+<div style="min-height: 100vh; display: flex; flex-direction: column">
+
+<header style="background: #0f1b2d; color: #ffffff; padding: 14px 24px; display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center">
+  <div style="display: flex; flex-direction: column; gap: 2px; flex: 1 1 260px">
+    <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 700">Centro de Control CECOM · SISOL</h1>
+    <span style="font-size: 13px; color: #c7d2e3">Prototipo con datos ficticios. Nada de lo que hagas aquí se guarda.</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; font-size: 14px">
+    <span>Hora del servidor (Lima): <strong style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px">{{hora}}</strong></span>
+    <span>Turno: <strong>Diurno · 04/12/2026</strong></span>
+    <span style="padding: 4px 12px; border-radius: 999px; font-weight: 700; {{faseCss}}">{{faseTxt}}</span>
+    <span style="color: #c7d2e3">Usuario: <strong style="color: #ffffff">{{usuarioTxt}}</strong></span>
+  </div>
+</header>
+
+<sc-if value="{{alarma}}" hint-placeholder-val="{{ false }}">
+<div role="alert" style="background: #7f1d3a; color: #ffffff; padding: 12px 24px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between">
+  <span style="font-weight: 600">Alarma: {{alarmaTxt}}</span>
+  <sc-if value="{{pSilenciar}}" hint-placeholder-val="{{ true }}">
+  <button class="b2" onClick="{{silenciar}}">Silenciar alarma (queda en bitácora)</button>
+  </sc-if>
+</div>
+</sc-if>
+
+<main style="max-width: 1400px; width: 100%; box-sizing: border-box; margin: 0 auto; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 18px">
+
+<section aria-label="Indicadores" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px">
+  <sc-for list="{{kpis}}" as="k" hint-placeholder-count="6">
+  <div style="background: #ffffff; border: 1px solid #d5dbe5; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px">
+    <span style="font-size: 13px; color: #475569; font-weight: 500">{{k.label}}</span>
+    <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 700; {{k.css}}">{{k.valor}}</span>
+    <span style="font-size: 12px; color: #475569">{{k.nota}}</span>
+  </div>
+  </sc-for>
+</section>
+
+<sc-if value="{{verServ}}" hint-placeholder-val="{{ true }}">
+<section aria-label="Servicios del día" style="background: #ffffff; border: 1px solid #d5dbe5; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px">
+  <div style="display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between">
+    <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap">
+      <h2 style="margin: 0; font-size: 16px">Servicios del día · en directo</h2>
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 700; color: #0f1b2d">{{serv.previsto}}</span>
+      <span style="font-size: 14px; color: #475569">de {{serv.requerido}} requeridos</span>
+    </div>
+    <span role="status" style="padding: 8px 14px; border-radius: 8px; font-weight: 700; font-size: 14px; {{serv.css}}">{{serv.veredicto}}</span>
+  </div>
+  <div role="img" aria-label="{{serv.aria}}" style="position: relative; padding-top: 20px">
+    <div style="display: flex; height: 30px; border-radius: 6px; overflow: hidden; border: 1px solid #94a3b8; background: #f3f5f8">
+      <sc-for list="{{serv.segs}}" as="g" hint-placeholder-count="3">
+      <div style="width: {{g.w}}; {{g.css}}"></div>
+      </sc-for>
+    </div>
+    <div style="position: absolute; top: 0; left: {{serv.meta}}; transform: translateX(-100%); display: flex; flex-direction: column; align-items: flex-end">
+      <span style="font-size: 12px; font-weight: 700; color: #0f1b2d; white-space: nowrap; line-height: 18px">{{serv.metaTxt}}</span>
+      <span style="width: 3px; height: 36px; background: #0f1b2d"></span>
+    </div>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 6px 18px">
+    <sc-for list="{{serv.leyenda}}" as="l" hint-placeholder-count="3">
+    <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #16202e"><span style="width: 16px; height: 12px; border-radius: 2px; {{l.css}}"></span>{{l.t}}</span>
+    </sc-for>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <sc-for list="{{serv.filas}}" as="f" hint-placeholder-count="2">
+    <div style="display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 14px">
+      <strong style="width: 104px">{{f.t}}</strong>
+      <span style="font-weight: 600">{{f.v}}</span>
+      <span style="padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; {{f.css}}">{{f.b}}</span>
+      <span style="color: #475569; font-size: 13px">{{f.nota}}</span>
+    </div>
+    </sc-for>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #d5dbe5; padding-top: 10px">
+    <strong style="font-size: 13px; color: #16202e">{{serv.dondeTxt}}</strong>
+    <sc-if value="{{serv.hayDonde}}" hint-placeholder-val="{{ true }}">
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <sc-for list="{{serv.donde}}" as="w" hint-placeholder-count="6">
+      <button onClick="{{w.ir}}" style="min-height: 36px; padding: 4px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; text-align: left; {{w.css}}">{{w.t}}</button>
+      </sc-for>
+      <sc-for list="{{serv.otros}}" as="o" hint-placeholder-count="2">
+      <span style="display: inline-flex; align-items: center; min-height: 36px; box-sizing: border-box; padding: 4px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; background: #fde2e8; color: #7a0d2a; border: 2px dashed #9f1239">{{o.t}}</span>
+      </sc-for>
+    </div>
+    </sc-if>
+  </div>
+  <sc-if value="{{serv.puedeDesc}}" hint-placeholder-val="{{ false }}"><div><button class="b2" onClick="{{serv.irDesc}}">Asignar descanseros de hoy</button></div></sc-if>
+</section>
+</sc-if>
+
+<nav aria-label="Secciones" style="display: flex; flex-direction: column; gap: 8px">
+  <sc-for list="{{grupos}}" as="g" hint-placeholder-count="2">
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+    <span style="font-size: 12px; font-weight: 700; color: #475569; width: 112px">{{g.nombre}}</span>
+    <sc-for list="{{g.tabs}}" as="t" hint-placeholder-count="5">
+    <button onClick="{{t.ir}}" aria-pressed="{{t.activa}}" style="min-height: 44px; padding: 0 16px; border-radius: 8px; font-weight: 600; font-size: 14px; {{t.css}}">{{t.label}}</button>
+    </sc-for>
+  </div>
+  </sc-for>
+</nav>
+
+<sc-if value="{{porAutorizar}}" hint-placeholder-val="{{ false }}">
+<div role="status" style="background: #fdf0d5; border: 1px solid #d9a441; color: #4a2c00; border-radius: 8px; padding: 10px 14px; font-size: 14px; font-weight: 600">{{porAutorizar}}</div>
+</sc-if>
+
+<sc-if value="{{msgArriba}}" hint-placeholder-val="{{ false }}">
+<div role="status" class="aviso">{{msgArriba}}</div>
+</sc-if>
+
+<div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start">
+
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+
+<sc-if value="{{esSedes}}" hint-placeholder-val="{{ true }}">
+<section style="background: #ffffff; border: 1px solid #d5dbe5; border-radius: 10px; padding: 6px 6px 10px">
+  <h2 style="margin: 10px 10px 4px">Sedes y relevos</h2>
+  <p style="margin: 0 10px 8px; font-size: 13px; color: #475569">Elige una sede para ver sus puestos. El relevo se valida por cada agente; la sede queda cubierta cuando todos sus puestos están validados o cubiertos.</p>
+  <div style="overflow: auto; max-height: 560px">
+  <table style="min-width: 520px">
+    <thead><tr><th>Sede</th><th>Zona</th><th>Puestos</th><th>Estado</th><th>Radio</th></tr></thead>
+    <tbody>
+    <sc-for list="{{sedes}}" as="s" hint-placeholder-count="8">
+    <tr style="{{s.filaCss}}">
+      <td><button onClick="{{s.elegir}}" aria-pressed="{{s.sel}}" style="min-height: 40px; padding: 0 10px; border-radius: 6px; border: 1px solid #c3cbd8; background: #ffffff; color: #12305f; font-weight: 600; font-size: 14px; text-align: left">{{s.codigo}} · {{s.nombre}}</button></td>
+      <td>{{s.zona}}</td>
+      <td>{{s.puestosTxt}}</td>
+      <td><span class="chip" style="{{s.chipCss}}">{{s.estado}}</span></td>
+      <td>{{s.radio}} m</td>
+    </tr>
+    </sc-for>
+    </tbody>
+  </table>
+  </div>
+</section>
+</sc-if>
+
+<sc-if value="{{esMapa}}" hint-placeholder-val="{{ false }}">
+<section style="background: #ffffff; border: 1px solid #d5dbe5; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+  <h2>Mapa de sedes (vista general)</h2>
+  <p style="margin: 0; font-size: 13px; color: #475569">Cada círculo es una sede en su posición aproximada. Toca una sede para elegirla; abajo se abre su geocerca de cerca para moverla. En el sistema real el fondo será la foto satelital de Esri: este prototipo no puede cargarla.</p>
+  <div style="position: relative; height: 620px; background: #e9eef5; border: 1px solid #c3cbd8; border-radius: 8px; overflow: hidden">
+    <span style="position: absolute; left: 12px; top: 10px; font-size: 12px; font-weight: 600; color: #475569">NORTE ↑</span>
+    <span style="position: absolute; left: 12px; bottom: 10px; font-size: 12px; font-weight: 600; color: #475569">Océano Pacífico al oeste · Lima Metropolitana</span>
+    <sc-for list="{{puntos}}" as="m" hint-placeholder-count="12">
+    <button onClick="{{m.elegir}}" aria-label="{{m.aria}}" title="{{m.aria}}" style="position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; font-size: 11px; font-weight: 700; padding: 0; {{m.css}}">{{m.num}}</button>
+    </sc-for>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px">
+    <span><strong style="color: #0b4f78">●</strong> Cubierta</span>
+    <span><strong style="color: #8a5200">◐</strong> Parcial (borde grueso)</span>
+    <span><strong style="color: #9f1239">■</strong> Sin relevo (cuadrado)</span>
+    <span><strong style="color: #475569">○</strong> Pendiente</span>
+  </div>
+</section>
+</sc-if>
+
+<sc-if value="{{verEditorGeo}}" hint-placeholder-val="{{ false }}">
+<section class="caja">
+  <h2>Editor de geocerca · {{d.codigo}} {{d.nombre}}</h2>
+  <p class="nota">Arrastra el pin azul para mover el centro de la geocerca, o usa los botones (5 metros por toque). Los puntos son los agentes con lectura de GPS: ellos no se mueven, solo cambia quién queda dentro. Cada cuadro mide 100 metros. El círculo punteado es la geocerca guardada; el azul, la nueva.</p>
+  <div onPointerMove="{{geoMover}}" onPointerUp="{{geoSoltar}}" onPointerLeave="{{geoSoltar}}" style="position: relative; height: 440px; border: 1px solid #c3cbd8; border-radius: 8px; overflow: hidden; touch-action: none; background-color: #e9eef5; background-image: linear-gradient(#cfd8e6 1px, transparent 1px), linear-gradient(90deg, #cfd8e6 1px, transparent 1px); background-size: 60px 60px; background-position: center">
+    <div aria-hidden="true" style="position: absolute; border-radius: 50%; border: 2px dashed #475569; box-sizing: border-box; {{geo.guardadaCss}}"></div>
+    <div aria-hidden="true" style="position: absolute; border-radius: 50%; border: 3px solid #1d4ed8; background: rgba(29, 78, 216, 0.12); box-sizing: border-box; {{geo.nuevaCss}}"></div>
+    <sc-for list="{{geo.agentes}}" as="g" hint-placeholder-count="3">
+    <span role="img" aria-label="{{g.aria}}" title="{{g.aria}}" style="position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; box-sizing: border-box; {{g.css}}"></span>
+    </sc-for>
+    <button onPointerDown="{{geoTomar}}" aria-label="Pin del centro de la geocerca: arrástralo para moverla" style="position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: #1d4ed8; color: #ffffff; border: 3px solid #ffffff; font-size: 11px; font-weight: 700; cursor: grab; touch-action: none; box-shadow: 0 1px 4px rgba(15, 27, 45, 0.5); {{geo.pinCss}}">PIN</button>
+    <span style="position: absolute; left: 12px; top: 10px; font-size: 12px; font-weight: 600; color: #334155">NORTE ↑ · cada cuadro = 100 m</span>
+    <span style="position: absolute; left: 12px; bottom: 10px; font-size: 12px; font-weight: 600; color: #334155">● agente dentro · ■ agente fuera</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+    <sc-for list="{{geo.flechas}}" as="t" hint-placeholder-count="4">
+    <button class="b2" onClick="{{t.ir}}">{{t.label}}</button>
+    </sc-for>
+  </div>
+  <div style="background: #f3f5f8; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; font-size: 14px">
+    <span><strong>Posición guardada:</strong> {{geo.actual}}</span>
+    <span><strong>Movimiento propuesto:</strong> {{geo.resumen}}</span>
+    <span><strong>Con esa posición:</strong> {{geo.efecto}}</span>
+  </div>
+  <sc-if value="{{msg}}" hint-placeholder-val="{{ false }}"><div role="status" class="aviso">{{msg}}</div></sc-if>
+  <sc-if value="{{geo.hayCambio}}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end">
+    <label class="campo" style="flex: 1 1 280px">Motivo del cambio de posición (mínimo 10 letras)
+      <input class="in" value="{{motivo}}" onChange="{{setMotivo}}" maxlength="300">
+    </label>
+    <button class="b" onClick="{{guardarGeo}}">Guardar nueva posición</button>
+    <button class="b2" onClick="{{descartarGeo}}">Descartar</button>
+  </div>
+  </sc-if>
+  <sc-if value="{{geo.puedeRestaurar}}" hint-placeholder-val="{{ false }}"><div><button class="b2" onClick="{{restaurarGeo}}">Restaurar la posición original</button></div></sc-if>
+</section>
+</sc-if>
+
+<sc-if value="{{esPulso}}" hint-placeholder-val="{{ false }}">
+<section style="background: #ffffff; border: 1px solid #d5dbe5; border-radius: 10px; padding: 6px 6px 10px">
+  <h2 style="margin: 10px 10px 4px">Pulso nocturno · ejemplo a las 02:36</h2>
+  <p style="margin: 0 10px 8px; font-size: 13px; color: #475569">Rondas a las 00:00, 02:30 y 05:00. El agente confirma desde su celular; solo vale si está dentro de la geocerca y con buena señal. A los {{cfgPulso}} minutos sin pulso suena la alarma. Los pulsos llegan desde la app Android del agente.</p>
+  <div style="overflow-x: auto">
+  <table style="min-width: 560px">
+    <thead><tr><th>Sede</th><th>Zona</th><th>Ronda 00:00</th><th>Ronda 02:30</th><th>Ronda 05:00</th></tr></thead>
+    <tbody>
+    <sc-for list="{{pulsos}}" as="u" hint-placeholder-count="8">
+    <tr>
+      <td style="font-weight: 600">{{u.nombre}}</td>
+      <td>{{u.zona}}</td>
+      <td><span class="chip" style="{{u.c1}}">{{u.r1}}</span></td>
+      <td><span class="chip" style="{{u.c2}}">{{u.r2}}</span></td>
+      <td><span class="chip" style="{{u.c3}}">{{u.r3}}</span></td>
+    </tr>
+    </sc-for>
+    </tbody>
+  </table>
+  </div>
+</section>
+</sc-if>
+
+<sc-if value="{{esBitacora}}" hint-placeholder-val="{{ false }}">
+<section class="caja">
+  <h2>Bitácora auditada</h2>
+  <p class="nota">Solo se agrega: nada se borra ni se edita. Anular crea un registro nuevo con el motivo y deja el original a la vista.</p>
+  <sc-if value="{{pEscribir}}" hint-placeholder-val="{{ true }}">
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end">
+    <label class="campo" style="flex: 1 1 320px">Nota manual
+      <input class="in" value="{{nota}}" onChange="{{setNota}}" maxlength="300">
+    </label>
+    <button class="b" onClick="{{agregarNota}}">Agregar nota</button>
+  </div>
+  </sc-if>
+  <div class="rollo">
+  <table style="min-width: 640px">
+    <thead><tr><th>N.º</th><th>Hora</th><th>Usuario</th><th>Sede</th><th>Acción</th><th>Detalle</th><th></th></tr></thead>
+    <tbody>
+    <sc-for list="{{registros}}" as="r" hint-placeholder-count="6">
+    <tr>
+      <td>{{r.n}}</td>
+      <td style="white-space: nowrap">{{r.hora}}</td>
+      <td>{{r.usuario}}</td>
+      <td>{{r.sede}}</td>
+      <td style="font-weight: 600">{{r.accion}}</td>
+      <td style="{{r.detCss}}">{{r.detalle}}
+        <sc-if value="{{r.anulado}}" hint-placeholder-val="{{ false }}"><span class="chip" style="margin-left: 6px; background: #fde2e8; color: #8a1030">{{r.anuladoTxt}}</span></sc-if>
+        <sc-if value="{{r.form}}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 8px">
+          <label class="campo" style="flex: 1 1 240px">Motivo de la anulación (mínimo 10 letras)
+            <input class="in" value="{{motivo}}" onChange="{{setMotivo}}" maxlength="500">
+          </label>
+          <button class="b" onClick="{{r.confirmar}}">Confirmar anulación</button>
+          <button class="b2" onClick="{{cancelar}}">Cancelar</button>
+        </div>
+        </sc-if>
+      </td>
+      <td><sc-if value="{{r.puedeAnular}}" hint-placeholder-val="{{ false }}"><button class="b2" onClick="{{r.anular}}">Anular</button></sc-if></td>
+    </tr>
+    </sc-for>
+    </tbody>
+  </table>
+  </div>
+</section>
+</sc-if>
+
+<sc-if value="{{esTareo}}" hint-placeholder-val="{{ false }}">
+<section class="caja">
+  <h2>Control de tareo · asistencia del mes</h2>
+  <p class="nota">Una fila por persona y una columna por cada día del mes. En un día trabajado se ve la hora de ingreso, la hora de salida y la sede. Feriado trabajado se paga doble, también al descansero que cubre ese día. La falta aparece sola cuando el agente tenía turno y no marcó ingreso. La exportación a Excel lleva siempre a todo el personal, con el mes completo.</p>
+  <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+    <label class="campo">Mes
+      <select class="in" value="{{mes}}" onChange="{{setMes}}">
+        <option value="nov">Noviembre 2026 (30 días, cerrado)</option>
+        <option value="dic">Diciembre 2026 (en curso)</option>
+      </select>
+    </label>
+    <label class="campo">Ver
+      <select class="in" value="{{asisSede}}" onChange="{{setAsisSede}}">
+        <option value="TODAS">Todo el personal</option>
+        <option value="DESC">Solo descanseros</option>
+        <sc-for list="{{sedesOpc}}" as="o" hint-placeholder-count="4"><option value="{{o.v}}">{{o.t}}</option></sc-for>
+      </select>
+    </label>
+    <span class="nota">{{asisNota}}</span>
+  </div>
+  <div class="rollo" style="max-height: 640px">
+  <table style="width: auto; min-width: 100%">
+    <thead><tr>
+      <th style="position: sticky; left: 0; background: #ffffff; z-index: 2; min-width: 190px">Apellidos y nombres</th><th>Sede</th><th>Turno</th>
+      <sc-for list="{{asisDias}}" as="n" hint-placeholder-count="30"><th style="min-width: 76px; text-align: center; {{n.css}}">{{n.t}}</th></sc-for>
+      <th>Trabajó</th><th>Desc.</th><th>Faltas</th><th>Perm.</th><th>D. méd.</th><th>Vac.</th><th>Fer. libre</th><th>Fer. trabajado (paga doble)</th><th>Doble turno</th>
+    </tr></thead>
+    <tbody>
+    <sc-for list="{{asistencia}}" as="f" hint-placeholder-count="4">
+    <tr>
+      <td style="position: sticky; left: 0; background: #ffffff; z-index: 1; font-weight: 600; white-space: nowrap">{{f.nombre}}</td>
+      <td style="white-space: nowrap">{{f.sede}}</td>
+      <td>{{f.turno}}</td>
+      <sc-for list="{{f.c}}" as="c" hint-placeholder-count="30">
+      <td style="padding: 3px"><button onClick="{{c.ir}}" disabled="{{c.fijo}}" aria-label="{{c.aria}}" style="min-height: 58px; width: 100%; padding: 2px 4px; border-radius: 6px; font-size: 11px; font-weight: 600; line-height: 1.3; white-space: pre-line; {{c.css}}">{{c.t}}</button></td>
+      </sc-for>
+      <sc-for list="{{f.tot}}" as="n" hint-placeholder-count="9"><td style="text-align: center; font-weight: 700">{{n.t}}</td></sc-for>
+    </tr>
+    </sc-for>
+    </tbody>
+  </table>
+  </div>
+  <span class="nota">Feriados nacionales marcados: 1 de noviembre; 8, 9 y 25 de diciembre. Los días futuros muestran lo programado. Para poner o quitar una falta en un día pasado, toca el día: requiere el permiso «Corregir la asistencia» y queda en bitácora.</span>
+</section>
+</sc-if>
+
+<sc-if value="{{esTareo}}" hint-placeholder-val="{{ false }}">
+<section class="caja">
+  <h2>Control de tareo · dobles turnos y horas extras</h2>
+  <p class="nota">Cada doble turno autorizado por el supervisor aparece aquí al instante, a nombre del agente que se quedó cubriendo. Máximo 12 horas extras por turno. Si el registro se anula en la bitácora, la fila queda marcada y deja de sumar para planilla.</p>
+  <div class="rollo">
+  <table style="min-width: 680px">
+    <thead><tr><th>Fecha</th><th>Turno cubierto</th><th>Sede</th><th>Agente que cubrió</th><th>Horas extras</th><th>Solicitó</th><th>Autorizó</th><th>Estado</th></tr></thead>
+    <tbody>
+    <sc-for list="{{tareo}}" as="h" hint-placeholder-count="4">
+    <tr>
+      <td style="white-space: nowrap">{{h.fecha}}</td>
+      <td>{{h.turno}}</td>
+      <td>{{h.sede}}</td>
+      <td style="font-weight: 600">{{h.agente}}</td>
+      <td>{{h.horas}} h</td>
+      <td>{{h.por}}</td>
+      <td>{{h.autorizo}}</td>
+      <td><span class="chip" style="{{h.css}}">{{h.estado}}</span></td>
+    </tr>
+    </sc-for>
+    </tbody>
+  </table>
+  </div>
+  <h2 style="font-size: 16px">Total de horas extras para planilla por agente (solo registros vigentes)</h2>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px">
+    <sc-for list="{{tareoTotales}}" as="x" hint-placeholder-count="3">
+    <span style="background: #f3f5f8; border: 1px solid #d5dbe5; border-radius: 8px; padding: 8px 12px; font-size: 14px"><strong>{{x.agente}}</strong>: {{x.horas}} h</span>
+    </sc-for>
+  </div>
+</section>
+</sc-if>
+
+<sc-if value="{{esTareo}}" hint-placeholder-val="{{ false }}">
+<section class="caja">
+  <h2>Control de tareo · cambios de sede</h2>
+  <p class="nota">Aquí queda cada cambio de sede: quién se movió, de dónde a dónde, qué día y a qué hora, el motivo, quién lo pidió y quién lo autorizó. La hora de llegada la pone el servidor cuando la app del agente reporta su ubicación en la nueva sede.</p>
+  <div class="rollo">
+  <table style="min-width: 1080px">
+    <thead><tr><th>Día del cambio</th><th>Registrado</th><th>Agente</th><th>Sale de</th><th>Va a</th><th>Turno</th><th>Motivo</th><th>Solicitó</th><th>Autorizó</th><th>Llegada</th><th>Estado</th><th></th></tr></thead>
+    <tbody>
+    <sc-for list="{{cambios}}" as="q" hint-placeholder-count="3">
+    <tr>
+      <td style="white-space: nowrap">{{q.fecha}}</td>
+      <td style="white-space: nowrap">{{q.hora}}</td>
+      <td style="font-weight: 600">{{q.agente}}</td>
+      <td>{{q.de}}</td>
+      <td style="font-weight: 600">{{q.a}}</td>
+      <td>{{q.turno}}</td>
+      <td>{{q.motivo}}</td>
+      <td>{{q.por}}</td>
+      <td>{{q.autorizo}}</td>
+      <td style="white-space: nowrap">{{q.llegada}}</td>
+      <td><span class="chip" style="{{q.css}}">{{q.estadoTxt}}</span></td>
+      <td><sc-if value="{{q.puedeAut}}" hint-placeholder-val="{{ false }}"><div style="display: flex; gap: 6px"><button class="b" onClick="{{q.autorizar}}">Autorizar</button><button class="b2" onClick="{{q.rechazar}}">Rechazar</button></div></sc-if></td>
+    </tr>
+    </sc-for>
+    </tbody>
+  </table>
+  </div>
+</section>
+</sc-if>
+
+<sc-if value="{{esOcurr}}" hint-placeholder-val="{{ false }}">
+<section class="caja">
+  <h2>Ocurrencias reportadas desde la app</h2>
+  <p class="nota">Lo que cada agente reporta desde su celular, con sus fotos. Nada se borra ni se edita: atender una ocurrencia agrega la respuesta de la base y queda en la bitácora, igual que cada vez que alguien abre las fotos. Las fotos se borran solas a los {{cfgOcuDias}} días. En este prototipo las fotos son recuadros de ejemplo.</p>
+  <sc-if value="{{sinOcurr}}" hint-placeholder-val="{{ false }}"><p class="nota">No hay ocurrencias en tus sedes.</p></sc-if>
+  <sc-if value="{{hayOcurr}}" hint-placeholder-val="{{ true }}">
+  <div class="rollo">
+  <table style="min-width: 720px">
+    <thead><tr><th>Hora</th><th>Sede</th><th>Agente</th><th>Qué pasó</th><th>Estado</th><th></th></tr></thead>
+    <tbody>
+    <sc-for list="{{ocurr}}" as="o" hint-placeholder-count="3">
+    <tr>
+      <td style="white-space: nowrap">{{o.hora}}</td>
+      <td style="font-weight: 600">{{o.sede}}</td>
+      <td>{{o.agente}}</td>
+      <td>{{o.t}}
+        <sc-if value="{{o.nota}}" hint-placeholder-val="{{ false }}"><div style="margin-top: 6px; font-size: 13px; color: #334155">{{o.nota}}</div></sc-if>
+        <sc-if value="{{o.abierta}}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px">
+          <sc-for list="{{o.fotos}}" as="h" hint-placeholder-count="2">
+          <div style="width: 150px; display: flex; flex-direction: column; gap: 4px">
+            <div role="img" aria-label="{{h.t}}" style="height: 104px; border-radius: 8px; border: 1px solid #94a3b8; background: repeating-linear-gradient(135deg, #e5e7eb 0 10px, #f3f5f8 10px 20px); display: flex; align-items: center; justify-content: center; font-weight: 700; color: #334155">{{h.t}}</div>
+            <span style="font-size: 11px; color: #475569">{{h.pie}}</span>
+          </div>
+          </sc-for>
+        </div>
+        </sc-if>
+        <sc-if value="{{o.form}}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 8px">
+          <label class="campo" style="flex: 1 1 240px">¿Qué se hizo?
+            <input class="in" value="{{ocurrNota}}" onChange="{{setOcurrNota}}" maxlength="300">
+          </label>
+          <button class="b" onClick="{{o.confirmar}}">Guardar como atendida</button>
+          <button class="b2" onClick="{{cancelar}}">Cancelar</button>
+        </div>
+        </sc-if>
+      </td>
+      <td><span class="chip" style="{{o.css}}">{{o.estadoTxt}}</span></td>
+      <td style="white-space: nowrap">
+        <sc-if value="{{o.fotosTxt}}" hint-placeholder-val="{{ true }}"><button class="b2" onClick="{{o.verFotos}}" aria-expanded="{{o.abierta}}">{{o.fotosTxt}}</button></sc-if>
+        <sc-if value="{{o.sinFotos}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: #475569">Sin fotos</span></sc-if>
+        <sc-if value="{{o.puedeAtender}}" hint-placeholder-val="{{ false }}"><button class="b" onClick="{{o.atender}}">Atender</button></sc-if>
+      </td>
+    </tr>
+    </sc-for>
+    </tbody>
+  </table>
+  </div>
+  </sc-if>
+</section>
+</sc-if>
+
+<sc-if value="{{esParte}}" hint-placeholder-val="{{ false }}">
+<section class="caja">
+  <h2>Parte diario</h2>
+  <p class="nota">Se arma solo con lo que pasó en el turno. Puedes copiarlo; el envío por WhatsApp o correo lo hará n8n más adelante.</p>
+  <div style="background: #f3f5f8; border: 1px solid #d5dbe5; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 6px; font-size: 14px">
+    <sc-for list="{{parte}}" as="l" hint-placeholder-count="8">
+    <span style="{{l.css}}">{{l.t}}</span>
+    </sc-for>
+  </div>
+  <div><button class="b" onClick="{{copiarParte}}">Copiar parte</button></div>
+</section>
+</sc-if>
+
+<sc-if value="{{esUsuarios}}" hint-placeholder-val="{{ false }}">
+<section class="caja">
+  <h2>Usuarios</h2>
+  <p class="nota">Solo el administrador crea y edita usuarios. Las contraseñas nunca se ven ni se guardan en la bitácora. Al crear un usuario o restablecer su clave, el sistema da una clave temporal que se muestra una sola vez y obliga a cambiarla al entrar.</p>
+  <sc-if value="{{clave}}" hint-placeholder-val="{{ false }}">
+  <div role="status" style="background: #fdf0d5; border: 1px solid #d9a441; border-radius: 8px; padding: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between">
+    <span style="font-size: 14px; color: #4a2c00">Clave temporal de <strong>{{clave.u}}</strong>: <strong style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; letter-spacing: 1px">{{clave.c}}</strong> · vence en {{cfgClave}} minutos · no se volverá a mostrar.</span>
+    <button class="b2" onClick="{{ocultarClave}}">Ya la anoté</button>
+  </div>
+  </sc-if>
+  <sc-if value="{{noFormU}}" hint-placeholder-val="{{ true }}"><div><button class="b" onClick="{{abrirCrear}}">Crear usuario</button></div></sc-if>
+  <sc-if value="{{formU}}" hint-placeholder-val="{{ false }}">
+  <div style="background: #f3f5f8; border-radius: 8px; padding: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+    <label class="campo" style="flex: 1 1 180px">Usuario (minúsculas, sin espacios)
+      <input class="in" value="{{nuUsuario}}" onChange="{{setNuUsuario}}" maxlength="40">
+    </label>
+    <label class="campo" style="flex: 1 1 220px">Nombre completo
+      <input class="in" value="{{nuNombre}}" onChange="{{setNuNombre}}" maxlength="120">
+    </label>
+    <label class="campo">Rol
+      <select class="in" value="{{nuRol}}" onChange="{{setNuRol}}">
+        <option value="OPERADOR">Operador</option>
+        <option value="SUPERVISOR">Supervisor</option>
+        <option value="ADMIN">Administrador</option>
+        <option value="PANTALLA">Pantalla (televisor)</option>
+      </select>
+    </label>
+    <sc-if value="{{nuEsSup}}" hint-placeholder-val="{{ false }}">
+    <label class="campo">Zona del supervisor
+      <select class="in" value="{{nuZona}}" onChange="{{setNuZona}}">
+        <option value="">Elige una zona</option>
+        <option value="N">Norte</option>
+        <option value="S">Sur</option>
+        <option value="E">Este</option>
+        <option value="C">Centro</option>
+      </select>
+    </label>
+    </sc-if>
+    <button class="b" onClick="{{crearUsuario}}">Crear y generar clave temporal</button>
+    <button class="b2" onClick="{{cancelar}}">Cancelar</button>
+  </div>
+  </sc-if>
+  <div class="rollo">
+  <table style="min-width: 720px">
+    <thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Zona</th><th>Estado</th><th>Acciones</th></tr></thead>
+    <tbody>
+    <sc-for list="{{usuarios}}" as="u" hint-placeholder-count="5">
+    <tr>
+      <td style="font-weight: 600">{{u.u}}</td>
+      <td>{{u.nombre}}</td>
+      <td>{{u.rol}}</td>
+      <td>{{u.zona}}</td>
+      <td><span class="chip" style="{{u.css}}">{{u.estado}}</span></td>
+      <td>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px">
+          <sc-if value="{{u.puedeBloquear}}" hint-placeholder-val="{{ true }}"><button class="b2" onClick="{{u.bloquear}}">Bloquear</button></sc-if>
+          <sc-if value="{{u.puedeReactivar}}" hint-placeholder-val="{{ false }}"><button class="b2" onClick="{{u.reactivar}}">Reactivar</button></sc-if>
+          <sc-if value="{{u.puedeClave}}" hint-placeholder-val="{{ true }}"><button class="b2" onClick="{{u.claveTemp}}">Clave temporal</button></sc-if>
+          <sc-if value="{{u.puedeRol}}" hint-placeholder-val="{{ true }}"><button class="b2" onClick="{{u.abrirRol}}">Editar</button></sc-if>
+          <sc-if value="{{u.puedeBaja}}" hint-placeholder-val="{{ true }}"><button class="b2" onClick="{{u.baja}}">Dar de baja</button></sc-if>
+          <sc-if value="{{u.formRol}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; flex: 1 1 100%; background: #f3f5f8; border-radius: 8px; padding: 10px">
+            <label class="campo" style="flex: 1 1 200px">Nombre completo
+              <input class="in" value="{{ruNombre}}" onChange="{{setRuNombre}}" maxlength="120">
+            </label>
+            <label class="campo">Rol
+              <select class="in" value="{{ruRol}}" onChange="{{setRuRol}}">
+                <option value="OPERADOR">Operador</option>
+                <option value="SUPERVISOR">Supervisor</option>
+                <option value="ADMIN">Administrador</option>
+                <option value="PANTALLA">Pantalla (televisor)</option>
+              </select>
+            </label>
+            <sc-if value="{{ruEsSup}}" hint-placeholder-val="{{ false }}">
+            <label class="campo">Zona que supervisa
+              <select class="in" value="{{ruZona}}" onChange="{{setRuZona}}">
+                <option value="">Elige una zona</option>
+                <option value="N">Norte</option>
+                <option value="S">Sur</option>
+                <option value="E">Este</option>
+                <option value="C">Centro</option>
+              </select>
+            </label>
+            </sc-if>
+            <button class="b" onClick="{{u.guardarRol}}">Guardar cambios</button>
+            <button class="b2" onClick="{{cancelar}}">Cancelar</button>
+          </div>
+          </sc-if>
+          <sc-if value="{{u.nota}}" hint-placeholder-val="{{ false }}"><span class="nota">{{u.nota}}</span></sc-if>
+        </div>
+      </td>
+    </tr>
+    </sc-for>
+    </tbody>
+  </table>
+  </div>
+</section>
+</sc-if>
+
+<sc-if value="{{esConfig}}" hint-placeholder-val="{{ false }}">
+<section class="caja">
+  <h2>Configuración</h2>
+  <p class="nota">Cada valor tiene un mínimo y un máximo que el servidor hace respetar. Todo cambio queda en la bitácora. Los horarios de turno (07:00 y 19:00) y las rondas de pulso (00:00, 02:30, 05:00) son fijos.</p>
+  <div class="rollo">
+  <table style="min-width: 640px">
+    <thead><tr><th>Parámetro</th><th>Valor actual</th><th>Permitido</th><th>Nuevo valor</th><th></th></tr></thead>
+    <tbody>
+    <sc-for list="{{config}}" as="c" hint-placeholder-count="6">
+    <tr>
+      <td style="font-weight: 600">{{c.label}}</td>
+      <td style="white-space: nowrap">{{c.valor}} {{c.u}}</td>
+      <td style="white-space: nowrap">{{c.min}} a {{c.max}}</td>
+      <td><input class="in" type="number" aria-label="{{c.aria}}" min="{{c.min}}" max="{{c.max}}" value="{{c.txt}}" onChange="{{c.set}}" style="width: 110px"></td>
+      <td><button class="b2" onClick="{{c.guardar}}">Guardar</button></td>
+    </tr>
+    </sc-for>
+    </tbody>
+  </table>
+  </div>
+</section>
+</sc-if>
+
+<sc-if value="{{esPermisos}}" hint-placeholder-val="{{ false }}">
+<section class="caja">
+  <h2>Matriz de permisos</h2>
+  <p class="nota">Marca qué puede hacer cada rol. Límites fijos: el ADMIN siempre puede todo, el SUPERVISOR solo actúa en su zona, PANTALLA solo ve el televisor y el AGENTE solo usa la app Android. Para probar el efecto, cambia de rol en Tweaks.</p>
+  <div class="rollo">
+  <table style="min-width: 620px">
+    <thead><tr><th>Permiso</th><th>ADMIN</th><th>OPERADOR</th><th>SUPERVISOR (su zona)</th><th>PANTALLA</th></tr></thead>
+    <tbody>
+    <sc-for list="{{matriz}}" as="m" hint-placeholder-count="8">
+    <tr>
+      <td style="font-weight: 600">{{m.label}}</td>
+      <td>Siempre</td>
+      <td><label style="display: inline-flex; align-items: center; gap: 8px; min-height: 40px"><input type="checkbox" checked="{{m.op}}" onChange="{{m.togOp}}" style="width: 20px; height: 20px"> {{m.opTxt}}</label></td>
+      <td><label style="display: inline-flex; align-items: center; gap: 8px; min-height: 40px"><input type="checkbox" checked="{{m.sup}}" onChange="{{m.togSup}}" style="width: 20px; height: 20px"> {{m.supTxt}}</label></td>
+      <td>{{m.tv}}</td>
+    </tr>
+    </sc-for>
+    </tbody>
+  </table>
+  </div>
+</section>
+</sc-if>
+
+<sc-if value="{{esProg}}" hint-placeholder-val="{{ false }}">
+<section class="caja">
+  <h2>Programación semanal · 30/11 al 06/12</h2>
+  <p class="nota">La base ve la programación de todo el personal. El agente ve la suya en su app.</p>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px">
+    <sc-for list="{{progVistas}}" as="t" hint-placeholder-count="2">
+    <button onClick="{{t.ir}}" aria-pressed="{{t.activa}}" style="min-height: 44px; padding: 0 16px; border-radius: 8px; font-weight: 600; font-size: 14px; {{t.css}}">{{t.label}}</button>
+    </sc-for>
+  </div>
+
+  <sc-if value="{{progPorSede}}" hint-placeholder-val="{{ true }}">
+  <div style="display: flex; flex-direction: column; gap: 12px">
+  <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+    <label class="campo">Sede
+      <select class="in" value="{{progSede}}" onChange="{{setProgSede}}">
+        <sc-for list="{{sedesOpc}}" as="o" hint-placeholder-count="4"><option value="{{o.v}}">{{o.t}}</option></sc-for>
+      </select>
+    </label>
+    <span class="nota">Toca un día para cambiarlo. D = diurno (07:00 a 19:00) · N = nocturno (19:00 a 07:00) · en ámbar: cambio de sede · en gris: no trabaja (descanso, permiso, descanso médico, vacaciones o feriado libre) · en azul oscuro: feriado trabajado, con paga doble.</span>
+  </div>
+  <sc-if value="{{progForm}}" hint-placeholder-val="{{ false }}">
+  <div style="background: #f3f5f8; border-radius: 8px; padding: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+    <strong style="flex: 1 1 100%; font-size: 14px">{{progTitulo}}</strong>
+    <label class="campo">Ese día tendrá
+      <select class="in" value="{{progTurno}}" onChange="{{setProgTurno}}">
+        <option value="D">Turno diurno</option>
+        <option value="N">Turno nocturno</option>
+        <option value="X">Descanso</option>
+        <option value="C">Cambio de sede</option>
+        <option value="P">Permiso</option>
+        <option value="M">Descanso médico</option>
+        <option value="V">Vacaciones</option>
+        <option value="F">Feriado libre (no trabaja)</option>
+        <option value="H">Feriado trabajado (paga doble)</option>
+      </select>
+    </label>
+    <sc-if value="{{progEsCambio}}" hint-placeholder-val="{{ false }}">
+    <label class="campo">Turno en la otra sede
+      <select class="in" value="{{progSub}}" onChange="{{setProgSub}}">
+        <option value="D">Diurno</option>
+        <option value="N">Nocturno</option>
+      </select>
+    </label>
+    </sc-if>
+    <sc-if value="{{progEsCambio}}" hint-placeholder-val="{{ false }}">
+    <label class="campo">Sede a la que va
+      <select class="in" value="{{progLugar}}" onChange="{{setProgLugar}}">
+        <sc-for list="{{sedesTodas}}" as="o" hint-placeholder-count="4"><option value="{{o.v}}">{{o.t}}</option></sc-for>
+      </select>
+    </label>
+    </sc-if>
+    <sc-if value="{{progEsCambio}}" hint-placeholder-val="{{ false }}">
+    <label class="campo" style="flex: 1 1 260px">Motivo breve del cambio (mínimo 10 letras)
+      <input class="in" value="{{motivo}}" onChange="{{setMotivo}}" maxlength="300">
+    </label>
+    </sc-if>
+    <button class="b" onClick="{{guardarProg}}">Guardar</button>
+    <button class="b2" onClick="{{cancelar}}">Cancelar</button>
+    <sc-if value="{{progEsCambio}}" hint-placeholder-val="{{ false }}"><span class="nota" style="flex: 1 1 100%">{{progAvisoCambio}}</span></sc-if>
+  </div>
+  </sc-if>
+  <div class="rollo">
+  <table style="min-width: 860px">
+    <thead><tr><th>Agente</th><th>Lun 30</th><th>Mar 01</th><th>Mié 02</th><th>Jue 03</th><th>Vie 04 (hoy)</th><th>Sáb 05</th><th>Dom 06</th></tr></thead>
+    <tbody>
+    <sc-for list="{{progFilas}}" as="f" hint-placeholder-count="4">
+    <tr>
+      <td style="font-weight: 600; white-space: nowrap">{{f.nombre}}</td>
+      <sc-for list="{{f.c}}" as="c" hint-placeholder-count="7">
+      <td style="padding: 4px"><button onClick="{{c.ir}}" disabled="{{c.fijo}}" aria-label="{{c.aria}}" style="min-height: 44px; width: 100%; padding: 2px 6px; border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 1.25; {{c.css}}">{{c.t}}</button></td>
+      </sc-for>
+    </tr>
+    </sc-for>
+    </tbody>
+  </table>
+  </div>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{progDesc}}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; flex-direction: column; gap: 14px">
+  <div style="background: #e8f0fe; border: 1px solid #9db7ee; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #12305f">
+    <strong>Cómo se programa a los descanseros, en 3 pasos</strong>
+    <span>1. Elige el día. Verás a los agentes que no trabajan ese día (descanso, permiso, descanso médico, vacaciones o feriado): son los puestos que quedan libres.</span>
+    <span>2. En cada puesto libre, elige al descansero que lo cubre. Solo salen los que están disponibles ese día.</span>
+    <span>3. Abajo ves la semana de cada descansero, para que nadie quede sin día libre ni con dos puestos el mismo día. Si cubre un puesto en feriado, se le paga doble.</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px">
+    <sc-for list="{{descDias}}" as="t" hint-placeholder-count="7">
+    <button onClick="{{t.ir}}" aria-pressed="{{t.activa}}" style="min-height: 56px; padding: 6px 12px; border-radius: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; {{t.css}}"><strong style="font-size: 14px">{{t.label}}</strong><span style="font-size: 12px">{{t.nota}}</span></button>
+    </sc-for>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+    <strong style="font-size: 15px">{{descTitulo}}</strong>
+    <sc-if value="{{pEditProg}}" hint-placeholder-val="{{ true }}"><button class="b2" onClick="{{descAuto}}">Repartir a los disponibles automáticamente</button></sc-if>
+  </div>
+  <div class="rollo" style="max-height: 460px">
+  <table style="min-width: 720px">
+    <thead><tr><th>Agente que no trabaja ese día</th><th>Puesto que queda libre</th><th>Turno</th><th>¿Quién lo cubre?</th><th></th></tr></thead>
+    <tbody>
+    <sc-for list="{{descLista}}" as="w" hint-placeholder-count="6">
+    <tr>
+      <td style="font-weight: 600">{{w.titular}}</td>
+      <td>{{w.sede}}</td>
+      <td>{{w.turno}}</td>
+      <td><span class="chip" style="{{w.css}}">{{w.cubreTxt}}</span></td>
+      <td>
+        <sc-if value="{{w.puedeAsignar}}" hint-placeholder-val="{{ true }}">
+        <select class="in" aria-label="{{w.aria}}" value="" onChange="{{w.asignar}}" style="min-width: 200px">
+          <option value="">Elegir descansero…</option>
+          <sc-for list="{{w.opciones}}" as="o" hint-placeholder-count="3"><option value="{{o.v}}">{{o.t}}</option></sc-for>
+        </select>
+        </sc-if>
+        <sc-if value="{{w.puedeQuitar}}" hint-placeholder-val="{{ false }}"><button class="b2" onClick="{{w.quitar}}">Quitar</button></sc-if>
+        <sc-if value="{{w.sinGente}}" hint-placeholder-val="{{ false }}"><span class="nota">No queda ningún descansero disponible este día.</span></sc-if>
+      </td>
+    </tr>
+    </sc-for>
+    </tbody>
+  </table>
+  </div>
+  <strong style="font-size: 15px">La semana de cada descansero</strong>
+  <div class="rollo">
+  <table style="min-width: 900px">
+    <thead><tr><th>Descansero</th><th>Lun 30</th><th>Mar 01</th><th>Mié 02</th><th>Jue 03</th><th>Vie 04 (hoy)</th><th>Sáb 05</th><th>Dom 06</th></tr></thead>
+    <tbody>
+    <sc-for list="{{descSemana}}" as="f" hint-placeholder-count="5">
+    <tr>
+      <td style="font-weight: 600; white-space: nowrap">{{f.nombre}}</td>
+      <sc-for list="{{f.c}}" as="c" hint-placeholder-count="7">
+      <td style="padding: 4px"><div style="min-height: 44px; box-sizing: border-box; padding: 4px 6px; border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 1.25; display: flex; align-items: center; {{c.css}}">{{c.t}}</div></td>
+      </sc-for>
+    </tr>
+    </sc-for>
+    </tbody>
+  </table>
+  </div>
+  </div>
+  </sc-if>
+</section>
+</sc-if>
+
+<sc-if value="{{esPersonal}}" hint-placeholder-val="{{ false }}">
+<section class="caja">
+  <h2>Personal · agentes de vigilancia</h2>
+  <p class="nota">Solo el administrador agrega, edita y da de baja al personal. Dar de baja no borra a la persona: conserva su historial y la quita de la programación. Un descansero no tiene sede fija: cubre los descansos en todas las sedes.</p>
+  <div style="background: #f3f5f8; border-radius: 8px; padding: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+    <strong style="flex: 1 1 100%; font-size: 14px">{{npTitulo}}</strong>
+    <label class="campo">DNI (8 dígitos)<input class="in" value="{{npDni}}" onChange="{{setNpDni}}" disabled="{{npEditando}}" maxlength="8" inputmode="numeric" style="width: 130px"></label>
+    <label class="campo" style="flex: 1 1 200px">Nombres y apellidos<input class="in" value="{{npNombre}}" onChange="{{setNpNombre}}" maxlength="120"></label>
+    <label class="campo">Celular (9 dígitos)<input class="in" value="{{npCel}}" onChange="{{setNpCel}}" maxlength="9" inputmode="numeric" style="width: 140px"></label>
+    <label class="campo">Tipo
+      <select class="in" value="{{npTipo}}" onChange="{{setNpTipo}}">
+        <option value="TITULAR">Titular de un puesto</option>
+        <option value="DESCANSERO">Descansero</option>
+      </select>
+    </label>
+    <sc-if value="{{npEsTitular}}" hint-placeholder-val="{{ true }}">
+    <label class="campo">Sede asignada
+      <select class="in" value="{{npSede}}" onChange="{{setNpSede}}">
+        <sc-for list="{{sedesTodas}}" as="o" hint-placeholder-count="4"><option value="{{o.v}}">{{o.t}}</option></sc-for>
+      </select>
+    </label>
+    </sc-if>
+    <sc-if value="{{npEsTitular}}" hint-placeholder-val="{{ true }}">
+    <label class="campo">Turno
+      <select class="in" value="{{npTurno}}" onChange="{{setNpTurno}}">
+        <option value="Diurno">Diurno</option>
+        <option value="Nocturno">Nocturno</option>
+      </select>
+    </label>
+    </sc-if>
+    <button class="b" onClick="{{agregarPersonal}}">{{npBoton}}</button>
+    <sc-if value="{{npEditando}}" hint-placeholder-val="{{ false }}"><button class="b2" onClick="{{npCancelar}}">Cancelar</button></sc-if>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+    <label class="campo">Ver
+      <select class="in" value="{{perZona}}" onChange="{{setPerZona}}">
+        <option value="D">Descanseros</option>
+        <option value="N">Titulares · Zona Norte</option>
+        <option value="S">Titulares · Zona Sur</option>
+        <option value="E">Titulares · Zona Este</option>
+        <option value="C">Titulares · Zona Centro</option>
+      </select>
+    </label>
+    <span class="nota">{{perResumen}}</span>
+  </div>
+  <div class="rollo" style="max-height: 520px">
+  <table style="min-width: 860px">
+    <thead><tr><th>DNI</th><th>Nombre</th><th>Celular</th><th>Tipo</th><th>Sede</th><th>Turno</th><th>Estado</th><th></th></tr></thead>
+    <tbody>
+    <sc-for list="{{personal}}" as="a" hint-placeholder-count="6">
+    <tr>
+      <td>{{a.dni}}</td>
+      <td style="font-weight: 600">{{a.nombre}}</td>
+      <td>{{a.cel}}</td>
+      <td>{{a.tipo}}</td>
+      <td>{{a.sede}}</td>
+      <td>{{a.turno}}</td>
+      <td><span class="chip" style="{{a.css}}">{{a.estado}}</span></td>
+      <td><sc-if value="{{a.activo}}" hint-placeholder-val="{{ true }}"><div style="display: flex; gap: 6px"><button class="b2" onClick="{{a.editar}}">Editar</button><button class="b2" onClick="{{a.baja}}">Dar de baja</button></div></sc-if></td>
+    </tr>
+    </sc-for>
+    </tbody>
+  </table>
+  </div>
+</section>
+</sc-if>
+
+<sc-if value="{{esDatos}}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{pImportar}}" hint-placeholder-val="{{ true }}">
+<section class="caja">
+  <h2>Importar desde Excel</h2>
+  <p class="nota">Solo archivos .xlsx de hasta 2 MB y 500 filas. Primero se muestra una vista previa: las filas con error no entran y nada se guarda hasta que confirmes. En este prototipo se usa un archivo de ejemplo.</p>
+  <sc-if value="{{impCerrada}}" hint-placeholder-val="{{ true }}"><div><button class="b" onClick="{{abrirImp}}">Cargar archivo de ejemplo: agentes_diciembre.xlsx</button></div></sc-if>
+  <sc-if value="{{impAbierta}}" hint-placeholder-val="{{ false }}">
+  <div class="rollo">
+  <table style="min-width: 640px">
+    <thead><tr><th>Fila</th><th>DNI</th><th>Nombres</th><th>Apellidos</th><th>Celular</th><th>Zona</th><th>Resultado</th></tr></thead>
+    <tbody>
+    <sc-for list="{{impFilas}}" as="f" hint-placeholder-count="5">
+    <tr><td>{{f.n}}</td><td>{{f.dni}}</td><td>{{f.nom}}</td><td>{{f.ape}}</td><td>{{f.cel}}</td><td>{{f.zona}}</td><td><span class="chip" style="{{f.css}}">{{f.res}}</span></td></tr>
+    </sc-for>
+    </tbody>
+  </table>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+    <button class="b" onClick="{{confirmarImp}}">Confirmar: importar las 4 filas válidas</button>
+    <button class="b2" onClick="{{descartarImp}}">Descartar</button>
+    <span class="nota">2 filas con error no entrarán.</span>
+  </div>
+  </sc-if>
+  <sc-for list="{{imports}}" as="i" hint-placeholder-count="1">
+  <span style="font-size: 14px">{{i.t}}</span>
+  </sc-for>
+</section>
+</sc-if>
+<sc-if value="{{pExportar}}" hint-placeholder-val="{{ true }}">
+<section class="caja">
+  <h2>Exportar</h2>
+  <p class="nota">El archivo lo arma el servidor según tu rol: nunca incluye contraseñas, y un texto que empiece con = + - @ se escribe como texto para que Excel no lo ejecute. Cada exportación queda en la bitácora.</p>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px">
+    <sc-for list="{{expBotones}}" as="e" hint-placeholder-count="4">
+    <button class="b2" onClick="{{e.ir}}">{{e.label}}</button>
+    </sc-for>
+  </div>
+  <sc-if value="{{expVer}}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <strong style="font-size: 14px">{{exp.titulo}} · {{exp.total}} filas · archivo {{exp.archivo}}</strong>
+    <div class="rollo" style="max-height: 320px">
+    <table style="min-width: 560px">
+      <thead><tr><sc-for list="{{exp.cols}}" as="c" hint-placeholder-count="4"><th>{{c.t}}</th></sc-for></tr></thead>
+      <tbody>
+      <sc-for list="{{exp.filas}}" as="f" hint-placeholder-count="4">
+      <tr><sc-for list="{{f.c}}" as="c" hint-placeholder-count="4"><td>{{c.t}}</td></sc-for></tr>
+      </sc-for>
+      </tbody>
+    </table>
+    </div>
+    <span class="nota">Vista previa del archivo. En el sistema real, este botón descarga el Excel (.xlsx) con estas mismas filas y columnas.</span>
+  </div>
+  </sc-if>
+</section>
+</sc-if>
+</sc-if>
+
+</div>
+
+<sc-if value="{{verDetalle}}" hint-placeholder-val="{{ true }}">
+<aside aria-label="Detalle de la sede" style="flex: 1 1 380px; min-width: 0; background: #ffffff; border: 1px solid #d5dbe5; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+  <div style="display: flex; flex-direction: column; gap: 4px">
+    <h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px">{{d.codigo}} · {{d.nombre}}</h2>
+    <span style="font-size: 13px; color: #475569">Zona {{d.zona}} · Geocerca de {{d.radio}} m · Retenes disponibles en la zona: {{d.retenes}}</span>
+  </div>
+
+  <sc-if value="{{pGeocerca}}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; background: #f3f5f8; border-radius: 8px; padding: 10px">
+    <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Radio de la geocerca (40 a 300 m)
+      <input class="in" type="number" min="40" max="300" value="{{radioTxt}}" onChange="{{setRadio}}" style="width: 140px">
+    </label>
+    <button class="b2" onClick="{{guardarRadio}}">Guardar radio</button>
+    <span style="font-size: 12px; color: #475569; flex: 1 1 100%">El cambio queda en el historial y en la bitácora. La distancia siempre la calcula el servidor.</span>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{msg}}" hint-placeholder-val="{{ false }}"><div role="status" style="background: #e8f0fe; border: 1px solid #9db7ee; color: #12305f; border-radius: 8px; padding: 8px 12px; font-size: 14px; font-weight: 500">{{msg}}</div></sc-if>
+  <sc-for list="{{d.puestos}}" as="p" hint-placeholder-count="3">
+  <div style="border: 1px solid #d5dbe5; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between">
+      <strong style="font-size: 15px">{{p.agente}}</strong>
+      <span class="chip" style="{{p.estadoCss}}">{{p.estado}}</span>
+    </div>
+    <span style="font-size: 13px; color: #334155">GPS: <strong>{{p.gps}}</strong> · {{p.lectura}}</span>
+    <sc-if value="{{p.equipos}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: #334155">Relevo de equipos (marcado en la app): <strong>{{p.equipos}}</strong></span></sc-if>
+    <sc-if value="{{p.aviso}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: #7a3e00; background: #fdf0d5; border-radius: 6px; padding: 6px 8px">{{p.aviso}}</span></sc-if>
+    <sc-if value="{{p.acciones}}" hint-placeholder-val="{{ true }}">
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <sc-if value="{{p.puedeValidar}}" hint-placeholder-val="{{ true }}"><button class="b" onClick="{{p.validar}}">Validar relevo</button></sc-if>
+      <sc-if value="{{p.puedeExcepcion}}" hint-placeholder-val="{{ false }}"><button class="b" onClick="{{p.abrirExc}}">Autorizar excepción</button></sc-if>
+      <sc-if value="{{p.puedePedir}}" hint-placeholder-val="{{ false }}"><button class="b" onClick="{{p.pedir}}">Pedir nueva lectura</button></sc-if>
+      <sc-if value="{{p.puedeDoble}}" hint-placeholder-val="{{ true }}"><button class="b2" onClick="{{p.abrirDoble}}">Solicitar doble turno</button></sc-if>
+      <sc-if value="{{p.puedeApoyo}}" hint-placeholder-val="{{ true }}"><button class="b2" onClick="{{p.abrirApoyo}}">Cambio de sede en apoyo</button></sc-if>
+      <sc-if value="{{p.puedeReten}}" hint-placeholder-val="{{ true }}"><button class="b2" onClick="{{p.reten}}">Despachar retén</button></sc-if>
+    </div>
+    </sc-if>
+    <sc-if value="{{p.espera}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: #334155; background: #f3f5f8; border-radius: 6px; padding: 6px 8px">{{p.espera}}</span></sc-if>
+    <sc-if value="{{p.puedeAutorizar}}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <button class="b" onClick="{{p.autorizar}}">Autorizar doble turno</button>
+      <button class="b2" onClick="{{p.rechazar}}">Rechazar</button>
+    </div>
+    </sc-if>
+    <sc-if value="{{p.puedeAutApoyo}}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <button class="b" onClick="{{p.autorizarApoyo}}">Autorizar cambio de sede</button>
+      <button class="b2" onClick="{{p.rechazarApoyo}}">Rechazar</button>
+    </div>
+    </sc-if>
+    <sc-if value="{{p.puedeLlegada}}" hint-placeholder-val="{{ false }}"><div><button class="b" onClick="{{p.llegada}}">La app reportó su llegada</button></div></sc-if>
+    <sc-if value="{{p.formApoyo}}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-direction: column; gap: 8px; background: #f3f5f8; border-radius: 8px; padding: 10px">
+      <label class="campo">Agente que cambia de sede ({{reglaApoyo}})
+        <select class="in" value="{{apoyoSel}}" onChange="{{setApoyo}}">
+          <option value="">Elige un agente</option>
+          <sc-for list="{{p.apoyos}}" as="o" hint-placeholder-count="3"><option value="{{o.v}}">{{o.t}}</option></sc-for>
+        </select>
+      </label>
+      <label class="campo">Motivo breve del cambio de sede (mínimo 10 letras)
+        <input class="in" value="{{motivo}}" onChange="{{setMotivo}}" maxlength="300">
+      </label>
+      <span class="nota">El administrador debe autorizarlo. Luego el agente recibe el aviso en su app y su llegada la confirma el servidor con su ubicación real.</span>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <button class="b" onClick="{{p.confirmarApoyo}}">Solicitar cambio de sede</button>
+        <button class="b2" onClick="{{cancelar}}">Cancelar</button>
+      </div>
+    </div>
+    </sc-if>
+    <sc-if value="{{p.formExc}}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-direction: column; gap: 8px; background: #f3f5f8; border-radius: 8px; padding: 10px">
+      <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Motivo escrito de la excepción (mínimo 10 letras)
+        <input class="in" value="{{motivo}}" onChange="{{setMotivo}}" maxlength="500">
+      </label>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <button class="b" onClick="{{p.confirmarExc}}">Validar con excepción</button>
+        <button class="b2" onClick="{{cancelar}}">Cancelar</button>
+      </div>
+    </div>
+    </sc-if>
+    <sc-if value="{{p.formDoble}}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-direction: column; gap: 8px; background: #f3f5f8; border-radius: 8px; padding: 10px">
+      <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Horas extras de {{p.saliente}} (agente saliente del turno nocturno), de 1 a 12. Pasan al control de tareo.
+        <input class="in" type="number" min="1" max="12" value="{{horas}}" onChange="{{setHoras}}" style="width: 120px">
+      </label>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <button class="b" onClick="{{p.confirmarDoble}}">Enviar al supervisor para autorizar</button>
+        <button class="b2" onClick="{{cancelar}}">Cancelar</button>
+      </div>
+    </div>
+    </sc-if>
+  </div>
+  </sc-for>
+  <sc-if value="{{soloLectura}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: #475569">Tu rol solo consulta: no tiene botones de acción en los relevos.</span></sc-if>
+</aside>
+</sc-if>
+
+</div>
+</main>
+</div>
+</sc-if>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"rol":{"editor":"enum","options":["ADMIN","OPERADOR","SUPERVISOR (Zona Norte)","PANTALLA (televisor)"],"default":"ADMIN","section":"Probar el sistema"},"fase":{"editor":"enum","options":["Fase 1 · 07:05","Fase 2 · 07:14","Fase 3 · 07:25"],"default":"Fase 1 · 07:05","section":"Probar el sistema"},"$preview":{"width":1360,"height":2100}}'>
+class Component extends DCLogic {
+  seed() {
+    const raw = 'S01|ATE|E|-12.0265|-76.9182|3;S02|CAMANA|C|-12.0478|-77.0365|2;S03|SDJ-EXPRES|C|-12.0532|-77.0321|2;S04|CHORRILLOS|S|-12.1764|-77.0145|3;S05|COMAS|N|-11.9442|-77.0528|4;S06|LINCE|C|-12.0835|-77.0348|2;S07|LOS OLIVOS|N|-11.9912|-77.0715|2;S08|PUENTE PIEDRA|N|-11.8668|-77.0769|4;S09|METRO UNI|N|-12.0175|-77.0502|3;S10|SURQUILLO|S|-12.1118|-77.0195|2;S11|SURQUILLO ANEXO|S|-12.1154|-77.0142|2;S12|VILLA EL SALVADOR|S|-12.2134|-76.9378|4;S13|CM SINCHI ROCA|N|-11.9348|-77.0589|2;S14|MIRONES|C|-12.0462|-77.0724|2;S15|LA VICTORIA|C|-12.0652|-77.0186|3;S16|MAGDALENA DEL MAR|C|-12.0915|-77.0698|2;S17|PUNTA HERMOSA|S|-12.3324|-76.8245|2;S18|FLOR DE AMANCAES|N|-12.0128|-77.0315|1;S19|F. DE AMANCAES AMBULANCIA|N|-12.0141|-77.0298|1;S20|SAN JUAN DE LURIGANCHO|E|-11.9845|-77.0062|3;S21|SJL ARCHIVO|E|-12.0021|-77.0085|1;S22|SAN ISIDRO - A. PEZET|C|-12.0998|-77.0512|1;S23|SAN ISIDRO - C. CONCHA|C|-12.1045|-77.0468|1;S24|SAN MIGUEL - ALMACEN|C|-12.0768|-77.0912|1;S25|VILLA MARIA DEL TRIUNFO|S|-12.1628|-76.9412|3;S26|CARABAYLLO|N|-11.8895|-77.0342|2;S27|EL NAZARENO - SJM|S|-12.1542|-76.9715|2;S28|PUEBLO LIBRE|C|-12.0754|-77.0628|1;S29|SANTA EULALIA|E|-11.9012|-76.6654|2;S30|MANCHAY I|S|-12.1285|-76.8642|2;S31|MANCHAY II|S|-12.1352|-76.8589|2;S32|SECT BARRIOS ALTOS|C|-12.0518|-77.0152|3';
+    const NOM = ['Ana', 'Luis', 'Carmen', 'Jorge', 'Rosa', 'Pedro', 'Julia', 'Marco', 'Elsa', 'Raúl'];
+    const APE = ['Quispe', 'Flores', 'Mamani', 'Rojas', 'Huamán', 'Torres', 'Díaz', 'Chávez', 'Ramos', 'Vargas', 'Castro'];
+    const especial = { 'S05-2': { dist: 95.4 }, 'S12-1': { sin: true }, 'S29-0': { sin: true }, 'S08-3': { dist: 22.0 }, 'S15-1': { dist: 310.0 }, 'S02-0': { dist: 30.0, prec: 85 } };
+    const sedes = [], puestos = [], radios = {}, personal = [];
+    let k = 0;
+    raw.split(';').forEach((linea) => {
+      const c = linea.split('|');
+      sedes.push({ codigo: c[0], nombre: c[1], z: c[2], lat: Number(c[3]), lon: Number(c[4]), lat0: Number(c[3]), lon0: Number(c[4]), n: Number(c[5]) });
+      radios[c[0]] = 80;
+      for (let i = 0; i < Number(c[5]); i++) {
+        const e = especial[c[0] + '-' + i];
+        puestos.push({ id: c[0] + '-' + i, sede: c[0], agente: NOM[k % 10] + ' ' + APE[k % 11], saliente: NOM[(k + 4) % 10] + ' ' + APE[(k + 6) % 11], dist: e && e.dist ? e.dist : 6 + ((k * 7) % 55), prec: e && e.prec ? e.prec : 6 + (k % 9), sin: !!(e && e.sin), estado: e ? 'PENDIENTE' : 'VALIDADO' });
+        const pp = puestos[puestos.length - 1];
+        personal.push({ dni: String(40000000 + k * 137), nombre: pp.agente, cel: '9' + String(10000000 + k * 91357).slice(0, 8), z: c[2], sede: c[0], turno: 'Diurno', tipo: 'TITULAR', estado: 'ACTIVO', k: k });
+        personal.push({ dni: String(45000000 + k * 137), nombre: pp.saliente, cel: '9' + String(50000000 + k * 71993).slice(0, 8), z: c[2], sede: c[0], turno: 'Nocturno', tipo: 'TITULAR', estado: 'ACTIVO', k: k + 3 });
+        k++;
+      }
+    });
+    const todos = ['APOYO_SOLICITAR', 'PROG_VER', 'PROG_EDITAR', 'RELEVO_VALIDAR', 'RELEVO_EXCEPCION', 'CONTINGENCIA', 'RETEN_DESPACHAR', 'ALERTA_SILENCIAR', 'BITACORA_ESCRIBIR', 'TAREO_VER', 'PARTE_VER', 'EXPORTAR', 'TV_VER', 'OCURR_VER', 'OCURR_ATENDER'];
+    const marca = (lista) => lista.reduce((o, p) => { o[p] = true; return o; }, {});
+    ['Bruno Lazo', 'Celia Mora', 'Darío Pinto', 'Eva Solís', 'Fabio Cruz', 'Gina Paredes', 'Héctor Vilca', 'Irma Zapata', 'Joel Medina', 'Karla Núñez'].forEach((n, i) => personal.push({ dni: String(48000000 + i * 211), nombre: n, cel: '9' + String(70000000 + i * 60731).slice(0, 8), z: '', sede: '', turno: 'Rotativo', tipo: 'DESCANSERO', estado: 'ACTIVO', k: i }));
+    return {
+      ok: true, tab: 'sedes', sel: 'S05', sedes: sedes, puestos: puestos, radios: radios,
+      retenes: { N: ['Iván Salas', 'Nora Vidal'], S: ['Elena Poma'], C: ['Hugo Paz', 'Sara León'], E: [] },
+      log: [{ n: 1, hora: '06:50:02', usuario: 'SISTEMA', sede: '', accion: 'VENTANA_ABIERTA', detalle: 'Se abrió la ventana de relevo del turno diurno.' }],
+      matriz: { OPERADOR: marca(todos), SUPERVISOR: marca(['APOYO_SOLICITAR', 'DOBLE_AUTORIZAR', 'PROG_VER', 'TAREO_VER', 'PARTE_VER', 'EXPORTAR', 'OCURR_VER']) },
+      usuarios: [['admin.cecom', 'Administrador CECOM', 'ADMIN', ''], ['operador1', 'Marta Ríos', 'OPERADOR', ''], ['operador2', 'Diego Luna', 'OPERADOR', ''], ['sup.norte', 'Óscar Peña', 'SUPERVISOR', 'N'], ['sup.sur', 'Lucía Vera', 'SUPERVISOR', 'S'], ['sup.este', 'Tomás Gil', 'SUPERVISOR', 'E'], ['sup.centro', 'Inés Soto', 'SUPERVISOR', 'C'], ['tv.sala', 'Televisor de la sala CECOM', 'PANTALLA', '']].map((u) => ({ u: u[0], nombre: u[1], rol: u[2], z: u[3], estado: 'ACTIVO' })),
+      config: [['geocerca.radio', 'Radio por defecto de una geocerca nueva', 80, 40, 300, 'm'], ['gps.precision', 'Precisión máxima del GPS para validar (lecturas peores no valen)', 50, 5, 500, 'm'], ['gps.transito', '«En tránsito» hasta este múltiplo del radio', 3, 2, 10, 'veces'], ['gps.sinsenal', 'Minutos sin lectura para marcar «sin señal»', 5, 1, 60, 'min'], ['pulso.tolerancia', 'Minutos sin pulso antes de la alarma', 10, 1, 60, 'min'], ['apoyo.otrazona', 'Cambio de sede con agentes de otra zona (0 = no se permite, 1 = sí se permite)', 0, 0, 1, ''], ['seg.intentos', 'Intentos fallidos de clave antes de bloquear', 5, 3, 10, 'intentos'], ['seg.inactividad', 'Cierre de sesión por inactividad', 15, 5, 120, 'min'], ['seg.clave', 'Vigencia de la clave temporal', 60, 10, 1440, 'min'], ['datos.retencion', 'Días que se guardan las ubicaciones', 90, 1, 3650, 'días'], ['ocurr.fotos', 'Fotos como máximo en una ocurrencia', 3, 0, 5, 'fotos'], ['ocurr.retencion', 'Días que se guardan las fotos de ocurrencias', 90, 1, 3650, 'días'], ['serv.agentes', 'Servicios de agentes que se deben cubrir cada día', 142, 1, 500, 'servicios'], ['serv.supervisores', 'Servicios de supervisores que se deben cubrir cada día', 5, 0, 50, 'servicios']].map((c) => ({ clave: c[0], label: c[1], valor: c[2], min: c[3], max: c[4], u: c[5] })),
+      cfgTxt: {},
+      tareo: [{ fecha: '02/12/2026', turno: 'Nocturno', sede: 'LINCE', z: 'C', agente: 'Pedro Torres', horas: 12, por: 'operador2', autorizo: 'sup.centro', logN: 0 }, { fecha: '03/12/2026', turno: 'Diurno', sede: 'COMAS', z: 'N', agente: 'Elsa Ramos', horas: 6, por: 'operador1', autorizo: 'sup.norte', logN: 0 }],
+      personal: personal, prog: {}, progSede: 'S05', progTurno: 'D', progLugar: 'S05', perZona: 'N', np: { dni: '', nombre: '', cel: '', sede: 'S05', turno: 'Diurno', tipo: 'TITULAR', edit: '' }, ruRol: 'OPERADOR', ruZona: '', ruNombre: '', apoyoSel: '', progSub: 'D', progVista: 'sede', descDia: 4, desc: {}, faltas: {}, mes: 'nov', asisSede: 'S05',
+      cambios: [{ id: 'c0', origen: 'hist', fecha: '02/12/2026', hora: '06:41:10', agente: 'Raúl Vargas', de: 'METRO UNI', a: 'CARABAYLLO', z: 'N', turno: 'Diurno', motivo: 'Titular con descanso médico', por: 'sup.norte', autorizo: 'admin.cecom', llegada: '06:58:20 · a 14.0 m', estado: 'CUMPLIDO' }],
+      ocurr: [{ id: 'o3', hora: '06:58:40', sede: 'S05', agente: 'Rosa Huamán', turno: 'Diurno', t: 'Persona en estado de ebriedad intenta ingresar por la puerta de emergencia. Se le retiró sin incidentes.', fotos: 2, estado: 'NUEVA' }, { id: 'o2', hora: '06:52:10', sede: 'S12', agente: 'Luis Flores', turno: 'Diurno', t: 'Luminaria del estacionamiento apagada desde la madrugada.', fotos: 1, estado: 'NUEVA' }, { id: 'o1', hora: '03:14:55', sede: 'S17', agente: 'Julia Díaz', turno: 'Nocturno', t: 'Se escucharon ruidos en el cerco posterior. Se hizo la ronda y no se encontró a nadie.', fotos: 0, estado: 'ATENDIDA', por: 'operador2', nota: 'Se avisó al supervisor de la Zona Sur.' }], ocurrVer: '', ocurrNota: '',
+      imports: [], imp: false, exp: '', clave: null, tv: false,
+      nu: { usuario: '', nombre: '', rol: 'OPERADOR', zona: '' },
+      geo: null, arr: null, form: null, motivo: '', horas: '4', radioTxt: '80', nota: '', msg: '', silenciada: false
+    };
+  }
+  get s() { return this.state && this.state.ok ? this.state : (this._seed || (this._seed = this.seed())); }
+  up(cambios) { this.setState(Object.assign({}, this.s, cambios)); }
+  rol() { const r = this.props.rol ?? 'ADMIN'; return r.indexOf('SUPERVISOR') === 0 ? 'SUPERVISOR' : r.indexOf('PANTALLA') === 0 ? 'PANTALLA' : r; }
+  fase() { const f = this.props.fase ?? 'Fase 1 · 07:05'; return f.indexOf('Fase 3') === 0 ? 3 : f.indexOf('Fase 2') === 0 ? 2 : 1; }
+  hora() { return ['07:05', '07:14', '07:25'][this.fase() - 1]; }
+  usuario() { return { ADMIN: 'admin.cecom', OPERADOR: 'operador1', SUPERVISOR: 'sup.norte', PANTALLA: 'tv.sala' }[this.rol()]; }
+  puede(p) { const r = this.rol(); return r === 'ADMIN' || (r !== 'PANTALLA' && !!this.s.matriz[r][p]); }
+  cfg(clave) { return this.s.config.find((c) => c.clave === clave).valor; }
+  registrar(s, sede, accion, detalle, extra) {
+    const n = s.log.length + 1;
+    return [Object.assign({ n: n, hora: this.reloj(n), usuario: this.usuario() + ' (' + this.rol() + ')', sede: sede, accion: accion, detalle: detalle }, extra || {})].concat(s.log);
+  }
+  reloj(n) { const t = Number(this.hora().slice(3)) * 60 + n * 9; return '07:' + String(Math.floor(t / 60) % 60).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); }
+  resolverCambio(id, si) {
+    const s = this.s, c = s.cambios.find((x) => x.id === id), yo = this.usuario();
+    const mas = { cambios: s.cambios.map((x) => (x.id === id ? Object.assign({}, x, { estado: si ? 'AUTORIZADO' : 'RECHAZADO', autorizo: yo }) : x)) };
+    if (c.origen === 'apoyo') mas.puestos = s.puestos.map((q) => (q.id === c.destino ? Object.assign({}, q, { estado: si ? 'APOYO_EN_CAMINO' : 'PENDIENTE' }) : si && q.id === c.salida ? Object.assign({}, q, { estado: 'EN_APOYO', enApoyoA: c.a }) : q));
+    else { const prog = Object.assign({}, s.prog); if (si) prog[c.clave] = Object.assign({}, prog[c.clave], { ok: true }); else delete prog[c.clave]; mas.prog = prog; }
+    this.anotar(c.a, si ? 'CAMBIO_SEDE_AUTORIZADO' : 'CAMBIO_SEDE_RECHAZADO', c.agente + ' de ' + c.de + ' a ' + c.a + ' (' + c.fecha + ', turno ' + c.turno.toLowerCase() + ').' + (si ? ' Aviso a su app.' : ' Todo queda como estaba.'), mas);
+  }
+  anotar(sede, accion, detalle, mas) { this.up(Object.assign({ log: this.registrar(this.s, sede, accion, detalle), form: null, motivo: '', msg: 'Hecho: ' + detalle }, mas || {})); }
+  cambiarPuesto(id, cambios, sede, accion, detalle, mas) {
+    this.anotar(sede, accion, detalle, Object.assign({ puestos: this.s.puestos.map((p) => (p.id === id ? Object.assign({}, p, cambios) : p)) }, mas || {}));
+  }
+  claveNueva() {
+    const letras = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    let c = '';
+    for (let i = 0; i < 12; i++) c += (i > 0 && i % 4 === 0 ? '-' : '') + letras[Math.floor(Math.random() * letras.length)];
+    return c;
+  }
+  renderVals() {
+    const s = this.s, rol = this.rol(), fase = this.fase();
+    if (fase === 3 && this._faseAntes !== 3) this._f3 = (this._f3 || 0) + 1;
+    this._faseAntes = fase;
+    const Z = { N: 'Norte', S: 'Sur', E: 'Este', C: 'Centro', '': '—' };
+    const P = (p) => this.puede(p);
+    const chip = { CUBIERTA: 'background:#d6eaf8;color:#0b3d5c', PARCIAL: 'background:#fde9c4;color:#6b3f00', 'SIN RELEVO': 'background:#fde2e8;color:#8a1030', PENDIENTE: 'background:#e5e7eb;color:#334155' };
+    const precMax = this.cfg('gps.precision'), factor = this.cfg('gps.transito');
+    const visibles = s.sedes.filter((x) => rol !== 'SUPERVISOR' || x.z === 'N');
+    const ESPERA = ['PENDIENTE', 'DOBLE_SOLICITADO', 'APOYO_SOLICITADO', 'APOYO_EN_CAMINO'];
+    const listo = (p) => ESPERA.indexOf(p.estado) < 0;
+    const M = 111320, rad = Math.PI / 180;
+    const PU = s.puestos.map((p, i) => {
+      const x = s.sedes.find((y) => y.codigo === p.sede), b = ((i * 47) % 360) * rad;
+      const rn = p.dist * Math.cos(b) - (x.lat - x.lat0) * M, re = p.dist * Math.sin(b) - (x.lon - x.lon0) * M * Math.cos(x.lat0 * rad);
+      return Object.assign({}, p, { rn: rn, re: re, dist: Math.round(Math.hypot(rn, re) * 10) / 10 });
+    });
+    const info = {};
+    visibles.forEach((x) => {
+      const ps = PU.filter((p) => p.sede === x.codigo);
+      const listos = ps.filter(listo).length;
+      info[x.codigo] = { e: listos === ps.length ? 'CUBIERTA' : fase === 3 ? 'SIN RELEVO' : listos > 0 ? 'PARCIAL' : 'PENDIENTE', txt: listos + ' de ' + ps.length + ' listos', ps: ps };
+    });
+    const sel = visibles.find((x) => x.codigo === s.sel) || visibles[0];
+    const elegir = (x) => () => this.up({ sel: x.codigo, geo: null, arr: null, form: null, motivo: '', msg: '', radioTxt: String(s.radios[x.codigo]) });
+    const gpsDe = (p, radio) => (p.sin ? 'Sin señal' : p.dist <= radio ? 'En puesto' : p.dist <= radio * factor ? 'En tránsito' : 'Fuera de rango');
+    const pv = visibles.reduce((a, x) => a.concat(info[x.codigo].ps), []);
+    const cuenta = (e) => visibles.filter((x) => info[x.codigo].e === e).length;
+    const sinRelevo = cuenta('SIN RELEVO');
+    const fuera = pv.filter((p) => !p.sin && p.dist > s.radios[p.sede]).length;
+    const kpi = (label, valor, nota, mal) => ({ label: label, valor: valor, nota: nota, css: mal && (valor > 0 || typeof valor === 'string') ? 'color:#8a1030' : 'color:#0f1b2d', cssTv: mal && (valor > 0 || typeof valor === 'string') ? 'color:#ffb4c4' : 'color:#ffffff' });
+    const estTxt = { PENDIENTE: 'Pendiente', VALIDADO: 'Relevo validado', VALIDADO_CON_EXCEPCION: 'Validado con excepción', CUBIERTO_DOBLE_TURNO: 'Cubierto: doble turno', CUBIERTO_RETEN: 'Cubierto: retén', DOBLE_SOLICITADO: 'Doble turno por autorizar', APOYO_SOLICITADO: 'Cambio de sede por autorizar', APOYO_EN_CAMINO: 'Cambio de sede en camino', CUBIERTO_APOYO: 'Cubierto: cambio de sede', EN_APOYO: 'Salió por cambio de sede' };
+    const estCss = { PENDIENTE: chip.PENDIENTE, VALIDADO: chip.CUBIERTA, VALIDADO_CON_EXCEPCION: chip.PARCIAL, CUBIERTO_DOBLE_TURNO: chip.PARCIAL, CUBIERTO_RETEN: chip.PARCIAL, DOBLE_SOLICITADO: chip.PENDIENTE, APOYO_SOLICITADO: chip.PENDIENTE, APOYO_EN_CAMINO: chip.PENDIENTE, CUBIERTO_APOYO: chip.PARCIAL, EN_APOYO: chip.PARCIAL };
+    const radioSel = s.radios[sel.codigo];
+    const pVal = P('RELEVO_VALIDAR'), pExc = P('RELEVO_EXCEPCION'), pCon = P('CONTINGENCIA'), pRet = P('RETEN_DESPACHAR');
+    const pAut = P('DOBLE_AUTORIZAR');
+    const pApo = P('APOYO_SOLICITAR'), pApoAut = P('APOYO_AUTORIZAR'), otraZona = this.cfg('apoyo.otrazona') === 1;
+    const opera = pVal || pExc || pCon || pRet || pAut || pApo || pApoAut;
+    const nomSede = (cod) => { const x = s.sedes.find((y) => y.codigo === cod); return x ? x.nombre : 'Todas las sedes'; };
+    const puestosSel = info[sel.codigo].ps.map((p) => {
+      const pend = p.estado === 'PENDIENTE';
+      const buena = !p.sin && p.prec <= precMax;
+      const dentro = p.dist <= radioSel;
+      const esExc = s.form && s.form.tipo === 'exc' && s.form.id === p.id;
+      const esDoble = s.form && s.form.tipo === 'doble' && s.form.id === p.id;
+      const esApoyo = s.form && s.form.tipo === 'apoyo' && s.form.id === p.id;
+      const candidatos = !esApoyo ? [] : PU.filter((o) => o.estado === 'VALIDADO' && o.sede !== sel.codigo && (otraZona || s.sedes.find((x) => x.codigo === o.sede).z === sel.z) && PU.filter((q) => q.sede === o.sede && (q.estado === 'VALIDADO' || q.estado === 'VALIDADO_CON_EXCEPCION')).length >= 2).map((o) => ({ v: o.id, t: o.agente + ' · ' + nomSede(o.sede) + ' (' + Z[s.sedes.find((x) => x.codigo === o.sede).z] + ')' }));
+      let espera = '';
+      if (p.estado === 'DOBLE_SOLICITADO') espera = 'Doble turno solicitado: ' + p.saliente + ', ' + p.dobleHoras + ' h extras, pedido por ' + p.doblePor + '. ' + (pAut ? 'Te toca decidir.' : 'Espera la autorización del supervisor de la Zona ' + Z[sel.z] + '.');
+      else if (p.estado === 'APOYO_SOLICITADO') espera = 'Cambio de sede solicitado: ' + p.apoyoNombre + ', desde ' + p.apoyoDe + '. ' + (pApoAut ? 'Te toca decidir.' : 'Espera la autorización del administrador.');
+      else if (p.estado === 'APOYO_EN_CAMINO') espera = p.apoyoNombre + ' viene desde ' + p.apoyoDe + ' (cambio de sede autorizado). Falta que su app reporte la llegada.';
+      else if (p.estado === 'CUBIERTO_APOYO') espera = 'Cubre ' + p.apoyoNombre + ', por cambio de sede desde ' + p.apoyoDe + '.';
+      else if (p.estado === 'EN_APOYO') espera = 'Este agente salió por cambio de sede a ' + p.enApoyoA + '. Su puesto aquí queda sin él, con registro en bitácora y en el tareo.';
+      let aviso = '';
+      if (pend && p.sin) aviso = 'Sin lectura reciente del celular: no se puede validar. Opciones: doble turno o retén.';
+      else if (pend && !buena) aviso = 'Lectura de baja confianza (±' + p.prec + ' m): pide una nueva lectura antes de validar.';
+      else if (pend && !dentro) aviso = 'Está a ' + p.dist.toFixed(1) + ' m y la geocerca es de ' + radioSel + ' m. Solo se valida con una excepción y motivo escrito.';
+      return {
+        equipos: p.estado === 'VALIDADO' || p.estado === 'VALIDADO_CON_EXCEPCION' ? (p.agente.length % 5 === 0 ? 'falta la linterna (aviso a la base)' : 'completo') + (p.agente.length % 2 ? ' · con arma: munición, correa y funda' : ' · sin arma') : '',
+        agente: p.agente, saliente: p.saliente, estado: estTxt[p.estado], estadoCss: estCss[p.estado], gps: gpsDe(p, radioSel),
+        lectura: p.sin ? 'última lectura hace más de ' + this.cfg('gps.sinsenal') + ' min' : 'a ' + p.dist.toFixed(1) + ' m del punto · precisión ±' + p.prec + ' m',
+        aviso: aviso, acciones: pend && (pVal || pExc || pCon || pRet || pApo) && !esExc && !esDoble && !esApoyo, espera: espera,
+        puedeAutorizar: p.estado === 'DOBLE_SOLICITADO' && pAut, puedeLlegada: p.estado === 'APOYO_EN_CAMINO' && pVal, formApoyo: !!esApoyo, apoyos: candidatos,
+        puedeValidar: pVal && buena && dentro, puedeExcepcion: pExc && buena && !dentro, puedePedir: pVal && !p.sin && !buena, puedeDoble: pCon, puedeReten: pRet, puedeApoyo: pApo, puedeAutApoyo: p.estado === 'APOYO_SOLICITADO' && pApoAut,
+        formExc: !!esExc, formDoble: !!esDoble,
+        validar: () => this.cambiarPuesto(p.id, { estado: 'VALIDADO' }, sel.nombre, 'RELEVO_VALIDADO', p.agente + ' validado a ' + p.dist.toFixed(1) + ' m (Fase ' + fase + ').'),
+        abrirExc: () => this.up({ form: { tipo: 'exc', id: p.id }, motivo: '', msg: '' }),
+        abrirDoble: () => this.up({ form: { tipo: 'doble', id: p.id }, msg: '' }),
+        pedir: () => this.cambiarPuesto(p.id, { prec: 12 }, sel.nombre, 'UBICACION_SOLICITADA', 'Nueva lectura de ' + p.agente + ' desde su app: precisión ±12 m.'),
+        confirmarExc: () => {
+          const m = (this.s.motivo || '').trim();
+          if (m.length < 10) return this.up({ msg: 'El motivo debe tener al menos 10 letras. Sin motivo escrito no hay excepción.' });
+          this.cambiarPuesto(p.id, { estado: 'VALIDADO_CON_EXCEPCION' }, sel.nombre, 'RELEVO_EXCEPCION', p.agente + ' a ' + p.dist.toFixed(1) + ' m (radio ' + radioSel + ' m). Motivo: ' + m);
+        },
+        confirmarDoble: () => {
+          const h = Number(this.s.horas);
+          if (!Number.isInteger(h) || h < 1 || h > 12) return this.up({ msg: 'Las horas extras deben ser un número entero entre 1 y 12.' });
+          this.cambiarPuesto(p.id, { estado: 'DOBLE_SOLICITADO', dobleHoras: h, doblePor: this.usuario() }, sel.nombre, 'DOBLE_TURNO_SOLICITADO', p.saliente + ' para cubrir el puesto de ' + p.agente + ': ' + h + ' h extras. Pendiente de autorización del supervisor de la Zona ' + Z[sel.z] + '.');
+        },
+        autorizar: () => {
+          const fila = { fecha: '04/12/2026', turno: 'Diurno', sede: sel.nombre, z: sel.z, agente: p.saliente, horas: p.dobleHoras, por: p.doblePor, autorizo: this.usuario(), logN: this.s.log.length + 1 };
+          this.cambiarPuesto(p.id, { estado: 'CUBIERTO_DOBLE_TURNO' }, sel.nombre, 'DOBLE_TURNO_AUTORIZADO', p.saliente + ' cubre el puesto de ' + p.agente + ': ' + p.dobleHoras + ' h extras al control de tareo. Solicitó ' + p.doblePor + '.', { tareo: [fila].concat(this.s.tareo) });
+        },
+        rechazar: () => this.cambiarPuesto(p.id, { estado: 'PENDIENTE' }, sel.nombre, 'DOBLE_TURNO_RECHAZADO', 'Doble turno de ' + p.saliente + ' rechazado. El puesto de ' + p.agente + ' vuelve a pendiente.'),
+        abrirApoyo: () => this.up({ form: { tipo: 'apoyo', id: p.id }, apoyoSel: '', motivo: '', msg: '' }),
+        confirmarApoyo: () => {
+          const o = this.s.puestos.find((q) => q.id === this.s.apoyoSel), m = (this.s.motivo || '').trim();
+          if (!o) return this.up({ msg: 'Elige al agente que cambiará de sede.' });
+          if (m.length < 10) return this.up({ msg: 'Escribe un motivo breve del cambio de sede (mínimo 10 letras).' });
+          const de = nomSede(o.sede), id = 'c' + (this.s.cambios.length + 1);
+          const fila = { id: id, origen: 'apoyo', fecha: '04/12/2026', hora: this.reloj(this.s.log.length + 1), agente: o.agente, de: de, a: sel.nombre, z: sel.z, turno: 'Diurno', motivo: m, por: this.usuario(), autorizo: '', llegada: '', estado: 'POR_AUTORIZAR', destino: p.id, salida: o.id };
+          this.cambiarPuesto(p.id, { estado: 'APOYO_SOLICITADO', apoyoNombre: o.agente, apoyoDe: de, cambioId: id }, sel.nombre, 'CAMBIO_SEDE_SOLICITADO', o.agente + ' de ' + de + ' a ' + sel.nombre + ' (puesto de ' + p.agente + '). Motivo: ' + m + '. Pendiente de autorización del administrador.', { cambios: [fila].concat(this.s.cambios) });
+        },
+        autorizarApoyo: () => this.resolverCambio(p.cambioId, true),
+        rechazarApoyo: () => this.resolverCambio(p.cambioId, false),
+        llegada: () => { const h = this.reloj(this.s.log.length + 1); this.cambiarPuesto(p.id, { estado: 'CUBIERTO_APOYO' }, sel.nombre, 'CAMBIO_SEDE_LLEGADA', p.apoyoNombre + ' llegó a ' + sel.nombre + ': su app reportó 18.0 m del punto (dentro de la geocerca).', { cambios: this.s.cambios.map((x) => (x.id === p.cambioId ? Object.assign({}, x, { llegada: h + ' · a 18.0 m', estado: 'CUMPLIDO' }) : x)) }); },
+        reten: () => {
+          const lista = this.s.retenes[sel.z];
+          if (!lista.length) return this.up({ form: null, msg: 'No hay retén disponible en la Zona ' + Z[sel.z] + '. No se puede traer de otra zona: registra un doble turno.' });
+          const r = Object.assign({}, this.s.retenes); r[sel.z] = lista.slice(1);
+          this.cambiarPuesto(p.id, { estado: 'CUBIERTO_RETEN' }, sel.nombre, 'RETEN_DESPACHADO', 'Retén ' + lista[0] + ' (Zona ' + Z[sel.z] + ') enviado al puesto de ' + p.agente + '. Aviso al supervisor de zona.', { retenes: r });
+        }
+      };
+    });
+    // --- pestañas según permisos ---
+    const defs = [['Operación', [['sedes', 'Sedes y relevos', true], ['mapa', 'Mapa', true], ['pulso', 'Pulso nocturno', true], ['bitacora', 'Bitácora', true], ['ocurr', 'Ocurrencias', P('OCURR_VER')], ['prog', 'Programación', P('PROG_VER')], ['tareo', 'Control de tareo', P('TAREO_VER')], ['parte', 'Parte diario', P('PARTE_VER')], ['tv', 'Modo televisor', P('TV_VER')]]], ['Administración', [['personal', 'Personal', P('PERSONAL_GESTIONAR')], ['usuarios', 'Usuarios', P('USUARIOS_GESTIONAR')], ['config', 'Configuración', P('CONFIG_EDITAR')], ['permisos', 'Permisos', P('CONFIG_EDITAR')], ['datos', 'Importar y exportar', P('IMPORTAR') || P('EXPORTAR')]]]];
+    const permitidas = defs.reduce((a, g) => a.concat(g[1].filter((t) => t[2]).map((t) => t[0])), []);
+    const tab = permitidas.indexOf(s.tab) >= 0 ? s.tab : 'sedes';
+    const tv = rol === 'PANTALLA' || (s.tv && P('TV_VER'));
+    const grupos = defs.map((g) => ({ nombre: g[0], tabs: g[1].filter((t) => t[2]).map((t) => ({ label: t[1], activa: tab === t[0], ir: () => (t[0] === 'tv' ? this.up({ tv: true }) : this.up({ tab: t[0], form: null, msg: '' })), css: tab === t[0] ? 'background:#0f1b2d;color:#ffffff;border:1px solid #0f1b2d' : 'background:#ffffff;color:#0f1b2d;border:1px solid #94a3b8' })) })).filter((g) => g.tabs.length);
+    const forma = { CUBIERTA: 'background:#0b4f78;color:#ffffff;border:2px solid #0b4f78', PARCIAL: 'background:#fde9c4;color:#6b3f00;border:4px solid #8a5200', 'SIN RELEVO': 'background:#9f1239;color:#ffffff;border:2px solid #9f1239;border-radius:4px', PENDIENTE: 'background:#ffffff;color:#334155;border:2px solid #475569' };
+    const tvCss = { CUBIERTA: 'background:#123a57;color:#ffffff;border:1px solid #2f6f9c', PARCIAL: 'background:#fde9c4;color:#4a2c00;border:1px solid #fde9c4', 'SIN RELEVO': 'background:#ffd0da;color:#6b0d27;border:3px solid #ffffff', PENDIENTE: 'background:#1c2c44;color:#e5e7eb;border:1px dashed #94a3b8' };
+    const pulsoCss = { Cumplida: chip.CUBIERTA, 'En curso': chip.PARCIAL, 'No iniciada': chip.PENDIENTE };
+    // --- bitácora ---
+    const nombresVisibles = visibles.map((x) => x.nombre);
+    const anuladoPorDe = (n) => s.log.find((x) => x.anula === n);
+    const pAnular = P('BITACORA_ANULAR');
+    const registros = s.log.filter((r) => rol !== 'SUPERVISOR' || nombresVisibles.indexOf(r.sede) >= 0).map((r) => {
+      const anuladoPor = anuladoPorDe(r.n);
+      const esForm = s.form && s.form.tipo === 'anular' && s.form.id === r.n;
+      return {
+        n: r.n, hora: r.hora, usuario: r.usuario, sede: r.sede || '—', accion: r.accion, detalle: r.detalle,
+        detCss: anuladoPor ? 'color:#64748b' : 'color:#16202e', anulado: !!anuladoPor, anuladoTxt: anuladoPor ? 'Anulado por el registro N.º ' + anuladoPor.n : '',
+        form: !!esForm, puedeAnular: pAnular && r.usuario !== 'SISTEMA' && !anuladoPor && !r.anula && !esForm,
+        anular: () => this.up({ form: { tipo: 'anular', id: r.n }, motivo: '', msg: '' }),
+        confirmar: () => {
+          const m = (this.s.motivo || '').trim();
+          if (m.length < 10) return this.up({ msg: 'El motivo de la anulación debe tener al menos 10 letras.' });
+          this.up({ log: this.registrar(this.s, r.sede, 'ANULACION', 'Anula el registro N.º ' + r.n + '. Motivo: ' + m, { anula: r.n }), form: null, motivo: '', msg: 'Registro N.º ' + r.n + ' anulado. El original sigue visible.' + (r.accion === 'DOBLE_TURNO_AUTORIZADO' ? ' Sus horas extras quedaron anuladas en el control de tareo.' : '') });
+        }
+      };
+    });
+    // --- tareo ---
+    const tareoVis = s.tareo.filter((h) => rol !== 'SUPERVISOR' || h.z === 'N').map((h) => { const an = h.logN ? anuladoPorDe(h.logN) : null; return Object.assign({}, h, { vigente: !an, estado: an ? 'Anulado (registro N.º ' + an.n + ')' : 'Vigente', css: an ? chip['SIN RELEVO'] : chip.CUBIERTA }); });
+    const suma = {};
+    tareoVis.filter((h) => h.vigente).forEach((h) => { suma[h.agente] = (suma[h.agente] || 0) + h.horas; });
+    // --- parte diario ---
+    const hoy = s.log.filter((r) => !anuladoPorDe(r.n) && nombresVisibles.indexOf(r.sede) >= 0);
+    const lista = (accion) => hoy.filter((r) => r.accion === accion).map((r) => '   · ' + r.sede + ': ' + r.detalle);
+    const pendientes = visibles.filter((x) => info[x.codigo].e !== 'CUBIERTA').map((x) => x.nombre + ' (' + info[x.codigo].txt + ')');
+    const parteTxt = ['PARTE DIARIO CECOM SISOL · 04/12/2026 · Turno diurno · corte ' + this.hora(), 'Sedes cubiertas: ' + cuenta('CUBIERTA') + ' de ' + visibles.length + ' · Puestos listos: ' + pv.filter(listo).length + ' de ' + pv.length, 'Sedes con puestos pendientes: ' + (pendientes.length ? pendientes.join(', ') : 'ninguna'), 'Relevos con excepción: ' + lista('RELEVO_EXCEPCION').length].concat(lista('RELEVO_EXCEPCION'), ['Dobles turnos autorizados: ' + lista('DOBLE_TURNO_AUTORIZADO').length], lista('DOBLE_TURNO_AUTORIZADO'), ['Cambios de sede autorizados: ' + lista('CAMBIO_SEDE_AUTORIZADO').length], lista('CAMBIO_SEDE_AUTORIZADO'), ['Retenes despachados: ' + lista('RETEN_DESPACHADO').length], lista('RETEN_DESPACHADO'), ['Agentes sin señal GPS: ' + pv.filter((p) => p.sin && !listo(p)).length, 'Pulso nocturno anterior: 1 ronda omitida (PUNTA HERMOSA, 00:00).', 'Elaborado por: ' + this.usuario()]);
+    // --- usuarios ---
+    const yo = this.usuario();
+    const uCss = { ACTIVO: chip.CUBIERTA, BLOQUEADO: chip['SIN RELEVO'], BAJA: chip.PENDIENTE };
+    const cambiarU = (u, estado, accion, texto, mas) => this.anotar('', accion, texto, Object.assign({ usuarios: this.s.usuarios.map((x) => (x.u === u.u ? Object.assign({}, x, { estado: estado }) : x)) }, mas || {}));
+    const usuarios = s.usuarios.map((u) => ({
+      u: u.u, nombre: u.nombre, rol: u.rol, zona: Z[u.z], estado: u.estado === 'ACTIVO' ? 'Activo' : u.estado === 'BLOQUEADO' ? 'Bloqueado' : 'De baja', css: uCss[u.estado],
+      puedeBloquear: u.estado === 'ACTIVO' && u.u !== yo, puedeReactivar: u.estado === 'BLOQUEADO', puedeClave: u.estado !== 'BAJA', puedeBaja: u.estado !== 'BAJA' && u.u !== yo,
+      puedeRol: u.estado === 'ACTIVO' && u.u !== yo && !(s.form && s.form.tipo === 'rolU'), formRol: !!(s.form && s.form.tipo === 'rolU' && s.form.id === u.u),
+      abrirRol: () => this.up({ form: { tipo: 'rolU', id: u.u }, ruRol: u.rol, ruZona: u.z, ruNombre: u.nombre, msg: '' }),
+      guardarRol: () => {
+        const r = this.s.ruRol, z = r === 'SUPERVISOR' ? this.s.ruZona : '', nom = (this.s.ruNombre || '').trim();
+        if (nom.length < 3) return this.up({ msg: 'Escribe el nombre completo de la persona.' });
+        if (r === 'SUPERVISOR' && !z) return this.up({ msg: 'Un supervisor siempre tiene una zona: elige una.' });
+        if (r === u.rol && z === u.z && nom === u.nombre) return this.up({ msg: 'No hay cambios que guardar.' });
+        const partes = [];
+        if (nom !== u.nombre) partes.push('nombre: de «' + u.nombre + '» a «' + nom + '»');
+        if (r !== u.rol || z !== u.z) partes.push('rol: de ' + u.rol + (u.z ? ' (Zona ' + Z[u.z] + ')' : '') + ' a ' + r + (z ? ' (Zona ' + Z[z] + ')' : '') + '; sus sesiones abiertas se cerraron');
+        this.anotar('', 'USUARIO_EDITADO', u.u + ' · ' + partes.join(' · ') + '.', { usuarios: this.s.usuarios.map((x) => (x.u === u.u ? Object.assign({}, x, { nombre: nom, rol: r, z: z }) : x)) });
+      },
+      nota: u.u === yo ? 'Es tu propio usuario: no puedes bloquearlo, darlo de baja ni editarlo.' : u.estado === 'BAJA' ? 'Sin acceso. Su historial se conserva.' : '',
+      bloquear: () => cambiarU(u, 'BLOQUEADO', 'USUARIO_BLOQUEADO', 'Usuario ' + u.u + ' bloqueado. Sus sesiones abiertas se cerraron al instante.'),
+      reactivar: () => cambiarU(u, 'ACTIVO', 'USUARIO_REACTIVADO', 'Usuario ' + u.u + ' reactivado.'),
+      baja: () => cambiarU(u, 'BAJA', 'USUARIO_BAJA', 'Usuario ' + u.u + ' dado de baja.'),
+      claveTemp: () => cambiarU(u, u.estado, 'CLAVE_RESTABLECIDA', 'Clave temporal generada para ' + u.u + ' (la clave no se registra).', { clave: { u: u.u, c: this.claveNueva() } })
+    }));
+    const setNu = (campo) => (e) => this.up({ nu: Object.assign({}, this.s.nu, { [campo]: e.target.value }) });
+    // --- configuración ---
+    const config = s.config.map((c) => ({
+      label: c.label, valor: c.valor, u: c.u, min: c.min, max: c.max, aria: 'Nuevo valor: ' + c.label, txt: s.cfgTxt[c.clave] ?? String(c.valor),
+      set: (e) => this.up({ cfgTxt: Object.assign({}, this.s.cfgTxt, { [c.clave]: e.target.value }) }),
+      guardar: () => {
+        const v = Number(this.s.cfgTxt[c.clave] ?? c.valor);
+        if (!Number.isInteger(v) || v < c.min || v > c.max) return this.up({ msg: '«' + c.label + '» debe ser un número entero entre ' + c.min + ' y ' + c.max + '.' });
+        if (v === c.valor) return this.up({ msg: 'Ese ya es el valor actual.' });
+        this.anotar('', 'CONFIG_EDITADA', c.label + ': de ' + c.valor + ' a ' + v + ' ' + c.u + '.', { config: this.s.config.map((x) => (x.clave === c.clave ? Object.assign({}, x, { valor: v }) : x)) });
+      }
+    }));
+    // --- matriz ---
+    const PERM = [['RELEVO_VALIDAR', 'Validar relevos'], ['DOBLE_AUTORIZAR', 'Autorizar o rechazar dobles turnos'], ['APOYO_SOLICITAR', 'Solicitar cambio de sede (con motivo)'], ['APOYO_AUTORIZAR', 'Autorizar o rechazar cambios de sede'], ['PROG_VER', 'Ver la programación semanal'], ['PROG_EDITAR', 'Editar la programación y a los descanseros'], ['PERSONAL_GESTIONAR', 'Agregar, editar y dar de baja personal'], ['TAREO_EDITAR', 'Corregir la asistencia (poner o quitar faltas)'], ['RELEVO_EXCEPCION', 'Autorizar excepción fuera de geocerca'], ['CONTINGENCIA', 'Solicitar doble turno'], ['RETEN_DESPACHAR', 'Despachar retén'], ['ALERTA_SILENCIAR', 'Silenciar alarma'], ['BITACORA_ESCRIBIR', 'Escribir notas en bitácora'], ['BITACORA_ANULAR', 'Anular registros de bitácora'], ['OCURR_VER', 'Ver ocurrencias y sus fotos'], ['OCURR_ATENDER', 'Marcar ocurrencias como atendidas'], ['TAREO_VER', 'Ver control de tareo'], ['PARTE_VER', 'Ver parte diario'], ['EXPORTAR', 'Exportar a Excel'], ['TV_VER', 'Ver modo televisor'], ['GEOCERCA_EDITAR', 'Editar geocercas'], ['USUARIOS_GESTIONAR', 'Crear y editar usuarios y sus roles'], ['CONFIG_EDITAR', 'Editar configuración y permisos'], ['IMPORTAR', 'Importar desde Excel']];
+    const tog = (r, p) => () => { const fila = Object.assign({}, this.s.matriz[r]); fila[p[0]] = !fila[p[0]]; this.anotar('', 'PERMISO_CAMBIADO', r + (fila[p[0]] ? ' ahora puede: ' : ' ya no puede: ') + p[1] + '.', { matriz: Object.assign({}, this.s.matriz, { [r]: fila }) }); };
+    const matriz = PERM.map((p) => ({ label: p[1], op: !!s.matriz.OPERADOR[p[0]], opTxt: s.matriz.OPERADOR[p[0]] ? 'Sí' : 'No', togOp: tog('OPERADOR', p), sup: !!s.matriz.SUPERVISOR[p[0]], supTxt: s.matriz.SUPERVISOR[p[0]] ? 'Sí' : 'No', togSup: tog('SUPERVISOR', p), tv: p[0] === 'TV_VER' ? 'Siempre' : 'Nunca' }));
+    // --- programación semanal ---
+    const DIAS = ['Lun 30', 'Mar 01', 'Mié 02', 'Jue 03', 'Vie 04', 'Sáb 05', 'Dom 06'];
+    const FECHAS = ['30/11/2026', '01/12/2026', '02/12/2026', '03/12/2026', '04/12/2026', '05/12/2026', '06/12/2026'];
+    const TUR = { D: 'Diurno', N: 'Nocturno', X: 'Descanso', P: 'Permiso', M: 'Descanso médico', V: 'Vacaciones', F: 'Feriado libre', H: 'Feriado trabajado' };
+    const FERIADOS = [-29, 8, 9, 25];
+    const modulo = (n, m) => ((n % m) + m) % m;
+    const noTrabaja = (t) => 'XPMVF'.indexOf(t) >= 0;
+    const pEditProg = P('PROG_EDITAR');
+    const titulares = s.personal.filter((a) => a.estado === 'ACTIVO' && a.tipo !== 'DESCANSERO');
+    const descs = s.personal.filter((a) => a.estado === 'ACTIVO' && a.tipo === 'DESCANSERO');
+    const progSede = visibles.some((x) => x.codigo === s.progSede) ? s.progSede : visibles[0].codigo;
+    const celda = (a, i) => s.prog[a.dni + '|' + i] || (modulo(a.k + 2, 7) === modulo(i, 7) ? { t: 'X', sede: a.sede } : FERIADOS.indexOf(i) >= 0 ? (a.k % 3 === 0 ? { t: 'F', sede: a.sede } : { t: 'H', sub: a.turno === 'Diurno' ? 'D' : 'N', sede: a.sede }) : { t: a.turno === 'Diurno' ? 'D' : 'N', sede: a.sede });
+    const txtCelda = (c) => (noTrabaja(c.t) ? TUR[c.t] : c.t === 'H' ? 'Feriado trabajado, ' + TUR[c.sub].toLowerCase() + ' en ' + nomSede(c.sede) + ' (paga doble)' : c.t === 'C' ? 'Cambio de sede, ' + TUR[c.sub].toLowerCase() + ' en ' + nomSede(c.sede) + (c.ok ? '' : ' (por autorizar)') : TUR[c.t] + ' en ' + nomSede(c.sede));
+    const botonTab = (activa) => (activa ? 'background:#0f1b2d;color:#ffffff;border:1px solid #0f1b2d' : 'background:#ffffff;color:#0f1b2d;border:1px solid #94a3b8');
+    const progFilas = titulares.filter((a) => a.sede === progSede).map((a) => ({
+      nombre: a.nombre + ' (' + a.turno.charAt(0) + ')',
+      c: DIAS.map((d, i) => { const c = celda(a, i); return { t: noTrabaja(c.t) ? TUR[c.t] : c.t === 'H' ? 'Feriado trabajado · ' + c.sub + ' · paga doble' : c.t === 'C' ? 'Cambio · ' + c.sub + ' · ' + nomSede(c.sede) + (c.ok ? '' : ' · por autorizar') : c.t + ' · ' + nomSede(c.sede), fijo: !pEditProg, aria: a.nombre + ', ' + d + ': ' + txtCelda(c), css: c.t === 'X' ? 'background:#f3f5f8;color:#334155;border:1px solid #c3cbd8' : noTrabaja(c.t) ? 'background:#e5e7eb;color:#16202e;border:2px solid #475569' : c.t === 'H' ? 'background:#12305f;color:#ffffff;border:2px solid #12305f' : c.t === 'C' ? 'background:#fde9c4;color:#4a2c00;border:2px solid #8a5200' : 'background:#ffffff;color:#12305f;border:1px solid #9db7ee', ir: () => this.up({ form: { tipo: 'prog', dni: a.dni, dia: i }, progTurno: c.t, progSub: c.sub || (a.turno === 'Diurno' ? 'D' : 'N'), progLugar: c.t === 'C' ? c.sede : s.sedes.find((x) => x.codigo !== a.sede && x.z === a.z).codigo, motivo: '', msg: '' }) }; })
+    }));
+    const fProg = s.form && s.form.tipo === 'prog' ? s.form : null;
+    const aProg = fProg ? s.personal.find((a) => a.dni === fProg.dni) : null;
+    // --- descanseros ---
+    const dia = s.descDia;
+    const descansoDe = (d) => (d.k + 3) % 7;
+    const libresDia = (i) => titulares.filter((a) => noTrabaja(celda(a, i).t) && (rol !== 'SUPERVISOR' || a.z === 'N'));
+    const cubreA = (i, a) => { const dn = s.desc[i + '|' + a.dni]; return dn ? descs.find((x) => x.dni === dn) : null; };
+    const disponibles = (i, desc) => descs.filter((x) => descansoDe(x) !== i && !Object.keys(desc).some((k) => k.indexOf(i + '|') === 0 && desc[k] === x.dni));
+    const libresHoy = libresDia(dia), dispHoy = disponibles(dia, s.desc);
+    const descLista = libresHoy.map((a) => {
+      const dd = cubreA(dia, a);
+      return {
+        titular: a.nombre + ' (' + TUR[celda(a, dia).t].toLowerCase() + ')', sede: nomSede(a.sede), turno: a.turno, cubreTxt: dd ? 'Lo cubre ' + dd.nombre : 'Sin cubrir', css: dd ? chip.CUBIERTA : chip['SIN RELEVO'], aria: 'Descansero para el puesto de ' + a.nombre,
+        puedeAsignar: pEditProg && !dd && dispHoy.length > 0, sinGente: !dd && dispHoy.length === 0, puedeQuitar: pEditProg && !!dd, opciones: dispHoy.map((x) => ({ v: x.dni, t: x.nombre })),
+        asignar: (e) => { const x = descs.find((q) => q.dni === e.target.value); if (!x) return; this.anotar(nomSede(a.sede), 'DESCANSERO_ASIGNADO', DIAS[dia] + ': ' + x.nombre + ' cubre el descanso de ' + a.nombre + ' en ' + nomSede(a.sede) + ' (turno ' + a.turno.toLowerCase() + ').', { desc: Object.assign({}, this.s.desc, { [dia + '|' + a.dni]: x.dni }) }); },
+        quitar: () => { const d2 = Object.assign({}, this.s.desc); delete d2[dia + '|' + a.dni]; this.anotar(nomSede(a.sede), 'DESCANSERO_RETIRADO', DIAS[dia] + ': ' + dd.nombre + ' ya no cubre el descanso de ' + a.nombre + ' en ' + nomSede(a.sede) + '.', { desc: d2 }); }
+      };
+    });
+    const descSemana = descs.map((d) => ({ nombre: d.nombre, c: DIAS.map((x, i) => {
+      if (descansoDe(d) === i) return { t: 'Su descanso', css: 'background:#f3f5f8;color:#334155;border:1px solid #c3cbd8' };
+      const k = Object.keys(s.desc).find((q) => q.indexOf(i + '|') === 0 && s.desc[q] === d.dni);
+      const a = k ? s.personal.find((q) => q.dni === k.split('|')[1]) : null;
+      return a ? { t: nomSede(a.sede) + ' · ' + a.turno.charAt(0) + ' · por ' + a.nombre, css: 'background:#d6eaf8;color:#0b3d5c;border:1px solid #9cc7e6' } : { t: 'Disponible', css: 'background:#ffffff;color:#475569;border:1px dashed #94a3b8' };
+    }) }));
+    // --- asistencia (tareo mensual) ---
+    const HOY = 4, pTareoEdit = P('TAREO_EDITAR');
+    const APE2 = ['Flores', 'Mamani', 'Rojas', 'Huamán', 'Torres', 'Díaz', 'Chávez', 'Ramos', 'Vargas', 'Castro', 'Quispe'];
+    const NOM2 = ['María', 'Alberto', 'Rosa', 'Luis', 'Elena', 'José', 'Isabel', 'Antonio', 'Luz', 'Miguel'];
+    const apeNom = (a) => { const q = a.nombre.split(' '); return q.length === 2 ? q[1] + ' ' + APE2[(a.k + 4) % 11] + ', ' + q[0] + ' ' + NOM2[(a.k + 3) % 10] : q.slice(1).join(' ') + ', ' + q[0]; };
+    const dosDig = (n) => String(n).padStart(2, '0');
+    const fechaDe = (i) => (i <= 0 ? dosDig(i + 30) + '/11/2026' : dosDig(i) + '/12/2026');
+    const diaTxt = (i) => ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'][modulo(i, 7)] + ' ' + (i <= 0 ? i + 30 : i);
+    const ingreso = (a, i, tn) => ((tn || a.turno.charAt(0)) === 'D' ? '06:' : '18:') + dosDig(48 + modulo(a.k * 3 + i * 5, 12));
+    const salida = (a, i, tn) => ((tn || a.turno.charAt(0)) === 'D' ? '19:' : '07:') + dosDig(modulo(a.k * 7 + i * 3, 9));
+    const faltó = (a, i) => { const m = s.faltas[a.dni + '|' + i]; return m === undefined ? modulo(a.k * 5 + i * 3, 23) === 0 : m; };
+    const aCss = { T: 'background:#ffffff;color:#12305f;border:1px solid #9db7ee', H: 'background:#12305f;color:#ffffff;border:2px solid #12305f', F: 'background:#9f1239;color:#ffffff;border:2px solid #9f1239', N: 'background:#e5e7eb;color:#16202e;border:1px solid #94a3b8', X: 'background:#f3f5f8;color:#334155;border:1px solid #c3cbd8', P: 'background:#ffffff;color:#475569;border:1px dashed #94a3b8', C: 'background:#fde9c4;color:#4a2c00;border:2px solid #8a5200' };
+    const diasMes = s.mes === 'dic' ? Array.from({ length: 31 }, (x, n) => n + 1) : Array.from({ length: 30 }, (x, n) => n - 29);
+    const CORTO = { X: 'Descanso', P: 'Permiso', M: 'Descanso\nmédico', V: 'Vacaciones', F: 'Feriado\nlibre' };
+    const celdaDesc = (d, i) => {
+      if (modulo(d.k + 3, 7) === modulo(i, 7)) return { t: 'X', sede: '' };
+      const fer = FERIADOS.indexOf(i) >= 0;
+      if (i >= HOY) {
+        const k = Object.keys(s.desc).find((q) => q.indexOf(i + '|') === 0 && s.desc[q] === d.dni);
+        if (!k) return { t: 'L', sede: '' };
+        const a = s.personal.find((q) => q.dni === k.split('|')[1]), tn = a.turno === 'Diurno' ? 'D' : 'N';
+        return { t: fer ? 'H' : tn, sub: tn, sede: a.sede };
+      }
+      const tn = modulo(d.k + i, 2) ? 'N' : 'D';
+      return { t: fer ? 'H' : tn, sub: tn, sede: s.sedes[modulo(d.k * 7 + i * 3, 32)].codigo };
+    };
+    const filaAsis = (a) => {
+      const cuenta = { T: 0, X: 0, FA: 0, P: 0, M: 0, V: 0, F: 0, H: 0, DT: 0 };
+      const pu = PU.find((q) => q.sede === a.sede && q.agente === a.nombre);
+      const nom = apeNom(a);
+      const c = diasMes.map((i) => {
+        const cel = a.tipo === 'DESCANSERO' ? celdaDesc(a, i) : celda(a, i), trabaja = !noTrabaja(cel.t), lugar = nomSede(cel.sede), feriado = cel.t === 'H', tn = cel.sub || cel.t;
+        const dt = s.tareo.filter((h) => h.agente === a.nombre && h.fecha === fechaDe(i) && !(h.logN && anuladoPorDe(h.logN))).reduce((x, h) => x + h.horas, 0);
+        let t, css, puede = false, esFalta = false, trabajó = false;
+        if (cel.t === 'L') { t = 'Sin\nasignar'; css = aCss.P; }
+        else if (!trabaja) { cuenta[cel.t]++; t = CORTO[cel.t]; css = cel.t === 'X' ? aCss.X : aCss.N; }
+        else if (i > HOY || (i === HOY && (a.turno !== 'Diurno' || cel.t === 'C'))) { t = 'Programado\n' + (cel.sub || cel.t) + ' · ' + lugar; css = aCss.P; }
+        else if (i === HOY) { trabajó = !!(pu && listo(pu)); t = trabajó ? '06:5' + (a.k % 10) + '\nen curso\n' + lugar : 'Aún no\nmarca\ningreso'; css = trabajó ? aCss.T : aCss.P; }
+        else { esFalta = faltó(a, i); puede = pTareoEdit; trabajó = !esFalta; t = esFalta ? 'FALTA' : ingreso(a, i, tn) + '\n' + salida(a, i, tn) + '\n' + lugar; css = esFalta ? aCss.F : feriado ? aCss.H : cel.t === 'C' ? aCss.C : aCss.T; }
+        if (esFalta) cuenta.FA++;
+        if (trabajó) { cuenta.T++; if (feriado) { cuenta.H++; t += '\nFERIADO ×2'; if (i === HOY) css = aCss.H; } }
+        if (dt) { cuenta.DT++; t += '\n+' + dt + ' h doble t.'; }
+        const plano = t.replace(/\n/g, ' ');
+        return { t: t, plano: plano, css: css, fijo: !puede, aria: nom + ', ' + diaTxt(i) + ': ' + plano + (puede ? '. Toca para ' + (esFalta ? 'quitar la falta' : 'poner falta') : ''), ir: () => this.anotar(nomSede(a.sede), esFalta ? 'FALTA_RETIRADA' : 'FALTA_REGISTRADA', nom + ', ' + fechaDe(i) + ': ' + (esFalta ? 'se quitó la falta; queda como asistencia con ingreso ' + ingreso(a, i, tn) : 'se registró falta') + '.', { faltas: Object.assign({}, this.s.faltas, { [a.dni + '|' + i]: !esFalta }) }) };
+      });
+      return { nombre: nom, dni: a.dni, tipo: a.tipo === 'DESCANSERO' ? 'Descansero' : 'Titular', sede: a.tipo === 'DESCANSERO' ? 'Todas (descansero)' : nomSede(a.sede), turno: a.turno, c: c, tot: [cuenta.T, cuenta.X, cuenta.FA, cuenta.P, cuenta.M, cuenta.V, cuenta.F, cuenta.H, cuenta.DT].map((n) => ({ t: n })), cuenta: cuenta };
+    };
+    const titVis = titulares.filter((a) => rol !== 'SUPERVISOR' || a.z === 'N').slice().sort((a, b) => (a.sede + a.turno + a.nombre < b.sede + b.turno + b.nombre ? -1 : 1));
+    const asisSede = s.asisSede === 'TODAS' || s.asisSede === 'DESC' || visibles.some((x) => x.codigo === s.asisSede) ? s.asisSede : visibles[0].codigo;
+    const asistencia = (asisSede === 'TODAS' ? titVis.concat(descs) : asisSede === 'DESC' ? descs : titVis.filter((a) => a.sede === asisSede)).map(filaAsis);
+    // --- servicios del día (cobertura en directo) ---
+    const cfgN = (k, d) => { const q = s.config.find((x) => x.clave === k); return q ? q.valor : d; };
+    const reqAg = cfgN('serv.agentes', 142), reqSup = cfgN('serv.supervisores', 5), reqTot = reqAg + reqSup;
+    const sEnSitio = s.puestos.filter(listo).length, sPorLlegar = s.puestos.length - sEnSitio;
+    const nocheHoy = titulares.filter((a) => a.turno === 'Nocturno');
+    const sNoche = nocheHoy.filter((a) => !noTrabaja(celda(a, HOY).t)).length, sNocheDesc = nocheHoy.filter((a) => noTrabaja(celda(a, HOY).t) && cubreA(HOY, a)).length;
+    const sNocheLibres = nocheHoy.length - sNoche - sNocheDesc;
+    const sSup = s.usuarios.filter((u) => u.rol === 'SUPERVISOR' && u.estado === 'ACTIVO').length;
+    const sAg = sEnSitio + sPorLlegar + sNoche + sNocheDesc, sConf = sEnSitio + sSup, sProg = sPorLlegar + sNoche + sNocheDesc, sPrev = sConf + sProg, sFalta = Math.max(0, reqAg - sAg) + Math.max(0, reqSup - sSup), sSobra = Math.max(0, sAg - reqAg) + Math.max(0, sSup - reqSup), sDif = sFalta ? -sFalta : sSobra;
+    const plural = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
+    const balance = (tiene, pide) => (tiene === pide ? 'completo' : tiene < pide ? (pide - tiene === 1 ? 'falta 1' : 'faltan ' + (pide - tiene)) : (tiene - pide === 1 ? 'sobra 1' : 'sobran ' + (tiene - pide)));
+    const sEscala = Math.max(reqTot, sPrev + sFalta, 1), pct = (n) => (n * 100 / sEscala).toFixed(2) + '%';
+    const sVeredicto = sDif === 0 ? 'COMPLETO: los ' + reqTot + ' servicios del día están cubiertos o programados' : sDif < 0 ? (sFalta === 1 ? 'FALTA 1 servicio' : 'FALTAN ' + sFalta + ' servicios') + ' para completar los ' + reqTot + (sSobra ? ' (y ' + (sSobra === 1 ? 'sobra 1' : 'sobran ' + sSobra) + ' en otro grupo)' : '') : 'TE PASASTE POR ' + plural(sDif, 'servicio', 'servicios') + ' sobre los ' + reqTot + ' requeridos';
+    const verServ = rol === 'ADMIN' || rol === 'OPERADOR';
+    const sRojo = 'background:#fde2e8;color:#7a0d2a;border:2px dashed #9f1239', sAzul = 'background:#e8effc;color:#12305f;border:1px solid #9db7ee';
+    const sDonde = s.sedes.map((x) => {
+      const dia0 = s.puestos.filter((q) => q.sede === x.codigo && !listo(q)).length, noche0 = nocheHoy.filter((a) => a.sede === x.codigo && noTrabaja(celda(a, HOY).t) && !cubreA(HOY, a)).length;
+      return { n: noche0, d: dia0, t: x.nombre + ' · ' + [noche0 ? plural(noche0, 'servicio de noche sin cubrir', 'servicios de noche sin cubrir') : '', dia0 ? dia0 + ' de día por llegar' : ''].filter(Boolean).join(' · '), css: noche0 ? sRojo : sAzul, ir: () => this.up({ tab: 'sedes', sel: x.codigo, form: null, msg: '' }) };
+    }).filter((x) => x.n || x.d).sort((a, b) => b.n - a.n || b.d - a.d);
+    const sSinSede = Math.max(0, reqAg - s.puestos.length - nocheHoy.length), sSupFalta = Math.max(0, reqSup - sSup);
+    const sOtros = [sSinSede ? plural(sSinSede, 'servicio requerido aún no tiene', 'servicios requeridos aún no tienen') + ' sede ni persona asignada' : '', sSupFalta ? (sSupFalta === 1 ? 'Falta 1 supervisor' : 'Faltan ' + sSupFalta + ' supervisores') : ''].filter(Boolean).map((x) => ({ t: x }));
+    const serv = {
+      veredicto: sVeredicto, css: sDif === 0 ? 'background:#dcf3e3;color:#0d4a23;border:2px solid #1b7a3d' : sDif < 0 ? 'background:#fde2e8;color:#7a0d2a;border:2px solid #9f1239' : 'background:#fde9c4;color:#4a2c00;border:2px solid #8a5200',
+      previsto: sPrev, requerido: reqTot, aria: 'Servicios del día: ' + sPrev + ' de ' + reqTot + '. ' + sVeredicto,
+      segs: [{ w: pct(sConf), css: 'background:#1b7a3d', hay: sConf > 0 }, { w: pct(sProg), css: 'background:repeating-linear-gradient(45deg,#9db7ee 0 6px,#d6e2fa 6px 12px)', hay: sProg > 0 }, { w: pct(Math.max(0, -sDif)), css: 'background:repeating-linear-gradient(90deg,#ffffff 0 5px,#f3b8c6 5px 7px);outline:2px dashed #9f1239;outline-offset:-2px', hay: sDif < 0 }].filter((x) => x.hay),
+      meta: pct(reqTot), metaTxt: 'Meta: ' + reqTot, pasa: sDif > 0,
+      leyenda: [{ t: 'Confirmados en su puesto: ' + sConf, css: 'background:#1b7a3d' }, { t: 'Programados, por confirmar: ' + sProg, css: 'background:repeating-linear-gradient(45deg,#9db7ee 0 6px,#d6e2fa 6px 12px)' }, { t: sDif < 0 ? 'Sin cubrir: ' + -sDif : sDif > 0 ? 'De más: ' + sDif : 'Sin cubrir: 0', css: 'background:#ffffff;outline:2px dashed #9f1239;outline-offset:-2px' }],
+      filas: [
+        { t: 'Agentes', v: sAg + ' de ' + reqAg, b: balance(sAg, reqAg), css: sAg === reqAg ? chip.CUBIERTA : sAg < reqAg ? chip['SIN RELEVO'] : chip.PARCIAL, nota: 'Turno diurno (en curso): ' + sEnSitio + ' en su puesto y ' + sPorLlegar + ' por llegar · Turno nocturno (19:00): ' + sNoche + ' titulares y ' + plural(sNocheDesc, 'descansero', 'descanseros') + ' programados' + (sNocheLibres ? ' · ' + plural(sNocheLibres, 'puesto de noche sin descansero', 'puestos de noche sin descansero') : '') },
+        { t: 'Supervisores', v: sSup + ' de ' + reqSup, b: balance(sSup, reqSup), css: sSup === reqSup ? chip.CUBIERTA : sSup < reqSup ? chip['SIN RELEVO'] : chip.PARCIAL, nota: 'Supervisores activos en Usuarios' }
+      ],
+      donde: sDonde, hayDonde: sDonde.length + sOtros.length > 0, otros: sOtros, dondeTxt: sDonde.length + sOtros.length ? 'Dónde falta cubrir (toca una sede para abrirla)' : 'No falta cubrir ninguna sede.',
+      puedeDesc: pEditProg && sNocheLibres > 0, irDesc: () => this.up({ tab: 'prog', progVista: 'desc', descDia: HOY, form: null, msg: '' })
+    };
+    parteTxt.splice(2, 0, 'Servicios del día: ' + sPrev + ' de ' + reqTot + ' (' + sConf + ' confirmados, ' + sProg + ' programados) · ' + sVeredicto, '   · Agentes: ' + sAg + ' de ' + reqAg + ' (' + balance(sAg, reqAg) + ')', '   · Supervisores: ' + sSup + ' de ' + reqSup + ' (' + balance(sSup, reqSup) + ')');
+    // --- ocurrencias reportadas desde la app ---
+    const pOcuAt = P('OCURR_ATENDER'), ocurrBase = (s.ocurr || []).filter((o) => visibles.some((x) => x.codigo === o.sede));
+    const ocurrNuevas = ocurrBase.filter((o) => o.estado === 'NUEVA').length;
+    const ocurr = ocurrBase.map((o) => ({
+      hora: o.hora, sede: nomSede(o.sede), agente: o.agente + ' (' + o.turno.toLowerCase() + ')', t: o.t, estadoTxt: o.estado === 'NUEVA' ? 'Nueva' : 'Atendida por ' + o.por, css: o.estado === 'NUEVA' ? chip.PARCIAL : chip.CUBIERTA, nota: o.nota ? 'Respuesta de la base: ' + o.nota : '',
+      fotosTxt: o.fotos ? (o.fotos === 1 ? 'Ver 1 foto' : 'Ver ' + o.fotos + ' fotos') : '', sinFotos: !o.fotos, abierta: s.ocurrVer === o.id, verFotos: () => this.up({ ocurrVer: this.s.ocurrVer === o.id ? '' : o.id, log: this.s.ocurrVer === o.id ? this.s.log : this.registrar(this.s, nomSede(o.sede), 'OCURRENCIA_FOTOS_VISTAS', 'Se consultaron las fotos de la ocurrencia de las ' + o.hora + ' (' + o.agente + ').') }),
+      fotos: Array.from({ length: o.fotos }, (x, i) => ({ t: 'Foto ' + (i + 1), pie: nomSede(o.sede) + ' · ' + o.hora.slice(0, 5) + ' · ' + o.agente })),
+      puedeAtender: pOcuAt && o.estado === 'NUEVA', form: !!(s.form && s.form.tipo === 'ocu' && s.form.id === o.id), atender: () => this.up({ form: { tipo: 'ocu', id: o.id }, ocurrNota: '', msg: '' }),
+      confirmar: () => { const n = (this.s.ocurrNota || '').trim(); if (n.length < 5) return this.up({ msg: 'Escribe qué se hizo con la ocurrencia (unas palabras).' }); this.anotar(nomSede(o.sede), 'OCURRENCIA_ATENDIDA', 'Ocurrencia de las ' + o.hora + ' reportada por ' + o.agente + ': ' + n, { ocurr: this.s.ocurr.map((q) => (q.id === o.id ? Object.assign({}, q, { estado: 'ATENDIDA', por: this.usuario(), nota: n }) : q)), ocurrNota: '' }); }
+    }));
+    parteTxt.push('Ocurrencias reportadas desde la app: ' + ocurrBase.length + ' (' + ocurrNuevas + ' sin atender)');
+    // --- cambios de sede (tareo) ---
+    const cEst = { POR_AUTORIZAR: ['Por autorizar', chip.PENDIENTE], AUTORIZADO: ['Autorizado', chip.PARCIAL], CUMPLIDO: ['Cumplido: llegó', chip.CUBIERTA], RECHAZADO: ['Rechazado', chip['SIN RELEVO']], RETIRADO: ['Retirado de la programación', chip.PENDIENTE] };
+    const cambiosVis = s.cambios.filter((c) => rol !== 'SUPERVISOR' || c.z === 'N').map((c) => ({ fecha: c.fecha, hora: c.hora, agente: c.agente, de: c.de, a: c.a, turno: c.turno, motivo: c.motivo, por: c.por, autorizo: c.autorizo || '—', llegada: c.llegada || '—', estadoTxt: cEst[c.estado][0], css: cEst[c.estado][1], puedeAut: c.estado === 'POR_AUTORIZAR' && pApoAut, autorizar: () => this.resolverCambio(c.id, true), rechazar: () => this.resolverCambio(c.id, false) }));
+    // --- personal ---
+    const pCss = { ACTIVO: chip.CUBIERTA, BAJA: chip.PENDIENTE };
+    const perLista = s.personal.filter((a) => (s.perZona === 'D' ? a.tipo === 'DESCANSERO' : a.tipo !== 'DESCANSERO' && a.z === s.perZona));
+    const setNp = (campo) => (e) => this.up({ np: Object.assign({}, this.s.np, { [campo]: e.target.value }) });
+    const npVacio = { dni: '', nombre: '', cel: '', sede: 'S05', turno: 'Diurno', tipo: 'TITULAR', edit: '' };
+    const porAut = pv.filter((p) => p.estado === 'DOBLE_SOLICITADO');
+    const cambiosPend = s.cambios.filter((c) => c.estado === 'POR_AUTORIZAR');
+    // --- importar / exportar ---
+    const impFilas = [[2, '45120781', 'María', 'Salas Rojas', '987654321', 'Norte', ''], [3, '4512078', 'Pedro', 'Lazo Cruz', '912345670', 'Sur', 'Error: el DNI debe tener 8 dígitos'], [4, '46220913', 'Rita', 'Campos Vega', '934567812', 'Centro', ''], [5, '47011256', 'Saúl', 'Mena Ortiz', '945678123', 'Este', ''], [6, '45120781', 'María', 'Salas Rojas', '987654321', 'Norte', 'Error: DNI repetido en el archivo'], [7, '48330127', 'Olga', 'Ticona Paz', '956781234', 'Sur', '']].map((f) => ({ n: f[0], dni: f[1], nom: f[2], ape: f[3], cel: f[4], zona: f[5], res: f[6] || 'Correcta', css: f[6] ? chip['SIN RELEVO'] : chip.CUBIERTA }));
+    const seguro = (t) => { const x = String(t); return /^[=+\-@]/.test(x) ? "'" + x : x; };
+    const armar = (tipo) => {
+      if (tipo === 'sedes') return ['Sedes y relevos', 'sedes_relevos.xlsx', ['Código', 'Sede', 'Zona', 'Puestos', 'Estado', 'Radio (m)'], visibles.map((x) => [x.codigo, x.nombre, Z[x.z], info[x.codigo].txt, info[x.codigo].e, s.radios[x.codigo]])];
+      if (tipo === 'bitacora') return ['Bitácora', 'bitacora.xlsx', ['N.º', 'Hora', 'Usuario', 'Sede', 'Acción', 'Detalle'], registros.map((r) => [r.n, r.hora, r.usuario, r.sede, r.accion, r.detalle + (r.anulado ? ' [' + r.anuladoTxt + ']' : '')])];
+      if (tipo === 'tareo') return ['Control de tareo', 'tareo_horas_extras.xlsx', ['Fecha', 'Turno', 'Sede', 'Agente', 'Horas extras', 'Solicitó', 'Autorizó', 'Estado'], tareoVis.map((h) => [h.fecha, h.turno, h.sede, h.agente, h.horas, h.por, h.autorizo, h.estado])];
+      if (tipo === 'asistencia') return ['Tareo de asistencia · ' + (s.mes === 'dic' ? 'diciembre 2026' : 'noviembre 2026') + ' · todo el personal', 'tareo_asistencia_' + (s.mes === 'dic' ? '2026_12' : '2026_11') + '.xlsx', ['Apellidos y nombres', 'DNI', 'Tipo', 'Sede', 'Turno'].concat(diasMes.map(diaTxt), ['Trabajó', 'Descansos', 'Faltas', 'Permisos', 'Desc. médico', 'Vacaciones', 'Feriados libres', 'Feriados trabajados (paga doble)', 'Dobles turnos']), titVis.concat(descs).map(filaAsis).map((f) => [f.nombre, f.dni, f.tipo, f.sede, f.turno].concat(f.c.map((c) => c.plano), f.tot.map((n) => n.t)))];
+      if (tipo === 'cambios') return ['Cambios de sede', 'cambios_de_sede.xlsx', ['Día', 'Registrado', 'Agente', 'Sale de', 'Va a', 'Turno', 'Motivo', 'Solicitó', 'Autorizó', 'Llegada', 'Estado'], cambiosVis.map((c) => [c.fecha, c.hora, c.agente, c.de, c.a, c.turno, c.motivo, c.por, c.autorizo, c.llegada, c.estadoTxt])];
+      return ['Usuarios (sin contraseñas)', 'usuarios.xlsx', ['Usuario', 'Nombre', 'Rol', 'Zona', 'Estado'], usuarios.map((u) => [u.u, u.nombre, u.rol, u.zona, u.estado])];
+    };
+    let exp = { titulo: '', archivo: '', total: 0, cols: [], filas: [] };
+    if (s.exp) {
+      const a = armar(s.exp), filas = a[3].map((f) => f.map(seguro));
+      exp = { titulo: a[0], archivo: a[1], total: filas.length, cols: a[2].map((t) => ({ t: t })), filas: filas.map((f) => ({ c: f.map((t) => ({ t: t })) })) };
+    }
+    const expBotones = [['sedes', 'Sedes y relevos', true], ['bitacora', 'Bitácora', true], ['tareo', 'Horas extras (tareo)', P('TAREO_VER')], ['asistencia', 'Tareo de asistencia del mes (todo el personal)', P('TAREO_VER')], ['cambios', 'Cambios de sede (tareo)', P('TAREO_VER')], ['usuarios', 'Usuarios (sin contraseñas)', P('USUARIOS_GESTIONAR')]].filter((e) => e[2]).map((e) => ({ label: e[1], ir: () => { const a = armar(e[0]); this.up({ exp: e[0], log: this.registrar(this.s, '', 'EXPORTACION', a[0] + ': ' + a[3].length + ' filas.'), msg: '' }); } }));
+    // --- editor de geocerca ---
+    const ESC = 0.6, gp = s.geo || { pN: 0, pE: 0 };
+    const total = Math.hypot(gp.pN, gp.pE);
+    const pos = (e, n) => 'left:calc(50% + ' + (e * ESC).toFixed(1) + 'px);top:calc(50% - ' + (n * ESC).toFixed(1) + 'px)';
+    const circulo = (e, n) => pos(e, n) + ';width:' + (radioSel * 2 * ESC).toFixed(0) + 'px;height:' + (radioSel * 2 * ESC).toFixed(0) + 'px;margin:-' + (radioSel * ESC).toFixed(0) + 'px 0 0 -' + (radioSel * ESC).toFixed(0) + 'px';
+    const conGps = info[sel.codigo].ps.filter((p) => !p.sin);
+    const dentroDe = (p) => Math.hypot(p.rn - gp.pN, p.re - gp.pE) <= radioSel;
+    const rumbo = (n, e) => [n ? Math.abs(n).toFixed(0) + ' m al ' + (n > 0 ? 'norte' : 'sur') : '', e ? Math.abs(e).toFixed(0) + ' m al ' + (e > 0 ? 'este' : 'oeste') : ''].filter((x) => x).join(' y ');
+    const mover = (n, e) => () => { const g = this.s.geo || { pN: 0, pE: 0 }; this.up({ geo: { pN: Math.max(-320, Math.min(320, g.pN + n)), pE: Math.max(-320, Math.min(320, g.pE + e)) }, msg: '' }); };
+    const coord = (x) => x.lat.toFixed(5) + ', ' + x.lon.toFixed(5);
+    const geo = {
+      guardadaCss: circulo(0, 0), nuevaCss: circulo(gp.pE, gp.pN), pinCss: pos(gp.pE, gp.pN),
+      agentes: conGps.map((p) => ({ aria: p.agente + ': a ' + Math.hypot(p.rn - gp.pN, p.re - gp.pE).toFixed(0) + ' m del pin, ' + (dentroDe(p) ? 'dentro' : 'fuera'), css: pos(p.re, p.rn) + (dentroDe(p) ? ';border-radius:50%;background:#0b4f78;border:2px solid #ffffff' : ';border-radius:2px;background:#9f1239;border:2px solid #ffffff') })),
+      flechas: [['Norte 5 m', 5, 0], ['Sur 5 m', -5, 0], ['Oeste 5 m', 0, -5], ['Este 5 m', 0, 5]].map((f) => ({ label: f[0], ir: mover(f[1], f[2]) })),
+      actual: coord(sel) + ' · radio ' + radioSel + ' m' + (sel.lat !== sel.lat0 || sel.lon !== sel.lon0 ? ' · ya fue movida respecto de la original' : ''),
+      resumen: total < 1 ? 'ninguno todavía' : rumbo(Math.round(gp.pN), Math.round(gp.pE)) + ' (' + total.toFixed(0) + ' m en total)',
+      efecto: conGps.filter(dentroDe).length + ' agentes dentro y ' + conGps.filter((p) => !dentroDe(p)).length + ' fuera' + (info[sel.codigo].ps.length > conGps.length ? ' · ' + (info[sel.codigo].ps.length - conGps.length) + ' sin señal, no se dibuja' : ''),
+      hayCambio: total >= 1, puedeRestaurar: total < 1 && (sel.lat !== sel.lat0 || sel.lon !== sel.lon0)
+    };
+    const lateral = tab === 'sedes' || tab === 'mapa';
+    return {
+      tv: tv, consola: !tv, tvSalir: rol !== 'PANTALLA', salirTv: () => this.up({ tv: false }),
+      hora: this.hora(), faseTxt: 'Relevo: Fase ' + fase + [' (normal)', ' (ámbar)', ' (sin relevo)'][fase - 1],
+      faseCss: ['background:#d6eaf8;color:#0b3d5c', 'background:#fde9c4;color:#6b3f00', 'background:#fde2e8;color:#8a1030'][fase - 1],
+      usuarioTxt: yo + ' · ' + (rol === 'SUPERVISOR' ? 'SUPERVISOR Zona Norte' : rol),
+      alarma: fase === 3 && sinRelevo > 0 && !(s.silenciada && s.silenciada.fase3 === (this._f3 || 0) && sinRelevo <= s.silenciada.n),
+      alarmaTxt: sinRelevo + (sinRelevo === 1 ? ' sede sin relevo' : ' sedes sin relevo') + ' a los 21 minutos del inicio del turno.',
+      silenciar: () => this.up({ silenciada: { n: sinRelevo, fase3: this._f3 || 0 }, log: this.registrar(s, '', 'ALARMA_SILENCIADA', 'Alarma de sedes sin relevo silenciada (' + sinRelevo + ').'), msg: 'Alarma silenciada. Quedó registrado quién y cuándo.' }),
+      pSilenciar: P('ALERTA_SILENCIAR'), pGeocerca: P('GEOCERCA_EDITAR'), pEscribir: P('BITACORA_ESCRIBIR'), pImportar: P('IMPORTAR'), pExportar: P('EXPORTAR'), soloLectura: !opera,
+      kpis: (verServ ? [kpi('Servicios del día', sPrev + '/' + reqTot, sDif === 0 ? 'completo' : sDif < 0 ? (sFalta === 1 ? 'falta 1' : 'faltan ' + sFalta) : (sSobra === 1 ? 'sobra 1' : 'sobran ' + sSobra), sDif < 0)] : []).concat([kpi('Sedes cubiertas', cuenta('CUBIERTA'), 'de ' + visibles.length + ' sedes'), kpi('Sedes sin relevo', sinRelevo, 'desde la Fase 3', true), kpi('Agentes con relevo listo', pv.filter(listo).length, 'de ' + pv.length + ' puestos'), kpi('Fuera de geocerca', fuera, 'según el servidor', true), kpi('Pulsos omitidos', rol === 'SUPERVISOR' ? 0 : 1, 'turno nocturno anterior', true), kpi('Agentes sin señal GPS', pv.filter((p) => p.sin).length, 'más de ' + this.cfg('gps.sinsenal') + ' min sin lectura', true)]),
+      serv: serv, verServ: verServ, esOcurr: tab === 'ocurr', ocurr: ocurr, hayOcurr: ocurr.length > 0, sinOcurr: ocurr.length === 0, ocurrNota: s.ocurrNota || '', setOcurrNota: (e) => this.up({ ocurrNota: e.target.value }), cfgOcuDias: cfgN('ocurr.retencion', 90),
+      grupos: grupos, msg: s.msg, msgArriba: lateral ? '' : s.msg, cfgPulso: this.cfg('pulso.tolerancia'), cfgClave: this.cfg('seg.clave'),
+      esSedes: tab === 'sedes', esMapa: tab === 'mapa', esPulso: tab === 'pulso', esBitacora: tab === 'bitacora', esTareo: tab === 'tareo', esParte: tab === 'parte', esUsuarios: tab === 'usuarios', esConfig: tab === 'config', esPermisos: tab === 'permisos', esDatos: tab === 'datos', verDetalle: lateral,
+      sedes: visibles.map((x) => ({ codigo: x.codigo, nombre: x.nombre, zona: Z[x.z], puestosTxt: info[x.codigo].txt, estado: info[x.codigo].e, chipCss: chip[info[x.codigo].e], tvCss: tvCss[info[x.codigo].e], radio: s.radios[x.codigo], sel: x.codigo === sel.codigo, filaCss: x.codigo === sel.codigo ? 'background:#eef4ff' : 'background:#ffffff', elegir: elegir(x) })),
+      puntos: visibles.map((x) => ({ num: x.codigo.slice(1), aria: x.codigo + ' ' + x.nombre + ': ' + info[x.codigo].e, elegir: elegir(x), css: 'left:' + (4 + ((x.lon + 77.11) / 0.47) * 92).toFixed(1) + '%;top:' + (5 + ((-11.85 - x.lat) / 0.5) * 90).toFixed(1) + '%;' + forma[info[x.codigo].e] + (x.codigo === sel.codigo ? ';outline:3px solid #1d4ed8;outline-offset:2px;z-index:3' : info[x.codigo].e === 'CUBIERTA' ? ';z-index:1' : ';z-index:2') })),
+      pulsos: visibles.map((x, i) => { const r1 = x.codigo === 'S17' ? 'Omitida · alarma' : 'Cumplida'; const r2 = x.codigo === 'S20' ? 'Rechazado: fuera de geocerca' : i % 3 === 0 ? 'En curso' : 'Cumplida'; return { nombre: x.nombre, zona: Z[x.z], r1: r1, c1: pulsoCss[r1] || chip['SIN RELEVO'], r2: r2, c2: pulsoCss[r2] || chip['SIN RELEVO'], r3: 'No iniciada', c3: chip.PENDIENTE }; }),
+      registros: registros, tareo: tareoVis, tareoTotales: Object.keys(suma).sort().map((a) => ({ agente: a, horas: suma[a] })),
+      parte: parteTxt.map((t, i) => ({ t: t, css: i === 0 ? 'font-weight:700' : t.indexOf('   ·') === 0 ? 'padding-left:16px;color:#334155' : 'font-weight:500' })),
+      copiarParte: () => { try { navigator.clipboard.writeText(parteTxt.join('\n')).then(() => this.up({ msg: 'Parte copiado. Ya puedes pegarlo donde lo necesites.' }), () => this.up({ msg: 'El navegador no permitió copiar. Selecciona el texto y cópialo a mano.' })); } catch (e) { this.up({ msg: 'El navegador no permitió copiar. Selecciona el texto y cópialo a mano.' }); } },
+      usuarios: usuarios, clave: s.clave, ocultarClave: () => this.up({ clave: null }),
+      formU: !!(s.form && s.form.tipo === 'crearU'), noFormU: !(s.form && s.form.tipo === 'crearU'), abrirCrear: () => this.up({ form: { tipo: 'crearU' }, msg: '', nu: { usuario: '', nombre: '', rol: 'OPERADOR', zona: '' } }),
+      nuUsuario: s.nu.usuario, nuNombre: s.nu.nombre, nuRol: s.nu.rol, nuZona: s.nu.zona, nuEsSup: s.nu.rol === 'SUPERVISOR',
+      setNuUsuario: setNu('usuario'), setNuNombre: setNu('nombre'), setNuRol: setNu('rol'), setNuZona: setNu('zona'),
+      crearUsuario: () => {
+        const n = this.s.nu, u = n.usuario.trim(), nombre = n.nombre.trim();
+        if (!/^[a-z0-9._-]{3,40}$/.test(u)) return this.up({ msg: 'El usuario debe tener de 3 a 40 caracteres: minúsculas, números, punto, guion o guion bajo.' });
+        if (this.s.usuarios.some((x) => x.u === u)) return this.up({ msg: 'Ya existe un usuario llamado ' + u + '.' });
+        if (nombre.length < 3) return this.up({ msg: 'Escribe el nombre completo de la persona.' });
+        if (n.rol === 'SUPERVISOR' && !n.zona) return this.up({ msg: 'Un supervisor siempre tiene una zona: elige una.' });
+        this.anotar('', 'USUARIO_CREADO', 'Usuario ' + u + ' creado con rol ' + n.rol + (n.rol === 'SUPERVISOR' ? ' (Zona ' + Z[n.zona] + ')' : '') + '.', { usuarios: this.s.usuarios.concat([{ u: u, nombre: nombre, rol: n.rol, z: n.rol === 'SUPERVISOR' ? n.zona : '', estado: 'ACTIVO' }]), clave: { u: u, c: this.claveNueva() } });
+      },
+      esProg: tab === 'prog', esPersonal: tab === 'personal',
+      porAutorizar: [pAut && porAut.length ? 'Dobles turnos por autorizar: ' + porAut.map((p) => nomSede(p.sede) + ' (' + p.saliente + ', ' + p.dobleHoras + ' h)').join(' · ') + '. Abre la sede para decidir.' : '', pApoAut && cambiosPend.length ? 'Cambios de sede por autorizar: ' + cambiosPend.map((c) => c.agente + ' de ' + c.de + ' a ' + c.a).join(' · ') + '. Decide en la sede o en Control de tareo.' : ''].filter((x) => x).join(' '),
+      reglaApoyo: otraZona ? 'de cualquier zona, de una sede que quede con personal' : 'misma zona, de una sede que quede con personal',
+      apoyoSel: s.apoyoSel, setApoyo: (e) => this.up({ apoyoSel: e.target.value }), cambios: cambiosVis,
+      ruRol: s.ruRol, ruZona: s.ruZona, ruNombre: s.ruNombre, ruEsSup: s.ruRol === 'SUPERVISOR', setRuRol: (e) => this.up({ ruRol: e.target.value }), setRuZona: (e) => this.up({ ruZona: e.target.value }), setRuNombre: (e) => this.up({ ruNombre: e.target.value }),
+      sedesOpc: visibles.map((x) => ({ v: x.codigo, t: x.nombre })), sedesTodas: s.sedes.map((x) => ({ v: x.codigo, t: x.nombre + ' (' + Z[x.z] + ')' })),
+      progVistas: [['sede', 'Titulares, por sede'], ['desc', 'Descanseros']].map((t) => ({ label: t[1], activa: s.progVista === t[0], css: botonTab(s.progVista === t[0]), ir: () => this.up({ progVista: t[0], form: null, msg: '' }) })),
+      progPorSede: s.progVista !== 'desc', progDesc: s.progVista === 'desc', pEditProg: pEditProg,
+      progSede: progSede, setProgSede: (e) => this.up({ progSede: e.target.value, form: null }), progFilas: progFilas,
+      progForm: !!fProg, progTitulo: fProg ? aProg.nombre + ' · ' + DIAS[fProg.dia] + ' · ahora: ' + txtCelda(celda(aProg, fProg.dia)) : '',
+      progTurno: s.progTurno, progSub: s.progSub, progLugar: s.progLugar, progEsCambio: s.progTurno === 'C',
+      progAvisoCambio: pApoAut ? 'Como administrador, tu cambio de sede queda autorizado al guardar. Se registra en el control de tareo.' : 'El cambio de sede quedará «por autorizar» hasta que el administrador lo apruebe. Se registra en el control de tareo.',
+      setProgTurno: (e) => this.up({ progTurno: e.target.value }), setProgSub: (e) => this.up({ progSub: e.target.value }), setProgLugar: (e) => this.up({ progLugar: e.target.value }),
+      guardarProg: () => {
+        const st = this.s, f = st.form, a = st.personal.find((x) => x.dni === f.dni), antes = celda(a, f.dia), t = st.progTurno, clave = a.dni + '|' + f.dia;
+        const retirar = (lista) => (antes.t === 'C' ? lista.map((x) => (x.id === antes.cid && x.estado !== 'CUMPLIDO' ? Object.assign({}, x, { estado: 'RETIRADO' }) : x)) : lista);
+        if (t !== 'C') {
+          if (antes.t === t) return this.up({ msg: 'No hay cambios que guardar.' });
+          const nuevo = t === 'H' ? { t: t, sub: a.turno === 'Diurno' ? 'D' : 'N', sede: a.sede } : { t: t, sede: a.sede };
+          return this.anotar(nomSede(a.sede), 'PROGRAMACION_EDITADA', a.nombre + ', ' + DIAS[f.dia] + ': de «' + txtCelda(antes) + '» a «' + txtCelda(nuevo) + '». Su app se actualiza.', { prog: Object.assign({}, st.prog, { [clave]: nuevo }), cambios: retirar(st.cambios) });
+        }
+        const m = (st.motivo || '').trim();
+        if (st.progLugar === a.sede) return this.up({ msg: 'Para un cambio de sede elige una sede distinta a la suya.' });
+        if (m.length < 10) return this.up({ msg: 'Escribe un motivo breve del cambio de sede (mínimo 10 letras).' });
+        const ok = this.puede('APOYO_AUTORIZAR'), id = 'c' + (st.cambios.length + 1), yo2 = this.usuario();
+        const fila = { id: id, origen: 'prog', clave: clave, fecha: FECHAS[f.dia], hora: this.reloj(st.log.length + 1), agente: a.nombre, de: nomSede(a.sede), a: nomSede(st.progLugar), z: a.z, turno: TUR[st.progSub], motivo: m, por: yo2, autorizo: ok ? yo2 : '', llegada: '', estado: ok ? 'AUTORIZADO' : 'POR_AUTORIZAR' };
+        this.anotar(nomSede(a.sede), ok ? 'CAMBIO_SEDE_AUTORIZADO' : 'CAMBIO_SEDE_SOLICITADO', a.nombre + ', ' + DIAS[f.dia] + ': de ' + fila.de + ' a ' + fila.a + ' (turno ' + fila.turno.toLowerCase() + '). Motivo: ' + m + '.' + (ok ? ' Aviso a su app.' : ' Pendiente de autorización del administrador.'), { prog: Object.assign({}, st.prog, { [clave]: { t: 'C', sub: st.progSub, sede: st.progLugar, ok: ok, cid: id } }), cambios: [fila].concat(retirar(st.cambios)) });
+      },
+      descDias: DIAS.map((d, i) => { const l = libresDia(i), cub = l.filter((a) => cubreA(i, a)).length; return { label: d + (i === 4 ? ' (hoy)' : ''), nota: l.length + ' no trabajan · ' + cub + ' cubiertos', activa: i === dia, css: botonTab(i === dia), ir: () => this.up({ descDia: i, msg: '' }) }; }),
+      descTitulo: DIAS[dia] + ': ' + libresHoy.length + ' puestos quedan libres · ' + libresHoy.filter((a) => cubreA(dia, a)).length + ' cubiertos · ' + dispHoy.length + ' descanseros disponibles',
+      descLista: descLista, descSemana: descSemana,
+      descAuto: () => {
+        const st = this.s, d2 = Object.assign({}, st.desc); let n = 0;
+        libresDia(dia).forEach((a) => { if (d2[dia + '|' + a.dni]) return; const libre = disponibles(dia, d2)[0]; if (libre) { d2[dia + '|' + a.dni] = libre.dni; n++; } });
+        if (!n) return this.up({ msg: 'No hay nada que repartir: o todo está cubierto o no quedan descanseros disponibles ese día.' });
+        this.anotar('', 'DESCANSEROS_REPARTIDOS', DIAS[dia] + ': ' + n + ' puestos cubiertos automáticamente con los descanseros disponibles.', { desc: d2 });
+      },
+      perZona: s.perZona, setPerZona: (e) => this.up({ perZona: e.target.value }),
+      perResumen: perLista.filter((a) => a.estado === 'ACTIVO').length + ' activos en esta lista · ' + titulares.length + ' titulares y ' + descs.length + ' descanseros activos en total',
+      personal: perLista.map((a) => ({ dni: a.dni, nombre: a.nombre, cel: a.cel, tipo: a.tipo === 'DESCANSERO' ? 'Descansero' : 'Titular', sede: nomSede(a.sede), turno: a.turno, estado: a.estado === 'ACTIVO' ? 'Activo' : 'De baja', css: pCss[a.estado], activo: a.estado === 'ACTIVO',
+        editar: () => this.up({ np: { dni: a.dni, nombre: a.nombre, cel: a.cel, sede: a.sede || 'S05', turno: a.tipo === 'DESCANSERO' ? 'Diurno' : a.turno, tipo: a.tipo === 'DESCANSERO' ? 'DESCANSERO' : 'TITULAR', edit: a.dni }, msg: '' }),
+        baja: () => this.anotar(nomSede(a.sede), 'PERSONAL_BAJA', a.nombre + ' (DNI ' + a.dni + ') dado de baja. Sale de la programación; su historial se conserva.', { personal: this.s.personal.map((x) => (x.dni === a.dni ? Object.assign({}, x, { estado: 'BAJA' }) : x)) }) })),
+      npDni: s.np.dni, npNombre: s.np.nombre, npCel: s.np.cel, npSede: s.np.sede, npTurno: s.np.turno, npTipo: s.np.tipo, npEsTitular: s.np.tipo !== 'DESCANSERO', npEditando: !!s.np.edit,
+      npTitulo: s.np.edit ? 'Editar a ' + s.np.nombre + ' (DNI ' + s.np.dni + ')' : 'Agregar a una persona', npBoton: s.np.edit ? 'Guardar cambios' : 'Agregar al personal', npCancelar: () => this.up({ np: npVacio, msg: '' }),
+      setNpDni: setNp('dni'), setNpNombre: setNp('nombre'), setNpCel: setNp('cel'), setNpSede: setNp('sede'), setNpTurno: setNp('turno'), setNpTipo: setNp('tipo'),
+      agregarPersonal: () => {
+        const st = this.s, n = st.np, nombre = n.nombre.trim(), esDesc = n.tipo === 'DESCANSERO';
+        if (!/^[0-9]{8}$/.test(n.dni)) return this.up({ msg: 'El DNI debe tener exactamente 8 dígitos.' });
+        if (!n.edit && st.personal.some((a) => a.dni === n.dni)) return this.up({ msg: 'Ya hay una persona registrada con el DNI ' + n.dni + '.' });
+        if (nombre.length < 5) return this.up({ msg: 'Escribe los nombres y apellidos completos.' });
+        if (!/^9[0-9]{8}$/.test(n.cel)) return this.up({ msg: 'El celular debe tener 9 dígitos y empezar con 9.' });
+        const z = esDesc ? '' : st.sedes.find((x) => x.codigo === n.sede).z;
+        const datos = { nombre: nombre, cel: n.cel, z: z, sede: esDesc ? '' : n.sede, turno: esDesc ? 'Rotativo' : n.turno, tipo: esDesc ? 'DESCANSERO' : 'TITULAR' };
+        const donde = esDesc ? 'descansero (todas las sedes)' : 'turno ' + n.turno.toLowerCase() + ' de ' + nomSede(n.sede);
+        if (n.edit) return this.anotar(nomSede(datos.sede), 'PERSONAL_EDITADO', nombre + ' (DNI ' + n.dni + '): ahora ' + donde + ', celular ' + n.cel + '.', { personal: st.personal.map((x) => (x.dni === n.dni ? Object.assign({}, x, datos) : x)), perZona: esDesc ? 'D' : z, np: npVacio });
+        this.anotar(nomSede(datos.sede), 'PERSONAL_ALTA', nombre + ' (DNI ' + n.dni + ') agregado como ' + donde + '.', { personal: [Object.assign({ dni: n.dni, estado: 'ACTIVO', k: st.personal.length }, datos)].concat(st.personal), perZona: esDesc ? 'D' : z, np: Object.assign({}, npVacio, { sede: n.sede, turno: n.turno, tipo: n.tipo }) });
+      },
+      verEditorGeo: tab === 'mapa' && P('GEOCERCA_EDITAR'), geo: geo,
+      geoTomar: (e) => { if (e.preventDefault) e.preventDefault(); const g = this.s.geo || { pN: 0, pE: 0 }; this.up({ arr: { x: e.clientX, y: e.clientY, pN: g.pN, pE: g.pE }, geo: g, msg: '' }); },
+      geoMover: (e) => {
+        const a = this.s.arr; if (!a) return;
+        const el = e.currentTarget, k = el && el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth || 1 : 1;
+        const lim = (v) => Math.max(-320, Math.min(320, Math.round(v * 10) / 10));
+        this.up({ geo: { pE: lim(a.pE + (e.clientX - a.x) / k / ESC), pN: lim(a.pN - (e.clientY - a.y) / k / ESC) } });
+      },
+      geoSoltar: () => { if (this.s.arr) this.up({ arr: null }); },
+      descartarGeo: () => this.up({ geo: null, arr: null, motivo: '', msg: '' }),
+      guardarGeo: () => {
+        const st = this.s, g = st.geo, m = (st.motivo || '').trim();
+        if (!g || Math.hypot(g.pN, g.pE) < 1) return this.up({ msg: 'Primero mueve el pin.' });
+        if (m.length < 10) return this.up({ msg: 'Escribe el motivo del cambio de posición (mínimo 10 letras).' });
+        const lat2 = sel.lat + g.pN / M, lon2 = sel.lon + g.pE / (M * Math.cos(sel.lat * rad));
+        this.anotar(sel.nombre, 'GEOCERCA_MOVIDA', 'Centro movido ' + Math.hypot(g.pN, g.pE).toFixed(0) + ' m (' + rumbo(Math.round(g.pN), Math.round(g.pE)) + '): de ' + coord(sel) + ' a ' + lat2.toFixed(5) + ', ' + lon2.toFixed(5) + '. Motivo: ' + m, { sedes: st.sedes.map((x) => (x.codigo === sel.codigo ? Object.assign({}, x, { lat: lat2, lon: lon2 }) : x)), geo: null, arr: null });
+      },
+      restaurarGeo: () => this.anotar(sel.nombre, 'GEOCERCA_RESTAURADA', 'Centro devuelto a la posición original ' + sel.lat0.toFixed(5) + ', ' + sel.lon0.toFixed(5) + '.', { sedes: this.s.sedes.map((x) => (x.codigo === sel.codigo ? Object.assign({}, x, { lat: x.lat0, lon: x.lon0 }) : x)), geo: null, arr: null }),
+      asistencia: asistencia, asisSede: asisSede, setAsisSede: (e) => this.up({ asisSede: e.target.value }), mes: s.mes, setMes: (e) => this.up({ mes: e.target.value }),
+      asisDias: diasMes.map((i) => ({ t: diaTxt(i) + (i === HOY ? ' (hoy)' : ''), css: FERIADOS.indexOf(i) >= 0 ? 'background:#12305f;color:#ffffff' : i === HOY ? 'background:#fde9c4;color:#4a2c00' : 'color:#475569' })),
+      asisNota: asistencia.length + ' personas en pantalla (el Excel lleva a las ' + (titVis.length + descs.length) + ') · ' + asistencia.reduce((x, f) => x + f.cuenta.FA, 0) + ' faltas · ' + asistencia.reduce((x, f) => x + f.cuenta.H, 0) + ' feriados trabajados con paga doble' + (pTareoEdit ? ' · puedes corregir los días pasados' : ''),
+      config: config, matriz: matriz,
+      impAbierta: s.imp, impCerrada: !s.imp, impFilas: impFilas, abrirImp: () => this.up({ imp: true, msg: '' }), descartarImp: () => this.anotar('', 'IMPORTACION_DESCARTADA', 'agentes_diciembre.xlsx descartado: no se guardó nada.', { imp: false }),
+      confirmarImp: () => this.anotar('', 'IMPORTACION', 'agentes_diciembre.xlsx: 4 agentes importados, 2 filas con error no entraron.', { imp: false, imports: [{ t: this.hora() + ' · agentes_diciembre.xlsx · 4 agentes importados · 2 filas rechazadas · por ' + yo }].concat(this.s.imports) }),
+      imports: s.imports, expBotones: expBotones, expVer: !!s.exp, exp: exp,
+      nota: s.nota, motivo: s.motivo, horas: s.horas, radioTxt: s.radioTxt,
+      setNota: (e) => this.up({ nota: e.target.value }), setMotivo: (e) => this.up({ motivo: e.target.value }), setHoras: (e) => this.up({ horas: e.target.value }), setRadio: (e) => this.up({ radioTxt: e.target.value }),
+      cancelar: () => this.up({ form: null, motivo: '', msg: '' }),
+      agregarNota: () => { const t = (this.s.nota || '').trim(); if (t.length < 3) return this.up({ msg: 'Escribe la nota antes de agregarla.' }); this.up({ log: this.registrar(this.s, '', 'NOTA_MANUAL', t), nota: '', msg: 'Nota agregada a la bitácora.' }); },
+      guardarRadio: () => {
+        const r = Number(this.s.radioTxt);
+        if (!Number.isInteger(r) || r < 40 || r > 300) return this.up({ msg: 'El radio debe ser un número entero entre 40 y 300 metros.' });
+        if (r === radioSel) return this.up({ msg: 'El radio ya es de ' + r + ' m.' });
+        const radios = Object.assign({}, this.s.radios); radios[sel.codigo] = r;
+        this.up({ radios: radios, log: this.registrar(this.s, sel.nombre, 'GEOCERCA_EDITADA', 'Radio de ' + radioSel + ' m a ' + r + ' m.'), msg: 'Geocerca de ' + sel.nombre + ' actualizada a ' + r + ' m. Las distancias no cambian: solo cambia quién queda dentro.' });
+      },
+      d: { codigo: sel.codigo, nombre: sel.nombre, zona: Z[sel.z], radio: radioSel, retenes: s.retenes[sel.z].length, puestos: puestosSel }
+    };
+  }
+}
+</script>
+</body>
+</html>
