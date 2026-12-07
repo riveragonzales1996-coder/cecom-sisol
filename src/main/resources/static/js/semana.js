@@ -263,12 +263,12 @@ const SEMANA = (function () {
     let accion = null;
     if (p.cubreId) {
       cubre = N('span', { clase: 'chip chip-activo', texto: p.cubre || 'Cubierto' });
-      if (p.editable) {
+      if (p.puedeQuitar) {
         accion = boton('Quitar', function () { enviar('/api/v1/programacion/dia', { agenteId: p.cubreId, fecha: delDia.fecha, tipo: 'SIN_PROGRAMAR' }, 'No se pudo quitar.'); });
       }
     } else {
       cubre = N('span', { clase: 'chip chip-pendiente', texto: 'Sin cubrir' });
-      if (!p.editable) { accion = N('span', { clase: 'nota', texto: 'Ese turno ya empezó: se cubre en «Sedes y relevos».' }); }
+      if (!p.editable) { accion = N('span', { clase: 'nota', texto: 'Ese turno ya terminó.' }); }
       else if (!delDia.disponibles.length) { accion = N('span', { clase: 'nota', texto: 'No queda ningún descansero disponible este día.' }); }
       else {
         const deLaZona = delDia.disponibles.filter(function (d) { return d.zona === p.zona; });
@@ -325,8 +325,59 @@ const SEMANA = (function () {
     c.appendChild(leyenda());
   }
 
+  // ==================================================================== supervisores
+  /* La semana de los supervisores (D59): cada día, trabaja o descansa. Se pinta debajo de la lista
+     de supervisores. Si no se anota nada, vale el descanso habitual de cada uno. */
+  async function pintarSupervisores(c) {
+    const r = await ctx.pedir('GET', '/api/v1/programacion/supervisores' + (lunes ? '?desde=' + encodeURIComponent(lunes) : ''));
+    if (!r.bien) { c.appendChild(linea(mensaje(r, 'No se pudo cargar la semana de los supervisores.'), 'aviso-error')); return; }
+    const s = r.datos;
+    datos = { lunes: s.lunes, domingo: s.domingo, hoy: s.hoy, dias: s.dias, sedes: [], filas: [] };
+    lunes = s.lunes;
+    c.appendChild(N('h3', { texto: 'La semana de los supervisores' }));
+    c.appendChild(linea('Los supervisores también rotan y descansan. Pulsa un día para pasar de «Trabaja» a «Descansa» (o al revés): lo que no cambies sigue su descanso habitual. Los días con borde ámbar son cambios respecto de lo habitual. El panel «Servicios del turno» de «Sedes y relevos» cuenta solo a los que trabajan ese día.'));
+    c.appendChild(navegacion());
+    const dia = N('input', { type: 'number', min: '0', max: '20', step: '1', value: String(s.requeridosDia), clase: 'numero', 'aria-label': 'Supervisores requeridos de día' });
+    const noche = N('input', { type: 'number', min: '0', max: '20', step: '1', value: String(s.requeridosNoche), clase: 'numero', 'aria-label': 'Supervisores requeridos de noche' });
+    if (s.puedoCambiarRequeridos) {
+      const guardar = boton('Guardar', function () { enviar('/api/v1/programacion/supervisores/requeridos', { dia: dia.value === '' ? null : Number(dia.value), noche: noche.value === '' ? null : Number(noche.value) }, 'No se pudo guardar.'); });
+      guardar.disabled = true;
+      const cambio = function () { guardar.disabled = Number(dia.value) === s.requeridosDia && Number(noche.value) === s.requeridosNoche; };
+      dia.addEventListener('input', cambio);
+      noche.addEventListener('input', cambio);
+      c.appendChild(N('div', { clase: 'fila' }, [campo('Supervisores que se requieren de día', dia, 'campo-corto'), campo('Y de noche', noche, 'campo-corto'), guardar]));
+    }
+    const cuerpo = N('tbody', {});
+    if (!s.filas.length) { cuerpo.appendChild(N('tr', {}, [N('td', { colspan: '8', texto: 'Todavía no hay supervisores en la lista.' })])); }
+    for (const f of s.filas) {
+      const tr = N('tr', {}, [N('td', {}, [N('strong', { texto: f.nombre }), N('div', { clase: 'nota', texto: TURNOS[f.turno] + ' · ' + f.zonas.map(function (z) { return ZONAS[z] || z; }).join(', ') })])]);
+      f.dias.forEach(function (d, i) {
+        const atributos = { clase: 'celda ' + (d.trabaja ? 'sup-trabaja' : 'sup-descansa') + (d.cambiado ? ' sup-cambiado' : ''), texto: d.trabaja ? 'Trabaja' : 'Descansa',
+          'aria-label': f.nombre + ', ' + DIAS_LARGOS[i] + ': ' + (d.trabaja ? 'trabaja' : 'descansa') + (d.cambiado ? ' (cambio respecto de lo habitual)' : '') };
+        let nodo;
+        if (d.editable) {
+          atributos.type = 'button';
+          atributos.alClic = function () { enviar('/api/v1/programacion/supervisores/dia', { supervisorId: f.id, fecha: s.dias[i].fecha, trabaja: !d.trabaja }, 'No se pudo cambiar ese día.'); };
+          nodo = N('button', atributos);
+        } else { nodo = N('span', atributos); }
+        tr.appendChild(N('td', { clase: 'celda-td' }, [nodo]));
+      });
+      cuerpo.appendChild(tr);
+    }
+    const pie = [];
+    for (const t of [['En servicio de día', s.enServicioDia, s.requeridosDia], ['En servicio de noche', s.enServicioNoche, s.requeridosNoche]]) {
+      const tr = N('tr', { clase: 'fila-pie' }, [N('td', { texto: t[0] + ' (se requieren ' + t[2] + ')' })]);
+      t[1].forEach(function (n) {
+        const clase = n === t[2] ? 'chip-activo' : (n < t[2] ? 'chip-pendiente' : 'chip-bloqueado');
+        tr.appendChild(N('td', { clase: 'celda-td' }, [N('span', { clase: 'chip ' + clase, texto: n + ' de ' + t[2] })]));
+      });
+      pie.push(tr);
+    }
+    c.appendChild(N('div', { clase: 'rollo' }, [N('table', { clase: 'tabla-semana' }, [cabecera('Supervisor'), cuerpo, N('tfoot', {}, pie)])]));
+  }
+
   function reiniciar() { abierto = null; armar = false; }
   function iniciar(contexto, avisarProg, repintarProg) { ctx = contexto; avisar = avisarProg; repintar = repintarProg; }
 
-  return { iniciar: iniciar, pintarSemana: pintarSemana, pintarDescanseros: pintarDescanseros, reiniciar: reiniciar };
+  return { iniciar: iniciar, pintarSemana: pintarSemana, pintarDescanseros: pintarDescanseros, pintarSupervisores: pintarSupervisores, reiniciar: reiniciar };
 })();

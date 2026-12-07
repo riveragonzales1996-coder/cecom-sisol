@@ -311,6 +311,25 @@ class ProgramacionIT extends ConBaseDeDatos {
                   .single())
           .isEqualTo(programados);
 
+      // ---------- El tablero de ese día sale de la programación (D67) y cuenta los servicios ----------
+      Respuesta tablero = leer(admin, "/api/v1/tablero?fecha=" + lunes + "&turno=DIURNO");
+      assertThat(tablero.estado()).isEqualTo(200);
+      List<String> estadoDos = tablero.json("$.sedes[?(@.id == " + dos + ")].estado");
+      assertThat(estadoDos).as("pide 1 y no tiene a nadie").containsExactly("SIN_ASIGNAR");
+      List<Integer> faltaDos = tablero.json("$.sedes[?(@.id == " + dos + ")].sinAsignar");
+      assertThat(faltaDos).containsExactly(1);
+      List<Integer> totalUno = tablero.json("$.sedes[?(@.id == " + uno + ")].total");
+      List<Integer> faltaUno = tablero.json("$.sedes[?(@.id == " + uno + ")].sinAsignar");
+      assertThat(totalUno).containsExactly(2);
+      assertThat(faltaUno).containsExactly(0);
+      int requeridos = tablero.json("$.servicios.requeridos");
+      int deTurno = tablero.json("$.servicios.programados");
+      int sinAsignar = tablero.json("$.servicios.sinAsignar");
+      assertThat(sinAsignar).isGreaterThanOrEqualTo(1);
+      assertThat(deTurno + sinAsignar).isGreaterThanOrEqualTo(requeridos);
+      assertThat(tablero.<Integer>json("$.servicios.enPuesto")).isZero();
+      assertThat(tablero.<Integer>json("$.resumen.sinAsignar")).isGreaterThanOrEqualTo(1);
+
       // ---------- Ver la semana ----------
       Respuesta semana = leer(admin, "/api/v1/programacion/semana?desde=" + martes);
       assertThat(semana.estado()).isEqualTo(200);
@@ -389,11 +408,23 @@ class ProgramacionIT extends ConBaseDeDatos {
         assertThat(enviar(admin, ruta, dia(a, miercoles, "FERIADO", null, null, null)).estado())
             .isEqualTo(400);
       }
-      // Un turno que ya empezó no se programa (después de las 07:00, el diurno de hoy ya empezó).
-      if (LocalTime.now(LIMA).isAfter(LocalTime.of(7, 0))) {
-        assertThat(enviar(admin, ruta, dia(d2, hoy, "DIURNO", uno, null, null)).estado())
+      // Con el turno de día de hoy en curso se puede AGREGAR a alguien (cubrir un puesto sin
+      // asignar), pero ya no quitarlo. El tablero muestra que a la sede le falta asignar un puesto.
+      LocalTime hora = LocalTime.now(LIMA);
+      if (hora.isAfter(LocalTime.of(7, 5)) && hora.isBefore(LocalTime.of(18, 40))) {
+        r = enviar(admin, ruta, dia(d2, hoy, "DIURNO", uno, null, null));
+        assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+        assertThat(r.<String>json("$.mensaje")).contains("ya empezó");
+        assertThat(enviar(admin, ruta, dia(d2, hoy, "SIN_PROGRAMAR", null, null, null)).estado())
+            .as("un turno en curso no se quita")
             .isEqualTo(409);
+        List<Integer> falta =
+            leer(admin, "/api/v1/tablero").json("$.sedes[?(@.id == " + uno + ")].sinAsignar");
+        assertThat(falta).containsExactly(1);
       }
+      // Un día pasado ni siquiera para agregar.
+      assertThat(enviar(admin, ruta, dia(d2, hoy.minusDays(2), "NOCTURNO", uno, null, null)).estado())
+          .isEqualTo(400);
 
       // ---------- Descanseros ----------
       // El martes A trabaja en la sede DOS: su puesto en la sede UNO queda libre.
@@ -481,6 +512,17 @@ class ProgramacionIT extends ConBaseDeDatos {
           .param("l", lunes)
           .param("d", domingo)
           .update();
+      // También lo que se haya programado hoy a los agentes de prueba.
+      jdbc.sql(
+              "UPDATE asignacion SET estado = 'CANCELADA' WHERE estado <> 'CANCELADA'"
+                  + " AND agente_id IN (:a, :b, :c, :n, :d1, :d2)")
+          .param("a", a)
+          .param("b", b)
+          .param("c", c)
+          .param("n", n)
+          .param("d1", d1)
+          .param("d2", d2)
+          .update();
       jdbc.sql(
               "UPDATE dia_libre SET activo = false, actualizado_por = (SELECT id FROM usuario"
                   + " WHERE usuario = :u) WHERE activo AND fecha BETWEEN :l AND :d")
@@ -498,6 +540,129 @@ class ProgramacionIT extends ConBaseDeDatos {
         enviar(
             admin,
             "/api/v1/mapa/sedes/" + id + "/baja",
+            "{\"motivo\":\"Fin de la prueba automática\"}");
+      }
+    }
+  }
+
+  long supervisorNuevo(Cookie admin, String dni, String apellidos, String turno, String descansos)
+      throws Exception {
+    Respuesta r =
+        enviar(
+            admin,
+            "/api/v1/personal/supervisores",
+            "{\"dni\":\""
+                + dni
+                + "\",\"nombres\":\"De Prueba\",\"apellidos\":\""
+                + apellidos
+                + "\",\"celular\":\"\",\"turno\":\""
+                + turno
+                + "\",\"zonas\":[\"NORTE\",\"ESTE\"],\"descansos\":"
+                + descansos
+                + "}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    return jdbc.sql("SELECT id FROM supervisor WHERE dni = :d AND activo")
+        .param("d", dni)
+        .query(Long.class)
+        .single();
+  }
+
+  static String supDia(long supervisor, LocalDate fecha, boolean trabaja) {
+    return "{\"supervisorId\":"
+        + supervisor
+        + ",\"fecha\":\""
+        + fecha
+        + "\",\"trabaja\":"
+        + trabaja
+        + "}";
+  }
+
+  @Test
+  @DisplayName(
+      "Semana de los supervisores: trabaja o descansa por día, sin pasar de los requeridos; el tablero cuenta a los que trabajan")
+  void semanaDeSupervisores() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    Cookie operador = sesion("OPERADOR", null);
+    LocalDate lunes =
+        LocalDate.now(LIMA).with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusWeeks(5);
+    LocalDate domingo = lunes.plusDays(6);
+    long s1 = supervisorNuevo(admin, "49200001", "Zzsup A", "DIURNO", "[7]");
+    long s2 = supervisorNuevo(admin, "49200002", "Zzsup B", "DIURNO", "[]");
+    long s3 = supervisorNuevo(admin, "49200003", "Zzsup C", "DIURNO", "[]");
+    String ruta = "/api/v1/programacion/supervisores";
+    try {
+      // Solo quien programa la ve y la cambia.
+      assertThat(leer(operador, ruta).estado()).isEqualTo(403);
+      assertThat(enviar(operador, ruta + "/dia", supDia(s1, lunes, false)).estado()).isEqualTo(403);
+      assertThat(enviar(operador, ruta + "/requeridos", "{\"dia\":5,\"noche\":5}").estado())
+          .isEqualTo(403);
+
+      Respuesta semana = leer(admin, ruta + "?desde=" + domingo);
+      assertThat(semana.estado()).isEqualTo(200);
+      assertThat(semana.<String>json("$.lunes")).isEqualTo(lunes.toString());
+      assertThat(semana.<Integer>json("$.requeridosDia")).isEqualTo(2);
+      assertThat(semana.<Integer>json("$.requeridosNoche")).isEqualTo(1);
+      // Sin nada anotado vale el descanso habitual: A descansa el domingo.
+      List<Boolean> domingoDeA = semana.json("$.filas[?(@.id == " + s1 + ")].dias[6].trabaja");
+      List<Boolean> lunesDeA = semana.json("$.filas[?(@.id == " + s1 + ")].dias[0].trabaja");
+      assertThat(domingoDeA).containsExactly(false);
+      assertThat(lunesDeA).containsExactly(true);
+      assertThat(semana.cuerpo()).doesNotContain("49200001", "\"dni\"");
+
+      // A descansa el lunes; repetirlo no cambia nada.
+      Respuesta r = enviar(admin, ruta + "/dia", supDia(s1, lunes, false));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(enviar(admin, ruta + "/dia", supDia(s1, lunes, false)).estado()).isEqualTo(400);
+      // Tope (D60): se requieren 2 de día y B y C ya trabajan: A no puede volver.
+      r = enviar(admin, ruta + "/dia", supDia(s1, lunes, true));
+      assertThat(r.estado()).isEqualTo(409);
+      assertThat(r.<String>json("$.mensaje")).contains("2 supervisores");
+      // Si B descansa, A sí puede trabajar.
+      assertThat(enviar(admin, ruta + "/dia", supDia(s2, lunes, false)).estado()).isEqualTo(200);
+      r = enviar(admin, ruta + "/dia", supDia(s1, lunes, true));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      semana = leer(admin, ruta + "?desde=" + lunes);
+      List<Boolean> cambiado = semana.json("$.filas[?(@.id == " + s2 + ")].dias[0].cambiado");
+      assertThat(cambiado).containsExactly(true);
+      // El tablero de ese día cuenta a los que trabajan: A y C.
+      Respuesta tablero = leer(operador, "/api/v1/tablero?fecha=" + lunes + "&turno=DIURNO");
+      List<String> enServicio = tablero.json("$.servicios.supervisores");
+      assertThat(enServicio).contains("Zzsup A, De Prueba", "Zzsup C, De Prueba");
+      assertThat(enServicio).doesNotContain("Zzsup B, De Prueba");
+      assertThat(tablero.<Integer>json("$.servicios.supervisoresRequeridos")).isEqualTo(2);
+
+      // Datos inválidos.
+      assertThat(enviar(admin, ruta + "/dia", supDia(999999999L, lunes, false)).estado())
+          .isEqualTo(404);
+      assertThat(
+              enviar(admin, ruta + "/dia", supDia(s1, LocalDate.now(LIMA).minusDays(1), false))
+                  .estado())
+          .isEqualTo(400);
+
+      // Supervisores requeridos: de 0 a 20, y queda en la bitácora.
+      assertThat(enviar(admin, ruta + "/requeridos", "{\"dia\":21,\"noche\":1}").estado())
+          .isEqualTo(400);
+      assertThat(enviar(admin, ruta + "/requeridos", "{\"dia\":2,\"noche\":1}").estado())
+          .as("sin cambios")
+          .isEqualTo(400);
+      r = enviar(admin, ruta + "/requeridos", "{\"dia\":3,\"noche\":1}");
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      // Con 3 requeridos, B ya puede volver a trabajar el lunes.
+      assertThat(enviar(admin, ruta + "/dia", supDia(s2, lunes, true)).estado()).isEqualTo(200);
+      assertThat(
+              jdbc.sql(
+                      "SELECT count(*) FROM bitacora WHERE accion IN ('SUPERVISOR_DIA_CAMBIADO',"
+                          + "'SUPERVISORES_REQUERIDOS_CAMBIADOS') AND (detalle->>'supervisor'"
+                          + " LIKE 'Zzsup %' OR detalle->>'de_dia' = '2 → 3')")
+                  .query(Long.class)
+                  .single())
+          .isEqualTo(5L);
+    } finally {
+      enviar(admin, ruta + "/requeridos", "{\"dia\":2,\"noche\":1}");
+      for (long id : List.of(s1, s2, s3)) {
+        enviar(
+            admin,
+            "/api/v1/personal/supervisores/" + id + "/baja",
             "{\"motivo\":\"Fin de la prueba automática\"}");
       }
     }

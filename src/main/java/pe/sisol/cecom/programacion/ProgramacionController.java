@@ -57,4 +57,27 @@ public class ProgramacionController {
       @AuthenticationPrincipal UsuarioActual quien, @RequestBody Reparto r) {
     return Map.of("mensaje", programacion.repartir(quien, r.fecha()));
   }
+
+  // ------------------------------------------------------------------ supervisores
+
+  public record Requeridos(Integer dia, Integer noche) {}
+
+  @GetMapping("/api/v1/programacion/supervisores")
+  public ServicioProgramacion.SemanaSupervisores supervisores(
+      @AuthenticationPrincipal UsuarioActual quien, @RequestParam(required = false) String desde) {
+    return programacion.semanaSupervisores(quien, desde);
+  }
+
+  @PostMapping("/api/v1/programacion/supervisores/dia")
+  public Map<String, String> supervisorDia(
+      @AuthenticationPrincipal UsuarioActual quien,
+      @RequestBody ServicioProgramacion.SupDiaDatos d) {
+    return Map.of("mensaje", programacion.cambiarSupervisorDia(quien, d));
+  }
+
+  @PostMapping("/api/v1/programacion/supervisores/requeridos")
+  public Map<String, String> requeridos(
+      @AuthenticationPrincipal UsuarioActual quien, @RequestBody Requeridos r) {
+    return Map.of("mensaje", programacion.cambiarRequeridos(quien, r.dia(), r.noche()));
+  }
 }

@@ -362,4 +362,99 @@ public class ProgramacionRepositorio {
         .param("f", fecha)
         .update();
   }
+
+  // ------------------------------------------------------------------ supervisores
+
+  /** Un supervisor vigente de la lista, sin datos personales. */
+  public record Sup(
+      long id, String nombre, String turno, List<Short> zonas, List<Short> descansos) {}
+
+  /** Lo anotado para un supervisor en un día: trabaja o descansa. */
+  public record SupDia(long supervisorId, LocalDate fecha, boolean trabaja) {}
+
+  private static final String SUP =
+      """
+      SELECT p.id, p.apellidos || ', ' || p.nombres AS nombre, p.turno,
+             array_to_string(p.zonas, ',') AS zonas, array_to_string(p.descansos, ',') AS descansos
+        FROM supervisor p WHERE p.activo
+      """;
+
+  private static Sup leerSup(ResultSet rs, int n) throws SQLException {
+    return new Sup(
+        rs.getLong("id"),
+        rs.getString("nombre"),
+        rs.getString("turno"),
+        numeros(rs.getString("zonas")),
+        numeros(rs.getString("descansos")));
+  }
+
+  /** Supervisores vigentes: primero los de día, por apellidos. */
+  public List<Sup> supervisores() {
+    return jdbc.sql(SUP + " ORDER BY p.turno, p.apellidos, p.nombres, p.id")
+        .query(ProgramacionRepositorio::leerSup)
+        .list();
+  }
+
+  public Optional<Sup> supervisor(long id) {
+    return jdbc.sql(SUP + " AND p.id = :id")
+        .param("id", id)
+        .query(ProgramacionRepositorio::leerSup)
+        .optional();
+  }
+
+  /** Lo anotado en la semana de los supervisores entre dos fechas. */
+  public List<SupDia> supervisorDias(LocalDate desde, LocalDate hasta) {
+    return jdbc.sql(
+            "SELECT supervisor_id, fecha, trabaja FROM supervisor_dia WHERE fecha BETWEEN :d AND :h")
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) ->
+                new SupDia(
+                    rs.getLong("supervisor_id"),
+                    rs.getObject("fecha", LocalDate.class),
+                    rs.getBoolean("trabaja")))
+        .list();
+  }
+
+  /** Anota si un supervisor trabaja o descansa un día (uno por supervisor y día). */
+  public void ponerSupervisorDia(long supervisorId, LocalDate fecha, boolean trabaja, long usuario) {
+    jdbc.sql(
+            """
+            INSERT INTO supervisor_dia (supervisor_id, fecha, trabaja, creado_por)
+            VALUES (:s, :f, :t, :u)
+            ON CONFLICT (supervisor_id, fecha) DO UPDATE
+               SET trabaja = EXCLUDED.trabaja, actualizado_por = EXCLUDED.creado_por,
+                   version = supervisor_dia.version + 1
+            """)
+        .param("s", supervisorId)
+        .param("f", fecha)
+        .param("t", trabaja)
+        .param("u", usuario)
+        .update();
+  }
+
+  // ------------------------------------------------------------------ configuración
+
+  public int config(String clave, int porDefecto) {
+    return jdbc.sql("SELECT valor FROM configuracion WHERE clave = :c")
+        .param("c", clave)
+        .query(String.class)
+        .optional()
+        .map(Integer::parseInt)
+        .orElse(porDefecto);
+  }
+
+  public int guardarConfig(String clave, int valor, long usuarioId) {
+    return jdbc.sql(
+            """
+            UPDATE configuracion SET valor = :v, actualizado_por = :u, actualizado_en = now(),
+                   version = version + 1
+             WHERE clave = :c
+            """)
+        .param("v", String.valueOf(valor))
+        .param("u", usuarioId)
+        .param("c", clave)
+        .update();
+  }
 }

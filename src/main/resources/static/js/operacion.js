@@ -13,7 +13,7 @@ const OPERACION = (function () {
 
   const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
   const FASES = { ANTES_DE_VENTANA: 'Antes de la ventana', FASE_1: 'Fase 1 · normal', FASE_2: 'Fase 2 · ámbar', FASE_3: 'Fase 3 · sin relevo' };
-  const ESTADO_SEDE = { CUBIERTA: 'Cubierta', PARCIAL: 'Parcial', PENDIENTE: 'Pendiente', SIN_RELEVO: 'Sin relevo', SIN_PUESTOS: 'Sin puestos en este turno' };
+  const ESTADO_SEDE = { CUBIERTA: 'Cubierta', PARCIAL: 'Parcial', PENDIENTE: 'Pendiente', SIN_RELEVO: 'Sin relevo', SIN_PUESTOS: 'Sin puestos en este turno', SIN_ASIGNAR: 'Sin asignar' };
   const ESTADO_PUESTO = {
     PENDIENTE: 'Pendiente', VALIDADO: 'Relevo validado', VALIDADO_CON_EXCEPCION: 'Validado con excepción',
     CUBIERTO_DOBLE_TURNO: 'Cubierto: doble turno', CUBIERTO_RETEN: 'Cubierto: retén', CUBIERTO_CAMBIO_SEDE: 'Cubierto: cambio de sede'
@@ -29,6 +29,7 @@ const OPERACION = (function () {
     SEDE_CREADA: 'Sede creada', SEDE_BAJA: 'Sede dada de baja', SEDE_REACTIVADA: 'Sede reactivada',
     AGENTE_CREADO: 'Agente registrado', AGENTE_EDITADO: 'Datos de agente cambiados', AGENTE_BAJA: 'Agente dado de baja', AGENTE_REACTIVADO: 'Agente reactivado',
     DOTACION_CAMBIADA: 'Agentes por sede cambiados', SUPERVISOR_CREADO: 'Supervisor registrado', SUPERVISOR_EDITADO: 'Datos de supervisor cambiados', SUPERVISOR_BAJA: 'Supervisor quitado de la lista',
+    SUPERVISOR_DIA_CAMBIADO: 'Día de un supervisor cambiado', SUPERVISORES_REQUERIDOS_CAMBIADOS: 'Supervisores requeridos cambiados',
     PROGRAMACION_CAMBIADA: 'Programación de un día cambiada', PROGRAMACION_SEMANA_ARMADA: 'Semana programada automáticamente',
     FERIADO_AGREGADO: 'Feriado agregado', FERIADO_EDITADO: 'Feriado renombrado', FERIADO_QUITADO: 'Feriado quitado',
     DOBLE_TURNO_SOLICITADO: 'Doble turno solicitado', DOBLE_TURNO_AUTORIZADO: 'Doble turno autorizado', DOBLE_TURNO_RECHAZADO: 'Doble turno rechazado',
@@ -80,7 +81,44 @@ const OPERACION = (function () {
     c.appendChild(N('span', { clase: 'cuenta est-parcial', texto: 'Parciales: ' + s.parciales }));
     c.appendChild(N('span', { clase: 'cuenta est-pendiente', texto: 'Pendientes: ' + s.pendientes }));
     c.appendChild(N('span', { clase: 'cuenta est-sin_relevo', texto: 'Sin relevo: ' + s.sinRelevo }));
+    if (s.sinAsignar) { c.appendChild(N('span', { clase: 'cuenta est-sin_asignar', texto: 'Sin asignar: ' + s.sinAsignar })); }
     c.appendChild(N('span', { clase: 'cuenta', texto: 'Puestos listos: ' + s.listos + ' de ' + s.puestos }));
+    pintarServicios();
+  }
+
+  /* Servicios del turno (D57): agentes que hay contra los que piden las sedes, y supervisores en servicio. */
+  function pintarServicios() {
+    const c = porId('rel-servicios');
+    CECOM.vaciar(c);
+    const v = tablero.servicios;
+    if (!v) { c.hidden = true; return; }
+    c.hidden = false;
+    const plural = function (n, uno, varios) { return n === 1 ? '1 ' + uno : n + ' ' + varios; };
+    let balance = 'Completo';
+    let clase = 'chip-activo';
+    if (v.sinAsignar > 0) { balance = (v.sinAsignar === 1 ? 'Falta asignar 1' : 'Faltan asignar ' + v.sinAsignar); clase = 'chip-bloqueado'; }
+    else if (v.sobran > 0) { balance = (v.sobran === 1 ? 'Sobra 1' : 'Sobran ' + v.sobran); clase = 'chip-parcial'; }
+    c.appendChild(N('div', { clase: 'servicios-fila' }, [
+      N('strong', { texto: 'Agentes: ' + v.programados + ' de ' + v.requeridos + ' ' }),
+      N('span', { clase: 'chip ' + clase, texto: balance }),
+      N('span', { clase: 'nota', texto: ' ' + plural(v.enPuesto, 'en su puesto', 'en su puesto') + ' · ' + v.porConfirmar + ' por confirmar · ' + v.sinAsignar + ' sin asignar' })
+    ]));
+    const total = Math.max(v.requeridos, v.programados, 1);
+    const barra = N('div', { clase: 'servicios-barra', role: 'img', 'aria-label': v.enPuesto + ' en su puesto, ' + v.porConfirmar + ' por confirmar, ' + v.sinAsignar + ' sin asignar' });
+    for (const p of [['tramo-listo', v.enPuesto], ['tramo-pendiente', v.porConfirmar], ['tramo-falta', v.sinAsignar]]) {
+      if (p[1] > 0) { const t = N('span', { clase: p[0] }); t.style.width = (100 * p[1] / total) + '%'; barra.appendChild(t); }
+    }
+    c.appendChild(barra);
+    const sup = v.supervisores.length;
+    let balanceSup = 'Completo';
+    let claseSup = 'chip-activo';
+    if (sup < v.supervisoresRequeridos) { const n = v.supervisoresRequeridos - sup; balanceSup = n === 1 ? 'Falta 1' : 'Faltan ' + n; claseSup = 'chip-bloqueado'; }
+    else if (sup > v.supervisoresRequeridos) { const n = sup - v.supervisoresRequeridos; balanceSup = n === 1 ? 'Sobra 1' : 'Sobran ' + n; claseSup = 'chip-parcial'; }
+    c.appendChild(N('div', { clase: 'servicios-fila' }, [
+      N('strong', { texto: 'Supervisores: ' + sup + ' de ' + v.supervisoresRequeridos + ' ' }),
+      N('span', { clase: 'chip ' + claseSup, texto: balanceSup }),
+      N('span', { clase: 'nota', texto: sup ? ' En servicio: ' + v.supervisores.join(' · ') : ' Ninguno programado en este turno.' })
+    ]));
   }
 
   function sedesVisibles() {
@@ -98,7 +136,7 @@ const OPERACION = (function () {
         N('span', { clase: 'sede-nombre', texto: s.codigo + ' · ' + s.nombre }),
         N('span', { clase: 'sede-zona', texto: 'Zona ' + (ZONAS[s.zona] || s.zona) }),
         N('span', { clase: 'sede-estado', texto: ESTADO_SEDE[s.estado] || s.estado }),
-        N('span', { clase: 'sede-cuenta', texto: s.total ? s.listos + ' de ' + s.total + ' listos' : '' })
+        N('span', { clase: 'sede-cuenta', texto: (s.total ? s.listos + ' de ' + s.total + ' listos' : '') + (s.sinAsignar ? (s.total ? ' · ' : '') + (s.sinAsignar === 1 ? '1 puesto sin asignar' : s.sinAsignar + ' puestos sin asignar') : '') })
       ]);
       c.appendChild(b);
     }
@@ -132,6 +170,9 @@ const OPERACION = (function () {
       N('span', { clase: 'nota', texto: 'Zona ' + (ZONAS[s.zona] || s.zona) + ' · geocerca de ' + s.radioM + ' m · ' + (ESTADO_SEDE[s.estado] || s.estado) }),
       boton('Cerrar', function () { sedeAbierta = null; formAbierto = null; d.hidden = true; pintarSedes(); })
     ]));
+    if (s.sinAsignar) {
+      d.appendChild(N('p', { clase: 'aviso-error', texto: 'Esta sede pide ' + (s.pide === 1 ? '1 agente' : s.pide + ' agentes') + ' en este turno y tiene ' + s.total + ' programados: ' + (s.sinAsignar === 1 ? 'falta asignar 1 puesto' : 'faltan asignar ' + s.sinAsignar + ' puestos') + '. El administrador lo asigna en Programación → Descanseros (también con el turno ya empezado).' }));
+    }
     if (!s.puestos.length) { d.appendChild(N('p', { clase: 'nota', texto: 'Esta sede no tiene agentes programados en este turno.' })); }
     for (const p of s.puestos) { d.appendChild(tarjetaPuesto(s, p)); }
   }

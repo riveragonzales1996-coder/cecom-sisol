@@ -68,10 +68,32 @@ public class ServicioTablero {
       String estado,
       int listos,
       int total,
+      int pide,
+      int sinAsignar,
       List<PuestoVista> puestos) {}
 
   public record Resumen(
-      int cubiertas, int parciales, int pendientes, int sinRelevo, int puestos, int listos) {}
+      int cubiertas,
+      int parciales,
+      int pendientes,
+      int sinRelevo,
+      int sinAsignar,
+      int puestos,
+      int listos) {}
+
+  /**
+   * Servicios del turno (D57): cuántos agentes pide la operación contra cuántos hay, y cuántos
+   * supervisores deben estar en servicio contra los que ese día trabajan.
+   */
+  public record Servicios(
+      int requeridos,
+      int programados,
+      int enPuesto,
+      int porConfirmar,
+      int sinAsignar,
+      int sobran,
+      int supervisoresRequeridos,
+      List<String> supervisores) {}
 
   public record Tablero(
       String fechaOperativa,
@@ -80,6 +102,7 @@ public class ServicioTablero {
       String horaServidor,
       boolean conUbicacion,
       Resumen resumen,
+      Servicios servicios,
       List<SedeVista> sedes) {}
 
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss");
@@ -130,8 +153,12 @@ public class ServicioTablero {
     int parciales = 0;
     int pendientes = 0;
     int sinRelevo = 0;
+    int sedesSinAsignar = 0;
     int puestosTotal = 0;
     int listosTotal = 0;
+    int requeridos = 0;
+    int puestosSinAsignar = 0;
+    int sobran = 0;
     for (OperacionRepositorio.SedeFila s : repo.sedes(quien.zonaLimitada())) {
       List<PuestoVista> ps = porSede.getOrDefault(s.id(), List.of());
       int listos = (int) ps.stream().filter(p -> EstadoSede.listo(p.estado())).count();
@@ -139,12 +166,18 @@ public class ServicioTablero {
       int fuera =
           (int)
               ps.stream().filter(p -> p.enApoyoA() != null && EstadoSede.listo(p.estado())).count();
-      EstadoSede e = EstadoSede.calcular(fase, listos - fuera, ps.size());
+      int pide = t.turno() == Turnos.Turno.NOCTURNO ? s.pideNocturno() : s.pideDiurno();
+      int sinAsignar = Math.max(0, pide - ps.size());
+      requeridos += pide;
+      puestosSinAsignar += sinAsignar;
+      sobran += Math.max(0, ps.size() - pide);
+      EstadoSede e = EstadoSede.calcular(fase, listos - fuera, ps.size(), pide);
       switch (e) {
         case CUBIERTA -> cubiertas++;
         case PARCIAL -> parciales++;
         case PENDIENTE -> pendientes++;
         case SIN_RELEVO -> sinRelevo++;
+        case SIN_ASIGNAR -> sedesSinAsignar++;
         case SIN_PUESTOS -> {
           // no cuenta
         }
@@ -161,15 +194,39 @@ public class ServicioTablero {
               e.name(),
               listos - fuera,
               ps.size(),
+              pide,
+              sinAsignar,
               ps));
     }
+    Servicios servicios =
+        new Servicios(
+            requeridos,
+            puestosTotal,
+            listosTotal,
+            puestosTotal - listosTotal,
+            puestosSinAsignar,
+            sobran,
+            repo.configEntero(
+                t.turno() == Turnos.Turno.NOCTURNO
+                    ? "servicios.supervisores_noche"
+                    : "servicios.supervisores_dia",
+                t.turno() == Turnos.Turno.NOCTURNO ? 1 : 2),
+            repo.supervisoresEnServicio(t.fechaOperativa(), turno));
     return new Tablero(
         t.fechaOperativa().toString(),
         turno,
         fase.name(),
         HORA.format(ahora.atZone(Turnos.LIMA)),
         conUbicacion,
-        new Resumen(cubiertas, parciales, pendientes, sinRelevo, puestosTotal, listosTotal),
+        new Resumen(
+            cubiertas,
+            parciales,
+            pendientes,
+            sinRelevo,
+            sedesSinAsignar,
+            puestosTotal,
+            listosTotal),
+        servicios,
         sedes);
   }
 

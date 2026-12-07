@@ -334,13 +334,44 @@ public class OperacionRepositorio {
   }
 
   /** Sede activa (para mostrar también las que no tienen puestos en el turno). */
-  public record SedeFila(short id, String codigo, String nombre, String zona, int radioM) {}
+  public record SedeFila(
+      short id,
+      String codigo,
+      String nombre,
+      String zona,
+      int radioM,
+      int pideDiurno,
+      int pideNocturno) {}
+
+  /**
+   * Supervisores en servicio en un día y turno (D59): los vigentes de ese turno que ese día
+   * trabajan. Si su semana no dice nada de ese día, vale su descanso habitual.
+   */
+  public List<String> supervisoresEnServicio(LocalDate fecha, String turno) {
+    return jdbc.sql(
+            """
+            SELECT p.apellidos || ', ' || p.nombres AS nombre
+              FROM supervisor p
+              LEFT JOIN supervisor_dia d ON d.supervisor_id = p.id AND d.fecha = :f
+             WHERE p.activo AND p.turno = :t
+               AND coalesce(d.trabaja, NOT (CAST(extract(isodow FROM CAST(:f AS date)) AS smallint)
+                                            = ANY (p.descansos)))
+             ORDER BY 1
+            """)
+        .param("f", fecha)
+        .param("t", turno)
+        .query(String.class)
+        .list();
+  }
 
   /** Sedes activas (de una zona, si zona no es null). */
   public List<SedeFila> sedes(Short zona) {
     return jdbc.sql(
             """
-            SELECT s.id, s.codigo, s.nombre, z.codigo AS zona, s.radio_m FROM sede s
+            SELECT s.id, s.codigo, s.nombre, z.codigo AS zona, s.radio_m,
+                   s.dot_diurno_con_arma + s.dot_diurno_sin_arma AS pide_diurno,
+                   s.dot_nocturno_con_arma + s.dot_nocturno_sin_arma AS pide_nocturno
+              FROM sede s
               JOIN zona z ON z.id = s.zona_id
              WHERE s.activa AND (CAST(:z AS smallint) IS NULL OR s.zona_id = CAST(:z AS smallint))
              ORDER BY s.codigo
@@ -353,7 +384,9 @@ public class OperacionRepositorio {
                     rs.getString("codigo"),
                     rs.getString("nombre"),
                     rs.getString("zona"),
-                    rs.getInt("radio_m")))
+                    rs.getInt("radio_m"),
+                    rs.getInt("pide_diurno"),
+                    rs.getInt("pide_nocturno")))
         .list();
   }
 

@@ -316,7 +316,7 @@ const PROGRAMACION = (function () {
     const vigentes = datos.supervisores.filter(function (s) { return s.activo; });
     const deBaja = datos.supervisores.filter(function (s) { return !s.activo; });
     c.appendChild(linea('Lista de supervisores para la programación: quién supervisa, en qué turno, qué zonas tiene a cargo y qué días descansa. Todos los datos se pueden cambiar.'));
-    c.appendChild(linea('Importante: lo que cada supervisor puede ver al entrar a la consola todavía depende de su cuenta en «Usuarios» (una sola zona). Unir esta lista con las cuentas, para que el de noche vea las cuatro zonas, es una parte siguiente.', 'nota resaltada'));
+    c.appendChild(linea('Importante: lo que cada supervisor puede ver al entrar a la consola todavía depende de su cuenta en «Usuarios» (una sola zona). Unir esta lista con las cuentas, para que el de noche vea las cuatro zonas, es la parte siguiente.', 'nota resaltada'));
     c.appendChild(N('div', { clase: 'resumen' }, [
       N('span', { clase: 'cuenta', texto: 'De día: ' + vigentes.filter(function (s) { return s.turno === 'DIURNO'; }).length }),
       N('span', { clase: 'cuenta', texto: 'De noche: ' + vigentes.filter(function (s) { return s.turno === 'NOCTURNO'; }).length })
@@ -407,7 +407,15 @@ const PROGRAMACION = (function () {
     if (!datos) { return; }
     if (seccion === 'personal') { pintarPersonal(c); pintarTablaAgentes(); }
     else if (seccion === 'sedes') { pintarSedes(c); }
-    else if (seccion === 'supervisores') { pintarSupervisores(c); }
+    else if (seccion === 'supervisores') {
+      pintarSupervisores(c);
+      if (puedeProgramar()) {
+        // La semana de los supervisores se pide al servidor y se agrega debajo de la lista.
+        const caja = N('div', { clase: 'prog-cuerpo' });
+        await SEMANA.pintarSupervisores(caja);
+        if (mia === pintura) { c.appendChild(caja); }
+      }
+    }
     else { pintarFeriados(c); }
   }
 

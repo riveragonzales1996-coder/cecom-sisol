@@ -23,6 +23,8 @@ import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.programacion.ProgramacionRepositorio.Libre;
 import pe.sisol.cecom.programacion.ProgramacionRepositorio.Persona;
 import pe.sisol.cecom.programacion.ProgramacionRepositorio.Sede;
+import pe.sisol.cecom.programacion.ProgramacionRepositorio.Sup;
+import pe.sisol.cecom.programacion.ProgramacionRepositorio.SupDia;
 import pe.sisol.cecom.programacion.ProgramacionRepositorio.Turno;
 import pe.sisol.cecom.registro.Bitacora;
 
@@ -33,8 +35,12 @@ import pe.sisol.cecom.registro.Bitacora;
  *
  * <p>Reglas que decide el SERVIDOR: una persona tiene un solo turno por día y no trabaja en su día
  * libre; una sede nunca tiene más agentes programados que los que pide (tope, D60); un turno que ya
- * empezó o está por empezar no se cambia desde aquí (eso se resuelve en «Sedes y relevos»). Solo
- * programa quien tiene ASIGNACIONES_EDITAR (hoy, el ADMIN). Todo cambio queda en la bitácora.
+ * empezó o está por empezar no se quita ni se cambia desde aquí (eso se resuelve en «Sedes y
+ * relevos»), pero sí se puede AGREGAR a alguien a un turno en curso para cubrir un puesto que quedó
+ * sin asignar (D109). Solo programa quien tiene ASIGNACIONES_EDITAR (hoy, el ADMIN). Todo cambio
+ * queda en la bitácora.
+ *
+ * <p>También lleva la semana de los supervisores (D59): cada día, trabaja o descansa.
  */
 @Service
 public class ServicioProgramacion {
@@ -113,7 +119,8 @@ public class ServicioProgramacion {
       String ausencia,
       Long cubreId,
       String cubre,
-      boolean editable) {}
+      boolean editable,
+      boolean puedeQuitar) {}
 
   public record Disponible(long id, String nombre, String zona) {}
 
@@ -125,6 +132,26 @@ public class ServicioProgramacion {
       int libres,
       int cubiertos,
       int sinProgramar) {}
+
+  /** Un día de un supervisor: si trabaja, y si eso es un cambio respecto de su descanso habitual. */
+  public record SupCelda(boolean trabaja, boolean cambiado, boolean editable) {}
+
+  public record SupFila(
+      long id, String nombre, String turno, List<String> zonas, List<SupCelda> dias) {}
+
+  public record SemanaSupervisores(
+      String lunes,
+      String domingo,
+      String hoy,
+      List<Dia> dias,
+      int requeridosDia,
+      int requeridosNoche,
+      List<SupFila> filas,
+      List<Integer> enServicioDia,
+      List<Integer> enServicioNoche,
+      boolean puedoCambiarRequeridos) {}
+
+  public record SupDiaDatos(Long supervisorId, String fecha, Boolean trabaja) {}
 
   private final ProgramacionRepositorio repo;
   private final Bitacora bitacora;
@@ -179,7 +206,8 @@ public class ServicioProgramacion {
         LocalDate f = lunes.plusDays(i);
         Turno t = turnoDe.get(p.id() + "|" + f);
         Libre l = libreDe.get(p.id() + "|" + f);
-        boolean libreEditable = !f.isBefore(hoy) && !abierto(f, "NOCTURNO", ahora);
+        // Un día sin turno se puede programar mientras quede algún turno suyo sin terminar.
+        boolean libreEditable = !terminado(f, "NOCTURNO", ahora);
         if (t != null) {
           boolean reten = "RETEN".equals(t.tipo());
           Persona cubierto = t.cubreA() == null ? null : porId.get(t.cubreA());
@@ -245,8 +273,8 @@ public class ServicioProgramacion {
             .orElseThrow(
                 () -> ErrorDeNegocio.noExiste("Ese agente no existe o está dado de baja."));
     Instant ahora = reloj.instant();
-    LocalDate f = fechaProgramable(d.fecha(), ahora);
     String tipo = d.tipo() == null ? "" : d.tipo();
+    LocalDate f = fechaProgramable(d.fecha(), ahora, tipo.endsWith("NOCTURNO"));
     if (!TRABAJO.contains(tipo) && !LIBRES.contains(tipo) && !SIN_PROGRAMAR.equals(tipo)) {
       throw ErrorDeNegocio.invalido("Elige qué tendrá esa persona ese día.");
     }
@@ -310,10 +338,13 @@ public class ServicioProgramacion {
           throw ErrorDeNegocio.invalido("Ese día ya está programado así.");
         }
       }
+      if (terminado(f, turno, ahora)) {
+        throw ErrorDeNegocio.conflicto("Ese turno ya terminó: ya no se programa.");
+      }
       if (abierto(f, turno, ahora)) {
-        throw ErrorDeNegocio.conflicto(
-            "Ese turno ya empezó o está por empezar: ya no se programa. Lo que pase ahora se"
-                + " resuelve en «Sedes y relevos».");
+        // Agregar a alguien a un turno en curso sirve para cubrir un puesto sin asignar (D109).
+        aviso =
+            " Ese turno ya empezó: aparecerá como pendiente en «Sedes y relevos» hasta que llegue.";
       }
       quitarTurnos(quien, actuales, f, ahora);
       if (libre != null) {
@@ -364,7 +395,7 @@ public class ServicioProgramacion {
       if (cubreA != null) {
         String cubierto = repo.persona(cubreA).map(Persona::nombre).orElse("otro agente");
         det.put("cubre_a", cubierto);
-        aviso = " Cubre a " + cubierto + ".";
+        aviso = " Cubre a " + cubierto + "." + aviso;
       }
       if (!reten) {
         sedeBitacora = sede.id();
@@ -640,7 +671,8 @@ public class ServicioProgramacion {
     int sinProgramar = 0;
     for (Sede s : repo.sedes()) {
       for (String turno : List.of("DIURNO", "NOCTURNO")) {
-        boolean editable = !abierto(f, turno, ahora);
+        boolean editable = !terminado(f, turno, ahora);
+        boolean puedeQuitar = !abierto(f, turno, ahora);
         int trabajando = 0;
         List<Turno> sinTitular = new ArrayList<>();
         for (Turno t : delDia) {
@@ -696,7 +728,8 @@ public class ServicioProgramacion {
                   ausencia,
                   c == null ? null : c.agenteId(),
                   reemplazo == null ? null : reemplazo.nombre(),
-                  editable));
+                  editable,
+                  puedeQuitar));
         }
         sinProgramar += pendientes;
         // Plazas sin titular: las que alguien ya cubre y las que siguen vacías.
@@ -714,7 +747,8 @@ public class ServicioProgramacion {
                   "Plaza sin titular",
                   t.agenteId(),
                   reemplazo == null ? null : reemplazo.nombre(),
-                  editable));
+                  editable,
+                  puedeQuitar));
         }
         int vacias = s.pide(turno) - trabajando - pendientes - ausentesSinCubrir;
         for (int i = 0; i < vacias; i++) {
@@ -730,7 +764,8 @@ public class ServicioProgramacion {
                   "Plaza sin titular",
                   null,
                   null,
-                  editable));
+                  editable,
+                  puedeQuitar));
         }
       }
     }
@@ -759,7 +794,7 @@ public class ServicioProgramacion {
   public String repartir(UsuarioActual quien, String fechaTexto) {
     exigir(quien);
     Instant ahora = reloj.instant();
-    LocalDate f = fechaProgramable(fechaTexto, ahora);
+    LocalDate f = fechaProgramable(fechaTexto, ahora, true);
     DiaDescanseros dia = armarDia(f, ahora);
     List<Disponible> disponibles = new ArrayList<>(dia.disponibles());
     int n = 0;
@@ -799,6 +834,150 @@ public class ServicioProgramacion {
         + ".";
   }
 
+  // ------------------------------------------------------------------ supervisores
+
+  @Transactional(readOnly = true)
+  public SemanaSupervisores semanaSupervisores(UsuarioActual quien, String desde) {
+    exigir(quien);
+    Instant ahora = reloj.instant();
+    LocalDate hoy = ahora.atZone(Turnos.LIMA).toLocalDate();
+    LocalDate lunes = lunes(desde == null || desde.isBlank() ? hoy : fecha(desde));
+    LocalDate domingo = lunes.plusDays(6);
+    Map<LocalDate, String> feriados = repo.feriados(lunes, domingo);
+    Map<String, Boolean> anotado = new HashMap<>();
+    for (SupDia d : repo.supervisorDias(lunes, domingo)) {
+      anotado.put(d.supervisorId() + "|" + d.fecha(), d.trabaja());
+    }
+    List<Dia> dias = new ArrayList<>();
+    List<Integer> deDia = new ArrayList<>();
+    List<Integer> deNoche = new ArrayList<>();
+    for (int i = 0; i < 7; i++) {
+      LocalDate f = lunes.plusDays(i);
+      dias.add(new Dia(f.toString(), feriados.get(f), f.isBefore(hoy)));
+      deDia.add(0);
+      deNoche.add(0);
+    }
+    List<SupFila> filas = new ArrayList<>();
+    for (Sup s : repo.supervisores()) {
+      List<SupCelda> celdas = new ArrayList<>();
+      for (int i = 0; i < 7; i++) {
+        LocalDate f = lunes.plusDays(i);
+        boolean habitual = !s.descansos().contains((short) f.getDayOfWeek().getValue());
+        Boolean a = anotado.get(s.id() + "|" + f);
+        boolean trabaja = a == null ? habitual : a;
+        if (trabaja) {
+          List<Integer> cuenta = "NOCTURNO".equals(s.turno()) ? deNoche : deDia;
+          cuenta.set(i, cuenta.get(i) + 1);
+        }
+        celdas.add(
+            new SupCelda(
+                trabaja, trabaja != habitual, !f.isBefore(hoy) && !abierto(f, s.turno(), ahora)));
+      }
+      List<String> zonas = new ArrayList<>();
+      for (Short z : s.zonas()) {
+        zonas.add(ZONAS.get(z - 1));
+      }
+      filas.add(new SupFila(s.id(), s.nombre(), s.turno(), zonas, celdas));
+    }
+    return new SemanaSupervisores(
+        lunes.toString(),
+        domingo.toString(),
+        hoy.toString(),
+        dias,
+        repo.config("servicios.supervisores_dia", 2),
+        repo.config("servicios.supervisores_noche", 1),
+        filas,
+        deDia,
+        deNoche,
+        quien.puede("CONFIG_EDITAR"));
+  }
+
+  /** Anota que un supervisor trabaja o descansa un día. Nunca se pasa de los requeridos (D60). */
+  @Transactional
+  public String cambiarSupervisorDia(UsuarioActual quien, SupDiaDatos d) {
+    exigir(quien);
+    if (d.supervisorId() == null || d.trabaja() == null) {
+      throw ErrorDeNegocio.invalido("Elige al supervisor y si ese día trabaja o descansa.");
+    }
+    Sup s =
+        repo.supervisor(d.supervisorId())
+            .orElseThrow(
+                () -> ErrorDeNegocio.noExiste("Ese supervisor no existe o ya no está en la lista."));
+    Instant ahora = reloj.instant();
+    LocalDate f = fechaProgramable(d.fecha(), ahora, false);
+    if (abierto(f, s.turno(), ahora)) {
+      throw ErrorDeNegocio.conflicto("Ese turno ya empezó o está por empezar: ya no se cambia.");
+    }
+    boolean nocturno = "NOCTURNO".equals(s.turno());
+    repo.bloquearPlaza((short) 0, f, "SUP_" + s.turno());
+    Map<Long, Boolean> anotado = new HashMap<>();
+    for (SupDia x : repo.supervisorDias(f, f)) {
+      anotado.put(x.supervisorId(), x.trabaja());
+    }
+    short diaSemana = (short) f.getDayOfWeek().getValue();
+    boolean actual = anotado.getOrDefault(s.id(), !s.descansos().contains(diaSemana));
+    if (actual == d.trabaja()) {
+      throw ErrorDeNegocio.invalido("Ese día ya está así.");
+    }
+    if (d.trabaja()) {
+      int requeridos =
+          repo.config(
+              nocturno ? "servicios.supervisores_noche" : "servicios.supervisores_dia",
+              nocturno ? 1 : 2);
+      int otros = 0;
+      for (Sup x : repo.supervisores()) {
+        if (x.id() != s.id()
+            && x.turno().equals(s.turno())
+            && anotado.getOrDefault(x.id(), !x.descansos().contains(diaSemana))) {
+          otros++;
+        }
+      }
+      if (otros >= requeridos) {
+        throw ErrorDeNegocio.conflicto(
+            "El "
+                + DIA_MES_ANIO.format(f)
+                + " ya están en servicio los "
+                + requeridos
+                + " supervisores de "
+                + turnoTexto(s.turno())
+                + " que se requieren. Pon a descansar a otro ese día o cambia el número"
+                + " requerido.");
+      }
+    }
+    repo.ponerSupervisorDia(s.id(), f, d.trabaja(), quien.id());
+    String ahoraTexto = d.trabaja() ? "Trabaja" : "Descansa";
+    Map<String, String> det = new LinkedHashMap<>();
+    det.put("supervisor", s.nombre());
+    det.put("fecha", DIA_MES_ANIO.format(f));
+    det.put("ahora", ahoraTexto);
+    bitacora.deUsuario(quien, "SUPERVISOR_DIA_CAMBIADO", det);
+    return s.nombre() + " · " + DIA_MES_ANIO.format(f) + ": " + ahoraTexto.toLowerCase(java.util.Locale.ROOT) + ".";
+  }
+
+  /** Cuántos supervisores deben estar en servicio de día y de noche (D57, D88). */
+  @Transactional
+  public String cambiarRequeridos(UsuarioActual quien, Integer dia, Integer noche) {
+    exigir(quien);
+    if (!quien.puede("CONFIG_EDITAR")) {
+      throw new ErrorDeNegocio(403, "Solo el administrador cambia los supervisores requeridos.");
+    }
+    if (dia == null || noche == null || dia < 0 || dia > 20 || noche < 0 || noche > 20) {
+      throw ErrorDeNegocio.invalido("Los supervisores requeridos van de 0 a 20 por turno.");
+    }
+    int antesDia = repo.config("servicios.supervisores_dia", 2);
+    int antesNoche = repo.config("servicios.supervisores_noche", 1);
+    if (antesDia == dia && antesNoche == noche) {
+      throw ErrorDeNegocio.invalido("Ya se requieren esos supervisores.");
+    }
+    repo.guardarConfig("servicios.supervisores_dia", dia, quien.id());
+    repo.guardarConfig("servicios.supervisores_noche", noche, quien.id());
+    Map<String, String> det = new LinkedHashMap<>();
+    det.put("de_dia", antesDia + " → " + dia);
+    det.put("de_noche", antesNoche + " → " + noche);
+    bitacora.deUsuario(quien, "SUPERVISORES_REQUERIDOS_CAMBIADOS", det);
+    return "Ahora se requieren " + dia + " supervisores de día y " + noche + " de noche.";
+  }
+
   // ------------------------------------------------------------------ apoyo
 
   private static void exigir(UsuarioActual quien) {
@@ -811,6 +990,12 @@ public class ServicioProgramacion {
   private boolean abierto(LocalDate fecha, String turno, Instant ahora) {
     Instant inicio = turnos.inicio(new Turnos.TurnoOperativo(fecha, Turnos.Turno.valueOf(turno)));
     return !ahora.isBefore(inicio.minus(VENTANA));
+  }
+
+  /** ¿Ya terminó ese turno? */
+  private boolean terminado(LocalDate fecha, String turno, Instant ahora) {
+    Instant fin = turnos.fin(new Turnos.TurnoOperativo(fecha, Turnos.Turno.valueOf(turno)));
+    return !ahora.isBefore(fin);
   }
 
   private static LocalDate fecha(String texto) {
@@ -828,10 +1013,16 @@ public class ServicioProgramacion {
     return f.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
   }
 
-  private static LocalDate fechaProgramable(String texto, Instant ahora) {
+  /**
+   * Fecha en la que se puede programar: de hoy a 62 días adelante. De madrugada también vale
+   * «ayer» para el turno de noche que todavía no termina.
+   */
+  private LocalDate fechaProgramable(String texto, Instant ahora, boolean nocturno) {
     LocalDate f = fecha(texto);
     LocalDate hoy = ahora.atZone(Turnos.LIMA).toLocalDate();
-    if (f.isBefore(hoy)) {
+    boolean anocheEnCurso =
+        nocturno && f.equals(hoy.minusDays(1)) && !terminado(f, "NOCTURNO", ahora);
+    if (f.isBefore(hoy) && !anocheEnCurso) {
       throw ErrorDeNegocio.invalido(
           "Ese día ya pasó: su asistencia se corrige en el tareo, no en la programación.");
     }

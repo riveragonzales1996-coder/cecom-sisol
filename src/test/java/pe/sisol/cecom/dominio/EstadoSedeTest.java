@@ -75,4 +75,22 @@ class EstadoSedeTest {
         new TurnoOperativo(LocalDate.of(2026, 12, 31), Turno.NOCTURNO),
         Turnos.anterior(new TurnoOperativo(LocalDate.of(2027, 1, 1), Turno.DIURNO)));
   }
+
+  @Test
+  @DisplayName("Una sede que pide más agentes que los programados no está cubierta (F1.5)")
+  void puestosSinAsignar() {
+    // Pide 3, tiene 2 programados y los 2 llegaron: falta asignar uno.
+    assertEquals(EstadoSede.PARCIAL, EstadoSede.calcular(Fase.FASE_1, 2, 2, 3));
+    assertEquals(EstadoSede.SIN_RELEVO, EstadoSede.calcular(Fase.FASE_3, 2, 2, 3));
+    assertEquals(EstadoSede.PENDIENTE, EstadoSede.calcular(Fase.FASE_1, 0, 2, 3));
+    // Pide agentes y no tiene a nadie programado.
+    assertEquals(EstadoSede.SIN_ASIGNAR, EstadoSede.calcular(Fase.ANTES_DE_VENTANA, 0, 0, 2));
+    assertEquals(EstadoSede.SIN_ASIGNAR, EstadoSede.calcular(Fase.FASE_3, 0, 0, 1));
+    // No pide a nadie y nadie está programado.
+    assertEquals(EstadoSede.SIN_PUESTOS, EstadoSede.calcular(Fase.FASE_1, 0, 0, 0));
+    // Tiene más programados que los que pide: cuenta lo programado.
+    assertEquals(EstadoSede.CUBIERTA, EstadoSede.calcular(Fase.FASE_1, 3, 3, 1));
+    assertEquals(EstadoSede.PARCIAL, EstadoSede.calcular(Fase.FASE_1, 1, 3, 1));
+    assertThrows(IllegalArgumentException.class, () -> EstadoSede.calcular(Fase.FASE_1, 0, 0, -1));
+  }
 }

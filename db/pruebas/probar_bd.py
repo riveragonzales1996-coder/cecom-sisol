@@ -924,6 +924,37 @@ PRUEBAS += [
   ("respaldo: puede leer los días libres", "cecom_backup", "SELECT count(*) > 0 FROM dia_libre", ("valor", "t")),
 ]
 
+# --- Semana de los supervisores y servicios (F1.5 tercera parte, V12) ---
+SUP = "(SELECT id FROM supervisor WHERE dni='46000002' AND activo)"
+def sup_dia(fecha, trabaja, quien=U, sup=SUP):
+    return f"INSERT INTO supervisor_dia (supervisor_id,fecha,trabaja,creado_por) VALUES ({sup},'{fecha}',{trabaja},{quien})"
+
+PRUEBAS += [
+  ("servicios: vienen 2 supervisores de día y 1 de noche", "cecom_app",
+   "SELECT string_agg(valor, '/' ORDER BY clave) FROM configuracion WHERE clave LIKE 'servicios.supervisores_%'", ("valor", "2/1")),
+  ("servicios: más de 20 supervisores requeridos rechazado", "cecom_app",
+   "UPDATE configuracion SET valor='21' WHERE clave='servicios.supervisores_dia'", ("error", "CONFIG_INVALIDA")),
+  ("servicios: el número requerido se cambia", "cecom_app",
+   f"UPDATE configuracion SET valor='3', actualizado_por={U}, version=version+1 WHERE clave='servicios.supervisores_dia'; "
+   f"UPDATE configuracion SET valor='2', actualizado_por={U}, version=version+1 WHERE clave='servicios.supervisores_dia'", ("ok", None)),
+  ("semana de supervisores: el administrador anota que un día descansa", "cecom_app", sup_dia('2031-07-01', 'false'), ("ok", None)),
+  ("semana de supervisores: el operador no anota", "cecom_app", sup_dia('2031-07-02', 'false', quien=usr('op.prueba')), ("error", "PROGRAMACION_SIN_PERMISO")),
+  ("semana de supervisores: el supervisor no se programa a sí mismo", "cecom_app", sup_dia('2031-07-02', 'false', quien=usr('sup.norte')), ("error", "PROGRAMACION_SIN_PERMISO")),
+  ("semana de supervisores: un registro por supervisor y día", "cecom_app", sup_dia('2031-07-01', 'true'), ("error", "duplicate key")),
+  ("semana de supervisores: a uno que ya no está en la lista no se le programa", "cecom_app",
+   sup_dia('2031-07-02', 'false', sup="(SELECT id FROM supervisor WHERE dni='46000009' AND NOT activo)"), ("error", "SUPERVISOR_DE_BAJA")),
+  ("semana de supervisores: cambiarlo exige decir quién", "cecom_app",
+   f"UPDATE supervisor_dia SET trabaja=true WHERE supervisor_id={SUP} AND fecha='2031-07-01'", ("error", "PROGRAMACION_SIN_PERMISO")),
+  ("semana de supervisores: el administrador lo cambia a «trabaja»", "cecom_app",
+   f"UPDATE supervisor_dia SET trabaja=true, actualizado_por={U}, version=version+1 WHERE supervisor_id={SUP} AND fecha='2031-07-01'; "
+   f"SELECT trabaja || '/' || (actualizado_en IS NOT NULL) FROM supervisor_dia WHERE supervisor_id={SUP} AND fecha='2031-07-01'", ("valor", "true/true")),
+  ("semana de supervisores: el supervisor y la fecha no se cambian", "cecom_app",
+   f"UPDATE supervisor_dia SET fecha='2031-07-05', actualizado_por={U} WHERE supervisor_id={SUP} AND fecha='2031-07-01'", ("error", "SUPERVISOR_DIA_INVALIDO")),
+  ("semana de supervisores: la app no puede borrarla", "cecom_app", "DELETE FROM supervisor_dia", ("error", "permission denied")),
+  ("semana de supervisores: ni el dueño la borra", "cecom_owner", "DELETE FROM supervisor_dia", ("error", "SOLO_AGREGAR")),
+  ("respaldo: puede leer la semana de los supervisores", "cecom_backup", "SELECT count(*) > 0 FROM supervisor_dia", ("valor", "t")),
+]
+
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---
 for ts, esperado, nombre in [
     ("2026-12-03 06:59:59-05", "2026-12-02 NOCTURNO", "06:59:59 pertenece al nocturno del día anterior"),

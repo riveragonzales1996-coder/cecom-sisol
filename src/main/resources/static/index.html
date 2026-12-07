@@ -38,6 +38,7 @@
         <li>Si el agente está fuera de la geocerca, solo se valida con una excepción y un motivo escrito.</li>
         <li>Si el agente no llega, pide un doble turno (lo autoriza el supervisor de la zona), envía un retén de la zona o pide un cambio de sede (lo autoriza el administrador o el supervisor de la zona).</li>
         <li>El retén y el agente en cambio de sede cubren el puesto recién cuando llegan: su celular debe reportar desde dentro de la geocerca y se pulsa «Confirmar llegada». Si el retén ya no va, cancela el envío con un motivo.</li>
+        <li>Arriba, «Servicios del turno» dice cuántos agentes hay contra los que piden las sedes (en su puesto, por confirmar y sin asignar) y cuántos supervisores están en servicio. Una sede con un puesto «sin asignar» no tiene a nadie programado ahí: el administrador lo asigna en Programación → Descanseros.</li>
         <li>La pantalla se actualiza sola cada 20 segundos. Todo queda en la bitácora.</li>
       </ol>
     </details>
@@ -64,6 +65,7 @@
       <button type="button" class="boton-2" id="rel-ver">Ver ese turno</button>
       <button type="button" class="boton-2" id="rel-actual">Turno actual</button>
     </div>
+    <div id="rel-servicios" class="servicios" aria-live="polite" hidden></div>
     <div id="rel-resumen" class="resumen" aria-live="polite"></div>
     <div id="rel-aviso" role="alert" hidden></div>
     <div id="rel-sedes" class="tablero"></div>
@@ -119,7 +121,7 @@
         <li>Una sede nunca puede tener más agentes programados que los que pide en «Agentes por sede». Los días pasados y los turnos que ya empezaron no se cambian aquí.</li>
         <li><strong>Personal:</strong> la lista de agentes. El <em>titular</em> tiene una sede y un turno fijos; el <em>descansero</em> no tiene sede fija y cubre los descansos de su zona. Pulsa «Nuevo agente…» para registrar uno o «Editar» para cambiar cualquier dato.</li>
         <li><strong>Agentes por sede:</strong> cuántos agentes necesita cada sede de día y de noche. Cambia el número y pulsa «Guardar» en esa fila.</li>
-        <li><strong>Supervisores:</strong> la lista de supervisores con su turno, sus zonas a cargo y sus días de descanso.</li>
+        <li><strong>Supervisores:</strong> la lista de supervisores con su turno, sus zonas a cargo y sus días de descanso; debajo, su semana (pulsa un día para pasar de «Trabaja» a «Descansa») y cuántos se requieren por turno.</li>
         <li><strong>Feriados:</strong> los días feriados que usará la programación. Se pueden agregar, renombrar o quitar.</li>
         <li>Nada se borra: un agente o un supervisor se da de baja con un motivo, y todo cambio queda en la bitácora.</li>
       </ol>
