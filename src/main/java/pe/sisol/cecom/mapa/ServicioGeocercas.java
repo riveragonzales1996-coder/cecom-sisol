@@ -119,8 +119,7 @@ public class ServicioGeocercas {
     java.util.Set<Short> ocupadas = gestiona ? repo.sedesConPuestosVigentes() : java.util.Set.of();
     List<SedeMapa> sedes = new ArrayList<>();
     for (GeocercaRepositorio.Sede s : repo.sedes(quien.zonaLimitada())) {
-      sedes.add(
-          vista(quien, s, pines.getOrDefault(s.id(), List.of()), ocupadas.contains(s.id())));
+      sedes.add(vista(quien, s, pines.getOrDefault(s.id(), List.of()), ocupadas.contains(s.id())));
     }
     return new Mapa(
         sedes,
