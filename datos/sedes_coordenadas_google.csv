@@ -1,6 +1,7 @@
 codigo,nombre,latitud,longitud,fuente,verificado_en_campo,nota
 S01,ATE,-12.029031,-76.926263,Google Maps,no,Av. Metropolitana 187
 S02,CAMANA,-12.049332,-77.035443,Google Maps,no,Jr. Camaná 700
+S04,CHORRILLOS,-12.172365,-77.020716,Google Maps,no,Av. Defensores del Morro 953 (el usuario confirmó que es la única sede de Chorrillos)
 S05,COMAS,-11.970113,-77.057392,Google Maps,no,Av. Túpac Amaru km 7.5
 S06,LINCE,-12.083984,-77.039484,Google Maps,no,Av. César Canevaro 550
 S07,LOS OLIVOS,-11.979240,-77.076953,Google Maps,no,Av. Universitaria 3514
