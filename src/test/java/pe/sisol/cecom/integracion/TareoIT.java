@@ -181,7 +181,7 @@ class TareoIT extends ConBaseDeDatos {
       assertThat(t.<Boolean>json("$.detalleCompleto")).isTrue();
       List<Integer> dias = t.json("$.dias[*].numero");
       assertThat(dias).hasSize(31);
-      List<String> feriado = t.json("$.dias[9].feriado");
+      String feriado = t.json("$.dias[9].feriado");
       String filaA = "$.filas[?(@.id == " + a + ")]";
       String filaN = "$.filas[?(@.id == " + n + ")]";
       // Día 3: ingreso 07:02 y salida cuando llegó su relevo (19:04).
@@ -207,12 +207,19 @@ class TareoIT extends ConBaseDeDatos {
       assertThat(salida10).containsExactly("19:00");
       assertThat(estimada10).containsExactly(true);
       // Totales de A.
-      List<Integer> totales =
-          t.json(
-              filaA
-                  + ".totales['trabajados','faltas','descansos','permisos','descansosMedicos',"
-                  + "'vacaciones','feriadosTrabajados','doblesTurnos','totalDias']");
-      assertThat(totales).containsExactlyInAnyOrder(2, 1, 1, 1, 1, 1, 1, 0, 2);
+      List<java.util.Map<String, Object>> totales = t.json(filaA + ".totales");
+      assertThat(totales).hasSize(1);
+      assertThat(totales.get(0))
+          .containsEntry("trabajados", 2)
+          .containsEntry("faltas", 1)
+          .containsEntry("descansos", 1)
+          .containsEntry("permisos", 1)
+          .containsEntry("descansosMedicos", 1)
+          .containsEntry("vacaciones", 1)
+          .containsEntry("feriadosLibres", 0)
+          .containsEntry("feriadosTrabajados", 1)
+          .containsEntry("doblesTurnos", 0)
+          .containsEntry("totalDias", 2);
       // N: trabajó la noche del 3 (salida al fin de su turno: A faltó el 4) y tuvo feriado libre.
       List<String> salidaN = t.json(filaN + ".dias[2].salida");
       List<String> feriadoN = t.json(filaN + ".dias[9].estado");
@@ -220,7 +227,7 @@ class TareoIT extends ConBaseDeDatos {
       assertThat(feriadoN).containsExactly("FERIADO_LIBRE");
       // El tareo no lleva DNI ni celular.
       assertThat(t.cuerpo()).doesNotContain("49500001", "\"dni\"", "\"celular\"");
-      assertThat(feriado).isNotNull();
+      assertThat(feriado).isEqualTo("Feriado de prueba");
 
       // El operador lo ve completo, pero sin distinguir permiso de descanso médico.
       Respuesta op = leer(sesion("OPERADOR", null), "/api/v1/tareo?mes=2025-03&sede=" + s19);
