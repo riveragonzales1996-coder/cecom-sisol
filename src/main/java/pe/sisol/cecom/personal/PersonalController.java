@@ -41,8 +41,7 @@ public class PersonalController {
 
   @PostMapping("/api/v1/personal/agentes")
   public Map<String, String> crearAgente(
-      @AuthenticationPrincipal UsuarioActual quien,
-      @RequestBody ServicioPersonal.AgenteDatos d) {
+      @AuthenticationPrincipal UsuarioActual quien, @RequestBody ServicioPersonal.AgenteDatos d) {
     return Map.of("mensaje", personal.crearAgente(quien, d));
   }
 

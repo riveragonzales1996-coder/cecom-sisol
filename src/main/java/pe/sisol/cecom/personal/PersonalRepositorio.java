@@ -291,7 +291,9 @@ public class PersonalRepositorio {
 
   /** Sedes vigentes con sus agentes por turno, ordenadas por código. */
   public List<Dotacion> dotaciones() {
-    return jdbc.sql(DOTACION + " ORDER BY s.codigo").query(PersonalRepositorio::leerDotacion).list();
+    return jdbc.sql(DOTACION + " ORDER BY s.codigo")
+        .query(PersonalRepositorio::leerDotacion)
+        .list();
   }
 
   public Optional<Dotacion> dotacion(short sedeId) {

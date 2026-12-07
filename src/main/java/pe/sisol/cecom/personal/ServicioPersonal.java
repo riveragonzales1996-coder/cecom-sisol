@@ -298,8 +298,7 @@ public class ServicioPersonal {
     int noche = cantidad(nocturno, "de noche");
     Dotacion s =
         repo.dotacion(sedeId)
-            .orElseThrow(
-                () -> ErrorDeNegocio.noExiste("Esa sede no existe o está dada de baja."));
+            .orElseThrow(() -> ErrorDeNegocio.noExiste("Esa sede no existe o está dada de baja."));
     if (s.diurno() == dia && s.nocturno() == noche) {
       throw ErrorDeNegocio.invalido("La sede ya tiene esas cantidades.");
     }
@@ -363,8 +362,7 @@ public class ServicioPersonal {
     exigir(quien);
     int version = version(d.version());
     Supervisor antes =
-        repo.supervisor(id)
-            .orElseThrow(() -> ErrorDeNegocio.noExiste("Ese supervisor no existe."));
+        repo.supervisor(id).orElseThrow(() -> ErrorDeNegocio.noExiste("Ese supervisor no existe."));
     if (!antes.activo()) {
       throw ErrorDeNegocio.conflicto("Ese supervisor está de baja. Regístralo de nuevo.");
     }
@@ -409,10 +407,10 @@ public class ServicioPersonal {
   @Transactional
   public String darDeBajaSupervisor(UsuarioActual quien, long id, String texto) {
     exigir(quien);
-    String m = motivo(texto, "Escribe por qué quitas al supervisor de la lista (mínimo 10 letras).");
+    String m =
+        motivo(texto, "Escribe por qué quitas al supervisor de la lista (mínimo 10 letras).");
     Supervisor s =
-        repo.supervisor(id)
-            .orElseThrow(() -> ErrorDeNegocio.noExiste("Ese supervisor no existe."));
+        repo.supervisor(id).orElseThrow(() -> ErrorDeNegocio.noExiste("Ese supervisor no existe."));
     String nombre = persona(s.apellidos(), s.nombres());
     if (!s.activo()) {
       throw ErrorDeNegocio.conflicto(nombre + " ya está de baja.");

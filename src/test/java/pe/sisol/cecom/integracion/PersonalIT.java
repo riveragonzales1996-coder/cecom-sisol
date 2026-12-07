@@ -106,7 +106,10 @@ class PersonalIT extends ConBaseDeDatos {
   }
 
   long agente(String dni) {
-    return jdbc.sql("SELECT id FROM agente WHERE dni = :d").param("d", dni).query(Long.class).single();
+    return jdbc.sql("SELECT id FROM agente WHERE dni = :d")
+        .param("d", dni)
+        .query(Long.class)
+        .single();
   }
 
   int versionAgente(String dni) {
@@ -176,7 +179,8 @@ class PersonalIT extends ConBaseDeDatos {
     assertThat(panel.<Integer>json("$.dotacionMax")).isEqualTo(50);
 
     for (Cookie otro :
-        List.of(sesion("OPERADOR", null), sesion("SUPERVISOR", "NORTE"), sesion("PANTALLA", null))) {
+        List.of(
+            sesion("OPERADOR", null), sesion("SUPERVISOR", "NORTE"), sesion("PANTALLA", null))) {
       assertThat(leer(otro, "/api/v1/personal").estado()).isEqualTo(403);
       assertThat(
               enviar(
@@ -229,7 +233,10 @@ class PersonalIT extends ConBaseDeDatos {
     assertThat(enviar(admin, ruta, titular("4700001", "Dni Corto", s20, "DIURNO", null)).estado())
         .isEqualTo(400);
     assertThat(
-            enviar(admin, ruta, titular("47000001", "<script>alert(1)</script>", s20, "DIURNO", null))
+            enviar(
+                    admin,
+                    ruta,
+                    titular("47000001", "<script>alert(1)</script>", s20, "DIURNO", null))
                 .estado())
         .isEqualTo(400);
     assertThat(enviar(admin, ruta, titular("47000001", "Sin Sede", null, "DIURNO", null)).estado())
@@ -265,7 +272,8 @@ class PersonalIT extends ConBaseDeDatos {
             "Quispe Rojas, Rosa María");
     assertThat(detalle).contains("termina en 001").doesNotContain("47000001", "987654321");
     // El mismo DNI no se registra dos veces.
-    assertThat(enviar(admin, ruta, titular("47000001", "Otro Nombre", s20, "DIURNO", null)).estado())
+    assertThat(
+            enviar(admin, ruta, titular("47000001", "Otro Nombre", s20, "DIURNO", null)).estado())
         .isEqualTo(409);
 
     // Alta de un descansero: sin sede fija, en la zona elegida.
@@ -287,7 +295,8 @@ class PersonalIT extends ConBaseDeDatos {
         .as("sin cambios")
         .isEqualTo(400);
     assertThat(
-            enviar(admin, editar, titular("47000001", "Quispe Rojas", s20, "DIURNO", null)).estado())
+            enviar(admin, editar, titular("47000001", "Quispe Rojas", s20, "DIURNO", null))
+                .estado())
         .as("sin versión")
         .isEqualTo(400);
     r = enviar(admin, editar, titular("47000003", "Quispe Roca", s20, "DIURNO", v));
@@ -305,7 +314,11 @@ class PersonalIT extends ConBaseDeDatos {
         .as("DNI de otro agente")
         .isEqualTo(409);
     // Pasa a descansero: pierde la sede fija.
-    r = enviar(admin, editar, descansero("47000003", "Quispe Roca", "ESTE", versionAgente("47000003")));
+    r =
+        enviar(
+            admin,
+            editar,
+            descansero("47000003", "Quispe Roca", "ESTE", versionAgente("47000003")));
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     assertThat(
             texto(
@@ -326,10 +339,13 @@ class PersonalIT extends ConBaseDeDatos {
     r = enviar(admin, baja, "{\"motivo\":\"Renunció a la empresa\"}");
     assertThat(r.estado()).isEqualTo(409);
     assertThat(r.<String>json("$.mensaje")).contains("turnos programados");
-    jdbc.sql("UPDATE asignacion SET estado = 'CANCELADA' WHERE agente_id = :a").param("a", id).update();
+    jdbc.sql("UPDATE asignacion SET estado = 'CANCELADA' WHERE agente_id = :a")
+        .param("a", id)
+        .update();
     r = enviar(admin, baja, "{\"motivo\":\"Renunció a la empresa\"}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
-    assertThat(enviar(admin, baja, "{\"motivo\":\"Renunció a la empresa\"}").estado()).isEqualTo(409);
+    assertThat(enviar(admin, baja, "{\"motivo\":\"Renunció a la empresa\"}").estado())
+        .isEqualTo(409);
     assertThat(
             texto(
                 "SELECT activo || '/' || baja_motivo || '/' || (baja_en IS NOT NULL) FROM agente"
@@ -381,7 +397,11 @@ class PersonalIT extends ConBaseDeDatos {
             .param("s", s20)
             .query(String.class)
             .single();
-    int v = jdbc.sql("SELECT version FROM sede WHERE id = :s").param("s", s20).query(Integer.class).single();
+    int v =
+        jdbc.sql("SELECT version FROM sede WHERE id = :s")
+            .param("s", s20)
+            .query(Integer.class)
+            .single();
 
     assertThat(enviar(admin, ruta, "{\"diurno\":51,\"nocturno\":1,\"version\":" + v + "}").estado())
         .isEqualTo(400);
@@ -450,7 +470,12 @@ class PersonalIT extends ConBaseDeDatos {
                     admin,
                     ruta,
                     supervisor(
-                        "47100001", "Siempre Descansa", "DIURNO", "[\"SUR\"]", "[1,2,3,4,5,6,7]", null))
+                        "47100001",
+                        "Siempre Descansa",
+                        "DIURNO",
+                        "[\"SUR\"]",
+                        "[1,2,3,4,5,6,7]",
+                        null))
                 .estado())
         .isEqualTo(400);
     assertThat(
@@ -500,7 +525,9 @@ class PersonalIT extends ConBaseDeDatos {
             v);
     r = enviar(admin, editar, noche);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
-    assertThat(enviar(admin, editar, noche).estado()).as("versión vieja").isEqualTo(409);
+    assertThat(enviar(admin, editar, noche.replace("Torres Vera", "Torres Villa")).estado())
+        .as("versión vieja")
+        .isEqualTo(409);
     assertThat(
             texto(
                 "SELECT turno || '/' || array_to_string(zonas, ',') || '/'"
@@ -544,11 +571,15 @@ class PersonalIT extends ConBaseDeDatos {
                 .single())
         .isEqualTo(16L);
 
-    assertThat(enviar(admin, ruta, "{\"fecha\":\"18/10/2031\",\"nombre\":\"Fecha mal escrita\"}").estado())
+    assertThat(
+            enviar(admin, ruta, "{\"fecha\":\"18/10/2031\",\"nombre\":\"Fecha mal escrita\"}")
+                .estado())
         .isEqualTo(400);
     assertThat(enviar(admin, ruta, "{\"fecha\":\"2031-10-18\",\"nombre\":\"x\"}").estado())
         .isEqualTo(400);
-    assertThat(enviar(admin, ruta, "{\"fecha\":\"2027-12-25\",\"nombre\":\"Navidad otra vez\"}").estado())
+    assertThat(
+            enviar(admin, ruta, "{\"fecha\":\"2027-12-25\",\"nombre\":\"Navidad otra vez\"}")
+                .estado())
         .isEqualTo(409);
     Respuesta r = enviar(admin, ruta, "{\"fecha\":\"2031-10-18\",\"nombre\":\"Día no laborable\"}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
@@ -558,7 +589,9 @@ class PersonalIT extends ConBaseDeDatos {
             .query(Long.class)
             .single();
 
-    assertThat(enviar(admin, ruta + "/" + id, "{\"nombre\":\"Día no laborable\",\"version\":0}").estado())
+    assertThat(
+            enviar(admin, ruta + "/" + id, "{\"nombre\":\"Día no laborable\",\"version\":0}")
+                .estado())
         .as("mismo nombre")
         .isEqualTo(400);
     r = enviar(admin, ruta + "/" + id, "{\"nombre\":\"Señor de los Milagros\",\"version\":0}");
@@ -568,7 +601,8 @@ class PersonalIT extends ConBaseDeDatos {
         .isEqualTo(409);
     r = enviar(admin, ruta + "/" + id + "/quitar", "{\"version\":1}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
-    assertThat(enviar(admin, ruta + "/" + id + "/quitar", "{\"version\":2}").estado()).isEqualTo(404);
+    assertThat(enviar(admin, ruta + "/" + id + "/quitar", "{\"version\":2}").estado())
+        .isEqualTo(404);
     assertThat(
             jdbc.sql(
                     "SELECT nombre || '/' || activo || '/' || (actualizado_en IS NOT NULL)"
