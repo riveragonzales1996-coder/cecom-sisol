@@ -71,6 +71,7 @@ class TeselasTest {
       }
     }
     // Si justo cambia el minuto durante la prueba, el contador se reinicia una vez.
-    assertThat(permitidas).isBetween(Teselas.DESCARGAS_POR_MINUTO, Teselas.DESCARGAS_POR_MINUTO + 50);
+    assertThat(permitidas)
+        .isBetween(Teselas.DESCARGAS_POR_MINUTO, Teselas.DESCARGAS_POR_MINUTO + 50);
   }
 }
