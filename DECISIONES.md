@@ -194,4 +194,5 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 - **F1.6 (segunda parte) instalada y probada en la PC del usuario el 2026-12-07, 16:20 a 16:40** (informe §5). Seis filtros en verde (ejecución 47922904383): BD 394, Java 63 + 53. **Aún no está en `main`:** espera la aprobación del usuario (junto con la parte 3 de la F1.5 y la primera parte de la F1.6, que van en la misma rama).
 - **Falta de la F1.6:** (3) correcciones del tareo con motivo; (4) Excel: exportar el tareo y el de cambios de sede (D42, D56) e importar sedes y agentes.
 - **2026-12-07, 16:39:** el usuario pidió permitir el doble turno para apoyar en otra sede (D121), el nombre abreviado de la sede en el tareo (D122), pasar todo a GitHub y seguir con la fase siguiente. Versión 0.6.0-F1.6c, migración V15.
+- **F1.6c instalada en la PC del usuario el 2026-12-07, 16:55** (informe §7). Seis filtros en verde (ejecución 47927152205): BD 402, Java 67 + 53. Pasada a `main` por pedido expreso del usuario («pásalo a GitHub todo»).
 - **Preguntas abiertas al usuario:** D118 y D120 (cobertura); la lista de abreviaturas de D122; D115 y D116 (tareo); D100 y D102 (programación).

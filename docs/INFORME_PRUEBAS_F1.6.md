@@ -119,3 +119,60 @@ Queda en tu PC, de la prueba: en S03, hoy, la descansera ficticia Espinoza Rojas
 8. Mira la **Bitácora**: deben estar el pedido y la autorización, con los nombres de quien pidió y quien autorizó.
 
 Qué debe validar una persona responsable: que la regla «el operador pide y el supervisor autoriza» es la que SISOL quiere para el pago de esos días (planilla), y las tres dudas anotadas en D118, D119 y D120.
+
+## 7. Ajuste pedido por el usuario (2026-12-07, 16:39) · versión 0.6.0-F1.6c
+
+**Qué cambió**
+- **Doble turno para cubrir un puesto sin asignar, también en otra sede (D121).** Al pedir cobertura hay un segundo grupo de agentes, «En doble turno (salen del turno anterior)»: quienes acaban de trabajar el turno anterior con su relevo validado, en esa sede o en otra. Se indican las horas extras (1 a 12). Lo autoriza el supervisor de la zona o el administrador. Las horas entran al tareo cuando el agente llega y se valida su relevo en la sede de apoyo.
+- **El tareo muestra la sede por su nombre abreviado (D122)**, en cada día y en la fila de cada persona.
+
+**Filtro 1.** Seis filtros en verde (ejecución 47927152205): base de datos **402 de 402** (8 nuevas); Java **67 unitarias** (4 nuevas, de las abreviaturas) y **53 de integración** (`CoberturaIT` ahora incluye el doble turno de punta a punta: pedir, autorizar, llegar, validar y ver las horas en el tareo); SpotBugs 0.
+
+**Filtro 2.** Sin cambios en permisos: el doble turno usa los mismos de la cobertura (pide quien tiene `COBERTURA_SOLICITAR`, decide quien tiene `COBERTURA_AUTORIZAR`, el supervisor solo en su zona), en la ruta, el servicio y la base. La base exige que quien se queda en doble turno haya trabajado el turno anterior con su relevo validado y no tenga puesto en el turno que cubre; las horas no se pueden cambiar al decidir. Las horas no se cuentan hasta que el servidor confirma la llegada con la geocerca: nadie «declara» horas a mano.
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 8 | El doble turno no revisa si el agente tiene además su turno propio justo después (por ejemplo: noche, apoyo de día y otra vez su noche) | Media (laboral) | D121 | El sistema limita las horas a 12 y deja el criterio a quien autoriza, igual que el doble turno de siempre. Confirmar con el usuario si debe bloquearse | Pendiente |
+| 9 | Si quien se queda en doble turno no llega a la sede de apoyo, no se le cuentan horas pero tampoco queda marcado en el tareo | Baja | Tareo | Queda en la bitácora (autorizada, sin relevo validado). Se puede marcar junto con las correcciones del tareo | Pendiente |
+| 10 | Las abreviaturas de sede son automáticas; algunas pueden no ser las que usa SISOL | Baja | D122 | Lista completa abajo para que el usuario la revise | Pendiente de revisión |
+
+**Prueba en la PC del usuario (16:55).** Instalada (migración V15 aplicada sobre los datos existentes). Tareo: las 32 sedes salen con su nombre abreviado, en dos líneas cuando es largo. Formulario de cobertura: muestra el grupo de turno completo; el grupo de doble turno no apareció porque en la PC nadie tenía validado el relevo del turno anterior (la noche del 6 de diciembre), que es justo la condición. **El doble turno completo no se pudo probar en la PC a esa hora;** lo cubre la prueba automática y queda programada una prueba en la PC después de las 19:00, cuando los validados del turno de día pasan a ser candidatos.
+
+**Abreviaturas de las 32 sedes (revísalas):**
+
+| Código | Nombre | En el tareo |
+|---|---|---|
+| S01 | ATE | S. Ate |
+| S02 | CAMANA | S. Camana |
+| S03 | SDJ-EXPRES | S. SDJ Expres |
+| S04 | CHORRILLOS | S. Chorrillos |
+| S05 | COMAS | S. Comas |
+| S06 | LINCE | S. Lince |
+| S07 | LOS OLIVOS | S. L. Olivos |
+| S08 | PUENTE PIEDRA | S. P. Piedra |
+| S09 | METRO UNI | S. Metro UNI |
+| S10 | SURQUILLO | S. Surquillo |
+| S11 | SURQUILLO ANEXO | S. Surquillo Anx. |
+| S12 | VILLA EL SALVADOR | S. V. Salvador |
+| S13 | CM SINCHI ROCA | S. CM S. Roca |
+| S14 | MIRONES | S. Mirones |
+| S15 | LA VICTORIA | S. L. Victoria |
+| S16 | MAGDALENA DEL MAR | S. Magdalena Mar |
+| S17 | PUNTA HERMOSA | S. P. Hermosa |
+| S18 | FLOR DE AMANCAES | S. F. Amancaes |
+| S19 | FLOR DE AMANCAES AMBULANCIA | S. F. Amancaes Amb. |
+| S20 | SAN JUAN DE LURIGANCHO | S. S. J. Lurigancho |
+| S21 | SJL ARCHIVO | S. SJL Arch. |
+| S22 | SAN ISIDRO - ANTONIO PEZET | S. S. Isidro A. Pezet |
+| S23 | SAN ISIDRO - CARLOS CONCHA | S. S. Isidro C. Concha |
+| S24 | SAN MIGUEL - ALMACEN CENTRAL | S. S. Miguel A. Central |
+| S25 | VILLA MARIA DEL TRIUNFO | S. V. M. Triunfo |
+| S26 | CARABAYLLO | S. Carabayllo |
+| S27 | EL NAZARENO - SJM | S. E. Nazareno SJM |
+| S28 | PUEBLO LIBRE | S. P. Libre |
+| S29 | SANTA EULALIA | S. S. Eulalia |
+| S30 | MANCHAY I | S. Manchay I |
+| S31 | MANCHAY II | S. Manchay II |
+| S32 | SECT BARRIOS ALTOS | S. SECT B. Altos |
+| S33 | SEDE NUEVA DE PRUEBA | S. S. N. Prueba |
+| S34 | SEDE NUEVA DE PRUEBA | S. S. N. Prueba |
