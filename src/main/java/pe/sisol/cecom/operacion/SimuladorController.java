@@ -194,13 +194,17 @@ public class SimuladorController {
 
   /**
    * Envía una lectura ficticia de un agente (o de todos los titulares del turno si no se indica).
-   * Modos: DENTRO, FUERA (cerca, en tránsito), LEJOS (a 3 km) e IMPRECISA (mala precisión).
+   * Modos: DENTRO, FUERA (cerca, en tránsito), LEJOS (a 3 km), IMPRECISA (mala precisión) y PIN
+   * (dentro del primer pin adicional de la sede: otra puerta).
    */
   @PostMapping("/api/v1/simulador/lecturas")
   public Map<String, String> lecturas(@RequestBody Pedido p) {
     String modo = p.modo() == null ? "" : p.modo();
-    if (!List.of("DENTRO", "FUERA", "LEJOS", "IMPRECISA").contains(modo)) {
-      throw ErrorDeNegocio.invalido("Modo desconocido: usa DENTRO, FUERA, LEJOS o IMPRECISA.");
+    if (!List.of("DENTRO", "FUERA", "LEJOS", "IMPRECISA", "PIN").contains(modo)) {
+      throw ErrorDeNegocio.invalido("Modo desconocido: usa DENTRO, FUERA, LEJOS, IMPRECISA o PIN.");
+    }
+    if ("PIN".equals(modo) && p.agenteId() == null) {
+      throw ErrorDeNegocio.invalido("La lectura «en un pin adicional» se envía a un solo agente.");
     }
     List<Long> ids = new ArrayList<>();
     if (p.agenteId() != null) {
@@ -228,12 +232,41 @@ public class SimuladorController {
       }
       OperacionRepositorio.Objetivo g = o.get();
       ThreadLocalRandom azar = ThreadLocalRandom.current();
+      // Centro de la lectura: el punto principal o, en modo PIN, el primer pin adicional (D91).
+      double centroLat = g.latitud();
+      double centroLon = g.longitud();
+      int centroRadio = g.radioM();
+      if ("PIN".equals(modo)) {
+        double[] pin =
+            jdbc.sql(
+                    "SELECT latitud, longitud, radio_m FROM sede_punto WHERE sede_id = :s AND"
+                        + " activo ORDER BY id LIMIT 1")
+                .param("s", g.sedeId())
+                .query(
+                    (rs, n) ->
+                        new double[] {
+                          rs.getBigDecimal("latitud").doubleValue(),
+                          rs.getBigDecimal("longitud").doubleValue(),
+                          rs.getInt("radio_m")
+                        })
+                .optional()
+                .orElseThrow(
+                    () ->
+                        ErrorDeNegocio.conflicto(
+                            "La sede de ese agente ("
+                                + g.sedeNombre()
+                                + ") no tiene pines adicionales. Agrégale uno en la pestaña"
+                                + " Mapa."));
+        centroLat = pin[0];
+        centroLon = pin[1];
+        centroRadio = (int) pin[2];
+      }
       double metros =
           switch (modo) {
-            case "DENTRO" -> g.radioM() * azar.nextDouble(0.1, 0.6);
-            case "FUERA" -> g.radioM() * azar.nextDouble(1.3, 2.5);
+            case "DENTRO", "PIN" -> centroRadio * azar.nextDouble(0.1, 0.6);
+            case "FUERA" -> centroRadio * azar.nextDouble(1.3, 2.5);
             case "LEJOS" -> 3000.0;
-            default -> g.radioM() * 0.3;
+            default -> centroRadio * 0.3;
           };
       double precision = "IMPRECISA".equals(modo) ? 120.0 : azar.nextDouble(5.0, 15.0);
       double rumbo = azar.nextDouble(0, 2 * Math.PI);
@@ -242,13 +275,13 @@ public class SimuladorController {
           Math.toDegrees(
               metros
                   * Math.sin(rumbo)
-                  / (Geo.RADIO_TIERRA_M * Math.cos(Math.toRadians(g.latitud()))));
+                  / (Geo.RADIO_TIERRA_M * Math.cos(Math.toRadians(centroLat))));
       Optional<ServicioUbicacion.Registro> r =
           ubicacion.registrar(
               UUID.randomUUID(),
               id,
-              g.latitud() + dLat,
-              g.longitud() + dLon,
+              centroLat + dLat,
+              centroLon + dLon,
               precision,
               azar.nextInt(30, 100),
               hora,

@@ -108,3 +108,4 @@ tr.anulado td:last-child { text-decoration: none; }
 .zona-norte { background: #1d4ed8; } .zona-sur { background: #047857; } .zona-este { background: #b45309; } .zona-centro { background: #7c3aed; }
 .leaflet-container { font: inherit; }
 @media (max-width: 900px) { .mapa-cuerpo { grid-template-columns: 1fr; } .mapa { height: 420px; } .mapa-panel { max-height: none; } }
+.historial li > .boton-2 { align-self: flex-start; }
