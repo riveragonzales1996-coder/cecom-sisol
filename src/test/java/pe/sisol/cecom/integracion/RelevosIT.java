@@ -585,6 +585,14 @@ class RelevosIT extends ConBaseDeDatos {
     assertThat(
             contar("SELECT count(*) FROM relevo WHERE id = :id AND distancia_m < 60", p.relevo()))
         .isEqualTo(1L);
+    // La bitácora dice desde qué pin se validó.
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM bitacora WHERE accion = 'RELEVO_VALIDADO' AND"
+                        + " CAST(detalle AS text) LIKE '%Puerta norte%'")
+                .query(Long.class)
+                .single())
+        .isEqualTo(1L);
     // Se retira el pin para no afectar a otras pruebas.
     jdbc.sql(
             "UPDATE sede_punto SET activo = false, baja_motivo = 'Fin de la prueba del pin',"

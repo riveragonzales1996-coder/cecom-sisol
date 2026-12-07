@@ -93,6 +93,15 @@ public class ServicioRelevos {
     return devolverCambioEnCamino(quien, r, cambio) + devolverRetenEnCamino(quien, r, reten);
   }
 
+  /** Igual que detalle(), y anota desde qué pin adicional se midió (si no fue el principal). */
+  static Map<String, String> detalleConPin(String pin, String... claveValor) {
+    Map<String, String> m = detalle(claveValor);
+    if (pin != null) {
+      m.put("pin", pin);
+    }
+    return m;
+  }
+
   static Map<String, String> detalle(String... claveValor) {
     Map<String, String> m = new LinkedHashMap<>();
     for (int i = 0; i + 1 < claveValor.length; i += 2) {
@@ -125,7 +134,8 @@ public class ServicioRelevos {
         quien,
         r.sedeId(),
         "RELEVO_VALIDADO",
-        detalle(
+        detalleConPin(
+            puestos.pinUsado(r, foco),
             "agente",
             r.titular(),
             "distancia",
@@ -163,7 +173,8 @@ public class ServicioRelevos {
         quien,
         r.sedeId(),
         "RELEVO_EXCEPCION",
-        detalle(
+        detalleConPin(
+            puestos.pinUsado(r, foco),
             "agente",
             r.titular(),
             "distancia",
@@ -319,7 +330,8 @@ public class ServicioRelevos {
             quien,
             r.sedeId(),
             "RETEN_LLEGADA",
-            detalle(
+            detalleConPin(
+                puestos.pinUsado(r, foco),
                 "reten",
                 e.agente(),
                 "puesto_de",
@@ -362,7 +374,8 @@ public class ServicioRelevos {
         quien,
         r.sedeId(),
         "CAMBIO_SEDE_LLEGADA",
-        detalle(
+        detalleConPin(
+            puestos.pinUsado(r, foco),
             "agente",
             c.agente(),
             "desde",

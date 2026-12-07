@@ -160,6 +160,22 @@ public class Puestos {
         r.titular());
   }
 
+  /** Nombre del pin adicional desde el que se midió, o null si fue el punto principal. */
+  public String pinUsado(OperacionRepositorio.Relevo r, OperacionRepositorio.Relevo foco) {
+    if (Double.compare(foco.sedeLatitud(), r.sedeLatitud()) == 0
+        && Double.compare(foco.sedeLongitud(), r.sedeLongitud()) == 0) {
+      return null;
+    }
+    return repo.pinesAdicionales(r.sedeId()).stream()
+        .filter(
+            p ->
+                Double.compare(p.latitud(), foco.sedeLatitud()) == 0
+                    && Double.compare(p.longitud(), foco.sedeLongitud()) == 0)
+        .map(Geo.Punto::nombre)
+        .findFirst()
+        .orElse(null);
+  }
+
   /** Distancia del agente al punto de la sede, en metros, redondeada a decímetros. */
   public static double distancia(OperacionRepositorio.Relevo r, OperacionRepositorio.Lectura l) {
     double d = Geo.distanciaMetros(r.sedeLatitud(), r.sedeLongitud(), l.latitud(), l.longitud());
