@@ -1,0 +1,19 @@
+codigo,nombre,latitud,longitud,fuente,verificado_en_campo,nota
+S01,ATE,-12.029031,-76.926263,Google Maps,no,Av. Metropolitana 187
+S02,CAMANA,-12.049332,-77.035443,Google Maps,no,Jr. Camaná 700
+S05,COMAS,-11.970113,-77.057392,Google Maps,no,Av. Túpac Amaru km 7.5
+S06,LINCE,-12.083984,-77.039484,Google Maps,no,Av. César Canevaro 550
+S07,LOS OLIVOS,-11.979240,-77.076953,Google Maps,no,Av. Universitaria 3514
+S08,PUENTE PIEDRA,-11.869817,-77.070734,Google Maps,no,Panamericana Norte km 30
+S09,METRO UNI,-12.013195,-77.052034,Google Maps,no,Av. Túpac Amaru cdra. 16
+S10,SURQUILLO,-12.113643,-77.023873,Google Maps,no,Av. Angamos Este 734
+S12,VILLA EL SALVADOR,-12.196215,-76.958802,Google Maps,no,Av. Mariano Pastor Sevilla s/n
+S13,CM SINCHI ROCA,-11.929199,-77.049896,Google Maps,no,Wiracocha 214
+S14,MIRONES,-12.049194,-77.068217,Usuario (mapa),no,Cargada por el usuario el 2026-12-07 con radio 110 m
+S15,LA VICTORIA,-12.060894,-77.029936,Google Maps,no,Av. Manco Cápac 218
+S16,MAGDALENA DEL MAR,-12.092518,-77.070062,Google Maps,no,Jr. Bolognesi 260
+S17,PUNTA HERMOSA,-12.327018,-76.824895,Google Maps,no,Antigua Panamericana Sur 40
+S20,SAN JUAN DE LURIGANCHO,-12.008346,-77.003662,Google Maps,no,Av. Próceres de la Independencia
+S25,VILLA MARIA DEL TRIUNFO,-12.170968,-76.946212,Google Maps,no,Av. Salvador Allende; Google no da número de puerta
+S26,CARABAYLLO,-11.901149,-77.034430,Google Maps,no,Av. San Martín 940
+S29,SANTA EULALIA,-11.918670,-76.668535,Google Maps,no,Calle Micaela Bastidas; confirmar en campo
