@@ -246,3 +246,31 @@ No se pudo probar en la PC: entrar como operador o supervisor (lo cubre `TareoIT
 Sin hallazgos críticos ni altos. **Esta revisión no reemplaza una auditoría independiente; el sistema sigue sin estar listo para datos reales.**
 
 **Prueba en la PC del usuario (17:40).** Instalada. El botón aparece en el Tareo. Claude pidió el archivo de diciembre desde el navegador integrado y lo revisó por dentro, sin guardarlo en tu disco: 34 KB, cinco hojas, 148 personas en la hoja Tareo, 291 días en Detalle, un doble turno, un cambio de sede, DNI guardado como texto y ninguna fórmula. Esa revisión dejó un registro «Excel del tareo descargado» en la bitácora. **Falta que tú pulses el botón** y abras el archivo en Excel, porque Claude no descarga archivos a tu PC sin tu permiso.
+
+## 10. Ajustes pedidos por el usuario (2026-12-07, 18:05) · versión 0.6.0-F1.6f
+
+**Qué cambió**
+- **El supervisor ve el tareo de todas las sedes, solo para mirar (D128).** No corrige, no ve el motivo de las correcciones, ve permiso y descanso médico juntos y no descarga el Excel.
+- **Personas repetidas, marcadas (D129).** Si alguien aparece en dos filas (mismo DNI o mismo apellido y nombre), las dos llevan «Repetido» en la pantalla y «REPETIDO» en la columna «Aviso» del Excel.
+- **Excel con todo el detalle (D130).** Ahora son siete hojas: se sumaron «Correcciones» (historial completo del mes) y «Coberturas» (pedidos de cobertura y dobles turnos de apoyo).
+
+**Filtro 1.** Seis filtros en verde (ejecución 47941864598): base de datos 416 de 416; Java 70 unitarias y 53 de integración; SpotBugs 0. `TareoIT` comprueba ahora que un supervisor de otra zona ve a todo el personal pero no corrige ni descarga, que una persona registrada dos veces sale marcada en sus dos filas y en el Excel, y que la hoja «Correcciones» trae el historial completo.
+
+**Filtro 2.**
+
+| # | Punto | Estado |
+|---|---|---|
+| 1 | Permisos en servidor | OK. Ver el tareo: administrador, operador y supervisor, todas las sedes. Corregir, ver el historial y descargar el Excel: solo el administrador (probado: el supervisor recibe 403 en las tres). |
+| 8 | Datos personales | OK. Para detectar repetidos el servidor compara los DNI, pero el DNI **no** sale en la pantalla ni en la respuesta que reciben el operador y el supervisor (probado). El supervisor de otra zona sigue sin ver el tipo exacto de día libre ni los motivos. Ampliar lo que ve el supervisor (antes su zona, ahora todas) es una decisión del usuario; conviene que la revisión legal la conozca. |
+| 12 | Exportaciones | OK. Las hojas nuevas no llevan contraseñas ni usuarios de la consola; llevan nombres de quienes pidieron, autorizaron y corrigieron. |
+| Resto | — | Sin cambios. |
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 17 | El pedido «el supervisor debe ver todas las sedes» puede referirse también a Sedes y relevos, Mapa y Bitácora, que siguen limitados a su zona | Media (funcional) | D128 | Se aplicó al tareo, que es donde se preguntó. Confirmar con el usuario antes de abrir el resto | Pendiente |
+| 18 | No quedó claro si el operador o el supervisor deben poder descargar el Excel (lleva el DNI de todos) | Media (datos personales) | D130 | Se dejó solo para el administrador, que es lo más prudente. Confirmar | Pendiente |
+| 19 | Dos personas distintas con el mismo apellido y nombre saldrían marcadas como «Repetido: mismo nombre» | Baja | D129 | Es un aviso para revisar, no bloquea nada | Aceptado |
+
+Sin hallazgos críticos ni altos. **Esta revisión no reemplaza una auditoría independiente; el sistema sigue sin estar listo para datos reales.**
+
+**Prueba en la PC del usuario (18:35).** Instalada. El tareo de diciembre carga con sus 148 personas y ninguna sale repetida (en tus datos no hay repetidos, así que la marca no se pudo ver en la PC: la comprueba la prueba automática). El Excel de diciembre ahora trae siete hojas. No se pudo probar en la PC la vista del supervisor (Claude no escribe contraseñas): la cubre la prueba automática y conviene que la pruebes tú entrando con un supervisor.
