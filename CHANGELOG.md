@@ -10,6 +10,8 @@
 - V9: permiso `SEDES_GESTIONAR`; tabla `sede_punto` con sus candados; alta y baja de sedes; distancia Haversine en la base; a una sede de baja no se le programan agentes.
 ### Corregido
 - Error interno al abrir el mapa, texto «de el retén» y enlace externo del componente del mapa.
+### Corregido (2026-12-07, reporte del usuario)
+- «Di de baja a Manchay II y no desaparece»: el sistema rechazaba la baja (la sede tenía agentes programados) pero el aviso salía arriba del mapa, fuera de la vista. Ahora el mapa avisa ANTES de intentarlo (no muestra el botón y explica por qué), el aviso se trae a la vista y el motivo del rechazo se repite junto al botón.
 ### Pruebas
 - BD: 213 → 261. Java: 62 unitarias y 43 de integración.
 

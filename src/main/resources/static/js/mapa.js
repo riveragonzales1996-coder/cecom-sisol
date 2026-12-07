@@ -24,6 +24,12 @@ const MAPA = (function () {
   let accion = null;          // { tipo: 'baja' | 'pin' | 'reactivar', id } formulario de motivo abierto
 
   function porId(id) { return document.getElementById(id); }
+  /* El resultado de cada acción se muestra arriba del mapa Y se trae a la vista: si la persona
+     está más abajo, en el panel, no debe quedarse sin saber por qué algo no se hizo. */
+  function avisar(texto, clase) {
+    ctx.avisar('map-aviso', texto, clase);
+    if (texto) { porId('map-aviso').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  }
   function mensaje(r, porDefecto) { return (r.datos && r.datos.mensaje) || porDefecto; }
   function boton(texto, alClic, clase) { return N('button', { type: 'button', clase: clase || 'boton-2', texto: texto, alClic: alClic }); }
   function linea(texto, clase) { return N('p', { clase: clase || 'nota', texto: texto }); }
@@ -42,7 +48,7 @@ const MAPA = (function () {
   function crearMapa() {
     if (mapa) { return; }
     if (typeof L === 'undefined') {
-      ctx.avisar('map-aviso', 'No se pudo cargar el componente del mapa. Actualiza la página.', 'aviso-error');
+      avisar('No se pudo cargar el componente del mapa. Actualiza la página.', 'aviso-error');
       return;
     }
     mapa = L.map('mapa', { minZoom: 10, maxZoom: 19, maxBounds: LIMITES, maxBoundsViscosity: 0.8, zoomControl: true });
@@ -57,7 +63,7 @@ const MAPA = (function () {
     capa.on('tileerror', function () {
       if (avisado) { return; }
       avisado = true;
-      ctx.avisar('map-aviso', 'Algunos cuadritos del mapa no cargaron: el servidor no pudo traerlos de internet. Las sedes y sus geocercas se muestran igual.', 'aviso');
+      avisar('Algunos cuadritos del mapa no cargaron: el servidor no pudo traerlos de internet. Las sedes y sus geocercas se muestran igual.', 'aviso');
     });
     capa.addTo(mapa);
     mapa.on('click', function (e) {
@@ -69,7 +75,7 @@ const MAPA = (function () {
 
   async function cargar(conservarVista) {
     const r = await ctx.pedir('GET', '/api/v1/mapa/sedes');
-    if (!r.bien) { ctx.avisar('map-aviso', mensaje(r, 'No se pudo leer el mapa de sedes.'), 'aviso-error'); return; }
+    if (!r.bien) { avisar(mensaje(r, 'No se pudo leer el mapa de sedes.'), 'aviso-error'); return; }
     datos = r.datos;
     porId('map-nueva').hidden = !datos.puedoGestionarSedes;
     pintarSelector();
@@ -240,12 +246,12 @@ const MAPA = (function () {
     const d = distancia(s.latitud, s.longitud, edicion.lat, edicion.lon);
     const confirma = porId('ed-confirma');
     if (d > MOVIMIENTO_GRANDE_M && !(confirma && confirma.checked)) {
-      ctx.avisar('map-aviso', 'El punto se mueve más de ' + MOVIMIENTO_GRANDE_M + ' m. Revisa que sea la sede correcta y marca la casilla de confirmación.', 'aviso-error');
+      avisar('El punto se mueve más de ' + MOVIMIENTO_GRANDE_M + ' m. Revisa que sea la sede correcta y marca la casilla de confirmación.', 'aviso-error');
       return;
     }
     const r = await ctx.pedir('POST', '/api/v1/mapa/sedes/' + s.id + '/geocerca',
       { latitud: edicion.lat, longitud: edicion.lon, radioM: edicion.radio, motivo: motivo, version: s.version });
-    ctx.avisar('map-aviso', mensaje(r, r.bien ? 'Guardado.' : 'No se pudo guardar la geocerca.'), r.bien ? 'aviso-bien' : 'aviso-error');
+    avisar(mensaje(r, r.bien ? 'Guardado.' : 'No se pudo guardar la geocerca.'), r.bien ? 'aviso-bien' : 'aviso-error');
     if (r.bien || r.estado === 409) { edicion = null; await cargar(true); }
   }
 
@@ -253,7 +259,7 @@ const MAPA = (function () {
     const s = sede(elegida);
     cuerpo.version = s.version;
     const r = await ctx.pedir('POST', '/api/v1/mapa/sedes/' + s.id + '/restaurar', cuerpo);
-    ctx.avisar('map-aviso', mensaje(r, r.bien ? 'Hecho.' : 'No se pudo restaurar.'), r.bien ? 'aviso-bien' : 'aviso-error');
+    avisar(mensaje(r, r.bien ? 'Hecho.' : 'No se pudo restaurar.'), r.bien ? 'aviso-bien' : 'aviso-error');
     if (r.bien || r.estado === 409) { volverA = null; edicion = null; await cargar(true); }
   }
 
@@ -310,7 +316,7 @@ const MAPA = (function () {
     const pegar = N('input', { type: 'text', placeholder: '-12.046400, -77.042800', 'aria-label': 'Pegar coordenadas', autocomplete: 'off' });
     pegar.addEventListener('change', function () {
       const m = pegar.value.match(/(-?\d{1,2}\.\d+)\s*[,;\s]\s*(-?\d{1,3}\.\d+)/);
-      if (!m) { ctx.avisar('map-aviso', 'No reconozco esas coordenadas. Pégalas así: -12.046400, -77.042800', 'aviso-error'); return; }
+      if (!m) { avisar('No reconozco esas coordenadas. Pégalas así: -12.046400, -77.042800', 'aviso-error'); return; }
       colocar(Number(m[1]), Number(m[2]));
       if (mapa) { mapa.setView([nuevo.lat, nuevo.lon], Math.max(mapa.getZoom(), 17)); }
     });
@@ -324,10 +330,10 @@ const MAPA = (function () {
   }
 
   async function enviarNuevo(ruta, cuerpo) {
-    if (!nuevo || nuevo.lat === null) { ctx.avisar('map-aviso', 'Primero pulsa en el mapa para elegir el punto.', 'aviso-error'); return; }
+    if (!nuevo || nuevo.lat === null) { avisar('Primero pulsa en el mapa para elegir el punto.', 'aviso-error'); return; }
     cuerpo.latitud = nuevo.lat; cuerpo.longitud = nuevo.lon; cuerpo.radioM = nuevo.radio;
     const r = await ctx.pedir('POST', ruta, cuerpo);
-    ctx.avisar('map-aviso', mensaje(r, r.bien ? 'Guardado.' : 'No se pudo guardar.'), r.bien ? 'aviso-bien' : 'aviso-error');
+    avisar(mensaje(r, r.bien ? 'Guardado.' : 'No se pudo guardar.'), r.bien ? 'aviso-bien' : 'aviso-error');
     if (r.bien) { quitarNuevo(); await cargar(true); }
   }
 
@@ -391,12 +397,17 @@ const MAPA = (function () {
     const f = N('form', { clase: 'formulario', novalidate: true });
     const motivo = N('textarea', { maxlength: '500', rows: '2', 'aria-label': 'Motivo' });
     f.appendChild(N('label', { clase: 'campo campo-ancho' }, [texto + ' Motivo (mínimo 10 letras):', motivo]));
+    const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
+    f.appendChild(error);
     f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: etiqueta }), boton('Cancelar', function () { accion = null; pintarPanel(); })]));
     f.addEventListener('submit', async function (e) {
       e.preventDefault();
       const baja = accion && accion.tipo === 'baja';
       const r = await ctx.pedir('POST', ruta, { motivo: motivo.value });
-      ctx.avisar('map-aviso', mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar.'), r.bien ? 'aviso-bien' : 'aviso-error');
+      avisar(mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar.'), r.bien ? 'aviso-bien' : 'aviso-error');
+      // Si no se pudo, el motivo se repite junto al botón (el aviso de arriba puede no verse).
+      error.textContent = r.bien ? '' : mensaje(r, 'No se pudo completar.');
+      error.hidden = r.bien;
       if (r.bien) {
         accion = null;
         if (baja) { elegida = null; historial = null; porId('map-sede').value = ''; }
@@ -480,8 +491,11 @@ const MAPA = (function () {
       const acc = N('div', { clase: 'acciones' });
       acc.appendChild(boton('Mover punto o cambiar radio…', empezarEdicion, 'boton'));
       if (!s.enOriginal) { acc.appendChild(boton('Volver al punto original…', function () { volverA = 'ORIGINAL'; accion = null; pintarPanel(); })); }
-      if (datos.puedoGestionarSedes) { acc.appendChild(boton('Dar de baja esta sede…', function () { accion = { tipo: 'baja', id: s.id }; volverA = null; pintarPanel(); }, 'boton-2 boton-peligro')); }
+      if (datos.puedoGestionarSedes && !s.conAgentesProgramados) { acc.appendChild(boton('Dar de baja esta sede…', function () { accion = { tipo: 'baja', id: s.id }; volverA = null; pintarPanel(); }, 'boton-2 boton-peligro')); }
       p.appendChild(acc);
+      if (datos.puedoGestionarSedes && s.conAgentesProgramados) {
+        p.appendChild(linea('Esta sede no se puede dar de baja ahora: tiene agentes programados en el turno actual o en turnos futuros. El botón «Dar de baja esta sede…» aparecerá cuando ya no los tenga.'));
+      }
       if (volverA === 'ORIGINAL') { p.appendChild(formularioVolver(null)); }
       if (accion && accion.tipo === 'baja') {
         p.appendChild(formularioMotivo('Dar de baja ' + s.codigo + ' · ' + s.nombre + '. Dejará de verse en el mapa y en el tablero; su historia se conserva y se puede reactivar.', 'Dar de baja', '/api/v1/mapa/sedes/' + s.id + '/baja'));
@@ -523,7 +537,7 @@ const MAPA = (function () {
     lon.addEventListener('input', function () { const v = Number(lon.value); if (Number.isFinite(v) && lon.value !== '') { moverA(edicion.lat, v); } });
     pegar.addEventListener('change', function () {
       const m = pegar.value.match(/(-?\d{1,2}\.\d+)\s*[,;\s]\s*(-?\d{1,3}\.\d+)/);
-      if (!m) { ctx.avisar('map-aviso', 'No reconozco esas coordenadas. Pégalas así: -12.046400, -77.042800', 'aviso-error'); return; }
+      if (!m) { avisar('No reconozco esas coordenadas. Pégalas así: -12.046400, -77.042800', 'aviso-error'); return; }
       moverA(Number(m[1]), Number(m[2]));
       if (mapa) { mapa.setView([edicion.lat, edicion.lon], Math.max(mapa.getZoom(), 17)); }
     });

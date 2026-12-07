@@ -414,6 +414,28 @@ class MapaIT extends ConBaseDeDatos {
 
     // Baja: solo el administrador, con motivo. La sede deja de verse, pero no se borra.
     String motivo = "{\"motivo\":\"Sede creada solo para la prueba\"}";
+    // Con un agente programado no se puede, y el mapa lo avisa ANTES de intentarlo.
+    String ocupada = "$.sedes[?(@.nombre=='SEDE DE PRUEBA IT')].conAgentesProgramados";
+    List<Boolean> libre = leer(admin, "/api/v1/mapa/sedes").json(ocupada);
+    assertThat(libre).containsExactly(false);
+    jdbc.sql(
+            "WITH ag AS (INSERT INTO agente (dni, nombres, apellidos, zona_id) VALUES ('68000001',"
+                + " 'Agente', 'De La Sede Nueva', 2) RETURNING id) INSERT INTO asignacion"
+                + " (agente_id, tipo, sede_id, zona_id, fecha_operativa, turno, inicio, fin) SELECT"
+                + " ag.id, 'TITULAR', :s, 2, DATE '2031-01-01', 'DIURNO', now(), now() + interval"
+                + " '1 hour' FROM ag")
+        .param("s", id)
+        .update();
+    List<Boolean> conAgente = leer(admin, "/api/v1/mapa/sedes").json(ocupada);
+    assertThat(conAgente).containsExactly(true);
+    r = enviar(admin, base + "/baja", motivo);
+    assertThat(r.estado()).isEqualTo(409);
+    assertThat(r.cuerpo()).contains("agentes programados");
+    jdbc.sql("UPDATE asignacion SET estado = 'CANCELADA' WHERE sede_id = :s")
+        .param("s", id)
+        .update();
+    List<Boolean> reprogramada = leer(admin, "/api/v1/mapa/sedes").json(ocupada);
+    assertThat(reprogramada).containsExactly(false);
     assertThat(enviar(sur, base + "/baja", motivo).estado()).isEqualTo(403);
     assertThat(enviar(admin, base + "/baja", "{\"motivo\":\"no\"}").estado()).isEqualTo(400);
     r = enviar(admin, base + "/baja", motivo);

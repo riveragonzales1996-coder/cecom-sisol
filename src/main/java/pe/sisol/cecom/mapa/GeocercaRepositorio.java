@@ -193,6 +193,21 @@ public class GeocercaRepositorio {
         .single();
   }
 
+  /** Sedes con agentes programados en el turno actual o en turnos futuros. */
+  public java.util.Set<Short> sedesConPuestosVigentes() {
+    return new java.util.HashSet<>(
+        jdbc.sql(
+                """
+                SELECT a.sede_id FROM asignacion a
+                 WHERE a.sede_id IS NOT NULL AND a.estado <> 'CANCELADA' AND a.fin > now()
+                UNION
+                SELECT a.sede_despacho_id FROM asignacion a
+                 WHERE a.sede_despacho_id IS NOT NULL AND a.estado <> 'CANCELADA' AND a.fin > now()
+                """)
+            .query(Short.class)
+            .list());
+  }
+
   public int darDeBaja(short sedeId, long usuarioId, String motivo) {
     return jdbc.sql(
             """

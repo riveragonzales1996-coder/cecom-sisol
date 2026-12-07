@@ -59,7 +59,8 @@ public class ServicioGeocercas {
       boolean verificadoEnCampo,
       int version,
       boolean puedoEditar,
-      List<PinVista> pines) {}
+      List<PinVista> pines,
+      boolean conAgentesProgramados) {}
 
   public record Mapa(
       List<SedeMapa> sedes,
@@ -113,11 +114,14 @@ public class ServicioGeocercas {
     for (GeocercaRepositorio.Pin p : repo.pines(quien.zonaLimitada())) {
       pines.computeIfAbsent(p.sedeId(), k -> new ArrayList<>()).add(p);
     }
+    boolean gestiona = quien.puede("SEDES_GESTIONAR");
+    // Para avisar ANTES de intentar una baja que la sede tiene agentes programados.
+    java.util.Set<Short> ocupadas = gestiona ? repo.sedesConPuestosVigentes() : java.util.Set.of();
     List<SedeMapa> sedes = new ArrayList<>();
     for (GeocercaRepositorio.Sede s : repo.sedes(quien.zonaLimitada())) {
-      sedes.add(vista(quien, s, pines.getOrDefault(s.id(), List.of())));
+      sedes.add(
+          vista(quien, s, pines.getOrDefault(s.id(), List.of()), ocupadas.contains(s.id())));
     }
-    boolean gestiona = quien.puede("SEDES_GESTIONAR");
     return new Mapa(
         sedes,
         quien.puede("GEOCERCA_EDITAR"),
@@ -139,7 +143,10 @@ public class ServicioGeocercas {
   }
 
   private static SedeMapa vista(
-      UsuarioActual quien, GeocercaRepositorio.Sede s, List<GeocercaRepositorio.Pin> pines) {
+      UsuarioActual quien,
+      GeocercaRepositorio.Sede s,
+      List<GeocercaRepositorio.Pin> pines,
+      boolean conAgentesProgramados) {
     List<PinVista> vistas = new ArrayList<>();
     for (GeocercaRepositorio.Pin p : pines) {
       vistas.add(
@@ -172,7 +179,8 @@ public class ServicioGeocercas {
         s.verificadoEnCampo(),
         s.version(),
         puedeEditar(quien, s),
-        vistas);
+        vistas,
+        conAgentesProgramados);
   }
 
   /** La sede, si existe y es de la zona de quien la pide (el supervisor solo ve la suya). */
