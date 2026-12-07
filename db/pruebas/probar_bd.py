@@ -845,6 +845,78 @@ PRUEBAS += [
    "SELECT (SELECT count(*) > 0 FROM supervisor) AND (SELECT count(*) > 0 FROM feriado)", ("valor", "t")),
 ]
 
+# --- Programación semanal (F1.5 segunda parte, V11) ---
+def turno_prog(dni, fecha, turno="DIURNO", sede="'S06'", zona=1, extra_c="", extra_v=""):
+    ini = f"'{fecha} 12:00Z'" if turno == "DIURNO" else f"(DATE '{fecha}' + interval '1 day')"
+    return (f"INSERT INTO asignacion (agente_id,tipo,sede_id,zona_id,fecha_operativa,turno,inicio,fin,creado_por{extra_c}) "
+            f"VALUES ({ag(dni)},'TITULAR',(SELECT id FROM sede WHERE codigo={sede}),{zona},'{fecha}','{turno}',"
+            f"{ini}, {ini}::timestamptz + interval '12 hours',{U}{extra_v})")
+def libre(dni, fecha, tipo="DESCANSO", quien=U):
+    return f"INSERT INTO dia_libre (agente_id,fecha,tipo,creado_por) VALUES ({ag(dni)},'{fecha}','{tipo}',{quien})"
+ASIG = lambda dni, fecha: f"(SELECT id FROM asignacion WHERE agente_id={ag(dni)} AND fecha_operativa='{fecha}')"
+
+PRUEBAS += [
+  ("programación: (preparación) dos agentes de prueba", "cecom_app",
+   agente_nuevo('48000001', U, sede="'S06'") + "; " + agente_nuevo('48000002', U, tipo="DESCANSERO", sede="NULL", turno="NULL"), ("ok", None)),
+  ("descansos del agente: se guardan sus días habituales", "cecom_app",
+   f"UPDATE agente SET descansos='{{2,7}}' WHERE dni='48000001'; SELECT array_to_string(descansos, ',') FROM agente WHERE dni='48000001'", ("valor", "2,7")),
+  ("descansos del agente: un día que no existe rechazado", "cecom_app",
+   "UPDATE agente SET descansos='{8}' WHERE dni='48000001'", ("error", "agente_descansos_check")),
+  ("descansos del agente: los 7 días rechazado", "cecom_app",
+   "UPDATE agente SET descansos='{1,2,3,4,5,6,7}' WHERE dni='48000001'", ("error", "agente_descansos_check")),
+  ("día libre: el administrador programa un descanso", "cecom_app", libre('48000001', '2031-06-03'), ("ok", None)),
+  ("día libre: el operador no programa", "cecom_app", libre('48000001', '2031-06-04', quien=usr('op.prueba')), ("error", "PROGRAMACION_SIN_PERMISO")),
+  ("día libre: el supervisor no programa", "cecom_app", libre('48000001', '2031-06-04', quien=usr('sup.norte')), ("error", "PROGRAMACION_SIN_PERMISO")),
+  ("día libre: tipo desconocido rechazado", "cecom_app", libre('48000001', '2031-06-04', tipo="FALTA"), ("error", "dia_libre_tipo_check")),
+  ("día libre: uno solo por persona y día", "cecom_app", libre('48000001', '2031-06-03', tipo="PERMISO"), ("error", "duplicate key")),
+  ("día libre: «feriado» solo en un día de la lista de feriados", "cecom_app", libre('48000001', '2031-06-04', tipo="FERIADO"), ("error", "NO_ES_FERIADO")),
+  ("día libre: feriado libre en Navidad de 2027 aceptado", "cecom_app", libre('48000001', '2027-12-25', tipo="FERIADO"), ("ok", None)),
+  ("día libre: no se trabaja en un día libre", "cecom_app", turno_prog('48000001', '2031-06-03'), ("error", "DIA_LIBRE")),
+  ("día libre: cambiar el tipo exige decir quién", "cecom_app",
+   f"UPDATE dia_libre SET tipo='VACACIONES' WHERE agente_id={ag('48000001')} AND fecha='2031-06-03'", ("error", "PROGRAMACION_SIN_PERMISO")),
+  ("día libre: el administrador cambia el tipo (descanso → descanso médico)", "cecom_app",
+   f"UPDATE dia_libre SET tipo='DESCANSO_MEDICO', actualizado_por={U}, version=version+1 WHERE agente_id={ag('48000001')} AND fecha='2031-06-03'; "
+   f"SELECT tipo || '/' || (actualizado_en IS NOT NULL) FROM dia_libre WHERE agente_id={ag('48000001')} AND fecha='2031-06-03'", ("valor", "DESCANSO_MEDICO/true")),
+  ("día libre: la persona y la fecha no se cambian", "cecom_app",
+   f"UPDATE dia_libre SET fecha='2031-06-09', actualizado_por={U} WHERE agente_id={ag('48000001')} AND fecha='2031-06-03'", ("error", "DIA_LIBRE_INVALIDO")),
+  ("día libre: se quita (deja de estar vigente) y ese día ya se puede trabajar", "cecom_app",
+   f"UPDATE dia_libre SET activo=false, actualizado_por={U}, version=version+1 WHERE agente_id={ag('48000001')} AND fecha='2031-06-03'; "
+   + turno_prog('48000001', '2031-06-03'), ("ok", None)),
+  ("día libre: con turno programado no se vuelve a marcar libre", "cecom_app",
+   f"UPDATE dia_libre SET activo=true, actualizado_por={U} WHERE agente_id={ag('48000001')} AND fecha='2031-06-03'", ("error", "DIA_OCUPADO")),
+  ("día libre: ni un día libre nuevo sobre un turno programado", "cecom_app",
+   turno_prog('48000001', '2031-06-05') + "; " + libre('48000001', '2031-06-05'), ("error", "DIA_OCUPADO")),
+  ("día libre: la app no puede borrarlo", "cecom_app", "DELETE FROM dia_libre", ("error", "permission denied")),
+  ("día libre: ni el dueño lo borra", "cecom_owner", "DELETE FROM dia_libre", ("error", "SOLO_AGREGAR")),
+  ("cobertura: el descansero cubre el puesto de un titular", "cecom_app",
+   turno_prog('48000002', '2031-06-10', extra_c=",cubre_a", extra_v=f",{ag('48000001')}"), ("ok", None)),
+  ("cobertura: nadie se cubre a sí mismo", "cecom_app",
+   turno_prog('48000001', '2031-06-10', extra_c=",cubre_a", extra_v=f",{ag('48000001')}"), ("error", "asignacion_cubre_a_otro")),
+  ("cambio de sede programado: el motivo tiene al menos 10 letras", "cecom_app",
+   turno_prog('48000001', '2031-06-11', sede="'S07'", extra_c=",motivo", extra_v=",'corto'"), ("error", "asignacion_motivo_check")),
+  ("cambio de sede programado: con motivo aceptado", "cecom_app",
+   turno_prog('48000001', '2031-06-11', sede="'S07'", extra_c=",motivo", extra_v=",'Refuerzo por campaña de salud'"), ("ok", None)),
+  ("programación: quitar un turno futuro (cancelarlo) aceptado", "cecom_app",
+   f"UPDATE asignacion SET estado='CANCELADA', actualizado_por={U}, version=version+1 WHERE id={ASIG('48000001', '2031-06-11')}", ("ok", None)),
+  ("programación: (preparación) el turno del 03/06/2031 ya tiene su relevo validado", "cecom_app",
+   f"INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno,estado,validado_por,validado_en,fase_al_validar) "
+   f"SELECT id, sede_id, fecha_operativa, turno, 'VALIDADO', {U}, now(), 1 FROM asignacion WHERE id={ASIG('48000001', '2031-06-03')}", ("ok", None)),
+  ("programación: un turno con relevo validado no se quita", "cecom_app",
+   f"UPDATE asignacion SET estado='CANCELADA', actualizado_por={U} WHERE id={ASIG('48000001', '2031-06-03')}", ("error", "TURNO_CON_ACTIVIDAD")),
+  ("programación: (preparación) puesto pendiente de otro día y luego quitado de la programación", "cecom_app",
+   turno_prog('48000001', '2031-06-12') + "; "
+   f"INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) SELECT id, sede_id, fecha_operativa, turno FROM asignacion WHERE id={ASIG('48000001', '2031-06-12')}; "
+   f"UPDATE asignacion SET estado='CANCELADA', actualizado_por={U} WHERE id={ASIG('48000001', '2031-06-12')}", ("ok", None)),
+  ("programación: un puesto quitado de la programación no se valida", "cecom_app",
+   f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en=now(), fase_al_validar=1 "
+   f"WHERE asignacion_id={ASIG('48000001', '2031-06-12')}", ("error", "PUESTO_CANCELADO")),
+  ("programación: a un agente de baja no se le programa", "cecom_app",
+   agente_nuevo('48000003', U, sede="'S06'") + "; "
+   f"UPDATE agente SET activo=false, baja_por={U}, baja_motivo='Ya no trabaja en SISOL' WHERE dni='48000003'; "
+   + turno_prog('48000003', '2031-06-13'), ("error", "AGENTE_DE_BAJA")),
+  ("respaldo: puede leer los días libres", "cecom_backup", "SELECT count(*) > 0 FROM dia_libre", ("valor", "t")),
+]
+
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---
 for ts, esperado, nombre in [
     ("2026-12-03 06:59:59-05", "2026-12-02 NOCTURNO", "06:59:59 pertenece al nocturno del día anterior"),
