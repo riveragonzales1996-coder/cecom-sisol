@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [0.6.0-F1.6c] · 2026-12-07 (fase F1.6, ajuste pedido por el usuario)
+### Nuevo
+- **Doble turno para cubrir un puesto sin asignar, también en otra sede:** al pedir cobertura, la lista tiene un segundo grupo «En doble turno (salen del turno anterior)» con la sede de donde sale cada agente; se indican las horas extras (1 a 12). Se autoriza igual. Las horas entran al tareo cuando llega al puesto y se valida su relevo.
+### Cambiado
+- **Tareo:** la sede se muestra por su nombre abreviado («S. Mirones», «S. V. Salvador») en cada día y en la fila de cada persona. El doble turno de apoyo muestra «+N h» y la sede.
+### Base de datos
+- V15: columna `horas` en `cobertura` y sus candados (solo quien trabajó el turno anterior con relevo validado).
+### Pruebas
+- BD: 394 → 402. Java: prueba unitaria `NombreCortoTest`; `CoberturaIT` con el doble turno.
+
 ## [0.6.0-F1.6b] · 2026-12-07 (fase F1.6, segunda parte: cobertura de puestos sin asignar)
 ### Nuevo
 - **Pedir cobertura** (Sedes y relevos → abrir una sede a la que le falta asignar un puesto): el operador elige al agente y escribe el motivo. El agente **no** queda en el puesto hasta que lo autorice el supervisor de la zona o el administrador.

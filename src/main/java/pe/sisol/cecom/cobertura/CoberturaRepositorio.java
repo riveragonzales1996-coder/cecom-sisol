@@ -39,8 +39,8 @@ public class CoberturaRepositorio {
 
   /**
    * Un agente que puede cubrir el puesto. situacion: LIBRE (no tiene nada programado ese día),
-   * DESCANSO (está en su día de descanso), FERIADO (feriado libre) o DOBLE (sale del turno
-   * anterior y se quedaría en doble turno; sedeAnterior dice dónde trabajó).
+   * DESCANSO (está en su día de descanso), FERIADO (feriado libre) o DOBLE (sale del turno anterior
+   * y se quedaría en doble turno; sedeAnterior dice dónde trabajó).
    */
   public record Candidato(
       long id,

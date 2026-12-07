@@ -238,7 +238,9 @@ Cuando a una sede le falta asignar un puesto en el turno en curso:
 4. Al autorizar, el agente queda programado en ese puesto y aparece como pendiente hasta que llegue; su relevo se valida como cualquier otro. Si estaba en su día de descanso, ese día pasa a ser trabajado.
 5. En el **Tareo**, ese día sale marcado **cob.** y cuenta en la columna «Cob.».
 
-Reglas: no puede cubrir quien ya tiene turno ese día, quien trabaja el turno pegado (para que nadie haga 24 horas seguidas), ni quien está de permiso, descanso médico o vacaciones. El supervisor autoriza pero no pide. Quien pidió puede **Retirar** el pedido mientras siga pendiente. Si el puesto deja de faltar o el turno termina, el pedido queda sin efecto. Todo queda en la bitácora: quién pidió y quién autorizó.
+**Doble turno (apoyo en otra sede):** la lista de agentes tiene un segundo grupo, «En doble turno (salen del turno anterior)». Son quienes acaban de trabajar el turno anterior con su relevo validado, en esa sede o en otra; al lado dice de qué sede salen. Al elegir a uno, indica las **horas extras (1 a 12)**. Se autoriza igual. Cuando llega a la sede y se valida su relevo, las horas entran a su tareo como doble turno («+8 h» y la sede de apoyo).
+
+Reglas: para cubrir el turno completo no puede quien ya tiene turno ese día ni quien trabaja el turno pegado (esos van por doble turno, con horas); tampoco quien está de permiso, descanso médico o vacaciones. El supervisor autoriza pero no pide. Quien pidió puede **Retirar** el pedido mientras siga pendiente. Si el puesto deja de faltar o el turno termina, el pedido queda sin efecto. Todo queda en la bitácora: quién pidió y quién autorizó.
 
 El **retén** se sigue enviando como siempre, sin este pedido. El administrador también puede asignar el puesto directamente en Programación → Descanseros.
 
@@ -246,7 +248,7 @@ El **retén** se sigue enviando como siempre, sin este pedido. El administrador 
 
 La pestaña **Tareo** muestra la asistencia del mes: una fila por persona y una columna por cada día. Nadie la llena a mano: el sistema la arma con la programación y con la hora real de cada relevo validado.
 
-- **Día trabajado:** arriba la hora de ingreso, en medio la hora de salida y abajo la sede. La salida es la hora en que llegó su relevo; si nadie lo relevó, es el fin de su turno y lleva un asterisco (*).
+- **Día trabajado:** arriba la hora de ingreso, en medio la hora de salida y abajo la sede, por su nombre abreviado («S. Mirones», «S. V. Salvador»). La salida es la hora en que llegó su relevo; si nadie lo relevó, es el fin de su turno y lleva un asterisco (*).
 - **FALTA:** tenía turno y no llegó, o su puesto lo cubrió otra persona. Aparece sola cuando termina el turno.
 - **X** descanso · **P** permiso · **M** descanso médico · **V** vacaciones · **F** feriado libre · **R** retén · **·** programado (aún no llega ese día).
 - En azul oscuro, **feriado trabajado** (se paga doble). **+12 h** es un doble turno. **cob.** marca el día en que cubrió un puesto sin asignar, con autorización (ver 7.2.5).

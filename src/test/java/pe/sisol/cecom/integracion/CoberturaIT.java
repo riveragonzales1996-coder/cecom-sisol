@@ -391,11 +391,7 @@ class CoberturaIT extends ConBaseDeDatos {
     List<Integer> deDia = o.json("$.candidatos[*].id");
     assertThat(deDia).doesNotContain((int) saliente);
     String doble =
-        "{\"sedeId\":"
-            + sede
-            + ",\"agenteId\":%d,\"motivo\":\""
-            + motivo
-            + "\",\"horas\":%d}";
+        "{\"sedeId\":" + sede + ",\"agenteId\":%d,\"motivo\":\"" + motivo + "\",\"horas\":%d}";
     assertThat(enviar(operador, "/api/v1/coberturas", doble.formatted(saliente, 13)).estado())
         .isEqualTo(400);
     assertThat(enviar(operador, "/api/v1/coberturas", doble.formatted(libreHoy, 8)).estado())

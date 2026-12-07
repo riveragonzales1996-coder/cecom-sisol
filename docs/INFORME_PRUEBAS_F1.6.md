@@ -1,6 +1,6 @@
 # Informe de pruebas · F1.6 (primera y segunda parte): tareo de asistencia y cobertura de puestos sin asignar
 
-Fecha: 2026-12-07 · Rama `f1.6-tareo` · Versión 0.6.0-F1.6b
+Fecha: 2026-12-07 · Rama `f1.6-tareo` · Versión 0.6.0-F1.6c (las secciones 1 a 6 describen la 0.6.0-F1.6b; la sección 7, el ajuste posterior)
 
 **Esta revisión no reemplaza una auditoría independiente.** Antes de cargar datos reales de personal (DNI, celulares) hacen falta la auditoría externa, la revisión legal (Ley 29733) y el despliegue con HTTPS.
 
