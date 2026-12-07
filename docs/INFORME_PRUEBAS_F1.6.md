@@ -25,7 +25,7 @@ Todavía NO incluye (partes siguientes de la F1.6): correcciones del tareo por e
 
 ## 2. Filtro 1 · estructura y ejecución
 
-Seis filtros de GitHub en verde (ejecución 47921036158; ver la nota al final de esta sección):
+Seis filtros de GitHub en verde (ejecución 47922904383, sobre la versión final del código):
 
 | Filtro | Resultado |
 |---|---|
@@ -39,8 +39,6 @@ Seis filtros de GitHub en verde (ejecución 47921036158; ver la nota al final de
 Sin marcadores de relleno ni funciones sin definir. Los archivos de pantalla pasan la revisión de sintaxis y no usan `innerHTML`.
 
 Durante la construcción los filtros detectaron y se corrigió: una prueba que quería validar un relevo por excepción sin lectura del celular (el servidor, con razón, la rechazó: la prueba ahora envía una lectura dentro de la geocerca) y el formato de un archivo.
-
-Nota: después de esa ejecución se hizo un ajuste pequeño de pantalla (hallazgo 5) y este informe; la ejecución final se anota en `DECISIONES.md`.
 
 ## 3. Filtro 2 · seguridad y reglas
 

@@ -189,5 +189,6 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 - **F1.6 (primera parte), 2026-12-07:** pestaña **Tareo** (D114 a D116). Rama `f1.6-tareo` (incluye la parte 3 de la F1.5 y las actualizaciones de D117). Migración V13. Versión 0.6.0-F1.6a. Ver `docs/INFORME_PRUEBAS_F1.6.md`.
 - **F1.6 (primera parte) instalada y probada en la PC del usuario el 2026-12-07, 16:00** (informe §4).
 - **F1.6 (segunda parte), 2026-12-07:** **cobertura de un puesto sin asignar** con autorización (D113, D118 a D120). Misma rama `f1.6-tareo`. Migración V14 (tabla `cobertura`, permisos `COBERTURA_SOLICITAR` y `COBERTURA_AUTORIZAR`). Versión 0.6.0-F1.6b. Ver `docs/INFORME_PRUEBAS_F1.6.md`.
+- **F1.6 (segunda parte) instalada y probada en la PC del usuario el 2026-12-07, 16:20 a 16:40** (informe §5). Seis filtros en verde (ejecución 47922904383): BD 394, Java 63 + 53. **Aún no está en `main`:** espera la aprobación del usuario (junto con la parte 3 de la F1.5 y la primera parte de la F1.6, que van en la misma rama).
 - **Falta de la F1.6:** (3) correcciones del tareo con motivo; (4) Excel: exportar el tareo y el de cambios de sede (D42, D56) e importar sedes y agentes.
 - **Preguntas abiertas al usuario:** D118, D119 y D120 (cobertura); D115 y D116 (tareo); D100 y D102 (programación).
