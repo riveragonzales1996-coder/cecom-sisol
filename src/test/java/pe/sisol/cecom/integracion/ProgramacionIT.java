@@ -1,0 +1,468 @@
+package pe.sisol.cecom.integracion;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.jayway.jsonpath.JsonPath;
+import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
+import java.sql.Types;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.temporal.TemporalAdjusters;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+/**
+ * Fase F1.5 (segunda parte): programación semanal con el sistema completo y un PostgreSQL REAL.
+ * Trabaja con dos sedes y seis agentes propios, en una semana futura (dentro de cuatro semanas), y
+ * al terminar quita todo lo que programó para no afectar a las otras pruebas.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+class ProgramacionIT extends ConBaseDeDatos {
+
+  static final String CLAVE = "Clave-De-Prueba-88";
+  static final AtomicInteger SERIE = new AtomicInteger(500);
+  static final ZoneId LIMA = ZoneId.of("America/Lima");
+
+  @Autowired MockMvc mvc;
+  @Autowired JdbcClient jdbc;
+  @Autowired PasswordEncoder codificador;
+
+  String ultimoUsuario;
+
+  Cookie sesion(String rol, String zona) throws Exception {
+    String usuario = rol.toLowerCase(Locale.ROOT) + ".g" + SERIE.incrementAndGet();
+    jdbc.sql(
+            "INSERT INTO usuario (usuario, nombre, rol_id, zona_id, hash_clave, debe_cambiar_clave)"
+                + " VALUES (:u, 'Persona de Prueba', (SELECT id FROM rol WHERE codigo = :r),"
+                + " (SELECT id FROM zona WHERE codigo = :z), :h, false)")
+        .param("u", usuario)
+        .param("r", rol)
+        .param("z", zona, Types.VARCHAR)
+        .param("h", codificador.encode(CLAVE))
+        .update();
+    ultimoUsuario = usuario;
+    String ip = "10.7." + (SERIE.incrementAndGet() % 250) + "." + (SERIE.incrementAndGet() % 250);
+    MvcResult r =
+        mvc.perform(
+                post("/api/v1/sesion/ingresar")
+                    .with(csrf())
+                    .with(
+                        pedido -> {
+                          pedido.setRemoteAddr(ip);
+                          return pedido;
+                        })
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"usuario\":\"" + usuario + "\",\"clave\":\"" + CLAVE + "\"}"))
+            .andReturn();
+    assertThat(r.getResponse().getStatus()).as("ingreso de " + usuario).isEqualTo(200);
+    for (Cookie c : r.getResponse().getCookies()) {
+      if (!c.getName().contains("XSRF")) {
+        return c;
+      }
+    }
+    throw new AssertionError("Sin cookie de sesión");
+  }
+
+  record Respuesta(int estado, String cuerpo) {
+    <T> T json(String ruta) {
+      return JsonPath.read(cuerpo, ruta);
+    }
+  }
+
+  Respuesta enviar(Cookie c, String ruta, String json) throws Exception {
+    MvcResult r =
+        mvc.perform(
+                post(ruta)
+                    .cookie(c)
+                    .with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json))
+            .andReturn();
+    return new Respuesta(
+        r.getResponse().getStatus(), r.getResponse().getContentAsString(StandardCharsets.UTF_8));
+  }
+
+  Respuesta leer(Cookie c, String ruta) throws Exception {
+    MvcResult r = mvc.perform(get(ruta).cookie(c)).andReturn();
+    return new Respuesta(
+        r.getResponse().getStatus(), r.getResponse().getContentAsString(StandardCharsets.UTF_8));
+  }
+
+  /** Crea una sede por la pantalla del mapa y le pone cuántos agentes pide. */
+  short sedeNueva(Cookie admin, String nombre, int diurno, int nocturno) throws Exception {
+    Respuesta r =
+        enviar(
+            admin,
+            "/api/v1/mapa/sedes",
+            "{\"nombre\":\""
+                + nombre
+                + "\",\"zona\":\"NORTE\",\"direccion\":\"Av. De Prueba 123\","
+                + "\"latitud\":-11.9500,\"longitud\":-77.0600,\"radioM\":80}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    short id =
+        jdbc.sql("SELECT id FROM sede WHERE nombre = :n AND activa")
+            .param("n", nombre)
+            .query(Short.class)
+            .single();
+    int v = jdbc.sql("SELECT version FROM sede WHERE id = :s").param("s", id).query(Integer.class).single();
+    r =
+        enviar(
+            admin,
+            "/api/v1/personal/sedes/" + id + "/dotacion",
+            "{\"diurno\":" + diurno + ",\"nocturno\":" + nocturno + ",\"version\":" + v + "}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    return id;
+  }
+
+  /** Registra un agente por la pantalla de personal y devuelve su número interno. */
+  long agenteNuevo(
+      Cookie admin, String dni, String apellidos, Short sedeId, String turno, String descansos)
+      throws Exception {
+    String cuerpo =
+        "{\"dni\":\""
+            + dni
+            + "\",\"nombres\":\"De Prueba\",\"apellidos\":\""
+            + apellidos
+            + "\",\"celular\":\"\",\"conArma\":false,\"descansos\":"
+            + descansos
+            + (sedeId == null
+                ? ",\"tipo\":\"DESCANSERO\",\"zona\":\"NORTE\"}"
+                : ",\"tipo\":\"TITULAR\",\"sedeId\":" + sedeId + ",\"turno\":\"" + turno + "\"}");
+    Respuesta r = enviar(admin, "/api/v1/personal/agentes", cuerpo);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    return jdbc.sql("SELECT id FROM agente WHERE dni = :d").param("d", dni).query(Long.class).single();
+  }
+
+  static String dia(long agente, LocalDate fecha, String tipo, Short sede, String motivo, Long cubre) {
+    return "{\"agenteId\":"
+        + agente
+        + ",\"fecha\":\""
+        + fecha
+        + "\",\"tipo\":\""
+        + tipo
+        + "\",\"sedeId\":"
+        + sede
+        + ",\"motivo\":"
+        + (motivo == null ? "null" : "\"" + motivo + "\"")
+        + ",\"cubreA\":"
+        + cubre
+        + "}";
+  }
+
+  String turnoDe(long agente, LocalDate fecha) {
+    return jdbc.sql(
+            "SELECT coalesce((SELECT a.tipo || '/' || a.turno || '/' || coalesce(s.nombre, '-')"
+                + " FROM asignacion a LEFT JOIN sede s ON s.id = a.sede_id WHERE a.agente_id = :a"
+                + " AND a.fecha_operativa = :f AND a.estado <> 'CANCELADA'), (SELECT 'LIBRE/'"
+                + " || tipo FROM dia_libre WHERE agente_id = :a AND fecha = :f AND activo),"
+                + " 'NADA')")
+        .param("a", agente)
+        .param("f", fecha)
+        .query(String.class)
+        .single();
+  }
+
+  @Test
+  @DisplayName(
+      "Solo quien programa (el administrador) ve y cambia la semana: operador, supervisor y televisor no")
+  void soloElAdministrador() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    assertThat(leer(admin, "/api/v1/programacion/semana").estado()).isEqualTo(200);
+    assertThat(leer(admin, "/api/v1/programacion/descanseros").estado()).isEqualTo(200);
+    LocalDate f = LocalDate.now(LIMA).plusDays(20);
+    for (Cookie otro :
+        List.of(sesion("OPERADOR", null), sesion("SUPERVISOR", "NORTE"), sesion("PANTALLA", null))) {
+      assertThat(leer(otro, "/api/v1/programacion/semana").estado()).isEqualTo(403);
+      assertThat(leer(otro, "/api/v1/programacion/descanseros").estado()).isEqualTo(403);
+      assertThat(
+              enviar(otro, "/api/v1/programacion/dia", dia(1, f, "DESCANSO", null, null, null))
+                  .estado())
+          .isEqualTo(403);
+      assertThat(
+              enviar(
+                      otro,
+                      "/api/v1/programacion/semana/armar",
+                      "{\"desde\":\"" + f + "\",\"feriados\":\"TRABAJAN\"}")
+                  .estado())
+          .isEqualTo(403);
+      assertThat(
+              enviar(
+                      otro,
+                      "/api/v1/programacion/descanseros/repartir",
+                      "{\"fecha\":\"" + f + "\"}")
+                  .estado())
+          .isEqualTo(403);
+    }
+    assertThat(
+            mvc.perform(get("/api/v1/programacion/semana")).andReturn().getResponse().getStatus())
+        .isEqualTo(401);
+    // Datos inválidos.
+    assertThat(leer(admin, "/api/v1/programacion/semana?desde=ayer").estado()).isEqualTo(400);
+    assertThat(
+            enviar(
+                    admin,
+                    "/api/v1/programacion/semana/armar",
+                    "{\"desde\":\"" + f + "\",\"feriados\":\"QUIZAS\"}")
+                .estado())
+        .isEqualTo(400);
+    assertThat(
+            enviar(
+                    admin,
+                    "/api/v1/programacion/dia",
+                    dia(999999999L, f, "DESCANSO", null, null, null))
+                .estado())
+        .isEqualTo(404);
+  }
+
+  @Test
+  @DisplayName(
+      "Semana completa: se arma sola con el tope de cada sede, se cambia día por día y los descanseros cubren los puestos libres")
+  void semanaCompleta() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    String usuarioAdmin = ultimoUsuario;
+    LocalDate lunes =
+        LocalDate.now(LIMA).with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusWeeks(3);
+    LocalDate martes = lunes.plusDays(1);
+    LocalDate miercoles = lunes.plusDays(2);
+    LocalDate domingo = lunes.plusDays(6);
+    short uno = sedeNueva(admin, "SEDE PROG IT UNO", 2, 1);
+    short dos = sedeNueva(admin, "SEDE PROG IT DOS", 1, 0);
+    // Tres titulares de día para una sede que pide 2; uno de noche que descansa los miércoles.
+    long a = agenteNuevo(admin, "49000001", "Zzprog A", uno, "DIURNO", "[]");
+    long b = agenteNuevo(admin, "49000002", "Zzprog B", uno, "DIURNO", "[]");
+    long c = agenteNuevo(admin, "49000003", "Zzprog C", uno, "DIURNO", "[]");
+    long n = agenteNuevo(admin, "49000004", "Zzprog N", uno, "NOCTURNO", "[3]");
+    long d1 = agenteNuevo(admin, "49000005", "Zzprog Y", null, null, "[7]");
+    long d2 = agenteNuevo(admin, "49000006", "Zzprog Z", null, null, "[7]");
+    try {
+      // ---------- Armar la semana ----------
+      String armar = "{\"desde\":\"" + miercoles + "\",\"feriados\":\"TRABAJAN\"}";
+      Respuesta r = enviar(admin, "/api/v1/programacion/semana/armar", armar);
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(r.<String>json("$.mensaje")).contains("no entraron");
+      assertThat(turnoDe(a, lunes)).isEqualTo("TITULAR/DIURNO/SEDE PROG IT UNO");
+      assertThat(turnoDe(b, lunes)).isEqualTo("TITULAR/DIURNO/SEDE PROG IT UNO");
+      assertThat(turnoDe(c, lunes)).as("tope: la sede pide 2 de día").isEqualTo("NADA");
+      assertThat(turnoDe(n, martes)).isEqualTo("TITULAR/NOCTURNO/SEDE PROG IT UNO");
+      assertThat(turnoDe(n, miercoles)).as("su día de descanso").isEqualTo("LIBRE/DESCANSO");
+      assertThat(turnoDe(d1, domingo)).isEqualTo("LIBRE/DESCANSO");
+      assertThat(turnoDe(d1, lunes)).as("el descansero queda disponible").isEqualTo("NADA");
+      // Ninguna sede quedó con más agentes que los que pide (D60).
+      assertThat(
+              jdbc.sql(
+                      "SELECT count(*) FROM (SELECT sede_id, fecha_operativa, turno, count(*) AS c"
+                          + " FROM asignacion WHERE estado <> 'CANCELADA' AND tipo = 'TITULAR'"
+                          + " AND fecha_operativa BETWEEN :l AND :d GROUP BY 1, 2, 3) x"
+                          + " JOIN sede s ON s.id = x.sede_id WHERE x.c > CASE x.turno"
+                          + " WHEN 'DIURNO' THEN s.dot_diurno_con_arma + s.dot_diurno_sin_arma"
+                          + " ELSE s.dot_nocturno_con_arma + s.dot_nocturno_sin_arma END")
+                  .param("l", lunes)
+                  .param("d", domingo)
+                  .query(Long.class)
+                  .single())
+          .isZero();
+      long programados =
+          jdbc.sql(
+                  "SELECT count(*) FROM asignacion WHERE estado <> 'CANCELADA'"
+                      + " AND fecha_operativa BETWEEN :l AND :d")
+              .param("l", lunes)
+              .param("d", domingo)
+              .query(Long.class)
+              .single();
+      assertThat(programados).isGreaterThan(900L);
+      // Armar otra vez no duplica ni cambia nada.
+      r = enviar(admin, "/api/v1/programacion/semana/armar", armar);
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(
+              jdbc.sql(
+                      "SELECT count(*) FROM asignacion WHERE estado <> 'CANCELADA'"
+                          + " AND fecha_operativa BETWEEN :l AND :d")
+                  .param("l", lunes)
+                  .param("d", domingo)
+                  .query(Long.class)
+                  .single())
+          .isEqualTo(programados);
+
+      // ---------- Ver la semana ----------
+      Respuesta semana = leer(admin, "/api/v1/programacion/semana?desde=" + martes);
+      assertThat(semana.estado()).isEqualTo(200);
+      assertThat(semana.<String>json("$.lunes")).isEqualTo(lunes.toString());
+      List<String> tipoN = semana.json("$.filas[?(@.id == " + n + ")].dias[2].tipo");
+      assertThat(tipoN).containsExactly("DESCANSO");
+      List<Integer> deDia = semana.json("$.sedes[?(@.id == " + uno + ")].programadosDiurno[0]");
+      assertThat(deDia).containsExactly(2);
+      // La semana no lleva DNI ni celulares.
+      assertThat(semana.cuerpo()).doesNotContain("49000001", "\"dni\"", "\"celular\"");
+
+      // ---------- Cambiar un día ----------
+      String ruta = "/api/v1/programacion/dia";
+      r = enviar(admin, ruta, dia(a, lunes, "DESCANSO_MEDICO", null, null, null));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(turnoDe(a, lunes)).isEqualTo("LIBRE/DESCANSO_MEDICO");
+      assertThat(enviar(admin, ruta, dia(a, lunes, "DESCANSO_MEDICO", null, null, null)).estado())
+          .as("ya está así")
+          .isEqualTo(400);
+      // En la bitácora no se distingue el descanso médico del permiso.
+      assertThat(
+              jdbc.sql(
+                      "SELECT detalle->>'ahora' FROM bitacora WHERE accion ="
+                          + " 'PROGRAMACION_CAMBIADA' AND detalle->>'agente' = 'Zzprog A, De Prueba'"
+                          + " ORDER BY id DESC LIMIT 1")
+                  .query(String.class)
+                  .single())
+          .isEqualTo("Permiso o descanso médico");
+      // Con A libre, C ya tiene plaza; después A no puede volver: la sede está completa.
+      r = enviar(admin, ruta, dia(c, lunes, "DIURNO", null, null, null));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      r = enviar(admin, ruta, dia(a, lunes, "DIURNO", null, null, null));
+      assertThat(r.estado()).isEqualTo(409);
+      assertThat(r.<String>json("$.mensaje")).contains("pide 2 agentes");
+      assertThat(enviar(admin, ruta, dia(a, lunes, "NOCTURNO", null, null, null)).estado())
+          .as("de noche pide 1 y ya está")
+          .isEqualTo(409);
+      assertThat(turnoDe(a, lunes)).as("un rechazo no cambia nada").isEqualTo("LIBRE/DESCANSO_MEDICO");
+      // Retén de su zona: no ocupa plaza de ninguna sede.
+      r = enviar(admin, ruta, dia(a, lunes, "RETEN_DIURNO", null, null, null));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(turnoDe(a, lunes)).isEqualTo("RETEN/DIURNO/-");
+      // Cambio de sede programado: exige motivo.
+      assertThat(enviar(admin, ruta, dia(a, martes, "DIURNO", dos, null, null)).estado())
+          .isEqualTo(400);
+      r = enviar(admin, ruta, dia(a, martes, "DIURNO", dos, "Refuerzo por campaña de salud", null));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(turnoDe(a, martes)).isEqualTo("TITULAR/DIURNO/SEDE PROG IT DOS");
+      List<Boolean> otra = leer(admin, "/api/v1/programacion/semana?desde=" + lunes)
+          .json("$.filas[?(@.id == " + a + ")].dias[1].otraSede");
+      assertThat(otra).containsExactly(true);
+      // Otra persona ya no cabe en la sede DOS (pide 1).
+      assertThat(
+              enviar(admin, ruta, dia(b, martes, "DIURNO", dos, "Otro refuerzo de prueba", null))
+                  .estado())
+          .isEqualTo(409);
+      // Fechas y tipos inválidos.
+      LocalDate hoy = LocalDate.now(LIMA);
+      assertThat(enviar(admin, ruta, dia(a, hoy.minusDays(1), "DESCANSO", null, null, null)).estado())
+          .isEqualTo(400);
+      assertThat(enviar(admin, ruta, dia(a, hoy.plusDays(90), "DESCANSO", null, null, null)).estado())
+          .isEqualTo(400);
+      assertThat(enviar(admin, ruta, dia(a, miercoles, "FALTA", null, null, null)).estado())
+          .isEqualTo(400);
+      boolean esFeriado =
+          jdbc.sql("SELECT EXISTS (SELECT 1 FROM feriado WHERE activo AND fecha = :f)")
+              .param("f", miercoles)
+              .query(Boolean.class)
+              .single();
+      if (!esFeriado) {
+        assertThat(enviar(admin, ruta, dia(a, miercoles, "FERIADO", null, null, null)).estado())
+            .isEqualTo(400);
+      }
+      // Un turno que ya empezó no se programa (después de las 07:00, el diurno de hoy ya empezó).
+      if (LocalTime.now(LIMA).isAfter(LocalTime.of(7, 0))) {
+        assertThat(enviar(admin, ruta, dia(d2, hoy, "DIURNO", uno, null, null)).estado())
+            .isEqualTo(409);
+      }
+
+      // ---------- Descanseros ----------
+      // El martes A trabaja en la sede DOS: su puesto en la sede UNO queda libre.
+      Respuesta desc = leer(admin, "/api/v1/programacion/descanseros?fecha=" + martes);
+      assertThat(desc.estado()).isEqualTo(200);
+      List<Object> cubre = desc.json("$.puestos[?(@.titularId == " + a + ")].cubreId");
+      assertThat(cubre).hasSize(1).containsOnlyNulls();
+      List<Integer> disponibles = desc.json("$.disponibles[*].id");
+      assertThat(disponibles).contains((int) d1, (int) d2);
+      r = enviar(admin, ruta, dia(d1, martes, "DIURNO", uno, null, a));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(r.<String>json("$.mensaje")).contains("Cubre a Zzprog A");
+      // Ese puesto ya tiene reemplazo: otro descansero no entra.
+      assertThat(enviar(admin, ruta, dia(d2, martes, "DIURNO", uno, null, a)).estado())
+          .isEqualTo(409);
+      desc = leer(admin, "/api/v1/programacion/descanseros?fecha=" + martes);
+      List<Integer> cubierto = desc.json("$.puestos[?(@.titularId == " + a + ")].cubreId");
+      assertThat(cubierto).containsExactly((int) d1);
+      disponibles = desc.json("$.disponibles[*].id");
+      assertThat(disponibles).doesNotContain((int) d1).contains((int) d2);
+      // Un descansero no trabaja en su día libre... si se le programa, deja de ser libre: un solo
+      // estado por día.
+      r = enviar(admin, ruta, dia(d1, martes, "DESCANSO", null, null, null));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(turnoDe(d1, martes)).isEqualTo("LIBRE/DESCANSO");
+      // Repartir: el puesto libre recibe un descansero disponible.
+      r = enviar(admin, "/api/v1/programacion/descanseros/repartir", "{\"fecha\":\"" + martes + "\"}");
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(
+              jdbc.sql(
+                      "SELECT count(*) FROM asignacion WHERE estado <> 'CANCELADA' AND cubre_a = :a"
+                          + " AND fecha_operativa = :f AND sede_id = :s")
+                  .param("a", a)
+                  .param("f", martes)
+                  .param("s", uno)
+                  .query(Long.class)
+                  .single())
+          .isEqualTo(1L);
+      // Nadie quedó con dos turnos el mismo día.
+      assertThat(
+              jdbc.sql(
+                      "SELECT count(*) FROM (SELECT agente_id, fecha_operativa FROM asignacion"
+                          + " WHERE estado <> 'CANCELADA' AND fecha_operativa BETWEEN :l AND :d"
+                          + " GROUP BY 1, 2 HAVING count(*) > 1) x")
+                  .param("l", lunes)
+                  .param("d", domingo)
+                  .query(Long.class)
+                  .single())
+          .isZero();
+      // «Sin programar» quita lo que tenga.
+      r = enviar(admin, ruta, dia(a, lunes, "SIN_PROGRAMAR", null, null, null));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(turnoDe(a, lunes)).isEqualTo("NADA");
+    } finally {
+      // Se quita todo lo programado en esa semana y se dan de baja los agentes y las sedes de prueba.
+      jdbc.sql(
+              "UPDATE asignacion SET estado = 'CANCELADA' WHERE estado <> 'CANCELADA'"
+                  + " AND fecha_operativa BETWEEN :l AND :d")
+          .param("l", lunes)
+          .param("d", domingo)
+          .update();
+      jdbc.sql(
+              "UPDATE dia_libre SET activo = false, actualizado_por = (SELECT id FROM usuario"
+                  + " WHERE usuario = :u) WHERE activo AND fecha BETWEEN :l AND :d")
+          .param("u", usuarioAdmin)
+          .param("l", lunes)
+          .param("d", domingo)
+          .update();
+      for (long id : List.of(a, b, c, n, d1, d2)) {
+        enviar(
+            admin,
+            "/api/v1/personal/agentes/" + id + "/baja",
+            "{\"motivo\":\"Fin de la prueba automática\"}");
+      }
+      for (short id : List.of(uno, dos)) {
+        enviar(
+            admin,
+            "/api/v1/mapa/sedes/" + id + "/baja",
+            "{\"motivo\":\"Fin de la prueba automática\"}");
+      }
+    }
+  }
+}

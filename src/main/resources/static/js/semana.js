@@ -1,0 +1,332 @@
+'use strict';
+/* Programación semanal (fase F1.5, segunda parte): la semana de cada persona y los descanseros que
+   cubren los puestos libres. La usa la pantalla «Programación» (programacion.js). Todo texto entra
+   con textContent (CECOM.nodo). El SERVIDOR decide: el tope de cada sede, que nadie tenga dos
+   turnos el mismo día ni trabaje en su día libre, y que no se cambie un turno que ya empezó. */
+const SEMANA = (function () {
+  const N = CECOM.nodo;
+  const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
+  const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  const DIAS_LARGOS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  /* tipo → [letra, nombre, clase] */
+  const TIPOS = {
+    DIURNO: ['D', 'Turno de día', 'dia-d'], NOCTURNO: ['N', 'Turno de noche', 'dia-n'],
+    RETEN_DIURNO: ['RD', 'Retén de día', 'dia-reten'], RETEN_NOCTURNO: ['RN', 'Retén de noche', 'dia-reten'],
+    DESCANSO: ['X', 'Descanso', 'dia-libre'], PERMISO: ['P', 'Permiso', 'dia-libre'], DESCANSO_MEDICO: ['M', 'Descanso médico', 'dia-libre'],
+    VACACIONES: ['V', 'Vacaciones', 'dia-libre'], FERIADO: ['F', 'Feriado libre', 'dia-libre']
+  };
+  const TURNOS = { DIURNO: 'Día', NOCTURNO: 'Noche' };
+
+  let ctx = null;
+  let avisar = null;
+  let repintar = null;       // función de programacion.js que vuelve a pintar la sección actual
+  let lunes = null;          // lunes (AAAA-MM-DD) de la semana que se muestra; null = la actual
+  let datos = null;          // la semana que envió el servidor
+  let vista = '';            // id de la sede elegida, o 'DESC' (descanseros)
+  let abierto = null;        // { agenteId, i }: día que se está cambiando
+  let armar = false;         // formulario «Programar la semana» abierto
+  let dia = null;            // día (AAAA-MM-DD) elegido en «Descanseros»
+  let delDia = null;         // puestos libres y descanseros disponibles de ese día
+  let ocupado = false;
+
+  function mensaje(r, porDefecto) { return (r.datos && r.datos.mensaje) || porDefecto; }
+  function boton(texto, alClic, clase) { return N('button', { type: 'button', clase: clase || 'boton-2', texto: texto, alClic: alClic }); }
+  function linea(texto, clase) { return N('p', { clase: clase || 'nota', texto: texto }); }
+  function campo(etiqueta, control, clase) { return N('label', { clase: 'campo' + (clase ? ' ' + clase : '') }, [etiqueta, control]); }
+  function selector(opciones, elegido, etiqueta) {
+    const s = N('select', { 'aria-label': etiqueta });
+    for (const o of opciones) { s.appendChild(N('option', { value: o[0], texto: o[1] })); }
+    s.value = elegido === null || elegido === undefined ? '' : String(elegido);
+    return s;
+  }
+  function partes(iso) { return iso.split('-'); }
+  function comoFecha(iso) { const p = partes(iso); return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12); }
+  function comoIso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function mas(iso, n) { const d = comoFecha(iso); d.setDate(d.getDate() + n); return comoIso(d); }
+  function corta(iso) { const p = partes(iso); return p[2] + '/' + p[1]; }
+  function larga(iso) { const p = partes(iso); return p[2] + '/' + p[1] + '/' + p[0]; }
+  function sedeDe(id) { return datos.sedes.find(function (s) { return s.id === id; }); }
+
+  async function cargarSemana() {
+    const r = await ctx.pedir('GET', '/api/v1/programacion/semana' + (lunes ? '?desde=' + encodeURIComponent(lunes) : ''));
+    if (!r.bien) { avisar(mensaje(r, 'No se pudo cargar la semana.'), 'aviso-error'); datos = null; return false; }
+    datos = r.datos;
+    lunes = datos.lunes;
+    return true;
+  }
+
+  async function cargarDia() {
+    const r = await ctx.pedir('GET', '/api/v1/programacion/descanseros?fecha=' + encodeURIComponent(dia));
+    if (!r.bien) { avisar(mensaje(r, 'No se pudo cargar ese día.'), 'aviso-error'); delDia = null; return false; }
+    delDia = r.datos;
+    return true;
+  }
+
+  /* Envía un cambio y vuelve a pintar. Si no se pudo, el motivo se repite junto al botón. */
+  async function enviar(ruta, cuerpo, porDefecto, parrafo) {
+    if (ocupado) { return; }
+    ocupado = true;
+    try {
+      const r = await ctx.pedir('POST', ruta, cuerpo);
+      if (!r.bien) {
+        const m = mensaje(r, porDefecto);
+        avisar(m, 'aviso-error');
+        if (parrafo) { parrafo.textContent = m; parrafo.hidden = false; }
+        return;
+      }
+      abierto = null;
+      armar = false;
+      await repintar();
+      avisar(mensaje(r, 'Hecho.'), 'aviso-bien');
+    } finally { ocupado = false; }
+  }
+
+  function irASemana(n) { lunes = n === 0 ? null : mas(lunes, n * 7); dia = null; abierto = null; armar = false; avisar(''); repintar(); }
+
+  function navegacion() {
+    return N('div', { clase: 'fila' }, [
+      boton('◀ Semana anterior', function () { irASemana(-1); }),
+      N('strong', { clase: 'semana-titulo', texto: 'Semana del ' + corta(datos.lunes) + ' al ' + larga(datos.domingo) }),
+      boton('Semana siguiente ▶', function () { irASemana(1); }),
+      boton('Semana actual', function () { irASemana(0); })
+    ]);
+  }
+
+  // ==================================================================== la semana
+  function textoCelda(c, enSede) {
+    if (!c.tipo) { return '—'; }
+    const t = TIPOS[c.tipo] || [c.tipo, c.tipo, 'dia-libre'];
+    if ((c.tipo === 'DIURNO' || c.tipo === 'NOCTURNO') && c.sede && (enSede === null || c.sedeId !== enSede)) {
+      return t[0] + ' · ' + c.sede.split(' · ')[0];
+    }
+    return t[0];
+  }
+
+  function tituloCelda(c) {
+    if (!c.tipo) { return 'Sin programar'; }
+    const t = TIPOS[c.tipo] || [c.tipo, c.tipo];
+    let x = t[1];
+    if (c.sede) { x += ' en ' + c.sede; }
+    if (c.feriadoTrabajado) { x += ' · feriado trabajado (paga doble)'; }
+    if (c.cubreANombre) { x += ' · cubre a ' + c.cubreANombre; }
+    if (c.motivo) { x += ' · motivo: ' + c.motivo; }
+    return x;
+  }
+
+  function claseCelda(c) {
+    if (!c.tipo) { return 'dia-vacio'; }
+    if (c.feriadoTrabajado) { return 'dia-feriado'; }
+    if (c.otraSede) { return 'dia-otra'; }
+    return (TIPOS[c.tipo] || ['', '', 'dia-libre'])[2];
+  }
+
+  function celda(f, i, enSede) {
+    const c = f.dias[i];
+    const atributos = { clase: 'celda ' + claseCelda(c), texto: textoCelda(c, enSede), title: tituloCelda(c), 'aria-label': f.nombre + ', ' + DIAS_LARGOS[i] + ': ' + tituloCelda(c) };
+    if (!c.editable) { return N('span', atributos); }
+    atributos.type = 'button';
+    atributos.alClic = function () { abierto = { agenteId: f.id, i: i }; armar = false; avisar(''); repintar().then(function () { const x = document.getElementById('sem-form'); if (x) { x.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } }); };
+    return N('button', atributos);
+  }
+
+  function formularioDia() {
+    const f = datos.filas.find(function (x) { return x.id === abierto.agenteId; });
+    if (!f) { return null; }
+    const c = f.dias[abierto.i];
+    const d = datos.dias[abierto.i];
+    const opciones = [['DIURNO', 'Turno de día (07:00 a 19:00)'], ['NOCTURNO', 'Turno de noche (19:00 a 07:00)'], ['RETEN_DIURNO', 'Retén de día (de su zona, sin sede)'], ['RETEN_NOCTURNO', 'Retén de noche (de su zona, sin sede)'],
+      ['DESCANSO', 'Descanso'], ['PERMISO', 'Permiso'], ['DESCANSO_MEDICO', 'Descanso médico'], ['VACACIONES', 'Vacaciones']];
+    if (d.feriado) { opciones.push(['FERIADO', 'Feriado libre (no trabaja)']); }
+    opciones.push(['SIN_PROGRAMAR', 'Sin programar (quitar lo que tenga)']);
+    const tipo = selector(opciones, c.tipo || (f.turno || 'DIURNO'), 'Ese día tendrá');
+    const sedes = datos.sedes.map(function (s) { return [String(s.id), s.codigo + ' · ' + s.nombre + ' (' + ZONAS[s.zona] + ')']; });
+    const propia = f.tipo === 'TITULAR' && f.sedeId ? f.sedeId : null;
+    const sede = selector(sedes, c.sedeId || propia || (vista && vista !== 'DESC' ? vista : sedes.length ? sedes[0][0] : ''), 'Sede donde trabaja ese día');
+    const motivo = N('input', { type: 'text', maxlength: '300', autocomplete: 'off', value: c.motivo || '' });
+    const cSede = campo('Sede donde trabaja ese día', sede);
+    const cMotivo = campo('Motivo del cambio de sede (mínimo 10 letras)', motivo, 'campo-ancho');
+    const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
+    function segunTipo() {
+      const trabaja = tipo.value === 'DIURNO' || tipo.value === 'NOCTURNO';
+      cSede.hidden = !trabaja;
+      cMotivo.hidden = !(trabaja && propia !== null && Number(sede.value) !== propia);
+    }
+    tipo.addEventListener('change', segunTipo);
+    sede.addEventListener('change', segunTipo);
+    segunTipo();
+    const forma = N('form', { clase: 'formulario', id: 'sem-form', novalidate: true });
+    forma.appendChild(N('h3', { texto: f.nombre + ' · ' + DIAS_LARGOS[abierto.i] + ' ' + larga(d.fecha) + (d.feriado ? ' · Feriado: ' + d.feriado : '') }));
+    forma.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Ese día tendrá', tipo), cSede, cMotivo]));
+    if (d.feriado) { forma.appendChild(N('p', { clase: 'nota fila-completa', texto: 'Es feriado: si trabaja, se le paga doble (lo calculará el tareo).' })); }
+    forma.appendChild(error);
+    forma.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Guardar' }), boton('Cancelar', function () { abierto = null; avisar(''); repintar(); })]));
+    forma.addEventListener('submit', function (e) {
+      e.preventDefault();
+      const trabaja = tipo.value === 'DIURNO' || tipo.value === 'NOCTURNO';
+      enviar('/api/v1/programacion/dia', { agenteId: f.id, fecha: d.fecha, tipo: tipo.value, sedeId: trabaja && sede.value ? Number(sede.value) : null, motivo: trabaja && !cMotivo.hidden ? motivo.value : null },
+        'No se pudo guardar ese día.', error);
+    });
+    return forma;
+  }
+
+  function formularioArmar() {
+    const conFeriado = datos.dias.filter(function (d) { return d.feriado; });
+    const forma = N('form', { clase: 'formulario', id: 'sem-form', novalidate: true });
+    forma.appendChild(N('h3', { texto: 'Programar la semana del ' + corta(datos.lunes) + ' al ' + larga(datos.domingo) }));
+    forma.appendChild(N('p', { clase: 'nota fila-completa', texto: 'El sistema llena, en TODAS las sedes, los días que todavía están sin programar: cada titular trabaja en su sede y turno habituales y descansa en sus días de descanso; los descanseros solo reciben su descanso y quedan disponibles para cubrir puestos. Lo que ya programaste a mano no se toca.' }));
+    const modo = selector([['TRABAJAN', 'Todos trabajan (después marcas a quién le toca libre)'], ['LIBRES', 'Todos quedan libres (después marcas quién trabaja)']], 'TRABAJAN', 'En los feriados');
+    if (conFeriado.length) {
+      forma.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Esta semana tiene feriado (' + conFeriado.map(function (d) { return corta(d.fecha) + ' ' + d.feriado; }).join(', ') + '). Ese día:', modo)]));
+    }
+    const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
+    forma.appendChild(error);
+    forma.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Programar la semana' }), boton('Cancelar', function () { armar = false; repintar(); })]));
+    forma.addEventListener('submit', function (e) { e.preventDefault(); enviar('/api/v1/programacion/semana/armar', { desde: datos.lunes, feriados: modo.value }, 'No se pudo programar la semana.', error); });
+    return forma;
+  }
+
+  function cabecera(primera) {
+    const celdas = [N('th', { texto: primera })];
+    datos.dias.forEach(function (d, i) {
+      const th = N('th', { clase: d.fecha === datos.hoy ? 'hoy' : '' }, [DIAS[i] + ' ' + corta(d.fecha) + (d.fecha === datos.hoy ? ' (hoy)' : '')]);
+      if (d.feriado) { th.appendChild(N('div', { clase: 'feriado-marca', texto: '★ ' + d.feriado })); }
+      celdas.push(th);
+    });
+    return N('thead', {}, [N('tr', {}, celdas)]);
+  }
+
+  function tablaSemana(filas, enSede) {
+    const cuerpo = N('tbody', {});
+    if (!filas.length) { cuerpo.appendChild(N('tr', {}, [N('td', { colspan: '8', texto: enSede === null ? 'No hay descanseros vigentes. Regístralos en «Personal».' : 'Esta sede no tiene titulares ni nadie programado esta semana.' })])); }
+    for (const f of filas) {
+      const quien = [N('strong', { texto: f.nombre })];
+      const detalle = f.tipo === 'DESCANSERO' ? 'Descansero · zona ' + (ZONAS[f.zona] || f.zona) : (enSede !== null && f.sedeId !== enSede ? 'De otra sede' : 'Titular · ' + (TURNOS[f.turno] || 'sin turno'));
+      quien.push(N('div', { clase: 'nota', texto: detalle }));
+      const tr = N('tr', {}, [N('td', {}, quien)]);
+      for (let i = 0; i < 7; i++) { tr.appendChild(N('td', { clase: 'celda-td' }, [celda(f, i, enSede)])); }
+      cuerpo.appendChild(tr);
+    }
+    const pie = [];
+    if (enSede !== null) {
+      const s = sedeDe(enSede);
+      if (s) {
+        for (const t of [['Programados de día', s.programadosDiurno, s.diurno], ['Programados de noche', s.programadosNocturno, s.nocturno]]) {
+          const tr = N('tr', { clase: 'fila-pie' }, [N('td', { texto: t[0] + ' (pide ' + t[2] + ')' })]);
+          t[1].forEach(function (n) {
+            const clase = n === t[2] ? 'chip-activo' : (n < t[2] ? 'chip-pendiente' : 'chip-bloqueado');
+            tr.appendChild(N('td', { clase: 'celda-td' }, [N('span', { clase: 'chip ' + clase, texto: n + ' de ' + t[2] })]));
+          });
+          pie.push(tr);
+        }
+      }
+    }
+    return N('div', { clase: 'rollo' }, [N('table', { clase: 'tabla-semana' }, [cabecera(enSede === null ? 'Descansero' : 'Agente'), cuerpo, N('tfoot', {}, pie)])]);
+  }
+
+  function leyenda() {
+    const l = N('p', { clase: 'nota leyenda' });
+    const piezas = [['dia-d', 'D', 'día'], ['dia-n', 'N', 'noche'], ['dia-reten', 'RD / RN', 'retén'], ['dia-otra', 'D · S07', 'trabaja en otra sede'], ['dia-feriado', 'D', 'feriado trabajado (paga doble)'],
+      ['dia-libre', 'X P M V F', 'descanso, permiso, descanso médico, vacaciones, feriado libre'], ['dia-vacio', '—', 'sin programar']];
+    for (const p of piezas) { l.appendChild(N('span', { clase: 'celda ' + p[0], texto: p[1] })); l.appendChild(document.createTextNode(' ' + p[2] + ' ')); }
+    return l;
+  }
+
+  async function pintarSemana(c) {
+    if (!(await cargarSemana())) { return; }
+    if (vista === '' && datos.sedes.length) { vista = datos.sedes[0].id; }
+    if (vista !== 'DESC' && !sedeDe(vista) && datos.sedes.length) { vista = datos.sedes[0].id; }
+    c.appendChild(linea('Aquí decides qué hace cada persona cada día. De esta programación sale el tablero de «Sedes y relevos»: quien no esté programado no aparece ahí. Pulsa un día para cambiarlo. Los días pasados y los turnos que ya empezaron no se cambian.'));
+    c.appendChild(navegacion());
+    const opciones = datos.sedes.map(function (s) { return [String(s.id), s.codigo + ' · ' + s.nombre + ' (' + ZONAS[s.zona] + ')']; });
+    opciones.push(['DESC', 'Descanseros (todos)']);
+    const ver = selector(opciones, vista, 'Ver');
+    ver.addEventListener('change', function () { vista = ver.value === 'DESC' ? 'DESC' : Number(ver.value); abierto = null; repintar(); });
+    c.appendChild(N('div', { clase: 'fila' }, [campo('Ver la semana de', ver), boton('Programar la semana automáticamente…', function () { armar = true; abierto = null; avisar(''); repintar(); }, 'boton')]));
+    if (datos.sinProgramar > 0) {
+      c.appendChild(linea('En esta semana hay ' + datos.sinProgramar + ' días de titulares sin programar (contando todas las sedes). Pulsa «Programar la semana automáticamente…» para llenarlos.', 'aviso'));
+    }
+    if (armar) { c.appendChild(formularioArmar()); }
+    else if (abierto) { const f = formularioDia(); if (f) { c.appendChild(f); } }
+    const enSede = vista === 'DESC' ? null : vista;
+    const filas = datos.filas.filter(function (f) {
+      if (enSede === null) { return f.tipo === 'DESCANSERO'; }
+      return f.sedeId === enSede || f.dias.some(function (d) { return d.sedeId === enSede; });
+    });
+    c.appendChild(tablaSemana(filas, enSede));
+    c.appendChild(leyenda());
+  }
+
+  // ==================================================================== descanseros
+  function filaPuesto(p) {
+    const quien = p.titular ? [N('strong', { texto: p.titular }), N('div', { clase: 'nota', texto: p.ausencia })] : [N('span', { clase: 'nota', texto: p.ausencia })];
+    let cubre;
+    let accion = null;
+    if (p.cubreId) {
+      cubre = N('span', { clase: 'chip chip-activo', texto: p.cubre || 'Cubierto' });
+      if (p.editable) {
+        accion = boton('Quitar', function () { enviar('/api/v1/programacion/dia', { agenteId: p.cubreId, fecha: delDia.fecha, tipo: 'SIN_PROGRAMAR' }, 'No se pudo quitar.'); });
+      }
+    } else {
+      cubre = N('span', { clase: 'chip chip-pendiente', texto: 'Sin cubrir' });
+      if (!p.editable) { accion = N('span', { clase: 'nota', texto: 'Ese turno ya empezó: se cubre en «Sedes y relevos».' }); }
+      else if (!delDia.disponibles.length) { accion = N('span', { clase: 'nota', texto: 'No queda ningún descansero disponible este día.' }); }
+      else {
+        const deLaZona = delDia.disponibles.filter(function (d) { return d.zona === p.zona; });
+        const otros = delDia.disponibles.filter(function (d) { return d.zona !== p.zona; });
+        const opciones = [['', 'Elegir descansero…']].concat(deLaZona.concat(otros).map(function (d) { return [String(d.id), d.nombre + ' (zona ' + (ZONAS[d.zona] || d.zona) + ')']; }));
+        const sel = selector(opciones, '', 'Descansero que cubre ' + p.sede + ' de ' + TURNOS[p.turno]);
+        sel.addEventListener('change', function () {
+          if (!sel.value) { return; }
+          enviar('/api/v1/programacion/dia', { agenteId: Number(sel.value), fecha: delDia.fecha, tipo: p.turno, sedeId: p.sedeId, cubreA: p.titularId }, 'No se pudo asignar.');
+        });
+        accion = N('div', { clase: 'acciones' }, [sel]);
+      }
+    }
+    return N('tr', {}, [N('td', { texto: p.sede }), N('td', { texto: TURNOS[p.turno] }), N('td', {}, quien), N('td', {}, [cubre]), N('td', {}, [accion])]);
+  }
+
+  async function pintarDescanseros(c) {
+    if (!(await cargarSemana())) { return; }
+    if (!dia || dia < datos.lunes || dia > datos.domingo) { dia = datos.hoy >= datos.lunes && datos.hoy <= datos.domingo ? datos.hoy : datos.lunes; }
+    if (!(await cargarDia())) { return; }
+    c.appendChild(N('div', { clase: 'ayuda' }, [
+      N('strong', { texto: 'Cómo se programa a los descanseros, en 3 pasos' }),
+      N('ol', {}, [
+        N('li', { texto: 'Elige el día. Verás los puestos que quedan libres: los de los titulares que no trabajan ese día (descanso, permiso, descanso médico, vacaciones o feriado) y las plazas que no tienen titular.' }),
+        N('li', { texto: 'En cada puesto libre, elige al descansero que lo cubre. Solo salen los que están disponibles ese día; primero, los de la zona.' }),
+        N('li', { texto: 'Abajo ves la semana de cada descansero, para que nadie quede sin día libre ni con dos puestos el mismo día.' })
+      ])
+    ]));
+    c.appendChild(navegacion());
+    const dias = N('div', { clase: 'sub-menu' });
+    datos.dias.forEach(function (d, i) {
+      dias.appendChild(N('button', { type: 'button', clase: 'boton-2', 'aria-pressed': d.fecha === dia ? 'true' : 'false', texto: DIAS[i] + ' ' + corta(d.fecha) + (d.feriado ? ' ★' : ''),
+        alClic: function () { dia = d.fecha; avisar(''); repintar(); } }));
+    });
+    c.appendChild(dias);
+    const i = datos.dias.findIndex(function (d) { return d.fecha === dia; });
+    c.appendChild(N('div', { clase: 'fila' }, [
+      N('strong', { clase: 'semana-titulo', texto: DIAS_LARGOS[i] + ' ' + larga(dia) + (delDia.feriado ? ' (feriado: ' + delDia.feriado + ')' : '') + ': ' + delDia.libres + ' sin cubrir · ' + delDia.cubiertos + ' cubiertos · ' + delDia.disponibles.length + ' descanseros disponibles' }),
+      boton('Repartir a los disponibles automáticamente', function () { enviar('/api/v1/programacion/descanseros/repartir', { fecha: dia }, 'No se pudo repartir.'); })
+    ]));
+    if (delDia.sinProgramar > 0) {
+      c.appendChild(linea('Ese día hay ' + delDia.sinProgramar + ' titulares todavía sin programar: no cuentan como puestos libres. Primero programa la semana en «Semana».', 'aviso'));
+    }
+    const cuerpo = N('tbody', {});
+    if (!delDia.puestos.length) { cuerpo.appendChild(N('tr', {}, [N('td', { colspan: '5', texto: 'Ese día no queda ningún puesto libre.' })])); }
+    for (const p of delDia.puestos) { cuerpo.appendChild(filaPuesto(p)); }
+    c.appendChild(N('div', { clase: 'rollo' }, [N('table', {}, [
+      N('thead', {}, [N('tr', {}, ['Sede', 'Turno', 'Puesto que queda libre', '¿Quién lo cubre?', ''].map(function (t) { return N('th', { texto: t }); }))]),
+      cuerpo
+    ])]));
+    c.appendChild(N('h3', { texto: 'La semana de cada descansero' }));
+    if (abierto) { const f = formularioDia(); if (f) { c.appendChild(f); } }
+    c.appendChild(tablaSemana(datos.filas.filter(function (f) { return f.tipo === 'DESCANSERO'; }), null));
+    c.appendChild(leyenda());
+  }
+
+  function reiniciar() { abierto = null; armar = false; }
+  function iniciar(contexto, avisarProg, repintarProg) { ctx = contexto; avisar = avisarProg; repintar = repintarProg; }
+
+  return { iniciar: iniciar, pintarSemana: pintarSemana, pintarDescanseros: pintarDescanseros, reiniciar: reiniciar };
+})();

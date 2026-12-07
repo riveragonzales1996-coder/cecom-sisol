@@ -29,6 +29,7 @@ const OPERACION = (function () {
     SEDE_CREADA: 'Sede creada', SEDE_BAJA: 'Sede dada de baja', SEDE_REACTIVADA: 'Sede reactivada',
     AGENTE_CREADO: 'Agente registrado', AGENTE_EDITADO: 'Datos de agente cambiados', AGENTE_BAJA: 'Agente dado de baja', AGENTE_REACTIVADO: 'Agente reactivado',
     DOTACION_CAMBIADA: 'Agentes por sede cambiados', SUPERVISOR_CREADO: 'Supervisor registrado', SUPERVISOR_EDITADO: 'Datos de supervisor cambiados', SUPERVISOR_BAJA: 'Supervisor quitado de la lista',
+    PROGRAMACION_CAMBIADA: 'Programación de un día cambiada', PROGRAMACION_SEMANA_ARMADA: 'Semana programada automáticamente',
     FERIADO_AGREGADO: 'Feriado agregado', FERIADO_EDITADO: 'Feriado renombrado', FERIADO_QUITADO: 'Feriado quitado',
     DOBLE_TURNO_SOLICITADO: 'Doble turno solicitado', DOBLE_TURNO_AUTORIZADO: 'Doble turno autorizado', DOBLE_TURNO_RECHAZADO: 'Doble turno rechazado',
     CAMBIO_SEDE_SOLICITADO: 'Cambio de sede solicitado', CAMBIO_SEDE_AUTORIZADO: 'Cambio de sede autorizado', CAMBIO_SEDE_RECHAZADO: 'Cambio de sede rechazado',

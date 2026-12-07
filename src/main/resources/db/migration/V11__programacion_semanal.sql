@@ -7,7 +7,8 @@
 --     qué tipo de día; nunca guarda un diagnóstico ni un detalle médico.
 --   * Asignación: quién cubre a quién (descansero, D44) y motivo del
 --     cambio de sede programado (D43).
---   * Candados: una persona nunca trabaja en su día libre; un turno con
+--   * Candados: una persona nunca trabaja en su día libre; un turno quitado
+--     queda como historia y no se reactiva; un turno con
 --     actividad (relevo validado, solicitud o retén en camino) no se
 --     cancela; un puesto cancelado no se valida.
 -- «Un solo turno programado por día» lo exige el servicio de programación:
@@ -29,6 +30,10 @@ ALTER TABLE asignacion
 ALTER TABLE asignacion ADD CONSTRAINT asignacion_cubre_a_otro
   CHECK (cubre_a IS NULL OR (cubre_a <> agente_id AND tipo = 'TITULAR'));
 CREATE INDEX asignacion_agente_fecha_ix ON asignacion (agente_id, fecha_operativa);
+-- Un turno quitado de la programación (CANCELADA) queda como historia y no vuelve: si ese día se
+-- programa de nuevo, es un turno nuevo. Por eso «uno por persona, día y turno» cuenta solo los vigentes.
+ALTER TABLE asignacion DROP CONSTRAINT asignacion_unica;
+CREATE UNIQUE INDEX asignacion_unica ON asignacion (agente_id, fecha_operativa, turno) WHERE estado <> 'CANCELADA';
 CREATE INDEX asignacion_cubre_ix ON asignacion (cubre_a, fecha_operativa) WHERE cubre_a IS NOT NULL;
 
 -- ---------- Día libre ----------
@@ -101,6 +106,10 @@ DECLARE
   vigente_ahora boolean := NEW.estado <> 'CANCELADA';
 BEGIN
   PERFORM programacion_en_fila(NEW.agente_id);
+  IF TG_OP = 'UPDATE' AND OLD.estado = 'CANCELADA' THEN
+    RAISE EXCEPTION 'TURNO_CANCELADO: un turno quitado de la programación no se cambia ni se reactiva; se programa uno nuevo'
+      USING ERRCODE = 'check_violation';
+  END IF;
   IF vigente_ahora AND (NOT vigente_antes OR NEW.fecha_operativa <> OLD.fecha_operativa
                         OR NEW.agente_id <> OLD.agente_id) THEN
     IF EXISTS (SELECT 1 FROM dia_libre d

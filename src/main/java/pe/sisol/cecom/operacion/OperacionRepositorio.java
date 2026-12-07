@@ -285,7 +285,7 @@ public class OperacionRepositorio {
               LEFT JOIN envio_reten er ON er.relevo_id = r.id AND er.estado = 'EN_CAMINO'
               LEFT JOIN agente erg ON erg.id = er.agente_id
               LEFT JOIN usuario eru ON eru.id = er.enviado_por
-             WHERE r.fecha_operativa = :f AND r.turno = :t
+             WHERE r.fecha_operativa = :f AND r.turno = :t AND a.estado <> 'CANCELADA'
                AND (CAST(:z AS smallint) IS NULL OR s.zona_id = CAST(:z AS smallint))
              ORDER BY s.codigo, ag.apellidos, ag.nombres
             """
@@ -365,7 +365,7 @@ public class OperacionRepositorio {
                    ag.id AS agente_id, ag.apellidos || ', ' || ag.nombres AS agente
               FROM relevo r JOIN asignacion a ON a.id = r.asignacion_id
               JOIN agente ag ON ag.id = a.agente_id JOIN sede s ON s.id = r.sede_id
-             WHERE r.id = :id
+             WHERE r.id = :id AND a.estado <> 'CANCELADA'
             """)
         .param("id", id)
         .query(

@@ -853,7 +853,7 @@ def turno_prog(dni, fecha, turno="DIURNO", sede="'S06'", zona=1, extra_c="", ext
             f"{ini}, {ini}::timestamptz + interval '12 hours',{U}{extra_v})")
 def libre(dni, fecha, tipo="DESCANSO", quien=U):
     return f"INSERT INTO dia_libre (agente_id,fecha,tipo,creado_por) VALUES ({ag(dni)},'{fecha}','{tipo}',{quien})"
-ASIG = lambda dni, fecha: f"(SELECT id FROM asignacion WHERE agente_id={ag(dni)} AND fecha_operativa='{fecha}')"
+ASIG = lambda dni, fecha: f"(SELECT max(id) FROM asignacion WHERE agente_id={ag(dni)} AND fecha_operativa='{fecha}')"
 
 PRUEBAS += [
   ("programación: (preparación) dos agentes de prueba", "cecom_app",
@@ -898,6 +898,13 @@ PRUEBAS += [
    turno_prog('48000001', '2031-06-11', sede="'S07'", extra_c=",motivo", extra_v=",'Refuerzo por campaña de salud'"), ("ok", None)),
   ("programación: quitar un turno futuro (cancelarlo) aceptado", "cecom_app",
    f"UPDATE asignacion SET estado='CANCELADA', actualizado_por={U}, version=version+1 WHERE id={ASIG('48000001', '2031-06-11')}", ("ok", None)),
+  ("programación: un turno quitado no se reactiva", "cecom_app",
+   f"UPDATE asignacion SET estado='PROGRAMADA', actualizado_por={U} WHERE id={ASIG('48000001', '2031-06-11')}", ("error", "TURNO_CANCELADO")),
+  ("programación: tras quitarlo, ese mismo día y turno se programa de nuevo (turno nuevo)", "cecom_app",
+   turno_prog('48000001', '2031-06-11') + f"; SELECT count(*) || '/' || count(*) FILTER (WHERE estado <> 'CANCELADA') FROM asignacion "
+   f"WHERE agente_id={ag('48000001')} AND fecha_operativa='2031-06-11'", ("valor", "2/1")),
+  ("programación: dos turnos vigentes iguales de la misma persona rechazados", "cecom_app",
+   turno_prog('48000001', '2031-06-11'), ("error", "duplicate key")),
   ("programación: (preparación) el turno del 03/06/2031 ya tiene su relevo validado", "cecom_app",
    f"INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno,estado,validado_por,validado_en,fase_al_validar) "
    f"SELECT id, sede_id, fecha_operativa, turno, 'VALIDADO', {U}, now(), 1 FROM asignacion WHERE id={ASIG('48000001', '2031-06-03')}", ("ok", None)),

@@ -1,0 +1,363 @@
+package pe.sisol.cecom.programacion;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Programación semanal (F1.5): turnos programados (tabla asignacion) y días libres. Siempre con
+ * parámetros: nunca se arma SQL con texto de una persona.
+ */
+@Repository
+public class ProgramacionRepositorio {
+
+  /** Un agente vigente, sin datos personales: solo lo necesario para programarlo. */
+  public record Persona(
+      long id,
+      String nombre,
+      String tipo,
+      Short sedeId,
+      String turno,
+      short zonaId,
+      String zona,
+      List<Short> descansos) {}
+
+  /** Un turno programado y vigente. tipo: TITULAR (puesto en una sede) o RETEN (de una zona). */
+  public record Turno(
+      long id,
+      long agenteId,
+      LocalDate fecha,
+      String turno,
+      String tipo,
+      Short sedeId,
+      String sede,
+      short zonaId,
+      Long cubreA,
+      String motivo,
+      Instant inicio) {}
+
+  /** Un día libre (vigente o no) de una persona. */
+  public record Libre(long agenteId, LocalDate fecha, String tipo, boolean activo) {}
+
+  /** Una sede vigente con los agentes que pide en cada turno. */
+  public record Sede(
+      short id, String codigo, String nombre, short zonaId, String zona, int diurno, int nocturno) {
+
+    public int pide(String turno) {
+      return "NOCTURNO".equals(turno) ? nocturno : diurno;
+    }
+
+    public String texto() {
+      return codigo + " · " + nombre;
+    }
+  }
+
+  private final JdbcClient jdbc;
+
+  public ProgramacionRepositorio(JdbcClient jdbc) {
+    this.jdbc = jdbc;
+  }
+
+  // ------------------------------------------------------------------ personas y sedes
+
+  private static final String PERSONA =
+      """
+      SELECT a.id, a.apellidos || ', ' || a.nombres AS nombre, a.tipo, a.sede_id, a.turno,
+             a.zona_id, z.codigo AS zona, array_to_string(a.descansos, ',') AS descansos
+        FROM agente a JOIN zona z ON z.id = a.zona_id WHERE a.activo
+      """;
+
+  private static List<Short> numeros(String lista) {
+    List<Short> r = new ArrayList<>();
+    if (lista != null && !lista.isEmpty()) {
+      for (String x : lista.split(",")) {
+        r.add(Short.valueOf(x));
+      }
+    }
+    return List.copyOf(r);
+  }
+
+  private static Persona leerPersona(ResultSet rs, int n) throws SQLException {
+    short sede = rs.getShort("sede_id");
+    Short sedeId = rs.wasNull() ? null : sede;
+    return new Persona(
+        rs.getLong("id"),
+        rs.getString("nombre"),
+        rs.getString("tipo"),
+        sedeId,
+        rs.getString("turno"),
+        rs.getShort("zona_id"),
+        rs.getString("zona"),
+        numeros(rs.getString("descansos")));
+  }
+
+  /** Agentes vigentes, por apellidos. */
+  public List<Persona> personas() {
+    return jdbc.sql(PERSONA + " ORDER BY a.apellidos, a.nombres, a.id")
+        .query(ProgramacionRepositorio::leerPersona)
+        .list();
+  }
+
+  public Optional<Persona> persona(long id) {
+    return jdbc.sql(PERSONA + " AND a.id = :id")
+        .param("id", id)
+        .query(ProgramacionRepositorio::leerPersona)
+        .optional();
+  }
+
+  private static final String SEDE =
+      """
+      SELECT s.id, s.codigo, s.nombre, s.zona_id, z.codigo AS zona,
+             s.dot_diurno_con_arma + s.dot_diurno_sin_arma AS diurno,
+             s.dot_nocturno_con_arma + s.dot_nocturno_sin_arma AS nocturno
+        FROM sede s JOIN zona z ON z.id = s.zona_id WHERE s.activa
+      """;
+
+  private static Sede leerSede(ResultSet rs, int n) throws SQLException {
+    return new Sede(
+        rs.getShort("id"),
+        rs.getString("codigo"),
+        rs.getString("nombre"),
+        rs.getShort("zona_id"),
+        rs.getString("zona"),
+        rs.getInt("diurno"),
+        rs.getInt("nocturno"));
+  }
+
+  /** Sedes vigentes, por código. */
+  public List<Sede> sedes() {
+    return jdbc.sql(SEDE + " ORDER BY s.codigo").query(ProgramacionRepositorio::leerSede).list();
+  }
+
+  public Optional<Sede> sede(short id) {
+    return jdbc.sql(SEDE + " AND s.id = :id")
+        .param("id", id)
+        .query(ProgramacionRepositorio::leerSede)
+        .optional();
+  }
+
+  /** Feriados vigentes entre dos fechas: fecha → nombre. */
+  public Map<LocalDate, String> feriados(LocalDate desde, LocalDate hasta) {
+    Map<LocalDate, String> r = new LinkedHashMap<>();
+    jdbc.sql(
+            "SELECT fecha, nombre FROM feriado WHERE activo AND fecha BETWEEN :d AND :h"
+                + " ORDER BY fecha")
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) -> {
+              r.put(rs.getObject("fecha", LocalDate.class), rs.getString("nombre"));
+              return 0;
+            })
+        .list();
+    return r;
+  }
+
+  // ------------------------------------------------------------------ turnos programados
+
+  private static final String TURNO =
+      """
+      SELECT a.id, a.agente_id, a.fecha_operativa, a.turno, a.tipo, a.sede_id,
+             s.codigo || ' · ' || s.nombre AS sede, a.zona_id, a.cubre_a, a.motivo, a.inicio
+        FROM asignacion a LEFT JOIN sede s ON s.id = a.sede_id WHERE a.estado <> 'CANCELADA'
+      """;
+
+  private static Turno leerTurno(ResultSet rs, int n) throws SQLException {
+    short sede = rs.getShort("sede_id");
+    Short sedeId = rs.wasNull() ? null : sede;
+    long cubre = rs.getLong("cubre_a");
+    Long cubreA = rs.wasNull() ? null : cubre;
+    return new Turno(
+        rs.getLong("id"),
+        rs.getLong("agente_id"),
+        rs.getObject("fecha_operativa", LocalDate.class),
+        rs.getString("turno"),
+        rs.getString("tipo"),
+        sedeId,
+        rs.getString("sede"),
+        rs.getShort("zona_id"),
+        cubreA,
+        rs.getString("motivo"),
+        rs.getTimestamp("inicio").toInstant());
+  }
+
+  /** Turnos vigentes entre dos fechas operativas. */
+  public List<Turno> turnos(LocalDate desde, LocalDate hasta) {
+    return jdbc.sql(TURNO + " AND a.fecha_operativa BETWEEN :d AND :h ORDER BY a.id")
+        .param("d", desde)
+        .param("h", hasta)
+        .query(ProgramacionRepositorio::leerTurno)
+        .list();
+  }
+
+  /** Turnos vigentes de una persona en un día (lo normal es uno o ninguno). */
+  public List<Turno> turnosDe(long agenteId, LocalDate fecha) {
+    return jdbc.sql(TURNO + " AND a.agente_id = :a AND a.fecha_operativa = :f ORDER BY a.id")
+        .param("a", agenteId)
+        .param("f", fecha)
+        .query(ProgramacionRepositorio::leerTurno)
+        .list();
+  }
+
+  /**
+   * Hace esperar a cualquier otra persona que quiera programar en la misma sede, día y turno, hasta
+   * que termine esta operación: así dos personas a la vez no pasan el tope.
+   */
+  public void bloquearPlaza(short sedeId, LocalDate fecha, String turno) {
+    jdbc.sql("SELECT pg_advisory_xact_lock(7412, hashtext(:k))")
+        .param("k", sedeId + "|" + fecha + "|" + turno)
+        .query((rs, n) -> 0)
+        .single();
+  }
+
+  /** Agentes programados y vigentes en una sede, un día y un turno. */
+  public int ocupadas(short sedeId, LocalDate fecha, String turno) {
+    return jdbc.sql(
+            """
+            SELECT count(*) FROM asignacion
+             WHERE tipo = 'TITULAR' AND estado <> 'CANCELADA' AND sede_id = :s
+               AND fecha_operativa = :f AND turno = :t
+            """)
+        .param("s", sedeId)
+        .param("f", fecha)
+        .param("t", turno)
+        .query(Integer.class)
+        .single();
+  }
+
+  public long crearTurno(
+      long agenteId,
+      String tipo,
+      Short sedeId,
+      short zonaId,
+      LocalDate fecha,
+      String turno,
+      Instant inicio,
+      Instant fin,
+      Long cubreA,
+      String motivo,
+      long usuarioId) {
+    return jdbc.sql(
+            """
+            INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa, turno,
+                   inicio, fin, cubre_a, motivo, creado_por)
+            VALUES (:a, :tipo, :s, :z, :f, :t, :ini, :fin, :c, :m, :u) RETURNING id
+            """)
+        .param("a", agenteId)
+        .param("tipo", tipo)
+        .param("s", sedeId, Types.SMALLINT)
+        .param("z", zonaId)
+        .param("f", fecha)
+        .param("t", turno)
+        .param("ini", OffsetDateTime.ofInstant(inicio, ZoneOffset.UTC))
+        .param("fin", OffsetDateTime.ofInstant(fin, ZoneOffset.UTC))
+        .param("c", cubreA, Types.BIGINT)
+        .param("m", motivo, Types.VARCHAR)
+        .param("u", usuarioId)
+        .query(Long.class)
+        .single();
+  }
+
+  /** Quita un turno de la programación: queda como historia (CANCELADA), no se borra. */
+  public int cancelarTurno(long id, long usuarioId) {
+    return jdbc.sql(
+            """
+            UPDATE asignacion SET estado = 'CANCELADA', actualizado_por = :u, version = version + 1
+             WHERE id = :id AND estado <> 'CANCELADA'
+            """)
+        .param("u", usuarioId)
+        .param("id", id)
+        .update();
+  }
+
+  /** El titular vuelve a trabajar ese día: quien lo cubría deja de figurar como su reemplazo. */
+  public int soltarCobertura(long titularId, LocalDate fecha, long usuarioId) {
+    return jdbc.sql(
+            """
+            UPDATE asignacion SET cubre_a = NULL, actualizado_por = :u, version = version + 1
+             WHERE cubre_a = :t AND fecha_operativa = :f AND estado <> 'CANCELADA'
+            """)
+        .param("u", usuarioId)
+        .param("t", titularId)
+        .param("f", fecha)
+        .update();
+  }
+
+  // ------------------------------------------------------------------ días libres
+
+  /** Días libres vigentes entre dos fechas. */
+  public List<Libre> libres(LocalDate desde, LocalDate hasta) {
+    return jdbc.sql(
+            """
+            SELECT agente_id, fecha, tipo, activo FROM dia_libre
+             WHERE activo AND fecha BETWEEN :d AND :h
+            """)
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) ->
+                new Libre(
+                    rs.getLong("agente_id"),
+                    rs.getObject("fecha", LocalDate.class),
+                    rs.getString("tipo"),
+                    rs.getBoolean("activo")))
+        .list();
+  }
+
+  public Optional<Libre> libreVigente(long agenteId, LocalDate fecha) {
+    return jdbc.sql(
+            """
+            SELECT agente_id, fecha, tipo, activo FROM dia_libre
+             WHERE activo AND agente_id = :a AND fecha = :f
+            """)
+        .param("a", agenteId)
+        .param("f", fecha)
+        .query(
+            (rs, n) ->
+                new Libre(
+                    rs.getLong("agente_id"),
+                    rs.getObject("fecha", LocalDate.class),
+                    rs.getString("tipo"),
+                    rs.getBoolean("activo")))
+        .optional();
+  }
+
+  /** Marca el día como libre. Si ese día ya tuvo un registro, se actualiza (uno por persona y día). */
+  public void ponerLibre(long agenteId, LocalDate fecha, String tipo, long usuarioId) {
+    jdbc.sql(
+            """
+            INSERT INTO dia_libre (agente_id, fecha, tipo, creado_por) VALUES (:a, :f, :t, :u)
+            ON CONFLICT (agente_id, fecha) DO UPDATE
+               SET tipo = EXCLUDED.tipo, activo = true, actualizado_por = EXCLUDED.creado_por,
+                   version = dia_libre.version + 1
+            """)
+        .param("a", agenteId)
+        .param("f", fecha)
+        .param("t", tipo)
+        .param("u", usuarioId)
+        .update();
+  }
+
+  public int quitarLibre(long agenteId, LocalDate fecha, long usuarioId) {
+    return jdbc.sql(
+            """
+            UPDATE dia_libre SET activo = false, actualizado_por = :u, version = version + 1
+             WHERE agente_id = :a AND fecha = :f AND activo
+            """)
+        .param("u", usuarioId)
+        .param("a", agenteId)
+        .param("f", fecha)
+        .update();
+  }
+}

@@ -32,6 +32,7 @@ public class PersonalRepositorio {
       short zonaId,
       String zona,
       boolean conArma,
+      List<Short> descansos,
       boolean activo,
       String bajaHora,
       String bajaMotivo,
@@ -84,7 +85,7 @@ public class PersonalRepositorio {
       SELECT a.id, a.dni, a.nombres, a.apellidos, a.celular, a.tipo, a.sede_id,
              s.codigo || ' · ' || s.nombre AS sede, coalesce(s.activa, true) AS sede_vigente,
              a.turno, a.zona_id, z.codigo AS zona,
-             a.con_arma, a.activo,
+             a.con_arma, array_to_string(a.descansos, ',') AS descansos, a.activo,
              to_char(a.baja_en AT TIME ZONE 'America/Lima', 'DD/MM/YYYY HH24:MI') AS baja_hora,
              a.baja_motivo, a.version
         FROM agente a JOIN zona z ON z.id = a.zona_id LEFT JOIN sede s ON s.id = a.sede_id
@@ -107,6 +108,7 @@ public class PersonalRepositorio {
         rs.getShort("zona_id"),
         rs.getString("zona"),
         rs.getBoolean("con_arma"),
+        numeros(rs.getString("descansos")),
         rs.getBoolean("activo"),
         rs.getString("baja_hora"),
         rs.getString("baja_motivo"),
@@ -144,12 +146,14 @@ public class PersonalRepositorio {
       String turno,
       short zonaId,
       boolean conArma,
+      List<Short> descansos,
       long usuarioId) {
     return jdbc.sql(
             """
             INSERT INTO agente (dni, nombres, apellidos, celular, tipo, sede_id, turno, zona_id,
-                   con_arma, creado_por)
-            VALUES (:d, :n, :a, :c, :t, :s, :tu, :z, :arma, :u) RETURNING id
+                   con_arma, descansos, creado_por)
+            VALUES (:d, :n, :a, :c, :t, :s, :tu, :z, :arma, CAST(:de AS smallint[]), :u)
+            RETURNING id
             """)
         .param("d", dni)
         .param("n", nombres)
@@ -160,6 +164,7 @@ public class PersonalRepositorio {
         .param("tu", turno, Types.VARCHAR)
         .param("z", zonaId)
         .param("arma", conArma)
+        .param("de", arreglo(descansos))
         .param("u", usuarioId)
         .query(Long.class)
         .single();
@@ -177,11 +182,13 @@ public class PersonalRepositorio {
       Short sedeId,
       String turno,
       short zonaId,
-      boolean conArma) {
+      boolean conArma,
+      List<Short> descansos) {
     return jdbc.sql(
             """
             UPDATE agente SET dni = :d, nombres = :n, apellidos = :a, celular = :c, tipo = :t,
-                   sede_id = :s, turno = :tu, zona_id = :z, con_arma = :arma, version = version + 1
+                   sede_id = :s, turno = :tu, zona_id = :z, con_arma = :arma,
+                   descansos = CAST(:de AS smallint[]), version = version + 1
              WHERE id = :id AND version = :v AND activo
             """)
         .param("d", dni)
@@ -193,6 +200,7 @@ public class PersonalRepositorio {
         .param("tu", turno, Types.VARCHAR)
         .param("z", zonaId)
         .param("arma", conArma)
+        .param("de", arreglo(descansos))
         .param("id", id)
         .param("v", version)
         .update();

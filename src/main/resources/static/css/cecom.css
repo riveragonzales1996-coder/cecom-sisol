@@ -122,3 +122,24 @@ input.numero { width: 90px; }
 tr.fila-baja td { color: #64748b; }
 #prog-form:empty { display: none; }
 .prog-cuerpo { display: flex; flex-direction: column; gap: 12px; }
+
+/* ---------- Programación semanal (F1.5, segunda parte) ---------- */
+.semana-titulo { align-self: center; font-size: 0.98rem; }
+.tabla-semana th.hoy { color: #0b3d5c; border-bottom-color: #0b3d5c; }
+.tabla-semana td.celda-td { padding: 4px 6px; }
+.feriado-marca { font-size: 0.7rem; color: #7a0d2a; font-weight: 700; white-space: normal; max-width: 110px; }
+.celda { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 36px; padding: 2px 8px; border-radius: 8px; border: 1px solid #94a3b8; font: inherit; font-size: 0.82rem; font-weight: 700; white-space: nowrap; background: #ffffff; color: #16202e; }
+button.celda { cursor: pointer; }
+button.celda:hover { outline: 2px solid #0f1b2d; }
+button.celda:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+span.celda { opacity: 0.7; }
+.dia-d { background: #d6eaf8; border-color: #7fb3d5; color: #0b3d5c; }
+.dia-n { background: #1e293b; border-color: #1e293b; color: #ffffff; }
+.dia-reten { background: #dcf3e3; border-color: #8fcea4; color: #0d4a23; }
+.dia-otra { background: #fde9c4; border-color: #d9a441; color: #4a2c00; }
+.dia-feriado { background: #1e3a8a; border-color: #1e3a8a; color: #ffffff; }
+.dia-libre { background: #e5e7eb; border-color: #cbd5e1; color: #334155; }
+.dia-vacio { background: #ffffff; border-style: dashed; color: #64748b; }
+tr.fila-pie td { background: #f6f8fb; font-weight: 600; font-size: 0.82rem; }
+.leyenda .celda { min-height: 26px; min-width: 30px; font-size: 0.72rem; }
+.ayuda ol { margin-top: 6px; }

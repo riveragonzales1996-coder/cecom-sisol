@@ -24,7 +24,7 @@
   <section class="caja" id="vista-inicio" hidden>
     <h2>Inicio</h2>
     <p id="saludo"></p>
-    <p class="nota">Esta versión tiene el ingreso seguro, la administración de usuarios, la operación de relevos (tablero de sedes en vivo, validación con la geocerca que calcula el servidor, excepciones con motivo, dobles turnos, cambios de sede y retenes con confirmación de llegada) el mapa de sedes con sus geocercas, que se pueden ajustar con historial, y los datos de la programación (personal, agentes por sede, supervisores y feriados). La programación semanal, el tareo, los reportes y las ocurrencias se agregan en las partes siguientes.</p>
+    <p class="nota">Esta versión tiene el ingreso seguro, la administración de usuarios, la operación de relevos (tablero de sedes en vivo, validación con la geocerca que calcula el servidor, excepciones con motivo, dobles turnos, cambios de sede y retenes con confirmación de llegada) el mapa de sedes con sus geocercas, que se pueden ajustar con historial, y la programación (la semana de cada persona, los descanseros, el personal, los agentes por sede, los supervisores y los feriados). El panel de servicios del día, el tareo, los reportes y las ocurrencias se agregan en las partes siguientes.</p>
     <p class="nota">La sesión se cierra sola a los 15 minutos sin uso. Al terminar, pulsa «Salir».</p>
   </section>
 
@@ -114,6 +114,9 @@
       <summary>¿Cómo se usa esta pantalla?</summary>
       <ol>
         <li>Solo el administrador ve y cambia estos datos. Aquí están el DNI y el celular de las personas: no los compartas.</li>
+        <li><strong>Semana:</strong> qué hace cada persona cada día. «Programar la semana automáticamente…» llena los días sin programar con la sede, el turno y los descansos habituales de cada uno; después pulsas un día para cambiarlo (descanso, permiso, descanso médico, vacaciones, feriado, otra sede o retén). De aquí sale el tablero de «Sedes y relevos».</li>
+        <li><strong>Descanseros:</strong> los puestos que quedan libres cada día y qué descansero los cubre.</li>
+        <li>Una sede nunca puede tener más agentes programados que los que pide en «Agentes por sede». Los días pasados y los turnos que ya empezaron no se cambian aquí.</li>
         <li><strong>Personal:</strong> la lista de agentes. El <em>titular</em> tiene una sede y un turno fijos; el <em>descansero</em> no tiene sede fija y cubre los descansos de su zona. Pulsa «Nuevo agente…» para registrar uno o «Editar» para cambiar cualquier dato.</li>
         <li><strong>Agentes por sede:</strong> cuántos agentes necesita cada sede de día y de noche. Cambia el número y pulsa «Guardar» en esa fila.</li>
         <li><strong>Supervisores:</strong> la lista de supervisores con su turno, sus zonas a cargo y sus días de descanso.</li>
@@ -275,6 +278,7 @@
 <script src="/js/comun.js"></script>
 <script src="/js/operacion.js"></script>
 <script src="/js/mapa.js"></script>
+<script src="/js/semana.js"></script>
 <script src="/js/programacion.js"></script>
 <script src="/js/consola.js"></script>
 </body>

@@ -63,6 +63,7 @@ public class ServicioPersonal {
       String turno,
       String zona,
       Boolean conArma,
+      List<Integer> descansos,
       Integer version) {}
 
   /** Datos de un supervisor tal como llegan de la pantalla. */
@@ -110,7 +111,8 @@ public class ServicioPersonal {
       String turno,
       short zonaId,
       String zona,
-      boolean conArma) {}
+      boolean conArma,
+      List<Short> descansos) {}
 
   private record SupervisorLimpio(
       String dni,
@@ -166,6 +168,7 @@ public class ServicioPersonal {
         a.turno(),
         a.zonaId(),
         a.conArma(),
+        a.descansos(),
         quien.id());
     Map<String, String> det = new LinkedHashMap<>();
     det.put("agente", persona(a.apellidos(), a.nombres()));
@@ -218,6 +221,7 @@ public class ServicioPersonal {
         puesto(antes.sede(), antes.turno(), antes.zona()),
         puesto(a.sede(), a.turno(), a.zona()));
     cambio(det, "arma", arma(antes.conArma()), arma(a.conArma()));
+    cambio(det, "descansa", dias(antes.descansos()), dias(a.descansos()));
     if (det.size() == 1) {
       throw ErrorDeNegocio.invalido("No cambiaste ningún dato de " + nombreAntes + ".");
     }
@@ -232,7 +236,8 @@ public class ServicioPersonal {
             a.sedeId(),
             a.turno(),
             a.zonaId(),
-            a.conArma())
+            a.conArma(),
+            a.descansos())
         != 1) {
       throw ErrorDeNegocio.conflicto(OTRA_PERSONA);
     }
@@ -496,6 +501,7 @@ public class ServicioPersonal {
     String apellidos = nombre(d.apellidos(), "Escribe los apellidos");
     String celular = celular(d.celular());
     boolean conArma = Boolean.TRUE.equals(d.conArma());
+    List<Short> descansos = descansos(d.descansos());
     if ("TITULAR".equals(d.tipo())) {
       if (d.sedeId() == null) {
         throw ErrorDeNegocio.invalido("Elige la sede habitual del titular.");
@@ -516,7 +522,8 @@ public class ServicioPersonal {
           turno,
           s.zonaId(),
           s.zona(),
-          conArma);
+          conArma,
+          descansos);
     }
     if ("DESCANSERO".equals(d.tipo())) {
       String zona = d.zona() == null ? "" : d.zona();
@@ -527,7 +534,18 @@ public class ServicioPersonal {
                       ErrorDeNegocio.invalido(
                           "Elige la zona del descansero: Norte, Sur, Este o Centro."));
       return new AgenteLimpio(
-          dni, nombres, apellidos, celular, "DESCANSERO", null, null, null, zonaId, zona, conArma);
+          dni,
+          nombres,
+          apellidos,
+          celular,
+          "DESCANSERO",
+          null,
+          null,
+          null,
+          zonaId,
+          zona,
+          conArma,
+          descansos);
     }
     throw ErrorDeNegocio.invalido("Elige si el agente es titular o descansero.");
   }
@@ -549,18 +567,23 @@ public class ServicioPersonal {
     if (zonas.isEmpty()) {
       throw ErrorDeNegocio.invalido("Marca al menos una zona a cargo del supervisor.");
     }
+    return new SupervisorLimpio(
+        dni, nombres, apellidos, celular, turno, List.copyOf(zonas), descansos(d.descansos()));
+  }
+
+  /** Días de descanso habituales: de 1 (lunes) a 7 (domingo), sin repetir y nunca los siete. */
+  private static List<Short> descansos(List<Integer> dias) {
     TreeSet<Short> descansos = new TreeSet<>();
-    for (Integer dia : d.descansos() == null ? List.<Integer>of() : d.descansos()) {
+    for (Integer dia : dias == null ? List.<Integer>of() : dias) {
       if (dia == null || dia < 1 || dia > 7) {
         throw ErrorDeNegocio.invalido("Uno de los días de descanso no existe.");
       }
       descansos.add(dia.shortValue());
     }
     if (descansos.size() > 6) {
-      throw ErrorDeNegocio.invalido("El supervisor no puede descansar los siete días.");
+      throw ErrorDeNegocio.invalido("Nadie puede descansar los siete días de la semana.");
     }
-    return new SupervisorLimpio(
-        dni, nombres, apellidos, celular, turno, List.copyOf(zonas), List.copyOf(descansos));
+    return List.copyOf(descansos);
   }
 
   private static SupervisorVista vista(Supervisor s) {

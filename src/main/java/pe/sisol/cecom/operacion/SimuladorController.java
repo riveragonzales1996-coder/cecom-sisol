@@ -125,7 +125,8 @@ public class SimuladorController {
                 SELECT ag.id, 'TITULAR', s.id, s.zona_id, :f, :t, :ini, :fin, :u
                   FROM agente ag JOIN sede s ON s.codigo = 'S' || substr(ag.dni, 2, 2)
                  WHERE ag.activo AND s.activa AND ag.dni ~ :patron AND substr(ag.dni, 4, 1) = :d
-                ON CONFLICT (agente_id, fecha_operativa, turno) DO NOTHING
+                ON CONFLICT (agente_id, fecha_operativa, turno) WHERE estado <> 'CANCELADA'
+                DO NOTHING
                 """)
             .param("f", t.fechaOperativa())
             .param("t", t.turno().name())
@@ -145,7 +146,8 @@ public class SimuladorController {
                          :fin, :u
                     FROM agente ag
                    WHERE ag.activo AND ag.dni ~ :patron AND substr(ag.dni, 4, 1) = :d
-                  ON CONFLICT (agente_id, fecha_operativa, turno) DO NOTHING
+                  ON CONFLICT (agente_id, fecha_operativa, turno) WHERE estado <> 'CANCELADA'
+                DO NOTHING
                   """)
               .param("f", t.fechaOperativa())
               .param("t", t.turno().name())

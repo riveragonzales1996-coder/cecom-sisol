@@ -9,11 +9,12 @@ const PROGRAMACION = (function () {
   const TURNOS = { DIURNO: 'Día', NOCTURNO: 'Noche' };
   const TIPOS = { TITULAR: 'Titular', DESCANSERO: 'Descansero' };
   const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-  const SECCIONES = [['personal', 'Personal'], ['sedes', 'Agentes por sede'], ['supervisores', 'Supervisores'], ['feriados', 'Feriados']];
+  const SECCIONES = [['semana', 'Semana'], ['descanseros', 'Descanseros'], ['personal', 'Personal'], ['sedes', 'Agentes por sede'], ['supervisores', 'Supervisores'], ['feriados', 'Feriados']];
 
   let ctx = null;
   let datos = null;            // { agentes, sedes, supervisores, feriados, dotacionMax }
-  let seccion = 'personal';
+  let seccion = 'semana';
+  let pintura = 0;             // número de la última vez que se pintó (descarta pinturas atrasadas)
   let abierto = null;          // formulario abierto: { tipo: 'agente' | 'bajaAgente' | 'supervisor' | 'bajaSupervisor', id }
   let ocupado = false;         // hay un envío en curso (evita el doble clic)
   const filtro = { texto: '', zona: '', tipo: '', bajas: false, zonaSedes: '' };
@@ -98,6 +99,7 @@ const PROGRAMACION = (function () {
     const turno = selector([['DIURNO', 'Día (07:00 a 19:00)'], ['NOCTURNO', 'Noche (19:00 a 07:00)']], a && a.turno ? a.turno : 'DIURNO', 'Turno habitual');
     const zona = selector(Object.keys(ZONAS).map(function (z) { return [z, ZONAS[z]]; }), a ? a.zona : 'NORTE', 'Zona del descansero');
     const arma = casilla('Porta arma (dato informativo)', a && a.conArma);
+    const dias = DIAS.map(function (d, i) { const c = casilla(d, a && a.descansos.indexOf(i + 1) >= 0); c.valor = i + 1; return c; });
     const cSede = campo('Sede habitual', sede);
     const cTurno = campo('Turno habitual', turno, 'campo-corto');
     const cZona = campo('Zona donde cubre descansos', zona, 'campo-corto');
@@ -111,6 +113,7 @@ const PROGRAMACION = (function () {
     f.appendChild(N('h3', { texto: a ? 'Cambiar datos de ' + persona(a) : 'Nuevo agente' }));
     f.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Apellidos', apellidos), campo('Nombres', nombres), campo('DNI (8 números)', dni, 'campo-corto'), campo('Celular (opcional)', celular, 'campo-corto')]));
     f.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Tipo', tipo), cSede, cTurno, cZona, arma.nodo]));
+    f.appendChild(N('fieldset', { clase: 'grupo' }, [N('legend', { texto: 'Días de descanso habituales (con ellos se arma la semana; puede quedar sin marcar)' })].concat(dias.map(function (d) { return d.nodo; }))));
     f.appendChild(error);
     f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: a ? 'Guardar cambios' : 'Registrar agente' }), boton('Cancelar', cerrarFormulario)]));
     f.addEventListener('submit', function (e) {
@@ -119,7 +122,8 @@ const PROGRAMACION = (function () {
       enviar(a ? '/api/v1/personal/agentes/' + a.id : '/api/v1/personal/agentes', {
         dni: dni.value, nombres: nombres.value, apellidos: apellidos.value, celular: celular.value, tipo: tipo.value,
         sedeId: titular && sede.value ? Number(sede.value) : null, turno: titular ? turno.value : null,
-        zona: titular ? null : zona.value, conArma: arma.control.checked, version: a ? a.version : null
+        zona: titular ? null : zona.value, conArma: arma.control.checked,
+        descansos: dias.filter(function (x) { return x.control.checked; }).map(function (x) { return x.valor; }), version: a ? a.version : null
       }, 'No se pudo guardar el agente.', error);
     });
     return f;
@@ -141,7 +145,7 @@ const PROGRAMACION = (function () {
       N('td', { texto: a.dni }),
       N('td', { texto: a.celular || '—' }),
       N('td', {}, [N('span', { clase: 'chip ' + (a.tipo === 'DESCANSERO' ? 'chip-pendiente' : 'chip-activo'), texto: TIPOS[a.tipo] || a.tipo })]),
-      N('td', {}, [puestoDe(a), a.activo && !a.sedeVigente ? N('div', {}, [N('span', { clase: 'chip chip-bloqueado', texto: 'Sede dada de baja: asígnale otra' })]) : null]),
+      N('td', {}, [puestoDe(a), N('div', { clase: 'nota', texto: 'Descansa: ' + (a.descansos.length ? a.descansos.map(function (d) { return DIAS[d - 1]; }).join(', ') : 'sin día fijo') }), a.activo && !a.sedeVigente ? N('div', {}, [N('span', { clase: 'chip chip-bloqueado', texto: 'Sede dada de baja: asígnale otra' })]) : null]),
       N('td', { texto: ZONAS[a.zona] || a.zona }),
       N('td', { texto: a.conArma ? 'Sí' : 'No' }),
       N('td', {}, [acciones])
@@ -376,14 +380,29 @@ const PROGRAMACION = (function () {
     const m = porId('prog-menu');
     CECOM.vaciar(m);
     for (const s of SECCIONES) {
+      if (deSemana(s[0]) && !puedeProgramar()) { continue; }
       m.appendChild(N('button', { type: 'button', clase: 'boton-2', 'aria-pressed': s[0] === seccion ? 'true' : 'false', texto: s[1],
-        alClic: function () { seccion = s[0]; abierto = null; avisar(''); pintar(); } }));
+        alClic: function () { seccion = s[0]; abierto = null; SEMANA.reiniciar(); avisar(''); pintar(); } }));
     }
   }
 
-  function pintar() {
+  function deSemana(s) { return s === 'semana' || s === 'descanseros'; }
+  function puedeProgramar() { const yo = ctx.yo(); return !!yo && yo.permisos.indexOf('ASIGNACIONES_EDITAR') >= 0; }
+
+  async function pintar() {
+    if (deSemana(seccion) && !puedeProgramar()) { seccion = 'personal'; }
     pintarMenu();
+    const mia = ++pintura;
     const c = porId('prog-cuerpo');
+    if (deSemana(seccion)) {
+      // La semana se pide al servidor: se arma aparte y se muestra solo si sigue siendo la última.
+      const caja = N('div', { clase: 'prog-cuerpo' });
+      if (seccion === 'semana') { await SEMANA.pintarSemana(caja); } else { await SEMANA.pintarDescanseros(caja); }
+      if (mia !== pintura) { return; }
+      CECOM.vaciar(c);
+      c.appendChild(caja);
+      return;
+    }
     CECOM.vaciar(c);
     if (!datos) { return; }
     if (seccion === 'personal') { pintarPersonal(c); pintarTablaAgentes(); }
@@ -395,12 +414,13 @@ const PROGRAMACION = (function () {
   async function mostrar(vista) {
     if (vista !== 'programacion' || !ctx) { return; }
     abierto = null;
+    SEMANA.reiniciar();
     avisar('');
     await cargar();
-    pintar();
+    await pintar();
   }
 
-  function iniciar(contexto) { ctx = contexto; }
+  function iniciar(contexto) { ctx = contexto; SEMANA.iniciar(contexto, avisar, pintar); }
 
   return { iniciar: iniciar, mostrar: mostrar };
 })();
