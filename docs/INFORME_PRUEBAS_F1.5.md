@@ -166,3 +166,34 @@ Instalada con `instalar.bat` («INSTALACIÓN CORRECTA»; la migración V11 se ap
 3. Pulsa un día de alguien y cámbialo a «Permiso». Debe quedar una P.
 4. **Programación → Descanseros:** elige ese día. Debe aparecer ese puesto «Sin cubrir». Elige un descansero: debe pasar a cubierto.
 5. **Sedes y relevos → Otro turno:** pon esa fecha y pulsa «Ver ese turno». En esa sede debe aparecer el descansero en lugar del titular.
+
+---
+
+# Tercera parte (2026-12-07): semana de los supervisores y servicios del turno
+
+Rama `f1.5c-servicios` · Versión 0.5.2-F1.5c · Decisiones D109 a D112
+
+**Esta revisión no reemplaza una auditoría independiente.**
+
+## 11. Qué se construyó
+- **Servicios del turno** en «Sedes y relevos» (D110): agentes programados contra los que piden las sedes (en su puesto, por confirmar, sin asignar) y supervisores en servicio contra los requeridos.
+- **Puestos sin asignar** (D111): la tarjeta de la sede los cuenta; una sede a la que le falta asignar un puesto ya no figura «Cubierta»; estado nuevo «Sin asignar».
+- **Semana de los supervisores** (D112) y **supervisores requeridos** por turno (2 de día, 1 de noche; editables).
+- **Asignar con el turno ya empezado** (D109): se puede agregar a alguien a un turno en curso para cubrir un puesto sin asignar.
+
+## 12. Estado de las pruebas
+- **Base de datos:** 362 de 362 en la base local (14 nuevas).
+- **Java y los demás filtros de GitHub:** PENDIENTES. El 2026-12-07, desde las 14:25 (hora de Lima), GitHub dejó las ejecuciones «en cola» sin arrancarlas (no es un fallo del código: tampoco arrancó la de la versión principal, que ya estaba en verde). **Mientras no pasen, esta parte no se instala en la PC ni pasa a la versión principal.**
+- Pruebas nuevas ya escritas: estado de la sede con puestos sin asignar (unitarias), tablero con servicios y sede «Sin asignar», asignación con el turno en curso, semana de los supervisores con su tope y supervisores requeridos (integración).
+
+## 13. Revisión de seguridad (sobre el código, a falta de la ejecución de los filtros)
+
+| # | Punto | Estado |
+|---|---|---|
+| 1 | Permisos en servidor | La semana de los supervisores y los requeridos exigen `ASIGNACIONES_EDITAR` (y `CONFIG_EDITAR` para los requeridos); en la base, `supervisor_dia` exige el mismo permiso. El panel de servicios va dentro del tablero (`SEDES_VER`) y respeta la zona del supervisor para los agentes. |
+| 3 | Inyección / XSS | SQL con parámetros; textos con `textContent`; el ancho de la barra se calcula con números del servidor. |
+| 5 | Bitácora | Cada día cambiado de un supervisor y cada cambio de los requeridos quedan registrados. |
+| 8 | Datos personales | El panel muestra solo nombres de los supervisores en servicio (sin DNI ni celular). No se pide ubicación a los supervisores. |
+| 10 | Casos límite | Tope de supervisores por turno; turno del supervisor ya empezado; sede que pide 0; sede con más programados que los que pide («sobran»); agregar a un turno en curso y de madrugada al turno de noche de ayer; turno ya terminado. |
+
+**Hallazgo abierto (funcional, media):** un puesto sin asignar solo lo puede cubrir el administrador desde Programación; el operador lo ve en el tablero pero no puede cubrirlo solo (el retén, el doble turno y el cambio de sede necesitan un puesto con agente). Hay que decidir con el usuario si el operador podrá asignar un descansero o un retén a un puesto sin asignar.
