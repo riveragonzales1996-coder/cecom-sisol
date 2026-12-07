@@ -8,6 +8,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,6 +22,7 @@ import pe.sisol.cecom.acceso.UsuarioActual;
 import pe.sisol.cecom.dominio.NombreCorto;
 import pe.sisol.cecom.dominio.TextoSeguro;
 import pe.sisol.cecom.dominio.Turnos;
+import pe.sisol.cecom.excel.LibroExcel;
 import pe.sisol.cecom.registro.Bitacora;
 import pe.sisol.cecom.tareo.TareoRepositorio.Correccion;
 import pe.sisol.cecom.tareo.TareoRepositorio.Extra;
@@ -587,6 +589,270 @@ public class ServicioTareo {
               DIA_Y_HORA.format(c.cuando().atZone(Turnos.LIMA))));
     }
     return r;
+  }
+
+  // ------------------------------------------------------------------ Excel (D56, D42, D126)
+
+  /** Un archivo para descargar. */
+  public record Archivo(String nombre, byte[] contenido) {
+    public Archivo {
+      contenido = contenido.clone();
+    }
+
+    @Override
+    public byte[] contenido() {
+      return contenido.clone();
+    }
+  }
+
+  private static final String[] MESES = {
+    "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
+    "octubre", "noviembre", "diciembre"
+  };
+
+  /** Lo que va en la celda de un día en la hoja «Tareo». */
+  private static String codigo(Celda c) {
+    if (c.estado() == null) {
+      return null;
+    }
+    String base =
+        switch (c.estado()) {
+          case "TRABAJADO" -> "T";
+          case "RETEN" -> "R";
+          case "FALTA" -> "F";
+          case "DESCANSO" -> "X";
+          case "PERMISO" -> "P";
+          case "DESCANSO_MEDICO" -> "M";
+          case "PERMISO_O_MEDICO" -> "P/M";
+          case "VACACIONES" -> "V";
+          case "FERIADO_LIBRE" -> "FL";
+          case "DOBLE_TURNO" -> "DT";
+          case "EN_CURSO" -> "…";
+          default -> "·";
+        };
+    return base
+        + (c.horasExtra() == null ? "" : " +" + c.horasExtra() + "h")
+        + (c.corregido() ? " *" : "");
+  }
+
+  private static String siNo(boolean valor) {
+    return valor ? "Sí" : null;
+  }
+
+  private static String turnoCorto(String turno) {
+    return turno == null ? null : "NOCTURNO".equals(turno) ? "Noche" : "Día";
+  }
+
+  /**
+   * El Excel del tareo de un mes (D56): SIEMPRE todo el personal, con DNI, cada día y los totales;
+   * más el detalle día por día, los dobles turnos (D33) y los cambios de sede (D42). Solo lo
+   * descarga quien corrige el tareo y puede exportar (el administrador); queda en la bitácora.
+   */
+  @Transactional
+  public Archivo excel(UsuarioActual quien, String mesTexto) {
+    if (!quien.puede("TAREO_CORREGIR") || !quien.puede("EXPORTAR")) {
+      throw new ErrorDeNegocio(403, "Solo el administrador descarga el Excel del tareo.");
+    }
+    Tareo t = tareo(quien, mesTexto, null);
+    YearMonth mes = YearMonth.parse(t.mes());
+    Map<Long, String> dnis = repo.dnis();
+    String titulo = MESES[mes.getMonthValue() - 1] + " de " + mes.getYear();
+    String generado =
+        "Generado el "
+            + DIA_Y_HORA.format(reloj.instant().atZone(Turnos.LIMA))
+            + " por "
+            + quien.nombre()
+            + ". Contiene datos personales: úsalo solo para la planilla.";
+
+    // ---- Hoja 1: el tareo, una fila por persona.
+    List<List<Object>> tareo = new ArrayList<>();
+    List<Object> cab =
+        new ArrayList<>(List.of("N°", "Apellidos y nombres", "DNI", "Tipo", "Sede", "Turno"));
+    for (DiaMes d : t.dias()) {
+      cab.add(d.letra() + " " + d.numero() + (d.feriado() == null ? "" : " (fer.)"));
+    }
+    cab.addAll(
+        List.of(
+            "Trabajados",
+            "Descansos",
+            "Faltas",
+            "Permisos",
+            "Desc. médicos",
+            "Vacaciones",
+            "Feriados libres",
+            "Feriados trabajados",
+            "Dobles turnos",
+            "Horas extras",
+            "Coberturas",
+            "Total días"));
+    tareo.add(cab);
+    List<List<Object>> detalle = new ArrayList<>();
+    detalle.add(
+        List.of(
+            "Apellidos y nombres",
+            "DNI",
+            "Fecha",
+            "Qué pasó",
+            "Sede",
+            "Turno",
+            "Ingreso",
+            "Salida",
+            "Salida estimada",
+            "Horas extras",
+            "Sede del doble turno",
+            "Cobertura autorizada",
+            "Feriado",
+            "Corrección"));
+    List<List<Object>> dobles = new ArrayList<>();
+    dobles.add(List.of("Apellidos y nombres", "DNI", "Fecha", "Horas extras", "Sede"));
+    int numero = 0;
+    for (Fila f : t.filas()) {
+      String dni = dnis.get(f.id());
+      List<Object> fila = new ArrayList<>();
+      fila.add(++numero);
+      fila.add(f.nombre() + (f.activo() ? "" : " (de baja)"));
+      fila.add(dni);
+      fila.add("DESCANSERO".equals(f.tipo()) ? "Descansero" : "Titular");
+      fila.add(f.sede());
+      fila.add(turnoCorto(f.turno()));
+      int horas = 0;
+      for (int i = 0; i < f.dias().size(); i++) {
+        Celda c = f.dias().get(i);
+        fila.add(codigo(c));
+        String fecha = DIA_MES_ANIO.format(mes.atDay(i + 1));
+        if (c.horasExtra() != null) {
+          horas += c.horasExtra();
+          dobles.add(
+              Arrays.asList(
+                  f.nombre(),
+                  dni,
+                  fecha,
+                  c.horasExtra(),
+                  c.sedeExtra() != null ? c.sedeExtra() : c.sede()));
+        }
+        if (c.estado() != null && !"PROGRAMADO".equals(c.estado())) {
+          detalle.add(
+              Arrays.asList(
+                  f.nombre(),
+                  dni,
+                  fecha,
+                  nombreEstado(c.estado(), false),
+                  c.sede(),
+                  turnoCorto(c.turno()),
+                  c.ingreso(),
+                  c.salida(),
+                  siNo(c.salidaEstimada()),
+                  c.horasExtra(),
+                  c.sedeExtra(),
+                  siNo(c.cobertura()),
+                  siNo(c.feriado()),
+                  c.correccion()));
+        }
+      }
+      Totales x = f.totales();
+      fila.addAll(
+          Arrays.asList(
+              x.trabajados(),
+              x.descansos(),
+              x.faltas(),
+              x.permisos(),
+              x.descansosMedicos(),
+              x.vacaciones(),
+              x.feriadosLibres(),
+              x.feriadosTrabajados(),
+              x.doblesTurnos(),
+              horas,
+              x.coberturas(),
+              x.totalDias()));
+      tareo.add(fila);
+    }
+    tareo.add(List.of());
+    tareo.add(Arrays.asList(null, "Tareo de asistencia · " + titulo + " · " + generado));
+    List<Integer> anchos = new ArrayList<>(List.of(5, 34, 11, 11, 22, 8));
+    for (int i = 0; i < t.dias().size(); i++) {
+      anchos.add(9);
+    }
+    for (int i = 0; i < 12; i++) {
+      anchos.add(12);
+    }
+
+    // ---- Hoja 4: cambios de sede (D42).
+    List<List<Object>> cambios = new ArrayList<>();
+    cambios.add(
+        List.of(
+            "Fecha",
+            "Turno",
+            "Registrado",
+            "Agente",
+            "DNI",
+            "Sale de",
+            "Va a",
+            "Motivo",
+            "Solicitó",
+            "Autorizó o rechazó",
+            "Llegada",
+            "Distancia (m)",
+            "Estado"));
+    for (TareoRepositorio.CambioSede c :
+        repo.cambiosDeSede(mes.atDay(1), mes.atEndOfMonth())) {
+      cambios.add(
+          Arrays.asList(
+              DIA_MES_ANIO.format(c.fecha()),
+              turnoCorto(c.turno()),
+              DIA_Y_HORA.format(c.registrado().atZone(Turnos.LIMA)),
+              c.agente(),
+              c.dni(),
+              c.sedeSalida(),
+              c.sedeDestino(),
+              c.motivo(),
+              c.solicito(),
+              c.resolvio(),
+              c.llegada() == null ? null : DIA_Y_HORA.format(c.llegada().atZone(Turnos.LIMA)),
+              c.distanciaM(),
+              switch (c.estado()) {
+                case "PENDIENTE" -> "Pendiente";
+                case "AUTORIZADA" -> "Autorizado";
+                case "RECHAZADA" -> "Rechazado";
+                default -> "Sin efecto";
+              }));
+    }
+
+    List<List<Object>> leyenda = new ArrayList<>();
+    leyenda.add(List.of("Código", "Significado"));
+    leyenda.add(List.of("T", "Trabajó (relevo validado por el sistema)"));
+    leyenda.add(List.of("F", "Falta"));
+    leyenda.add(List.of("X", "Descanso"));
+    leyenda.add(List.of("P", "Permiso"));
+    leyenda.add(List.of("M", "Descanso médico"));
+    leyenda.add(List.of("V", "Vacaciones"));
+    leyenda.add(List.of("FL", "Feriado libre"));
+    leyenda.add(List.of("R", "Retén"));
+    leyenda.add(List.of("DT", "Solo doble turno ese día"));
+    leyenda.add(List.of("+8h", "Horas extras de un doble turno"));
+    leyenda.add(List.of("*", "Día corregido por el administrador (ver la hoja Detalle)"));
+    leyenda.add(List.of("·  …", "Programado o turno en curso (aún sin resultado)"));
+    leyenda.add(List.of("(fer.)", "Feriado"));
+    leyenda.add(List.of("Total días", "Días trabajados + dobles turnos"));
+    leyenda.add(List.of("", generado));
+
+    byte[] bytes =
+        new LibroExcel()
+            .hoja("Tareo " + t.mes(), tareo, anchos, 1, 2)
+            .hoja("Detalle", detalle, List.of(34, 11, 12, 24, 22, 8, 9, 9, 10, 9, 22, 12, 9, 80), 1, 1)
+            .hoja("Dobles turnos", dobles, List.of(34, 11, 12, 12, 24), 1, 0)
+            .hoja(
+                "Cambios de sede",
+                cambios,
+                List.of(12, 8, 17, 34, 11, 26, 26, 50, 24, 24, 17, 12, 12),
+                1,
+                0)
+            .hoja("Leyenda", leyenda, List.of(12, 110), 1, 0)
+            .bytes();
+    Map<String, String> det = new LinkedHashMap<>();
+    det.put("mes", t.mes());
+    det.put("personas", String.valueOf(t.filas().size()));
+    bitacora.deUsuario(quien, "TAREO_EXPORTADO", det);
+    return new Archivo("tareo-" + t.mes() + ".xlsx", bytes);
   }
 
   private static LocalDate fecha(String texto) {

@@ -367,6 +367,36 @@ class TareoIT extends ConBaseDeDatos {
       assertThat(t.<List<Boolean>>json(filaA + ".dias[2].corregido")).containsExactly(false);
       h = leer(admin, rutaC + "?agenteId=" + a + "&fecha=2025-03-03");
       assertThat(h.<List<String>>json("$[*].estado")).hasSize(2);
+
+      // ---- Excel del mes (D56): todo el personal con DNI; solo el administrador.
+      assertThat(leer(operador, "/api/v1/tareo/excel?mes=2025-03").estado()).isEqualTo(403);
+      assertThat(leer(sesion("SUPERVISOR", zonaS19), "/api/v1/tareo/excel?mes=2025-03").estado())
+          .isEqualTo(403);
+      MvcResult x = mvc.perform(get("/api/v1/tareo/excel?mes=2025-03").cookie(admin)).andReturn();
+      assertThat(x.getResponse().getStatus()).isEqualTo(200);
+      assertThat(x.getResponse().getContentType()).contains("spreadsheetml.sheet");
+      assertThat(x.getResponse().getHeader("Content-Disposition"))
+          .isEqualTo("attachment; filename=\"tareo-2025-03.xlsx\"");
+      java.util.Map<String, String> partes = new java.util.HashMap<>();
+      try (java.util.zip.ZipInputStream zip =
+          new java.util.zip.ZipInputStream(
+              new java.io.ByteArrayInputStream(x.getResponse().getContentAsByteArray()))) {
+        for (java.util.zip.ZipEntry e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
+          partes.put(e.getName(), new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+        }
+      }
+      assertThat(partes.get("xl/workbook.xml"))
+          .contains("Tareo 2025-03", "Detalle", "Dobles turnos", "Cambios de sede", "Leyenda");
+      // Hoja del tareo: el agente con su DNI, el feriado y el día corregido con asterisco.
+      assertThat(partes.get("xl/worksheets/sheet1.xml"))
+          .contains("Zztareo A, De Prueba", "49500001", "49500002", "(fer.)", ">T *<", ">FL<");
+      // Detalle: con las horas reales y el texto de la corrección.
+      assertThat(partes.get("xl/worksheets/sheet2.xml")).contains("07:02", "19:04", motivo);
+      assertThat(
+              jdbc.sql("SELECT count(*) FROM bitacora WHERE accion = 'TAREO_EXPORTADO'")
+                  .query(Integer.class)
+                  .single())
+          .isEqualTo(1);
     } finally {
       // Los agentes de prueba quedan de baja para no entrar en la programación de otras pruebas.
       jdbc.sql(

@@ -354,4 +354,73 @@ public class TareoRepositorio {
         .query(String.class)
         .optional();
   }
+
+  // ------------------------------------------------------------------ Excel (D56, D42)
+
+  /** DNI de cada agente. Solo para el Excel del tareo, que descarga el administrador. */
+  public Map<Long, String> dnis() {
+    Map<Long, String> r = new HashMap<>();
+    jdbc.sql("SELECT id, dni FROM agente")
+        .query(
+            (rs, n) -> {
+              r.put(rs.getLong("id"), rs.getString("dni"));
+              return 0;
+            })
+        .list();
+    return r;
+  }
+
+  /** Un cambio de sede en apoyo, para su hoja del Excel (D42). */
+  public record CambioSede(
+      LocalDate fecha,
+      String turno,
+      Instant registrado,
+      String agente,
+      String dni,
+      String sedeSalida,
+      String sedeDestino,
+      String motivo,
+      String solicito,
+      String resolvio,
+      Instant llegada,
+      String distanciaM,
+      String estado) {}
+
+  public List<CambioSede> cambiosDeSede(LocalDate desde, LocalDate hasta) {
+    return jdbc.sql(
+            """
+            SELECT s.fecha_operativa, s.turno, s.solicitado_en,
+                   a.apellidos || ', ' || a.nombres AS agente, a.dni, so.nombre AS sede_salida,
+                   sd.nombre AS sede_destino, s.motivo, u.nombre AS solicito,
+                   r.nombre AS resolvio, s.llegada_en, s.llegada_distancia_m::text AS distancia,
+                   s.estado
+              FROM solicitud s
+              JOIN agente a ON a.id = s.agente_id
+              JOIN sede sd ON sd.id = s.sede_id
+              LEFT JOIN sede so ON so.id = s.sede_origen_id
+              JOIN usuario u ON u.id = s.solicitado_por
+              LEFT JOIN usuario r ON r.id = s.resuelto_por
+             WHERE s.tipo = 'CAMBIO_SEDE' AND s.fecha_operativa BETWEEN :d AND :h
+             ORDER BY s.fecha_operativa, s.solicitado_en, s.id
+            """)
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) ->
+                new CambioSede(
+                    rs.getObject("fecha_operativa", LocalDate.class),
+                    rs.getString("turno"),
+                    instante(rs, "solicitado_en"),
+                    rs.getString("agente"),
+                    rs.getString("dni"),
+                    rs.getString("sede_salida"),
+                    rs.getString("sede_destino"),
+                    rs.getString("motivo"),
+                    rs.getString("solicito"),
+                    rs.getString("resolvio"),
+                    instante(rs, "llegada_en"),
+                    rs.getString("distancia"),
+                    rs.getString("estado")))
+        .list();
+  }
 }

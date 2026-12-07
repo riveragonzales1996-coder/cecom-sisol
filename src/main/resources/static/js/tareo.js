@@ -154,6 +154,32 @@ const TAREO = (function () {
     }
   }
 
+  // ==================================================================== Excel (D56)
+  async function descargarExcel() {
+    const mes = (datos && datos.mes) || porId('tar-mes').value;
+    const b = porId('tar-excel');
+    b.disabled = true;
+    try {
+      const r = await fetch('/api/v1/tareo/excel?mes=' + encodeURIComponent(mes), { credentials: 'same-origin', cache: 'no-store' });
+      if (r.status === 401) { window.location.reload(); return; }
+      if (!r.ok) {
+        let m = 'No se pudo generar el Excel.';
+        try { m = (await r.json()).mensaje || m; } catch (e) { /* sin mensaje del servidor */ }
+        ctx.avisar('tar-aviso', m, 'aviso-error');
+        return;
+      }
+      const url = URL.createObjectURL(await r.blob());
+      const a = N('a', { href: url, download: 'tareo-' + mes + '.xlsx' });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+      ctx.avisar('tar-aviso', 'Excel del tareo de ' + mes + ' descargado. Tiene DNI de todo el personal: guárdalo en un lugar seguro.', 'aviso-bien');
+    } catch (e) {
+      ctx.avisar('tar-aviso', 'No se pudo descargar el Excel. Revisa la conexión.', 'aviso-error');
+    } finally { b.disabled = false; }
+  }
+
   async function cargar() {
     const mio = ++pedido;
     cerrarCorreccion();
@@ -165,6 +191,8 @@ const TAREO = (function () {
     if (!r.bien) { ctx.avisar('tar-aviso', mensaje(r, 'No se pudo cargar el tareo.'), 'aviso-error'); datos = null; pintar(); return; }
     datos = r.datos;
     if (!porId('tar-mes').value) { porId('tar-mes').value = datos.mes; }
+    const yo = ctx.yo();
+    porId('tar-excel').hidden = !(datos.puedoCorregir && yo && yo.permisos.indexOf('EXPORTAR') >= 0);
     pintar();
   }
 
@@ -177,6 +205,7 @@ const TAREO = (function () {
     ctx = contexto;
     porId('tar-mes').addEventListener('change', function () { cargar().catch(function () {}); });
     porId('tar-sede').addEventListener('change', function () { cargar().catch(function () {}); });
+    porId('tar-excel').addEventListener('click', function () { descargarExcel(); });
   }
 
   return { iniciar: iniciar, mostrar: mostrar };
