@@ -25,6 +25,8 @@ const OPERACION = (function () {
     RELEVO_VALIDADO: 'Relevo validado', RELEVO_EXCEPCION: 'Relevo validado con excepción', RETEN_DESPACHADO: 'Retén enviado',
     RETEN_LLEGADA: 'Llegada del retén', RETEN_CANCELADO: 'Envío de retén cancelado', RETEN_SIN_LLEGADA: 'Retén ya no hace falta (vuelve a su zona)',
     CAMBIO_SEDE_SIN_LLEGADA: 'Cambio de sede sin llegada (vuelve a su sede)', GEOCERCA_CAMBIADA: 'Geocerca cambiada',
+    GEOCERCA_PIN_AGREGADO: 'Pin de geocerca agregado', GEOCERCA_PIN_ELIMINADO: 'Pin de geocerca eliminado',
+    SEDE_CREADA: 'Sede creada', SEDE_BAJA: 'Sede dada de baja', SEDE_REACTIVADA: 'Sede reactivada',
     DOBLE_TURNO_SOLICITADO: 'Doble turno solicitado', DOBLE_TURNO_AUTORIZADO: 'Doble turno autorizado', DOBLE_TURNO_RECHAZADO: 'Doble turno rechazado',
     CAMBIO_SEDE_SOLICITADO: 'Cambio de sede solicitado', CAMBIO_SEDE_AUTORIZADO: 'Cambio de sede autorizado', CAMBIO_SEDE_RECHAZADO: 'Cambio de sede rechazado',
     CAMBIO_SEDE_SALIDA: 'Agente salió por cambio de sede', CAMBIO_SEDE_LLEGADA: 'Llegada por cambio de sede', SOLICITUD_RETIRADA: 'Solicitud retirada',

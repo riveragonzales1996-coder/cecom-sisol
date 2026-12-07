@@ -82,9 +82,17 @@ public class ServicioUbicacion {
                     new ReglasGps.Lectura(
                         a.latitud(), a.longitud(), a.precisionM(), a.horaCelular()))
             .orElse(null);
+    // Si la sede tiene pines adicionales, vale el punto que más favorece a la lectura (D91).
+    Geo.Punto punto =
+        Geo.medir(
+                Puestos.puntos(
+                    g.latitud(), g.longitud(), g.radioM(), repo.pinesAdicionales(g.sedeId())),
+                latitud,
+                longitud)
+            .punto();
     ReglasGps.Resultado r =
         reglas.clasificar(
-            new ReglasGps.Geocerca(g.latitud(), g.longitud(), g.radioM()),
+            new ReglasGps.Geocerca(punto.latitud(), punto.longitud(), punto.radioM()),
             new ReglasGps.Lectura(latitud, longitud, precisionM, horaCelular),
             anterior,
             recepcion);

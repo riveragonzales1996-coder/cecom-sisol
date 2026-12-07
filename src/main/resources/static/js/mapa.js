@@ -1,7 +1,8 @@
 'use strict';
 /* Pantalla «Mapa y geocercas» (fase F1.4). Muestra las sedes con su geocerca y, a quien tiene
    permiso, le deja mover el punto y cambiar el radio con un motivo, ver el historial y volver a una
-   versión anterior. Todo texto entra con textContent (CECOM.nodo). El SERVIDOR valida y decide:
+   versión anterior; agregar y eliminar pines adicionales (otras puertas de la misma sede); y, al
+   administrador, crear sedes, darlas de baja y reactivarlas. Todo texto entra con textContent (CECOM.nodo). El SERVIDOR valida y decide:
    esta pantalla solo ayuda a elegir el punto. Los cuadritos del mapa los trae el propio servidor. */
 const MAPA = (function () {
   const N = CECOM.nodo;
@@ -19,6 +20,8 @@ const MAPA = (function () {
   let edicion = null;         // { lat, lon, radio } mientras se edita
   let historial = null;       // lista del historial de la sede abierta
   let volverA = null;         // id del historial al que se quiere volver (formulario abierto)
+  let nuevo = null;           // { tipo: 'pin' | 'sede', lat, lon, radio, capas } mientras se coloca un pin o una sede nueva
+  let accion = null;          // { tipo: 'baja' | 'pin' | 'reactivar', id } formulario de motivo abierto
 
   function porId(id) { return document.getElementById(id); }
   function mensaje(r, porDefecto) { return (r.datos && r.datos.mensaje) || porDefecto; }
@@ -58,6 +61,7 @@ const MAPA = (function () {
     });
     capa.addTo(mapa);
     mapa.on('click', function (e) {
+      if (nuevo) { colocar(e.latlng.lat, e.latlng.lng); return; }
       if (!edicion) { return; }
       moverA(e.latlng.lat, e.latlng.lng);
     });
@@ -67,6 +71,7 @@ const MAPA = (function () {
     const r = await ctx.pedir('GET', '/api/v1/mapa/sedes');
     if (!r.bien) { ctx.avisar('map-aviso', mensaje(r, 'No se pudo leer el mapa de sedes.'), 'aviso-error'); return; }
     datos = r.datos;
+    porId('map-nueva').hidden = !datos.puedoGestionarSedes;
     pintarSelector();
     pintarCapas();
     if (!conservarVista) { encuadrar(); }
@@ -96,6 +101,7 @@ const MAPA = (function () {
     for (const id of Object.keys(capas)) {
       mapa.removeLayer(capas[id].marcador);
       mapa.removeLayer(capas[id].circulo);
+      for (const x of capas[id].extras) { mapa.removeLayer(x); }
       delete capas[id];
     }
     const visibles = sedesVisibles();
@@ -109,8 +115,19 @@ const MAPA = (function () {
       }).addTo(mapa);
       const marcador = L.marker(punto, { keyboard: true, title: s.codigo + ' ' + s.nombre, alt: s.codigo, draggable: false }).addTo(mapa);
       marcador.bindTooltip(etiqueta(s), { direction: 'top', offset: [0, -30] });
-      marcador.on('click', function () { elegir(s.id, false); });
-      capas[s.id] = { marcador: marcador, circulo: circulo };
+      marcador.on('click', function () { if (!nuevo) { elegir(s.id, false); } });
+      // Pines adicionales (otras puertas): círculo punteado y un punto pequeño.
+      const extras = [];
+      for (const p of s.pines) {
+        extras.push(L.circle([p.latitud, p.longitud], {
+          radius: p.radioM, color: color, weight: abierta ? 3 : 2, dashArray: '6 6', fillColor: color, fillOpacity: abierta ? 0.2 : 0.08, interactive: false
+        }).addTo(mapa));
+        const punto = L.circleMarker([p.latitud, p.longitud], { radius: 6, color: '#ffffff', weight: 2, fillColor: color, fillOpacity: 1 }).addTo(mapa);
+        punto.bindTooltip(N('span', { texto: s.codigo + ' · ' + p.nombre + ' · ' + p.radioM + ' m' }), { direction: 'top' });
+        punto.on('click', function () { if (!nuevo && !edicion) { elegir(s.id, false); } });
+        extras.push(punto);
+      }
+      capas[s.id] = { marcador: marcador, circulo: circulo, extras: extras };
     }
     if (edicion && capas[elegida]) { prepararArrastre(); }
   }
@@ -126,6 +143,8 @@ const MAPA = (function () {
 
   async function elegir(id, centrar) {
     if (edicion && id !== elegida) { cancelarEdicion(); }
+    quitarNuevo();
+    accion = null;
     elegida = id;
     volverA = null;
     historial = null;
@@ -148,6 +167,8 @@ const MAPA = (function () {
   function empezarEdicion() {
     const s = sede(elegida);
     if (!s) { return; }
+    quitarNuevo();
+    accion = null;
     edicion = { lat: s.latitud, lon: s.longitud, radio: s.radioM };
     volverA = null;
     prepararArrastre();
@@ -236,13 +257,214 @@ const MAPA = (function () {
     if (r.bien || r.estado === 409) { volverA = null; edicion = null; await cargar(true); }
   }
 
+  // ==================================================================== pin o sede nuevos
+  function quitarNuevo() {
+    if (nuevo && nuevo.capas && mapa) { mapa.removeLayer(nuevo.capas.circulo); mapa.removeLayer(nuevo.capas.punto); }
+    nuevo = null;
+  }
+
+  /* Coloca (o recoloca) en el mapa el pin o la sede que se está creando. */
+  function colocar(lat, lon) {
+    if (!nuevo) { return; }
+    nuevo.lat = Number(coord(lat));
+    nuevo.lon = Number(coord(lon));
+    const s = sede(elegida);
+    const color = nuevo.tipo === 'sede' ? '#be123c' : (COLOR[s ? s.zona : ''] || '#334155');
+    if (!nuevo.capas) {
+      nuevo.capas = {
+        circulo: L.circle([nuevo.lat, nuevo.lon], { radius: nuevo.radio, color: color, weight: 3, dashArray: '4 6', fillColor: color, fillOpacity: 0.2, interactive: false }).addTo(mapa),
+        punto: L.circleMarker([nuevo.lat, nuevo.lon], { radius: 7, color: '#ffffff', weight: 2, fillColor: color, fillOpacity: 1, interactive: false }).addTo(mapa)
+      };
+    } else {
+      nuevo.capas.circulo.setLatLng([nuevo.lat, nuevo.lon]);
+      nuevo.capas.punto.setLatLng([nuevo.lat, nuevo.lon]);
+    }
+    resumenNuevo();
+  }
+
+  function radioNuevo(valor) {
+    if (!nuevo) { return; }
+    const r = Math.round(Number(valor));
+    if (!Number.isFinite(r)) { return; }
+    nuevo.radio = r;
+    if (nuevo.capas && r >= datos.radioMin && r <= datos.radioMax) { nuevo.capas.circulo.setRadius(r); }
+  }
+
+  function resumenNuevo() {
+    const e = porId('nv-resumen');
+    if (!e || !nuevo) { return; }
+    if (nuevo.lat === null) { e.textContent = 'Aún no eliges el punto: pulsa en el mapa.'; e.className = 'nota resaltada'; return; }
+    let t = 'Punto elegido: ' + coord(nuevo.lat) + ', ' + coord(nuevo.lon);
+    let lejos = false;
+    const s = sede(elegida);
+    if (nuevo.tipo === 'pin' && s) {
+      const d = distancia(s.latitud, s.longitud, nuevo.lat, nuevo.lon);
+      lejos = d > datos.pinDistanciaMaxM;
+      t += ' · a ' + d.toFixed(1) + ' m del punto principal' + (lejos ? ' (el máximo es ' + datos.pinDistanciaMaxM + ' m)' : '');
+    }
+    e.textContent = t;
+    e.className = lejos ? 'nota aviso-error' : 'nota resaltada';
+  }
+
+  function campoPegar() {
+    const pegar = N('input', { type: 'text', placeholder: '-12.046400, -77.042800', 'aria-label': 'Pegar coordenadas', autocomplete: 'off' });
+    pegar.addEventListener('change', function () {
+      const m = pegar.value.match(/(-?\d{1,2}\.\d+)\s*[,;\s]\s*(-?\d{1,3}\.\d+)/);
+      if (!m) { ctx.avisar('map-aviso', 'No reconozco esas coordenadas. Pégalas así: -12.046400, -77.042800', 'aviso-error'); return; }
+      colocar(Number(m[1]), Number(m[2]));
+      if (mapa) { mapa.setView([nuevo.lat, nuevo.lon], Math.max(mapa.getZoom(), 17)); }
+    });
+    return N('label', { clase: 'campo campo-ancho' }, ['O pega las coordenadas (por ejemplo, copiadas de Google Maps)', pegar]);
+  }
+
+  function campoRadio(valor) {
+    const num = N('input', { type: 'number', min: String(datos.radioMin), max: String(datos.radioMax), step: '1', value: String(valor), 'aria-label': 'Radio en metros' });
+    num.addEventListener('input', function () { radioNuevo(num.value); });
+    return N('label', { clase: 'campo campo-corto' }, ['Radio (' + datos.radioMin + ' a ' + datos.radioMax + ' m)', num]);
+  }
+
+  async function enviarNuevo(ruta, cuerpo) {
+    if (!nuevo || nuevo.lat === null) { ctx.avisar('map-aviso', 'Primero pulsa en el mapa para elegir el punto.', 'aviso-error'); return; }
+    cuerpo.latitud = nuevo.lat; cuerpo.longitud = nuevo.lon; cuerpo.radioM = nuevo.radio;
+    const r = await ctx.pedir('POST', ruta, cuerpo);
+    ctx.avisar('map-aviso', mensaje(r, r.bien ? 'Guardado.' : 'No se pudo guardar.'), r.bien ? 'aviso-bien' : 'aviso-error');
+    if (r.bien) { quitarNuevo(); await cargar(true); }
+  }
+
+  function empezarPin() {
+    const s = sede(elegida);
+    if (!s) { return; }
+    if (edicion) { cancelarEdicion(); }
+    quitarNuevo();
+    accion = null; volverA = null;
+    nuevo = { tipo: 'pin', lat: null, lon: null, radio: s.radioM, capas: null };
+    pintarPanel();
+  }
+
+  function empezarSede() {
+    if (edicion) { cancelarEdicion(); }
+    quitarNuevo();
+    accion = null; volverA = null; elegida = null; historial = null;
+    porId('map-sede').value = '';
+    nuevo = { tipo: 'sede', lat: null, lon: null, radio: 80, capas: null };
+    pintarCapas();
+    pintarPanel();
+  }
+
+  function formularioPin(s) {
+    const f = N('form', { clase: 'formulario', novalidate: true });
+    f.appendChild(linea('Un pin adicional es otra puerta o acceso de esta MISMA sede. Pulsa en el mapa donde está (a ' + datos.pinDistanciaMaxM + ' m o menos del punto principal). El agente contará como «en su puesto» dentro de cualquiera de los pines.'));
+    const nombre = N('input', { type: 'text', maxlength: '60', placeholder: 'Puerta de emergencia', autocomplete: 'off' });
+    const motivo = N('textarea', { maxlength: '500', rows: '2', 'aria-label': 'Motivo' });
+    f.appendChild(N('label', { clase: 'campo' }, ['Nombre del pin', nombre]));
+    f.appendChild(campoRadio(nuevo.radio));
+    f.appendChild(campoPegar());
+    f.appendChild(N('p', { id: 'nv-resumen', clase: 'nota resaltada' }));
+    f.appendChild(N('label', { clase: 'campo campo-ancho' }, ['Motivo (mínimo 10 letras). Por ejemplo: «los agentes del turno noche ingresan por la puerta lateral»', motivo]));
+    f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Agregar pin' }), boton('Cancelar', function () { quitarNuevo(); pintarPanel(); })]));
+    f.addEventListener('submit', function (e) { e.preventDefault(); enviarNuevo('/api/v1/mapa/sedes/' + s.id + '/pines', { nombre: nombre.value, motivo: motivo.value }); });
+    setTimeout(resumenNuevo, 0);
+    return f;
+  }
+
+  function formularioSede() {
+    const f = N('form', { clase: 'formulario', novalidate: true });
+    f.appendChild(linea('Pulsa en el mapa donde está la puerta de la sede nueva. Recibirá su código sola (el siguiente a la última). Cuántos agentes tiene por turno se define después, en la programación.'));
+    const nombre = N('input', { type: 'text', maxlength: '80', autocomplete: 'off' });
+    const zona = N('select', { 'aria-label': 'Zona' });
+    for (const z of Object.keys(ZONAS)) { zona.appendChild(N('option', { value: z, texto: ZONAS[z] })); }
+    const direccion = N('input', { type: 'text', maxlength: '200', autocomplete: 'off' });
+    f.appendChild(N('label', { clase: 'campo' }, ['Nombre de la sede', nombre]));
+    f.appendChild(N('label', { clase: 'campo campo-corto' }, ['Zona', zona]));
+    f.appendChild(N('label', { clase: 'campo' }, ['Dirección (opcional)', direccion]));
+    f.appendChild(campoRadio(nuevo.radio));
+    f.appendChild(campoPegar());
+    f.appendChild(N('p', { id: 'nv-resumen', clase: 'nota resaltada' }));
+    f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Crear sede' }), boton('Cancelar', function () { quitarNuevo(); pintarPanel(); })]));
+    f.addEventListener('submit', function (e) { e.preventDefault(); enviarNuevo('/api/v1/mapa/sedes', { nombre: nombre.value, zona: zona.value, direccion: direccion.value }); });
+    setTimeout(resumenNuevo, 0);
+    return f;
+  }
+
+  /* Formulario corto que solo pide un motivo (eliminar un pin, dar de baja o reactivar una sede). */
+  function formularioMotivo(texto, etiqueta, ruta) {
+    const f = N('form', { clase: 'formulario', novalidate: true });
+    const motivo = N('textarea', { maxlength: '500', rows: '2', 'aria-label': 'Motivo' });
+    f.appendChild(N('label', { clase: 'campo campo-ancho' }, [texto + ' Motivo (mínimo 10 letras):', motivo]));
+    f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: etiqueta }), boton('Cancelar', function () { accion = null; pintarPanel(); })]));
+    f.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const baja = accion && accion.tipo === 'baja';
+      const r = await ctx.pedir('POST', ruta, { motivo: motivo.value });
+      ctx.avisar('map-aviso', mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar.'), r.bien ? 'aviso-bien' : 'aviso-error');
+      if (r.bien) {
+        accion = null;
+        if (baja) { elegida = null; historial = null; porId('map-sede').value = ''; }
+        await cargar(true);
+      }
+    });
+    setTimeout(function () { motivo.focus(); }, 0);
+    return f;
+  }
+
+  function pintarSedesDeBaja(p) {
+    if (!datos.puedoGestionarSedes || !datos.deBaja.length) { return; }
+    p.appendChild(N('h4', { texto: 'Sedes dadas de baja' }));
+    const lista = N('ol', { clase: 'historial' });
+    for (const b of datos.deBaja) {
+      const item = N('li');
+      item.appendChild(N('strong', { texto: b.codigo + ' · ' + b.nombre + ' · Zona ' + (ZONAS[b.zona] || b.zona) }));
+      item.appendChild(linea('Baja: ' + (b.bajaHora || '—') + ' por ' + (b.bajaPor || '—')));
+      if (b.bajaMotivo) { item.appendChild(linea('Motivo: ' + b.bajaMotivo)); }
+      if (accion && accion.tipo === 'reactivar' && accion.id === b.id) {
+        item.appendChild(formularioMotivo('Reactivar ' + b.codigo + ' · ' + b.nombre + '.', 'Reactivar sede', '/api/v1/mapa/sedes/' + b.id + '/reactivar'));
+      } else {
+        item.appendChild(boton('Reactivar…', function () { accion = { tipo: 'reactivar', id: b.id }; pintarPanel(); }));
+      }
+      lista.appendChild(item);
+    }
+    p.appendChild(lista);
+  }
+
+  function pintarPines(p, s) {
+    p.appendChild(N('h4', { texto: 'Pines adicionales (otras puertas)' }));
+    if (!s.pines.length) { p.appendChild(linea('Esta sede solo tiene su punto principal.')); }
+    const lista = N('ol', { clase: 'historial' });
+    for (const x of s.pines) {
+      const item = N('li');
+      item.appendChild(N('strong', { texto: x.nombre + ' · radio ' + x.radioM + ' m' }));
+      item.appendChild(linea('A ' + x.distanciaAlPrincipalM.toFixed(1) + ' m del punto principal · ' + coord(x.latitud) + ', ' + coord(x.longitud)));
+      item.appendChild(linea('Agregado el ' + x.creadoHora + ' por ' + x.creadoPor));
+      if (s.puedoEditar && !edicion && !nuevo) {
+        if (accion && accion.tipo === 'pin' && accion.id === x.id) {
+          item.appendChild(formularioMotivo('Eliminar el pin «' + x.nombre + '». No se borra de la historia: deja de valer como geocerca.', 'Eliminar pin', '/api/v1/mapa/sedes/' + s.id + '/pines/' + x.id + '/eliminar'));
+        } else {
+          item.appendChild(boton('Eliminar pin…', function () { accion = { tipo: 'pin', id: x.id }; volverA = null; pintarPanel(); }, 'boton-2 boton-peligro'));
+        }
+      }
+      lista.appendChild(item);
+    }
+    if (s.pines.length) { p.appendChild(lista); }
+    if (nuevo && nuevo.tipo === 'pin') { p.appendChild(formularioPin(s)); }
+    else if (s.puedoEditar && !edicion) {
+      if (s.pines.length < datos.pinesMax) { p.appendChild(N('div', { clase: 'acciones' }, [boton('Agregar pin…', empezarPin)])); }
+      else { p.appendChild(linea('Esta sede ya tiene el máximo de ' + datos.pinesMax + ' pines adicionales.')); }
+    }
+  }
+
   // ==================================================================== panel
   function pintarPanel() {
     const p = porId('map-panel');
     CECOM.vaciar(p);
+    if (nuevo && nuevo.tipo === 'sede') {
+      p.appendChild(N('h3', { texto: 'Nueva sede' }));
+      p.appendChild(formularioSede());
+      return;
+    }
     const s = sede(elegida);
     if (!s) {
       p.appendChild(linea('Pulsa una sede en el mapa, o elígela en la lista, para ver su geocerca y su historial.'));
+      pintarSedesDeBaja(p);
       return;
     }
     p.appendChild(N('h3', { texto: s.codigo + ' · ' + s.nombre }));
@@ -254,15 +476,21 @@ const MAPA = (function () {
 
     if (edicion) {
       p.appendChild(formularioEdicion(s));
-    } else if (s.puedoEditar) {
+    } else if (s.puedoEditar && !nuevo) {
       const acc = N('div', { clase: 'acciones' });
       acc.appendChild(boton('Mover punto o cambiar radio…', empezarEdicion, 'boton'));
-      if (!s.enOriginal) { acc.appendChild(boton('Volver al punto original…', function () { volverA = 'ORIGINAL'; pintarPanel(); })); }
+      if (!s.enOriginal) { acc.appendChild(boton('Volver al punto original…', function () { volverA = 'ORIGINAL'; accion = null; pintarPanel(); })); }
+      if (datos.puedoGestionarSedes) { acc.appendChild(boton('Dar de baja esta sede…', function () { accion = { tipo: 'baja', id: s.id }; volverA = null; pintarPanel(); }, 'boton-2 boton-peligro')); }
       p.appendChild(acc);
       if (volverA === 'ORIGINAL') { p.appendChild(formularioVolver(null)); }
-    } else if (datos.puedoEditar) {
+      if (accion && accion.tipo === 'baja') {
+        p.appendChild(formularioMotivo('Dar de baja ' + s.codigo + ' · ' + s.nombre + '. Dejará de verse en el mapa y en el tablero; su historia se conserva y se puede reactivar.', 'Dar de baja', '/api/v1/mapa/sedes/' + s.id + '/baja'));
+      }
+    } else if (datos.puedoEditar && !s.puedoEditar) {
       p.appendChild(linea('Esta sede no es de tu zona: solo puedes verla.'));
     }
+
+    pintarPines(p, s);
 
     p.appendChild(N('h4', { texto: 'Historial de cambios' }));
     if (historial === null) { p.appendChild(linea('Cargando…')); return; }
@@ -273,7 +501,7 @@ const MAPA = (function () {
       item.appendChild(N('strong', { texto: h.hora + ' · ' + h.usuario }));
       item.appendChild(linea((TIPOS[h.tipo] || h.tipo) + ' · radio ' + h.radioAntes + ' → ' + h.radioNuevo + ' m · punto movido ' + h.movidoM.toFixed(1) + ' m' + (h.esActual ? ' · (vigente)' : '')));
       if (h.motivo) { item.appendChild(linea('Motivo: ' + h.motivo)); }
-      if (s.puedoEditar && !edicion && !h.esActual) {
+      if (s.puedoEditar && !edicion && !nuevo && !h.esActual) {
         if (volverA === h.id) { item.appendChild(formularioVolver(h)); }
         else { item.appendChild(boton('Volver a esta versión…', function () { volverA = h.id; pintarPanel(); })); }
       }
@@ -337,9 +565,11 @@ const MAPA = (function () {
   // ==================================================================== arranque
   function iniciar(contexto) {
     ctx = contexto;
+    porId('map-nueva').addEventListener('click', empezarSede);
     porId('map-zona').addEventListener('change', function () {
       if (edicion) { cancelarEdicion(); }
-      elegida = null; historial = null; volverA = null;
+      quitarNuevo();
+      elegida = null; historial = null; volverA = null; accion = null;
       pintarSelector(); pintarCapas(); encuadrar(); pintarPanel();
     });
     porId('map-sede').addEventListener('change', function () {

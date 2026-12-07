@@ -138,7 +138,7 @@ class MapaIT extends ConBaseDeDatos {
     Cookie sur = sesion("SUPERVISOR", "SUR");
     Cookie tv = sesion("PANTALLA", null);
     List<String> todas = leer(admin, "/api/v1/mapa/sedes").json("$.sedes[*].codigo");
-    assertThat(todas).hasSize(32);
+    assertThat(todas).hasSizeGreaterThanOrEqualTo(32).contains("S01", "S32");
     List<String> zonas = leer(sur, "/api/v1/mapa/sedes").json("$.sedes[*].zona");
     assertThat(zonas).isNotEmpty().containsOnly("SUR");
     assertThat(leer(tv, "/api/v1/mapa/sedes").estado()).isEqualTo(403);
@@ -298,4 +298,144 @@ class MapaIT extends ConBaseDeDatos {
                 .getStatus())
         .isEqualTo(401);
   }
+
+  String sedeNueva(String nombre, String zona, double lat, double lon, int radio) {
+    return String.format(
+        Locale.ROOT,
+        "{\"nombre\":\"%s\",\"zona\":\"%s\",\"latitud\":%.6f,\"longitud\":%.6f,\"radioM\":%d}",
+        nombre,
+        zona,
+        lat,
+        lon,
+        radio);
+  }
+
+  String pin(String nombre, double lat, double lon, int radio, String motivo) {
+    return String.format(
+        Locale.ROOT,
+        "{\"nombre\":\"%s\",\"latitud\":%.6f,\"longitud\":%.6f,\"radioM\":%d,\"motivo\":\"%s\"}",
+        nombre,
+        lat,
+        lon,
+        radio,
+        motivo);
+  }
+
+  @Test
+  @DisplayName(
+      "Sedes y pines (D90, D91): el administrador crea una sede; el supervisor de la zona le agrega y elimina pines; la sede se da de baja y se reactiva")
+  void sedesYPines() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    Cookie sur = sesion("SUPERVISOR", "SUR");
+    Cookie norte = sesion("SUPERVISOR", "NORTE");
+    Cookie op = sesion("OPERADOR", null);
+    String nueva = sedeNueva("Sede de prueba IT", "SUR", -12.2000, -76.9500, 90);
+
+    // Solo el administrador crea sedes.
+    assertThat(enviar(sur, "/api/v1/mapa/sedes", nueva).estado()).isEqualTo(403);
+    assertThat(enviar(op, "/api/v1/mapa/sedes", nueva).estado()).isEqualTo(403);
+    // Datos inválidos.
+    assertThat(
+            enviar(admin, "/api/v1/mapa/sedes", sedeNueva("Sede en Ica", "SUR", -14.07, -75.73, 80))
+                .estado())
+        .isEqualTo(400);
+    assertThat(
+            enviar(admin, "/api/v1/mapa/sedes", sedeNueva("Sede sin zona", "OESTE", -12.2, -76.95, 80))
+                .estado())
+        .isEqualTo(400);
+    assertThat(
+            enviar(admin, "/api/v1/mapa/sedes", sedeNueva("X", "SUR", -12.2, -76.95, 80)).estado())
+        .isEqualTo(400);
+    Respuesta r = enviar(admin, "/api/v1/mapa/sedes", nueva);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(r.cuerpo()).contains("SEDE DE PRUEBA IT");
+    // Dos sedes vigentes no llevan el mismo nombre.
+    assertThat(enviar(admin, "/api/v1/mapa/sedes", nueva).estado()).isEqualTo(409);
+    short id =
+        jdbc.sql("SELECT id FROM sede WHERE nombre = 'SEDE DE PRUEBA IT'")
+            .query(Short.class)
+            .single();
+    String base = "/api/v1/mapa/sedes/" + id;
+
+    // Pines: el supervisor de la zona agrega otra puerta a unos 100 m.
+    String puerta = pin("Puerta 2", -12.1991, -76.9500, 120, "Ingreso del turno noche por la puerta lateral");
+    assertThat(enviar(op, base + "/pines", puerta).estado()).isEqualTo(403);
+    assertThat(enviar(norte, base + "/pines", puerta).estado()).isEqualTo(403);
+    assertThat(
+            enviar(sur, base + "/pines", pin("Lejos", -12.1900, -76.9500, 80, "Pin a más de un kilómetro"))
+                .estado())
+        .isEqualTo(400);
+    assertThat(
+            enviar(sur, base + "/pines", pin("Puerta 3", -12.1995, -76.9500, 80, "corto")).estado())
+        .isEqualTo(400);
+    r = enviar(sur, base + "/pines", puerta);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(enviar(sur, base + "/pines", puerta).estado()).isEqualTo(409);
+    List<String> nombres =
+        leer(sur, "/api/v1/mapa/sedes")
+            .json("$.sedes[?(@.nombre=='SEDE DE PRUEBA IT')].pines[*].nombre");
+    assertThat(nombres).containsExactly("Puerta 2");
+    // Mover el punto principal lejos de su pin no se permite.
+    assertThat(
+            enviar(
+                    sur,
+                    base + "/geocerca",
+                    edicion(-12.2100, -76.9500, 90, "Punto principal muy lejos del pin", 0))
+                .estado())
+        .isEqualTo(409);
+    long pinId =
+        jdbc.sql("SELECT id FROM sede_punto WHERE sede_id = :s AND activo")
+            .param("s", id)
+            .query(Long.class)
+            .single();
+    String quitar = "{\"motivo\":\"Esa puerta se clausuró\"}";
+    assertThat(enviar(norte, base + "/pines/" + pinId + "/eliminar", quitar).estado())
+        .isEqualTo(403);
+    assertThat(enviar(sur, base + "/pines/" + pinId + "/eliminar", "{\"motivo\":\"no\"}").estado())
+        .isEqualTo(400);
+    r = enviar(sur, base + "/pines/" + pinId + "/eliminar", quitar);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(enviar(sur, base + "/pines/" + pinId + "/eliminar", quitar).estado())
+        .isEqualTo(404);
+    // Eliminado no es borrado.
+    assertThat(
+            jdbc.sql("SELECT count(*) FROM sede_punto WHERE id = :p AND NOT activo AND baja_en IS NOT NULL")
+                .param("p", pinId)
+                .query(Long.class)
+                .single())
+        .isEqualTo(1L);
+
+    // Baja: solo el administrador, con motivo. La sede deja de verse, pero no se borra.
+    String motivo = "{\"motivo\":\"Sede creada solo para la prueba\"}";
+    assertThat(enviar(sur, base + "/baja", motivo).estado()).isEqualTo(403);
+    assertThat(enviar(admin, base + "/baja", "{\"motivo\":\"no\"}").estado()).isEqualTo(400);
+    r = enviar(admin, base + "/baja", motivo);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(enviar(admin, base + "/baja", motivo).estado()).isEqualTo(409);
+    Respuesta mapa = leer(admin, "/api/v1/mapa/sedes");
+    List<String> vigentes = mapa.json("$.sedes[*].nombre");
+    List<String> deBaja = mapa.json("$.deBaja[*].nombre");
+    assertThat(vigentes).doesNotContain("SEDE DE PRUEBA IT");
+    assertThat(deBaja).contains("SEDE DE PRUEBA IT");
+    // Quien no gestiona sedes no recibe la lista de bajas.
+    List<String> paraElSupervisor = leer(sur, "/api/v1/mapa/sedes").json("$.deBaja[*].nombre");
+    assertThat(paraElSupervisor).isEmpty();
+    // A una sede de baja no se le cambia la geocerca ni se le agregan pines.
+    assertThat(enviar(sur, base + "/pines", puerta).estado()).isEqualTo(404);
+    // Reactivar y volver a dar de baja (queda de baja para no afectar a las otras pruebas).
+    r = enviar(admin, base + "/reactivar", "{\"motivo\":\"Se dio de baja por error\"}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    r = enviar(admin, base + "/baja", motivo);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM bitacora WHERE sede_id = :s AND accion IN"
+                        + " ('SEDE_CREADA','SEDE_BAJA','SEDE_REACTIVADA','GEOCERCA_PIN_AGREGADO',"
+                        + "'GEOCERCA_PIN_ELIMINADO')")
+                .param("s", id)
+                .query(Long.class)
+                .single())
+        .isEqualTo(6L);
+  }
 }
+

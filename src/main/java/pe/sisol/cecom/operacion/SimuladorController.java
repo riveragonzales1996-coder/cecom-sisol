@@ -124,7 +124,7 @@ public class SimuladorController {
                                         inicio, fin, creado_por)
                 SELECT ag.id, 'TITULAR', s.id, s.zona_id, :f, :t, :ini, :fin, :u
                   FROM agente ag JOIN sede s ON s.codigo = 'S' || substr(ag.dni, 2, 2)
-                 WHERE ag.activo AND ag.dni ~ :patron AND substr(ag.dni, 4, 1) = :d
+                 WHERE ag.activo AND s.activa AND ag.dni ~ :patron AND substr(ag.dni, 4, 1) = :d
                 ON CONFLICT (agente_id, fecha_operativa, turno) DO NOTHING
                 """)
             .param("f", t.fechaOperativa())

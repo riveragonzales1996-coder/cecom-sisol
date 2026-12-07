@@ -107,14 +107,15 @@ public class ServicioRelevos {
     Puestos.exigirPendiente(r);
     Turnos.Fase fase = puestos.exigirVentana(r);
     OperacionRepositorio.Lectura l = puestos.lecturaValida(r.titularId(), r.titular());
-    double d = Puestos.distancia(r, l);
-    if (d > r.radioM()) {
+    OperacionRepositorio.Relevo foco = puestos.enfocar(r, l);
+    double d = Puestos.distancia(foco, l);
+    if (d > foco.radioM()) {
       throw ErrorDeNegocio.conflicto(
           r.titular()
               + " está a "
               + Puestos.metros(d)
               + " y la geocerca es de "
-              + r.radioM()
+              + foco.radioM()
               + " m. Solo se valida con una excepción y un motivo escrito.");
     }
     OperacionRepositorio.Solicitud enCamino = repo.cambioEnCamino(r.id()).orElse(null);
@@ -148,8 +149,9 @@ public class ServicioRelevos {
     Puestos.exigirPendiente(r);
     Turnos.Fase fase = puestos.exigirVentana(r);
     OperacionRepositorio.Lectura l = puestos.lecturaValida(r.titularId(), r.titular());
-    double d = Puestos.distancia(r, l);
-    if (d <= r.radioM()) {
+    OperacionRepositorio.Relevo foco = puestos.enfocar(r, l);
+    double d = Puestos.distancia(foco, l);
+    if (d <= foco.radioM()) {
       throw ErrorDeNegocio.conflicto(
           r.titular() + " está dentro de la geocerca: valida el relevo normalmente.");
     }
@@ -167,7 +169,7 @@ public class ServicioRelevos {
             "distancia",
             Puestos.metros(d),
             "radio",
-            r.radioM() + " m",
+            foco.radioM() + " m",
             "motivo",
             motivo));
     return "Relevo validado con excepción: "
@@ -296,15 +298,16 @@ public class ServicioRelevos {
               + e.agente()
               + " enviada después de su salida. Espera la siguiente lectura de su celular.");
     }
-    double d = Puestos.distancia(r, l);
-    if (d > r.radioM()) {
+    OperacionRepositorio.Relevo foco = puestos.enfocar(r, l);
+    double d = Puestos.distancia(foco, l);
+    if (d > foco.radioM()) {
       throw ErrorDeNegocio.conflicto(
           "El retén "
               + e.agente()
               + " aún no llega: está a "
               + Puestos.metros(d)
               + " y la geocerca es de "
-              + r.radioM()
+              + foco.radioM()
               + " m.");
     }
     if (repo.registrarLlegadaReten(e.id(), d, l.id(), quien.id()) != 1) {
@@ -342,14 +345,15 @@ public class ServicioRelevos {
       OperacionRepositorio.Solicitud c,
       OperacionRepositorio.EnvioReten reten) {
     OperacionRepositorio.Lectura l = puestos.lecturaValida(c.agenteId(), c.agente());
-    double d = Puestos.distancia(r, l);
-    if (d > r.radioM()) {
+    OperacionRepositorio.Relevo foco = puestos.enfocar(r, l);
+    double d = Puestos.distancia(foco, l);
+    if (d > foco.radioM()) {
       throw ErrorDeNegocio.conflicto(
           c.agente()
               + " aún no llega: está a "
               + Puestos.metros(d)
               + " y la geocerca es de "
-              + r.radioM()
+              + foco.radioM()
               + " m.");
     }
     repo.registrarLlegada(c.id(), d, l.id());

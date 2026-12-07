@@ -115,13 +115,15 @@ public class ServicioTablero {
     ReglasGps.Parametros parametros = repo.parametrosGps();
     ReglasGps reglas = new ReglasGps(parametros);
     double factor = parametros.factorTransito();
+    Map<Short, List<Geo.Punto>> pines = conUbicacion ? repo.pinesAdicionalesPorSede() : Map.of();
 
     Map<Short, List<PuestoVista>> porSede = new LinkedHashMap<>();
     for (OperacionRepositorio.FilaPuesto f :
         repo.puestos(t.fechaOperativa(), turno, quien.zonaLimitada())) {
       porSede
           .computeIfAbsent(f.sedeId(), k -> new ArrayList<>())
-          .add(vista(quien, f, conUbicacion, reglas, factor, ahora));
+          .add(
+              vista(quien, f, conUbicacion, reglas, factor, ahora, pines.get(f.sedeId())));
     }
 
     List<SedeVista> sedes = new ArrayList<>();
@@ -178,23 +180,26 @@ public class ServicioTablero {
       boolean conUbicacion,
       ReglasGps reglas,
       double factor,
-      Instant ahora) {
+      Instant ahora,
+      List<Geo.Punto> pinesDeLaSede) {
     Gps gps = null;
     if (conUbicacion) {
       OperacionRepositorio.Lectura l = f.lectura();
       if (l == null) {
         gps = new Gps(EstadoGps.SIN_SENAL.name(), null, null, null, false);
       } else {
-        double d =
-            Math.round(
-                    Geo.distanciaMetros(
-                            f.sedeLatitud(), f.sedeLongitud(), l.latitud(), l.longitud())
-                        * 10)
-                / 10.0;
+        // Contra el punto que más favorece a la lectura: el principal o un pin adicional (D91).
+        Geo.Medida m =
+            Geo.medir(
+                Puestos.puntos(f.sedeLatitud(), f.sedeLongitud(), f.radioM(), pinesDeLaSede),
+                l.latitud(),
+                l.longitud());
+        double d = m.distanciaM();
+        int radio = m.punto().radioM();
         EstadoGps estado;
-        if (d <= f.radioM()) {
+        if (d <= radio) {
           estado = EstadoGps.EN_PUESTO;
-        } else if (d <= f.radioM() * factor) {
+        } else if (d <= radio * factor) {
           estado = EstadoGps.EN_TRANSITO;
         } else {
           estado = EstadoGps.FUERA_RANGO;

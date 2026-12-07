@@ -556,6 +556,43 @@ class RelevosIT extends ConBaseDeDatos {
   }
 
   @Test
+  @DisplayName("Pin adicional (D91): el agente valida desde otra puerta de la sede, lejos del punto principal")
+  void validarEnPinAdicional() throws Exception {
+    Puesto p = puesto("S06");
+    Cookie op = sesion("OPERADOR", null);
+    Cookie admin = sesion("ADMIN", null);
+    assertThat(admin).isNotNull();
+    // A 300 m al norte del punto principal (radio 80 m): fuera.
+    lectura(p.agente(), "S06", 300, 8, 30);
+    Respuesta r = enviar(op, "/api/v1/relevos/" + p.relevo() + "/validar", null);
+    assertThat(r.estado()).isEqualTo(409);
+    assertThat(r.cuerpo()).contains("geocerca es de 80 m");
+    // Se agrega una puerta justo ahí, con un radio de 60 m.
+    jdbc.sql(
+            "INSERT INTO sede_punto (sede_id, nombre, latitud, longitud, radio_m, motivo, creado_por)"
+                + " SELECT s.id, 'Puerta norte', s.latitud + 0.0027, s.longitud, 60, 'Puerta de"
+                + " ingreso del personal', (SELECT u.id FROM usuario u WHERE u.rol_id = 1 AND"
+                + " u.estado = 'ACTIVO' ORDER BY u.id DESC LIMIT 1) FROM sede s WHERE s.codigo ="
+                + " 'S06'")
+        .update();
+    // El tablero ya lo ve «en puesto» y el relevo se valida contra ese pin.
+    List<String> gps =
+        leer(op, "/api/v1/tablero").json("$.sedes[?(@.codigo=='S06')].puestos[*].gps.estado");
+    assertThat(gps).contains("EN_PUESTO");
+    r = enviar(op, "/api/v1/relevos/" + p.relevo() + "/validar", null);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(estadoRelevo(p.relevo())).isEqualTo("VALIDADO");
+    assertThat(
+            contar("SELECT count(*) FROM relevo WHERE id = :id AND distancia_m < 60", p.relevo()))
+        .isEqualTo(1L);
+    // Se retira el pin para no afectar a otras pruebas.
+    jdbc.sql(
+            "UPDATE sede_punto SET activo = false, baja_motivo = 'Fin de la prueba del pin',"
+                + " baja_por = creado_por WHERE nombre = 'Puerta norte' AND activo")
+        .update();
+  }
+
+  @Test
   @DisplayName("Cambio de sede: una sede no puede quedarse sin agentes")
   void origenNoQuedaSolo() throws Exception {
     Puesto destino = puesto("S02");

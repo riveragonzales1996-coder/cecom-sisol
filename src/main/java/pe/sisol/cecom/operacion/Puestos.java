@@ -2,6 +2,8 @@ package pe.sisol.cecom.operacion;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import org.springframework.stereotype.Component;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
@@ -111,6 +113,51 @@ public class Puestos {
               + ". Espera una lectura nueva antes de validar.");
     }
     return l;
+  }
+
+  /** Todos los puntos de geocerca de una sede: el principal primero y luego sus pines. */
+  public static List<Geo.Punto> puntos(
+      double latitud, double longitud, int radioM, List<Geo.Punto> adicionales) {
+    List<Geo.Punto> todos = new ArrayList<>();
+    todos.add(new Geo.Punto(latitud, longitud, radioM, "Punto principal"));
+    if (adicionales != null) {
+      todos.addAll(adicionales);
+    }
+    return todos;
+  }
+
+  /**
+   * El mismo puesto, mirado desde el punto de geocerca que más favorece a esa lectura (el principal
+   * o un pin adicional de la sede, D91). Así la distancia y el radio que se comparan y se muestran
+   * son los de ese punto.
+   */
+  public OperacionRepositorio.Relevo enfocar(
+      OperacionRepositorio.Relevo r, OperacionRepositorio.Lectura l) {
+    List<Geo.Punto> adicionales = repo.pinesAdicionales(r.sedeId());
+    if (adicionales.isEmpty()) {
+      return r;
+    }
+    Geo.Punto p =
+        Geo.medir(
+                puntos(r.sedeLatitud(), r.sedeLongitud(), r.radioM(), adicionales),
+                l.latitud(),
+                l.longitud())
+            .punto();
+    return new OperacionRepositorio.Relevo(
+        r.id(),
+        r.asignacionId(),
+        r.estado(),
+        r.fechaOperativa(),
+        r.turno(),
+        r.sedeId(),
+        r.sedeCodigo(),
+        r.sedeNombre(),
+        r.zonaId(),
+        p.latitud(),
+        p.longitud(),
+        p.radioM(),
+        r.titularId(),
+        r.titular());
   }
 
   /** Distancia del agente al punto de la sede, en metros, redondeada a decímetros. */

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import pe.sisol.cecom.dominio.Geo;
 import pe.sisol.cecom.dominio.ReglasGps;
 
 /**
@@ -794,6 +795,50 @@ public class OperacionRepositorio {
         .param("s", sedeId)
         .param("id", asignacionId)
         .update();
+  }
+
+  // ------------------------------------------------------------------ pines de geocerca (D91)
+
+  /** Pines adicionales vigentes de una sede (sin el punto principal). */
+  public List<Geo.Punto> pinesAdicionales(short sedeId) {
+    return jdbc.sql(
+            """
+            SELECT p.latitud, p.longitud, p.radio_m, p.nombre FROM sede_punto p
+             WHERE p.sede_id = :s AND p.activo ORDER BY p.id
+            """)
+        .param("s", sedeId)
+        .query(
+            (rs, n) ->
+                new Geo.Punto(
+                    rs.getBigDecimal("latitud").doubleValue(),
+                    rs.getBigDecimal("longitud").doubleValue(),
+                    rs.getInt("radio_m"),
+                    rs.getString("nombre")))
+        .list();
+  }
+
+  /** Pines adicionales vigentes de todas las sedes, por sede (para el tablero). */
+  public java.util.Map<Short, List<Geo.Punto>> pinesAdicionalesPorSede() {
+    java.util.Map<Short, List<Geo.Punto>> porSede = new java.util.HashMap<>();
+    jdbc.sql(
+            """
+            SELECT p.sede_id, p.latitud, p.longitud, p.radio_m, p.nombre FROM sede_punto p
+             WHERE p.activo ORDER BY p.id
+            """)
+        .query(
+            (rs, n) -> {
+              porSede
+                  .computeIfAbsent(rs.getShort("sede_id"), k -> new java.util.ArrayList<>())
+                  .add(
+                      new Geo.Punto(
+                          rs.getBigDecimal("latitud").doubleValue(),
+                          rs.getBigDecimal("longitud").doubleValue(),
+                          rs.getInt("radio_m"),
+                          rs.getString("nombre")));
+              return n;
+            })
+        .list();
+    return porSede;
   }
 
   // ------------------------------------------------------------------ envío de retén (D76)

@@ -80,6 +80,8 @@
         <li>Si tienes permiso, pulsa «Mover punto o cambiar radio…»: arrastra el marcador hasta la puerta de la sede, o pega las coordenadas copiadas de Google Maps, y ajusta el radio (40 a 300 m). Escribe el motivo y guarda.</li>
         <li>Nada se borra: cada cambio queda en el historial y en la bitácora, y puedes volver a cualquier versión anterior o al punto original.</li>
         <li>El administrador edita todas las sedes; el supervisor, solo las de su zona.</li>
+        <li>Si la sede tiene otra puerta o acceso, pulsa «Agregar pin…» y marca el lugar en el mapa (a 500 m o menos del punto principal). El agente cuenta como «en su puesto» dentro de cualquiera de los pines. Un pin que ya no sirve se elimina con un motivo.</li>
+        <li>Solo el administrador: «Nueva sede…» crea una sede marcando su punto en el mapa, y «Dar de baja esta sede…» la retira del mapa y del tablero. Una sede no se borra: conserva su historia y se puede reactivar. No se da de baja si tiene agentes programados.</li>
       </ol>
     </details>
     <div class="fila">
@@ -96,6 +98,7 @@
         <select id="map-sede"></select>
       </label>
       <button type="button" class="boton-2" id="map-todas">Ver todas</button>
+      <button type="button" class="boton-2" id="map-nueva" hidden>Nueva sede…</button>
     </div>
     <div id="map-aviso" role="alert" hidden></div>
     <div class="mapa-cuerpo">

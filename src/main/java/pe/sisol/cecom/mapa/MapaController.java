@@ -27,6 +27,19 @@ public class MapaController {
 
   public record Restauracion(Long historialId, Boolean original, String motivo, Integer version) {}
 
+  public record PinNuevo(
+      String nombre, Double latitud, Double longitud, Integer radioM, String motivo) {}
+
+  public record SedeNueva(
+      String nombre,
+      String zona,
+      String direccion,
+      Double latitud,
+      Double longitud,
+      Integer radioM) {}
+
+  public record Motivo(String motivo) {}
+
   private final ServicioGeocercas geocercas;
   private final Teselas teselas;
 
@@ -75,6 +88,56 @@ public class MapaController {
             Boolean.TRUE.equals(r.original()),
             r.motivo(),
             r.version()));
+  }
+
+  // ------------------------------------------------------------------ pines adicionales
+
+  @PostMapping("/api/v1/mapa/sedes/{id}/pines")
+  @PreAuthorize("hasAuthority('GEOCERCA_EDITAR')")
+  public Map<String, String> agregarPin(
+      @AuthenticationPrincipal UsuarioActual quien,
+      @PathVariable short id,
+      @RequestBody PinNuevo p) {
+    return Map.of(
+        "mensaje",
+        geocercas.agregarPin(
+            quien, id, p.nombre(), p.latitud(), p.longitud(), p.radioM(), p.motivo()));
+  }
+
+  @PostMapping("/api/v1/mapa/sedes/{id}/pines/{pin}/eliminar")
+  @PreAuthorize("hasAuthority('GEOCERCA_EDITAR')")
+  public Map<String, String> eliminarPin(
+      @AuthenticationPrincipal UsuarioActual quien,
+      @PathVariable short id,
+      @PathVariable long pin,
+      @RequestBody Motivo m) {
+    return Map.of("mensaje", geocercas.eliminarPin(quien, id, pin, m.motivo()));
+  }
+
+  // ------------------------------------------------------------------ alta y baja de sedes
+
+  @PostMapping("/api/v1/mapa/sedes")
+  @PreAuthorize("hasAuthority('SEDES_GESTIONAR')")
+  public Map<String, String> crearSede(
+      @AuthenticationPrincipal UsuarioActual quien, @RequestBody SedeNueva s) {
+    return Map.of(
+        "mensaje",
+        geocercas.crearSede(
+            quien, s.nombre(), s.zona(), s.direccion(), s.latitud(), s.longitud(), s.radioM()));
+  }
+
+  @PostMapping("/api/v1/mapa/sedes/{id}/baja")
+  @PreAuthorize("hasAuthority('SEDES_GESTIONAR')")
+  public Map<String, String> darDeBaja(
+      @AuthenticationPrincipal UsuarioActual quien, @PathVariable short id, @RequestBody Motivo m) {
+    return Map.of("mensaje", geocercas.darDeBaja(quien, id, m.motivo()));
+  }
+
+  @PostMapping("/api/v1/mapa/sedes/{id}/reactivar")
+  @PreAuthorize("hasAuthority('SEDES_GESTIONAR')")
+  public Map<String, String> reactivar(
+      @AuthenticationPrincipal UsuarioActual quien, @PathVariable short id, @RequestBody Motivo m) {
+    return Map.of("mensaje", geocercas.reactivar(quien, id, m.motivo()));
   }
 
   /** Un cuadrito del mapa de Lima. Lo trae el servidor; el navegador nunca sale a internet. */

@@ -26,6 +26,23 @@ public class ServicioGeocercas {
   public static final int RADIO_MIN = 40;
   public static final int RADIO_MAX = 300;
 
+  /** Un pin adicional queda a esta distancia o menos del punto principal de su sede (D91). */
+  public static final int PIN_DISTANCIA_MAX_M = 500;
+
+  /** Pines adicionales que admite una sede. */
+  public static final int PINES_MAX = 5;
+
+  /** Un pin adicional de la sede (otra puerta, otro acceso). */
+  public record PinVista(
+      long id,
+      String nombre,
+      double latitud,
+      double longitud,
+      int radioM,
+      double distanciaAlPrincipalM,
+      String creadoPor,
+      String creadoHora) {}
+
   /** Una sede en el mapa. */
   public record SedeMapa(
       short id,
@@ -41,9 +58,18 @@ public class ServicioGeocercas {
       boolean enOriginal,
       boolean verificadoEnCampo,
       int version,
-      boolean puedoEditar) {}
+      boolean puedoEditar,
+      List<PinVista> pines) {}
 
-  public record Mapa(List<SedeMapa> sedes, boolean puedoEditar, int radioMin, int radioMax) {}
+  public record Mapa(
+      List<SedeMapa> sedes,
+      boolean puedoEditar,
+      int radioMin,
+      int radioMax,
+      boolean puedoGestionarSedes,
+      List<GeocercaRepositorio.SedeDeBaja> deBaja,
+      int pinDistanciaMaxM,
+      int pinesMax) {}
 
   /** Un cambio del historial tal como se muestra. */
   public record CambioVista(
@@ -83,14 +109,49 @@ public class ServicioGeocercas {
 
   @Transactional(readOnly = true)
   public Mapa mapa(UsuarioActual quien) {
+    Map<Short, List<GeocercaRepositorio.Pin>> pines = new java.util.HashMap<>();
+    for (GeocercaRepositorio.Pin p : repo.pines(quien.zonaLimitada())) {
+      pines.computeIfAbsent(p.sedeId(), k -> new ArrayList<>()).add(p);
+    }
     List<SedeMapa> sedes = new ArrayList<>();
     for (GeocercaRepositorio.Sede s : repo.sedes(quien.zonaLimitada())) {
-      sedes.add(vista(quien, s));
+      sedes.add(vista(quien, s, pines.getOrDefault(s.id(), List.of())));
     }
-    return new Mapa(sedes, quien.puede("GEOCERCA_EDITAR"), RADIO_MIN, RADIO_MAX);
+    boolean gestiona = quien.puede("SEDES_GESTIONAR");
+    return new Mapa(
+        sedes,
+        quien.puede("GEOCERCA_EDITAR"),
+        RADIO_MIN,
+        RADIO_MAX,
+        gestiona,
+        gestiona ? repo.sedesDeBaja() : List.of(),
+        PIN_DISTANCIA_MAX_M,
+        PINES_MAX);
   }
 
-  private static SedeMapa vista(UsuarioActual quien, GeocercaRepositorio.Sede s) {
+  private static double metrosEntre(BigDecimal lat1, BigDecimal lon1, BigDecimal lat2, BigDecimal lon2) {
+    return Math.round(
+            Geo.distanciaMetros(
+                    lat1.doubleValue(), lon1.doubleValue(), lat2.doubleValue(), lon2.doubleValue())
+                * 10)
+        / 10.0;
+  }
+
+  private static SedeMapa vista(
+      UsuarioActual quien, GeocercaRepositorio.Sede s, List<GeocercaRepositorio.Pin> pines) {
+    List<PinVista> vistas = new ArrayList<>();
+    for (GeocercaRepositorio.Pin p : pines) {
+      vistas.add(
+          new PinVista(
+              p.id(),
+              p.nombre(),
+              p.latitud().doubleValue(),
+              p.longitud().doubleValue(),
+              p.radioM(),
+              metrosEntre(s.latitud(), s.longitud(), p.latitud(), p.longitud()),
+              p.creadoPor(),
+              p.creadoHora()));
+    }
     boolean enOriginal =
         s.latitud().compareTo(s.latitudOriginal()) == 0
             && s.longitud().compareTo(s.longitudOriginal()) == 0
@@ -109,7 +170,8 @@ public class ServicioGeocercas {
         enOriginal,
         s.verificadoEnCampo(),
         s.version(),
-        puedeEditar(quien, s));
+        puedeEditar(quien, s),
+        vistas);
   }
 
   /** La sede, si existe y es de la zona de quien la pide (el supervisor solo ve la suya). */
@@ -284,6 +346,16 @@ public class ServicioGeocercas {
     if (s.latitud().compareTo(lat) == 0 && s.longitud().compareTo(lon) == 0 && s.radioM() == r) {
       throw ErrorDeNegocio.invalido("No hay cambios: el punto y el radio son los que ya tiene.");
     }
+    for (GeocercaRepositorio.Pin p : repo.pinesDeSede(s.id())) {
+      if (metrosEntre(lat, lon, p.latitud(), p.longitud()) > PIN_DISTANCIA_MAX_M) {
+        throw ErrorDeNegocio.conflicto(
+            "El pin adicional «"
+                + p.nombre()
+                + "» quedaría a más de "
+                + PIN_DISTANCIA_MAX_M
+                + " m del punto principal. Elimina ese pin antes de mover el punto.");
+      }
+    }
     repo.registrar(s, lat, lon, r, tipo, quien.id(), motivo, restauraA);
     if (repo.cambiarGeocerca(s.id(), lat, lon, r, version) != 1) {
       throw ErrorDeNegocio.conflicto(
@@ -322,5 +394,219 @@ public class ServicioGeocercas {
         + " m"
         + (movido > 0 ? ", punto movido " + metros(movido) : ", mismo punto")
         + ". Quedó en el historial y en la bitácora.";
+  }
+
+  // ------------------------------------------------------------------ pines adicionales (D91)
+
+  static String nombre(String texto, int max, String queEs) {
+    String n = TextoSeguro.limpiar(texto == null ? "" : texto, max);
+    if (n.codePointCount(0, n.length()) < 2) {
+      throw ErrorDeNegocio.invalido("Escribe el nombre " + queEs + " (mínimo 2 letras).");
+    }
+    return n;
+  }
+
+  @Transactional
+  public String agregarPin(
+      UsuarioActual quien,
+      short sedeId,
+      String nombrePin,
+      Double latitud,
+      Double longitud,
+      Integer radioM,
+      String texto) {
+    String n = nombre(nombrePin, 60, "del pin, por ejemplo «Puerta de emergencia»");
+    BigDecimal lat = coordenada(latitud, "latitud");
+    BigDecimal lon = coordenada(longitud, "longitud");
+    int r = radio(radioM);
+    String m = motivo(texto);
+    if (!quien.puede("GEOCERCA_EDITAR")) {
+      throw new ErrorDeNegocio(403, "No tienes permiso para cambiar geocercas.");
+    }
+    GeocercaRepositorio.Sede s = cargar(quien, sedeId, true);
+    List<GeocercaRepositorio.Pin> actuales = repo.pinesDeSede(s.id());
+    if (actuales.size() >= PINES_MAX) {
+      throw ErrorDeNegocio.conflicto(
+          "Esta sede ya tiene " + PINES_MAX + " pines adicionales, que es el máximo.");
+    }
+    if (actuales.stream().anyMatch(p -> p.nombre().equalsIgnoreCase(n))) {
+      throw ErrorDeNegocio.conflicto("Esta sede ya tiene un pin con ese nombre.");
+    }
+    double distancia = metrosEntre(s.latitud(), s.longitud(), lat, lon);
+    if (distancia > PIN_DISTANCIA_MAX_M) {
+      throw ErrorDeNegocio.invalido(
+          "El pin queda a "
+              + metros(distancia)
+              + " del punto principal. Un pin adicional es otra puerta de la MISMA sede: debe"
+              + " quedar a "
+              + PIN_DISTANCIA_MAX_M
+              + " m o menos. Si es otro local, crea una sede nueva.");
+    }
+    long id = repo.agregarPin(s.id(), n, lat, lon, r, m, quien.id());
+    Map<String, String> d = new java.util.LinkedHashMap<>();
+    d.put("sede", s.codigo() + " · " + s.nombre());
+    d.put("pin", n);
+    d.put("numero", String.valueOf(id));
+    d.put("punto", punto(lat, lon));
+    d.put("radio", r + " m");
+    d.put("a_del_principal", metros(distancia));
+    d.put("motivo", m);
+    bitacora.deUsuario(quien, s.id(), "GEOCERCA_PIN_AGREGADO", d);
+    return "Pin «"
+        + n
+        + "» agregado a "
+        + s.codigo()
+        + " · "
+        + s.nombre()
+        + ": radio "
+        + r
+        + " m, a "
+        + metros(distancia)
+        + " del punto principal. Quedó en la bitácora.";
+  }
+
+  @Transactional
+  public String eliminarPin(UsuarioActual quien, short sedeId, long pinId, String texto) {
+    String m = motivo(texto);
+    if (!quien.puede("GEOCERCA_EDITAR")) {
+      throw new ErrorDeNegocio(403, "No tienes permiso para cambiar geocercas.");
+    }
+    GeocercaRepositorio.Sede s = cargar(quien, sedeId, true);
+    GeocercaRepositorio.Pin p =
+        repo.pinesDeSede(s.id()).stream()
+            .filter(x -> x.id() == pinId)
+            .findFirst()
+            .orElseThrow(
+                () -> ErrorDeNegocio.noExiste("Ese pin no existe en esta sede o ya fue eliminado."));
+    if (repo.eliminarPin(p.id(), s.id(), quien.id(), m) != 1) {
+      throw ErrorDeNegocio.conflicto("Otra persona eliminó ese pin un instante antes.");
+    }
+    Map<String, String> d = new java.util.LinkedHashMap<>();
+    d.put("sede", s.codigo() + " · " + s.nombre());
+    d.put("pin", p.nombre());
+    d.put("numero", String.valueOf(p.id()));
+    d.put("punto", punto(p.latitud(), p.longitud()));
+    d.put("radio", p.radioM() + " m");
+    d.put("motivo", m);
+    bitacora.deUsuario(quien, s.id(), "GEOCERCA_PIN_ELIMINADO", d);
+    return "Pin «"
+        + p.nombre()
+        + "» eliminado de "
+        + s.codigo()
+        + " · "
+        + s.nombre()
+        + ". Quedó en la bitácora.";
+  }
+
+  // ------------------------------------------------------------------ alta y baja de sedes (D90)
+
+  private static void exigirGestion(UsuarioActual quien) {
+    if (!quien.puede("SEDES_GESTIONAR")) {
+      throw new ErrorDeNegocio(403, "Solo el administrador crea sedes o las da de baja.");
+    }
+  }
+
+  @Transactional
+  public String crearSede(
+      UsuarioActual quien,
+      String nombreSede,
+      String zona,
+      String direccion,
+      Double latitud,
+      Double longitud,
+      Integer radioM) {
+    exigirGestion(quien);
+    String n = nombre(nombreSede, 80, "de la sede").toUpperCase(java.util.Locale.ROOT);
+    short zonaId =
+        repo.zonaId(zona == null ? "" : zona)
+            .orElseThrow(
+                () -> ErrorDeNegocio.invalido("Elige la zona: Norte, Sur, Este o Centro."));
+    String dir = TextoSeguro.limpiar(direccion == null ? "" : direccion, 200);
+    BigDecimal lat = coordenada(latitud, "latitud");
+    BigDecimal lon = coordenada(longitud, "longitud");
+    int r = radio(radioM);
+    if (!Geo.dentroDeLima(lat.doubleValue(), lon.doubleValue())) {
+      throw ErrorDeNegocio.invalido(
+          "El punto debe quedar en Lima Metropolitana. Pulsa en el mapa donde está la sede.");
+    }
+    if (repo.nombreEnUso(n)) {
+      throw ErrorDeNegocio.conflicto("Ya existe una sede vigente con ese nombre.");
+    }
+    String codigo = repo.siguienteCodigo();
+    short id = repo.crearSede(codigo, n, zonaId, dir.isEmpty() ? null : dir, lat, lon, r, quien.id());
+    Map<String, String> d = new java.util.LinkedHashMap<>();
+    d.put("sede", codigo + " · " + n);
+    d.put("zona", zona);
+    d.put("punto", punto(lat, lon));
+    d.put("radio", r + " m");
+    if (!dir.isEmpty()) {
+      d.put("direccion", dir);
+    }
+    bitacora.deUsuario(quien, id, "SEDE_CREADA", d);
+    return "Sede "
+        + codigo
+        + " · "
+        + n
+        + " creada con una geocerca de "
+        + r
+        + " m. Sus agentes por turno se definen en la programación.";
+  }
+
+  @Transactional
+  public String darDeBaja(UsuarioActual quien, short sedeId, String texto) {
+    exigirGestion(quien);
+    String m = motivo(texto);
+    GeocercaRepositorio.Sede s =
+        repo.sedeCualquiera(sedeId)
+            .orElseThrow(() -> ErrorDeNegocio.noExiste("Esa sede no existe."));
+    if (!repo.estaActiva(s.id())) {
+      throw ErrorDeNegocio.conflicto("Esa sede ya está dada de baja.");
+    }
+    if (repo.tienePuestosVigentes(s.id())) {
+      throw ErrorDeNegocio.conflicto(
+          "No se puede dar de baja "
+              + s.codigo()
+              + " · "
+              + s.nombre()
+              + ": tiene agentes programados en el turno actual o en turnos futuros. Primero"
+              + " reprográmalos.");
+    }
+    if (repo.darDeBaja(s.id(), quien.id(), m) != 1) {
+      throw ErrorDeNegocio.conflicto("Otra persona cambió esta sede un instante antes.");
+    }
+    Map<String, String> d = new java.util.LinkedHashMap<>();
+    d.put("sede", s.codigo() + " · " + s.nombre());
+    d.put("motivo", m);
+    bitacora.deUsuario(quien, s.id(), "SEDE_BAJA", d);
+    return "Sede "
+        + s.codigo()
+        + " · "
+        + s.nombre()
+        + " dada de baja. Ya no aparece en el mapa ni en el tablero; su historia se conserva y se"
+        + " puede reactivar.";
+  }
+
+  @Transactional
+  public String reactivar(UsuarioActual quien, short sedeId, String texto) {
+    exigirGestion(quien);
+    String m = motivo(texto);
+    GeocercaRepositorio.Sede s =
+        repo.sedeCualquiera(sedeId)
+            .orElseThrow(() -> ErrorDeNegocio.noExiste("Esa sede no existe."));
+    if (repo.estaActiva(s.id())) {
+      throw ErrorDeNegocio.conflicto("Esa sede no está dada de baja.");
+    }
+    if (repo.nombreEnUso(s.nombre())) {
+      throw ErrorDeNegocio.conflicto(
+          "Ya hay otra sede vigente con el nombre " + s.nombre() + ": no se pueden tener dos.");
+    }
+    if (repo.reactivar(s.id()) != 1) {
+      throw ErrorDeNegocio.conflicto("Otra persona cambió esta sede un instante antes.");
+    }
+    Map<String, String> d = new java.util.LinkedHashMap<>();
+    d.put("sede", s.codigo() + " · " + s.nombre());
+    d.put("motivo", m);
+    bitacora.deUsuario(quien, s.id(), "SEDE_REACTIVADA", d);
+    return "Sede " + s.codigo() + " · " + s.nombre() + " reactivada.";
   }
 }

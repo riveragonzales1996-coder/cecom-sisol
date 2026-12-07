@@ -30,7 +30,12 @@ class ArranqueSeguroIT extends ConBaseDeDatos {
   @Test
   @DisplayName("Flyway aplicó todo y cargó las 32 sedes de prueba")
   void migraciones() {
-    assertThat(jdbc.sql("SELECT count(*) FROM sede").query(Long.class).single()).isEqualTo(32L);
+    // Las sedes de la carga de prueba no tienen autor (otras pruebas pueden crear sedes nuevas).
+    assertThat(
+            jdbc.sql("SELECT count(*) FROM sede WHERE creado_por IS NULL")
+                .query(Long.class)
+                .single())
+        .isEqualTo(32L);
     assertThat(jdbc.sql("SELECT bitacora_verificar_cadena()").query(Long.class).optional())
         .isEmpty();
   }

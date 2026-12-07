@@ -42,6 +42,22 @@ public class GeocercaRepositorio {
       String motivo,
       Long restauraA) {}
 
+  /** Un pin adicional de geocerca de una sede (otra puerta, otro acceso). */
+  public record Pin(
+      long id,
+      short sedeId,
+      String nombre,
+      BigDecimal latitud,
+      BigDecimal longitud,
+      int radioM,
+      String creadoPor,
+      String creadoHora) {}
+
+  /** Una sede dada de baja (no se borra: conserva su historia y se puede reactivar). */
+  public record SedeDeBaja(
+      short id, String codigo, String nombre, String zona, String bajaHora, String bajaPor,
+      String bajaMotivo) {}
+
   private static final String CAMPOS_SEDE =
       """
       SELECT s.id, s.codigo, s.nombre, s.zona_id, z.codigo AS zona, s.latitud, s.longitud,
@@ -89,6 +105,209 @@ public class GeocercaRepositorio {
         .param("id", id)
         .query(GeocercaRepositorio::leerSede)
         .optional();
+  }
+
+  /** La sede aunque esté de baja, bloqueada (para darla de baja o reactivarla). */
+  public Optional<Sede> sedeCualquiera(short id) {
+    return jdbc.sql(CAMPOS_SEDE + " WHERE s.id = :id FOR UPDATE OF s")
+        .param("id", id)
+        .query(GeocercaRepositorio::leerSede)
+        .optional();
+  }
+
+  public boolean estaActiva(short id) {
+    return jdbc.sql("SELECT activa FROM sede WHERE id = :id")
+        .param("id", id)
+        .query(Boolean.class)
+        .optional()
+        .orElse(false);
+  }
+
+  // ------------------------------------------------------------------ alta y baja de sedes
+
+  public Optional<Short> zonaId(String codigo) {
+    return jdbc.sql("SELECT id FROM zona WHERE codigo = :c")
+        .param("c", codigo)
+        .query(Short.class)
+        .optional();
+  }
+
+  public boolean nombreEnUso(String nombre) {
+    return jdbc.sql("SELECT EXISTS (SELECT 1 FROM sede WHERE activa AND upper(nombre) = upper(:n))")
+        .param("n", nombre)
+        .query(Boolean.class)
+        .single();
+  }
+
+  /** Código que sigue al mayor existente: S33, S34… (hasta S999). */
+  public String siguienteCodigo() {
+    int n =
+        jdbc.sql("SELECT coalesce(max(CAST(substr(codigo, 2) AS integer)), 0) + 1 FROM sede")
+            .query(Integer.class)
+            .single();
+    return String.format(java.util.Locale.ROOT, "S%02d", n);
+  }
+
+  public short crearSede(
+      String codigo,
+      String nombre,
+      short zonaId,
+      String direccion,
+      BigDecimal latitud,
+      BigDecimal longitud,
+      int radio,
+      long usuarioId) {
+    return jdbc.sql(
+            """
+            INSERT INTO sede (codigo, nombre, zona_id, direccion, latitud, longitud, radio_m,
+                   latitud_original, longitud_original, radio_original, creado_por)
+            VALUES (:c, :n, :z, :d, :la, :lo, :r, :la, :lo, :r, :u) RETURNING id
+            """)
+        .param("c", codigo)
+        .param("n", nombre)
+        .param("z", zonaId)
+        .param("d", direccion, Types.VARCHAR)
+        .param("la", latitud)
+        .param("lo", longitud)
+        .param("r", radio)
+        .param("u", usuarioId)
+        .query(Short.class)
+        .single();
+  }
+
+  /** ¿Tiene agentes programados en el turno actual o en turnos futuros? */
+  public boolean tienePuestosVigentes(short sedeId) {
+    return jdbc.sql(
+            """
+            SELECT EXISTS (SELECT 1 FROM asignacion a
+                            WHERE (a.sede_id = :s OR a.sede_despacho_id = :s)
+                              AND a.estado <> 'CANCELADA' AND a.fin > now())
+            """)
+        .param("s", sedeId)
+        .query(Boolean.class)
+        .single();
+  }
+
+  public int darDeBaja(short sedeId, long usuarioId, String motivo) {
+    return jdbc.sql(
+            """
+            UPDATE sede SET activa = false, baja_por = :u, baja_motivo = :m, version = version + 1
+             WHERE id = :id AND activa
+            """)
+        .param("u", usuarioId)
+        .param("m", motivo)
+        .param("id", sedeId)
+        .update();
+  }
+
+  public int reactivar(short sedeId) {
+    return jdbc.sql(
+            """
+            UPDATE sede SET activa = true, baja_por = NULL, baja_en = NULL, baja_motivo = NULL,
+                   version = version + 1
+             WHERE id = :id AND NOT activa
+            """)
+        .param("id", sedeId)
+        .update();
+  }
+
+  /** Sedes dadas de baja, la más reciente primero. */
+  public List<SedeDeBaja> sedesDeBaja() {
+    return jdbc.sql(
+            """
+            SELECT s.id, s.codigo, s.nombre, z.codigo AS zona,
+                   to_char(s.baja_en AT TIME ZONE 'America/Lima', 'DD/MM/YYYY HH24:MI') AS hora,
+                   u.usuario, s.baja_motivo
+              FROM sede s JOIN zona z ON z.id = s.zona_id LEFT JOIN usuario u ON u.id = s.baja_por
+             WHERE NOT s.activa ORDER BY s.baja_en DESC
+            """)
+        .query(
+            (rs, n) ->
+                new SedeDeBaja(
+                    rs.getShort("id"),
+                    rs.getString("codigo"),
+                    rs.getString("nombre"),
+                    rs.getString("zona"),
+                    rs.getString("hora"),
+                    rs.getString("usuario"),
+                    rs.getString("baja_motivo")))
+        .list();
+  }
+
+  // ------------------------------------------------------------------ pines adicionales
+
+  private static final String CAMPOS_PIN =
+      """
+      SELECT p.id, p.sede_id, p.nombre, p.latitud, p.longitud, p.radio_m, u.usuario,
+             to_char(p.creado_en AT TIME ZONE 'America/Lima', 'DD/MM/YYYY HH24:MI') AS hora
+        FROM sede_punto p JOIN usuario u ON u.id = p.creado_por
+      """;
+
+  private static Pin leerPin(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
+    return new Pin(
+        rs.getLong("id"),
+        rs.getShort("sede_id"),
+        rs.getString("nombre"),
+        rs.getBigDecimal("latitud"),
+        rs.getBigDecimal("longitud"),
+        rs.getInt("radio_m"),
+        rs.getString("usuario"),
+        rs.getString("hora"));
+  }
+
+  /** Pines adicionales vigentes (de una zona, si zona no es null), por sede y orden de creación. */
+  public List<Pin> pines(Short zona) {
+    return jdbc.sql(
+            CAMPOS_PIN
+                + " JOIN sede s ON s.id = p.sede_id WHERE p.activo AND s.activa AND (CAST(:z AS"
+                + " smallint) IS NULL OR s.zona_id = CAST(:z AS smallint)) ORDER BY p.sede_id, p.id")
+        .param("z", zona, Types.SMALLINT)
+        .query(GeocercaRepositorio::leerPin)
+        .list();
+  }
+
+  public List<Pin> pinesDeSede(short sedeId) {
+    return jdbc.sql(CAMPOS_PIN + " WHERE p.activo AND p.sede_id = :s ORDER BY p.id")
+        .param("s", sedeId)
+        .query(GeocercaRepositorio::leerPin)
+        .list();
+  }
+
+  public long agregarPin(
+      short sedeId,
+      String nombre,
+      BigDecimal latitud,
+      BigDecimal longitud,
+      int radio,
+      String motivo,
+      long usuarioId) {
+    return jdbc.sql(
+            """
+            INSERT INTO sede_punto (sede_id, nombre, latitud, longitud, radio_m, motivo, creado_por)
+            VALUES (:s, :n, :la, :lo, :r, :m, :u) RETURNING id
+            """)
+        .param("s", sedeId)
+        .param("n", nombre)
+        .param("la", latitud)
+        .param("lo", longitud)
+        .param("r", radio)
+        .param("m", motivo)
+        .param("u", usuarioId)
+        .query(Long.class)
+        .single();
+  }
+
+  public int eliminarPin(long pinId, short sedeId, long usuarioId, String motivo) {
+    return jdbc.sql(
+            """
+            UPDATE sede_punto SET activo = false, baja_por = :u, baja_motivo = :m
+             WHERE id = :id AND sede_id = :s AND activo
+            """)
+        .param("u", usuarioId)
+        .param("m", motivo)
+        .param("id", pinId)
+        .param("s", sedeId)
+        .update();
   }
 
   /** La sede bloqueada hasta el fin de la operación: dos personas no la cambian a la vez. */

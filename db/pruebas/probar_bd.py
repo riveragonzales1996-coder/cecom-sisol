@@ -82,7 +82,7 @@ PRUEBAS = [
   ("catalogo: dotación 70 diurno / 70 nocturno", "cecom_app",
    "SELECT sum(dot_diurno_con_arma+dot_diurno_sin_arma)||'/'||sum(dot_nocturno_con_arma+dot_nocturno_sin_arma) FROM sede", ("valor", "70/70")),
   # --- Matriz de permisos ---
-  ("matriz: ADMIN tiene los 29 permisos", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=1", ("valor", "29")),
+  ("matriz: ADMIN tiene los 30 permisos", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=1", ("valor", "30")),
   ("matriz: PANTALLA solo TV_VER", "cecom_app",
    "SELECT string_agg(p.codigo, ',') FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=4", ("valor", "TV_VER")),
   ("matriz: PANTALLA sin DATOS_PERSONALES_VER ni EXPORTAR", "cecom_app",
@@ -649,6 +649,95 @@ PRUEBAS += [
   ("geocerca: el historial no se modifica", "cecom_app",
    "UPDATE sede_geocerca_historial SET motivo='Otro motivo cualquiera'", ("error", "permission denied")),
   ("geocerca: ni el dueño borra el historial", "cecom_owner", "DELETE FROM sede_geocerca_historial", ("error", "SOLO_AGREGAR")),
+]
+
+# --- Sedes nuevas y bajas, y pines adicionales de geocerca (F1.4 segunda parte, V9) ---
+def sede_nueva(codigo, nombre, quien, lat="-12.0700", lon="-77.0400", orig_lat=None, zona=4):
+    return (f"INSERT INTO sede (codigo,nombre,zona_id,latitud,longitud,radio_m,latitud_original,longitud_original,radio_original,creado_por) "
+            f"VALUES ('{codigo}','{nombre}',{zona},{lat},{lon},80,{orig_lat or lat},{lon},80,{quien})")
+def pin(c, dlat, nombre, quien, radio=80, motivo="'Segunda puerta de la sede'"):
+    return (f"INSERT INTO sede_punto (sede_id,nombre,latitud,longitud,radio_m,motivo,creado_por) "
+            f"SELECT id,'{nombre}',latitud+({dlat}),longitud,{radio},{motivo},{quien} FROM sede WHERE codigo='{c}'")
+def baja(c, quien, motivo="'El local se cerró definitivamente'"):
+    return f"UPDATE sede SET activa=false, baja_por={quien}, baja_motivo={motivo} WHERE codigo='{c}'"
+PIN16 = "(SELECT id FROM sede_punto WHERE nombre='Puerta 2' AND sede_id=(SELECT id FROM sede WHERE codigo='S16'))"
+
+PRUEBAS += [
+  ("matriz: solo el ADMIN crea y da de baja sedes", "cecom_app",
+   "SELECT string_agg(r.codigo, ',') FROM rol_permiso rp JOIN rol r ON r.id=rp.rol_id JOIN permiso p ON p.id=rp.permiso_id "
+   "WHERE p.codigo='SEDES_GESTIONAR'", ("valor", "ADMIN")),
+  ("distancia: 0,001 grados de latitud son unos 111 m (igual que el servidor)", "cecom_app",
+   "SELECT round(distancia_m(-12, -77, -12.001, -77))::text || '/' || round(distancia_m(-12.05, -77.03, -12.05, -77.03))::text",
+   ("valor", "111/0")),
+  ("sede nueva: la crea el administrador", "cecom_app", sede_nueva('S33', 'SEDE NUEVA DE PRUEBA', U), ("ok", None)),
+  ("sede nueva: la hora de creación la pone la base", "cecom_app",
+   "SELECT (creado_en > now() - interval '1 minute' AND activa)::text FROM sede WHERE codigo='S33'", ("valor", "true")),
+  ("sede nueva: el operador no la crea", "cecom_app", sede_nueva('S34', 'SEDE DEL OPERADOR', usr('op.prueba')), ("error", "SEDE_SIN_PERMISO")),
+  ("sede nueva: el supervisor no la crea", "cecom_app", sede_nueva('S34', 'SEDE DEL SUPERVISOR', usr('sup.norte'), zona=1), ("error", "SEDE_SIN_PERMISO")),
+  ("sede nueva: fuera de Lima rechazada", "cecom_app", sede_nueva('S34', 'SEDE EN ICA', U, lat="-14.0700", lon="-75.7300"), ("error", "sede_en_lima")),
+  ("sede nueva: mismo nombre que otra vigente rechazado", "cecom_app", sede_nueva('S34', 'sede nueva de prueba', U), ("error", "duplicate key")),
+  ("sede nueva: el punto original es su primer punto", "cecom_app",
+   sede_nueva('S34', 'SEDE CON ORIGINAL FALSO', U, orig_lat="-12.0800"), ("error", "SEDE_INVALIDA")),
+  ("sede: quién la creó no se cambia", "cecom_app",
+   f"UPDATE sede SET creado_por={usr('op.prueba')} WHERE codigo='S33'", ("error", "SEDE_INVALIDA")),
+  ("baja de sede: (preparación) un agente programado en la sede nueva hasta mañana", "cecom_app",
+   f"INSERT INTO asignacion (agente_id,tipo,sede_id,zona_id,fecha_operativa,turno,inicio,fin) "
+   f"SELECT {AG2},'TITULAR',id,zona_id,'2030-01-01','DIURNO',now(),now() + interval '1 day' FROM sede WHERE codigo='S33'", ("ok", None)),
+  ("baja de sede: con agentes programados rechazada", "cecom_app", baja('S33', U), ("error", "SEDE_CON_PUESTOS")),
+  ("baja de sede: (preparación) se cancela esa programación", "cecom_app",
+   f"UPDATE asignacion SET estado='CANCELADA' WHERE fecha_operativa='2030-01-01' AND agente_id={AG2}", ("ok", None)),
+  ("baja de sede: el operador no la da de baja", "cecom_app", baja('S33', usr('op.prueba')), ("error", "SEDE_SIN_PERMISO")),
+  ("baja de sede: sin motivo rechazada", "cecom_app", baja('S33', U, motivo="NULL"), ("error", "sede_baja_coherente")),
+  ("baja de sede: el administrador la da de baja con motivo", "cecom_app", baja('S33', U), ("ok", None)),
+  ("baja de sede: la hora la pone la base y la sede no se borra", "cecom_app",
+   "SELECT (NOT activa AND baja_en > now() - interval '1 minute')::text FROM sede WHERE codigo='S33'", ("valor", "true")),
+  ("baja de sede: la app no puede borrar una sede", "cecom_app", "DELETE FROM sede WHERE codigo='S33'", ("error", "permission denied")),
+  ("baja de sede: no se programan agentes en una sede de baja", "cecom_app",
+   f"INSERT INTO asignacion (agente_id,tipo,sede_id,zona_id,fecha_operativa,turno,inicio,fin) "
+   f"SELECT {AG2},'TITULAR',id,zona_id,'2030-01-02','DIURNO',now(),now() + interval '1 day' FROM sede WHERE codigo='S33'", ("error", "SEDE_DE_BAJA")),
+  ("baja de sede: una sede de baja no se modifica", "cecom_app",
+   "UPDATE sede SET baja_motivo='Otro motivo escrito después' WHERE codigo='S33'", ("error", "SEDE_DE_BAJA")),
+  ("baja de sede: no se le agregan pines", "cecom_app", pin('S33', '0.0005', 'Puerta 2', U), ("error", "SEDE_DE_BAJA")),
+  ("baja de sede: su nombre queda libre para otra sede vigente", "cecom_app", sede_nueva('S34', 'SEDE NUEVA DE PRUEBA', U), ("ok", None)),
+  ("baja de sede: no se reactiva si su nombre ya lo usa otra", "cecom_app",
+   "UPDATE sede SET activa=true, baja_por=NULL, baja_en=NULL, baja_motivo=NULL WHERE codigo='S33'", ("error", "duplicate key")),
+  ("baja de sede: se reactiva (tras dar de baja a la otra)", "cecom_app",
+   baja('S34', U, motivo="'Sede creada solo para la prueba'") + "; "
+   "UPDATE sede SET activa=true, baja_por=NULL, baja_en=NULL, baja_motivo=NULL WHERE codigo='S33'", ("ok", None)),
+  ("pin: el administrador agrega un pin a 100 m del punto principal", "cecom_app", pin('S16', '0.0009', 'Puerta 2', U, radio=120), ("ok", None)),
+  ("pin: la hora la pone la base", "cecom_app",
+   f"SELECT (creado_en > now() - interval '1 minute' AND activo)::text FROM sede_punto WHERE id={PIN16}", ("valor", "true")),
+  ("pin: el supervisor de la zona agrega uno en su sede", "cecom_app", pin('S05', '0.0005', 'Emergencia', usr('sup.norte')), ("ok", None)),
+  ("pin: el supervisor NO agrega pines en sedes de otra zona", "cecom_app", pin('S16', '0.0005', 'Puerta 3', usr('sup.norte')), ("error", "GEOCERCA_SIN_PERMISO")),
+  ("pin: el operador NO agrega pines", "cecom_app", pin('S16', '0.0005', 'Puerta 3', usr('op.prueba')), ("error", "GEOCERCA_SIN_PERMISO")),
+  ("pin: a 1 km del punto principal rechazado", "cecom_app", pin('S16', '0.0100', 'Puerta lejana', U), ("error", "PIN_LEJOS")),
+  ("pin: sin motivo rechazado", "cecom_app", pin('S16', '0.0005', 'Puerta 3', U, motivo="NULL"), ("error", "motivo")),
+  ("pin: motivo de menos de 10 letras rechazado", "cecom_app", pin('S16', '0.0005', 'Puerta 3', U, motivo="'corto'"), ("error", "sede_punto_motivo_check")),
+  ("pin: radio 301 m rechazado", "cecom_app", pin('S16', '0.0005', 'Puerta 3', U, radio=301), ("error", "radio_m")),
+  ("pin: mismo nombre en la misma sede rechazado", "cecom_app", pin('S16', '0.0004', 'puerta 2', U), ("error", "duplicate key")),
+  ("pin: una sede admite 5 pines adicionales", "cecom_app",
+   "; ".join(pin('S16', f'0.000{n}', f'Puerta {n + 1}', U) for n in (2, 3, 4, 5)), ("ok", None)),
+  ("pin: el sexto rechazado", "cecom_app", pin('S16', '0.0006', 'Puerta 7', U), ("error", "PIN_TOPE")),
+  ("pin: no se edita (mover) un pin", "cecom_app", f"UPDATE sede_punto SET latitud=latitud+0.0001 WHERE id={PIN16}", ("error", "PIN_INMUTABLE")),
+  ("pin: no se le cambia el radio", "cecom_app", f"UPDATE sede_punto SET radio_m=300 WHERE id={PIN16}", ("error", "PIN_INMUTABLE")),
+  ("pin: mover el punto principal lejos de sus pines rechazado", "cecom_app",
+   hist('S16', 'latitud+0.02', 'longitud', 80, U) + "; UPDATE sede SET latitud=latitud+0.02, version=version+1 WHERE codigo='S16'",
+   ("error", "PIN_LEJOS")),
+  ("pin: eliminar sin motivo rechazado", "cecom_app",
+   f"UPDATE sede_punto SET activo=false, baja_por={U} WHERE id={PIN16}", ("error", "sede_punto_baja_coherente")),
+  ("pin: el operador no lo elimina", "cecom_app",
+   f"UPDATE sede_punto SET activo=false, baja_por={usr('op.prueba')}, baja_motivo='Intento del operador' WHERE id={PIN16}",
+   ("error", "GEOCERCA_SIN_PERMISO")),
+  ("pin: el administrador lo elimina con motivo", "cecom_app",
+   f"UPDATE sede_punto SET activo=false, baja_por={U}, baja_motivo='Esa puerta se clausuró' WHERE id={PIN16}", ("ok", None)),
+  ("pin: eliminado no es borrado (queda con quién, cuándo y por qué)", "cecom_app",
+   "SELECT count(*) FROM sede_punto WHERE nombre='Puerta 2' AND NOT activo AND baja_en > now() - interval '1 minute'", ("valor", "1")),
+  ("pin: no se elimina dos veces", "cecom_app",
+   "UPDATE sede_punto SET baja_motivo='Otro motivo posterior' WHERE nombre='Puerta 2' AND NOT activo", ("error", "PIN_ELIMINADO")),
+  ("pin: tras eliminar uno, cabe otro con el mismo nombre", "cecom_app", pin('S16', '0.0007', 'Puerta 2', U), ("ok", None)),
+  ("pin: la app no puede borrar pines", "cecom_app", "DELETE FROM sede_punto", ("error", "permission denied")),
+  ("pin: ni el dueño los borra", "cecom_owner", "DELETE FROM sede_punto", ("error", "SOLO_AGREGAR")),
+  ("respaldo: puede leer los pines", "cecom_backup", "SELECT count(*) > 0 FROM sede_punto", ("valor", "t")),
 ]
 
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---
