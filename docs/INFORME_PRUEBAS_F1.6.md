@@ -174,5 +174,3 @@ Qué debe validar una persona responsable: que la regla «el operador pide y el 
 | S30 | MANCHAY I | S. Manchay I |
 | S31 | MANCHAY II | S. Manchay II |
 | S32 | SECT BARRIOS ALTOS | S. SECT B. Altos |
-| S33 | SEDE NUEVA DE PRUEBA | S. S. N. Prueba |
-| S34 | SEDE NUEVA DE PRUEBA | S. S. N. Prueba |
