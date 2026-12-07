@@ -13,7 +13,7 @@
 ### Datos de prueba
 - Los agentes ficticios quedan con su sede y turno habituales; los retenes ficticios, como descanseros.
 ### Pruebas
-- BD: 261 → 314. Java: 62 unitarias y 48 de integración (5 nuevas en `PersonalIT`).
+- BD: 261 → 314. Java: 62 unitarias y 48 de integración (5 nuevas en `PersonalIT`). Probada en la PC del usuario (ver `docs/INFORME_PRUEBAS_F1.5.md`).
 
 ## [0.4.1-F1.4] · 2026-12-07 (fase F1.4, segunda parte: sedes y pines)
 ### Nuevo
