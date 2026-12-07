@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## [0.6.0-F1.6b] · 2026-12-07 (fase F1.6, segunda parte: cobertura de puestos sin asignar)
+### Nuevo
+- **Pedir cobertura** (Sedes y relevos → abrir una sede a la que le falta asignar un puesto): el operador elige al agente y escribe el motivo. El agente **no** queda en el puesto hasta que lo autorice el supervisor de la zona o el administrador.
+- **Autorizar o rechazar** desde la misma sede o desde la pestaña Solicitudes (sección «Cobertura de puestos sin asignar»). Quien pidió puede retirar su pedido.
+- Puede cubrir quien no tiene turno ese día, también en su día de descanso o feriado libre (ese día pasa a ser trabajado). No puede quien está de permiso, descanso médico o vacaciones, ni quien trabaja el turno pegado.
+- **Tareo:** el día de una cobertura autorizada sale marcado «cob.» y hay una columna «Cob.» en los totales.
+### Corregido
+- Tareo: al elegir un mes fuera de rango, el contador de personas quedaba con el número anterior.
+### Base de datos
+- V14: tabla `cobertura` con sus candados (quién pide, quién decide, zona del supervisor, una solicitud resuelta no se cambia, no se borra); permisos `COBERTURA_SOLICITAR` y `COBERTURA_AUTORIZAR`.
+### Pruebas
+- BD: 365 → 394. Java: prueba nueva `CoberturaIT` con el flujo completo.
+
 ## [0.6.0-F1.6a] · 2026-12-07 (fase F1.6, primera parte: tareo de asistencia)
 ### Nuevo
 - **Pestaña Tareo:** la asistencia del mes, una fila por persona y una columna por día. En cada día trabajado: hora de ingreso (la del relevo validado), hora de salida (cuando llegó su relevo) y sede. Faltas automáticas, días libres, feriados trabajados, dobles turnos y totales del mes.

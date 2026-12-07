@@ -9,8 +9,10 @@ import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.sql.Types;
+import java.time.Clock;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,11 +26,12 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import pe.sisol.cecom.operacion.ServicioUbicacion;
 
 /**
  * Fase F1.6 (segunda parte): cubrir un puesto sin asignar, con el sistema completo y un PostgreSQL
- * REAL. El operador pide, el supervisor de la zona (o el administrador) autoriza, y el día entra
- * al tareo del agente (D113).
+ * REAL. El operador pide, el supervisor de la zona (o el administrador) autoriza, y el día entra al
+ * tareo del agente (D113).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -42,6 +45,8 @@ class CoberturaIT extends ConBaseDeDatos {
   @Autowired MockMvc mvc;
   @Autowired JdbcClient jdbc;
   @Autowired PasswordEncoder codificador;
+  @Autowired ServicioUbicacion ubicacion;
+  @Autowired Clock reloj;
 
   String ultimoUsuario;
 
@@ -148,8 +153,7 @@ class CoberturaIT extends ConBaseDeDatos {
   }
 
   String estadoDe(long agente) {
-    return jdbc.sql(
-            "SELECT estado FROM cobertura WHERE agente_id = :a ORDER BY id DESC LIMIT 1")
+    return jdbc.sql("SELECT estado FROM cobertura WHERE agente_id = :a ORDER BY id DESC LIMIT 1")
         .param("a", agente)
         .query(String.class)
         .single();
@@ -298,12 +302,17 @@ class CoberturaIT extends ConBaseDeDatos {
         .containsExactly(0);
     assertThat(t.<List<Integer>>json("$.sedes[?(@.id == " + sede + ")].total")).containsExactly(1);
 
-    // Llega al puesto (aquí, con una excepción con motivo) y el día entra a su tareo.
-    r =
-        enviar(
-            operador,
-            "/api/v1/relevos/" + relevo + "/excepcion",
-            "{\"motivo\":\"Prueba: llegó al puesto y el celular no reporta\"}");
+    // Llega al puesto: su celular reporta desde la puerta de la sede y el operador valida.
+    ubicacion.registrar(
+        UUID.randomUUID(),
+        enDescanso,
+        -11.9300,
+        -77.0500,
+        8,
+        80,
+        reloj.instant().minusSeconds(5),
+        "SIMULADOR");
+    r = enviar(operador, "/api/v1/relevos/" + relevo + "/validar", "{}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     Respuesta tareo = leer(admin, "/api/v1/tareo?mes=" + fecha.substring(0, 7));
     assertThat(tareo.estado()).as(tareo.cuerpo()).isEqualTo(200);

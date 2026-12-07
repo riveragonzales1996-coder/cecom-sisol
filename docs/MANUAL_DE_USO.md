@@ -228,6 +228,20 @@ En **Sedes y relevos**, arriba, el recuadro «Servicios del turno» resume el tu
 
 Una sede con un puesto sin asignar lo dice en su tarjeta y no figura «Cubierta». Si pide agentes y no tiene a nadie programado, figura «Sin asignar».
 
+### 7.2.5 Cubrir un puesto sin asignar (con autorización)
+
+Cuando a una sede le falta asignar un puesto en el turno en curso:
+
+1. **El operador** abre la sede en **Sedes y relevos** y pulsa **Pedir cobertura…**. Elige al agente (la lista dice si es descansero o titular, su zona y si está «sin turno ese día», «en su día de descanso» o «en su feriado libre») y escribe el motivo (mínimo 10 letras).
+2. El pedido queda **por autorizar**. El agente todavía **no** está en el puesto.
+3. **El supervisor de la zona o el administrador** lo ve en la misma sede y en la pestaña **Solicitudes** («Cobertura de puestos sin asignar») y pulsa **Autorizar** o **Rechazar** (motivo opcional).
+4. Al autorizar, el agente queda programado en ese puesto y aparece como pendiente hasta que llegue; su relevo se valida como cualquier otro. Si estaba en su día de descanso, ese día pasa a ser trabajado.
+5. En el **Tareo**, ese día sale marcado **cob.** y cuenta en la columna «Cob.».
+
+Reglas: no puede cubrir quien ya tiene turno ese día, quien trabaja el turno pegado (para que nadie haga 24 horas seguidas), ni quien está de permiso, descanso médico o vacaciones. El supervisor autoriza pero no pide. Quien pidió puede **Retirar** el pedido mientras siga pendiente. Si el puesto deja de faltar o el turno termina, el pedido queda sin efecto. Todo queda en la bitácora: quién pidió y quién autorizó.
+
+El **retén** se sigue enviando como siempre, sin este pedido. El administrador también puede asignar el puesto directamente en Programación → Descanseros.
+
 ## 7.3 Tareo de asistencia
 
 La pestaña **Tareo** muestra la asistencia del mes: una fila por persona y una columna por cada día. Nadie la llena a mano: el sistema la arma con la programación y con la hora real de cada relevo validado.
@@ -235,7 +249,7 @@ La pestaña **Tareo** muestra la asistencia del mes: una fila por persona y una 
 - **Día trabajado:** arriba la hora de ingreso, en medio la hora de salida y abajo la sede. La salida es la hora en que llegó su relevo; si nadie lo relevó, es el fin de su turno y lleva un asterisco (*).
 - **FALTA:** tenía turno y no llegó, o su puesto lo cubrió otra persona. Aparece sola cuando termina el turno.
 - **X** descanso · **P** permiso · **M** descanso médico · **V** vacaciones · **F** feriado libre · **R** retén · **·** programado (aún no llega ese día).
-- En azul oscuro, **feriado trabajado** (se paga doble). **+12 h** es un doble turno.
+- En azul oscuro, **feriado trabajado** (se paga doble). **+12 h** es un doble turno. **cob.** marca el día en que cubrió un puesto sin asignar, con autorización (ver 7.2.5).
 - A la derecha, los totales del mes. **Total días** = días trabajados + dobles turnos.
 
 Elige el mes y, si quieres, una sede o «Solo descanseros». El administrador y el operador ven a todo el personal; el supervisor, solo a los agentes de su zona. El operador y el supervisor ven permiso y descanso médico juntos («P/M»).
@@ -244,7 +258,7 @@ Las correcciones (solo el administrador, con motivo) y la exportación a Excel l
 
 ## 8. Solicitudes y bitácora
 
-**Solicitudes:** los dobles turnos y cambios de sede pendientes y los resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.
+**Solicitudes:** los dobles turnos, los cambios de sede y las coberturas de puestos sin asignar (7.2.5), pendientes y resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.
 
 **Urgencia:** si una solicitud lleva **10 minutos** sin respuesta, un supervisor de **otra zona** la ve en «Urgentes de otras zonas» y puede autorizarla escribiendo por qué. Solo ve esa solicitud, no el resto de la otra zona. La urgencia no sirve para rechazar.
 
