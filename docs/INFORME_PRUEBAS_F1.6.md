@@ -174,3 +174,46 @@ Qué debe validar una persona responsable: que la regla «el operador pide y el 
 | S30 | MANCHAY I | S. Manchay I |
 | S31 | MANCHAY II | S. Manchay II |
 | S32 | SECT BARRIOS ALTOS | S. SECT B. Altos |
+
+## 8. Tercera parte · correcciones del tareo (2026-12-07) · versión 0.6.0-F1.6d · rama `f1.6-correcciones`
+
+**Qué se construyó** (respuestas del usuario: D123, D124 y D125)
+- **Corregir un día (solo el administrador):** en el Tareo se pulsa el día de una persona, se elige qué pasó (trabajó con su sede y turno, falta, descanso, permiso, descanso médico, vacaciones o feriado libre) y se escribe el motivo. No cambia las horas de ingreso y salida. Solo días que ya terminaron.
+- **Historial, sin cierre de mes:** cada corrección es un registro nuevo (vale la última) con quién, cuándo, qué figuraba antes y por qué. «Quitar la corrección» devuelve el día a lo que calcula el sistema. El día corregido lleva un lápiz (✎).
+- **Aviso en el doble turno de apoyo:** si después del apoyo al agente le toca su turno propio, el sistema lo avisa al pedir y al autorizar; no lo bloquea.
+
+**Filtro 1.** Seis filtros en verde (ejecución 47931364162; la ejecución final, tras un ajuste de pantalla, se anota en `DECISIONES.md`): base de datos **416 de 416** (14 nuevas); Java 67 unitarias y 53 de integración (`TareoIT` ahora corrige, consulta el historial y quita una corrección); SpotBugs 0.
+
+**Filtro 2.**
+
+| # | Punto | Estado |
+|---|---|---|
+| 1 | Permisos en servidor | OK. Corregir y ver el historial exigen `TAREO_CORREGIR` (solo ADMIN) en la ruta, en el servicio y en la base. Probado: operador y supervisor reciben 403. |
+| 3 | Inyección / XSS | OK. SQL con parámetros; el motivo se limpia en el servidor; la pantalla usa `textContent`. |
+| 4 | Geocerca | NO APLICA. Una corrección no crea relevos ni toca ubicaciones ni horas. |
+| 5 | Bitácora e historial | OK. Cada corrección deja un registro en la bitácora y otro en la tabla de correcciones, que es de solo agregar: ni la aplicación ni el dueño de la base pueden cambiarla o borrarla (probado). |
+| 8 | Datos personales | OK. El motivo y el tipo exacto (permiso o descanso médico) solo los ve quien corrige; el operador y el supervisor ven solo el lápiz; en la bitácora la corrección va sin motivo y con «Permiso o descanso médico» (probado). |
+| 10 | Casos límite | OK, con prueba: día de hoy (rechazado), «feriado libre» en un día que no es feriado, «trabajó» sin sede, corregir a lo que ya figura, quitar una corrección que no existe, motivo corto. Sin prueba automática propia: dos administradores corrigiendo el mismo día a la vez (se guardan las dos y vale la última). |
+| 2, 6, 7, 9, 11, 12 | — | Sin cambios o no aplica (ninguna dependencia nueva; aún no hay Excel). |
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 11 | Un día corregido a «trabajó» sin registro del sistema mostraba dos rayas donde irían las horas | Baja | `tareo.js` | Ahora dice «Trabajó», la sede y el lápiz | Corregido |
+| 12 | Las horas extras de un doble turno no se corrigen desde el tareo (decisión D123: solo qué pasó ese día) | Media (funcional) | D123 | Si hiciera falta, se anula el registro en la bitácora (D33) o se define en otra parte | Informado |
+| 13 | El aviso del doble turno seguido del turno propio no bloquea (decisión D125) | Informativo | D125 | Queda anotado en la bitácora cuando se autoriza así | Sin acción |
+
+Sin hallazgos críticos ni altos. **Esta revisión no reemplaza una auditoría independiente; el sistema sigue sin estar listo para datos reales.**
+
+**Prueba en la PC del usuario (17:15 a 17:25).** Instalada (migración V16 aplicada sobre los datos existentes).
+
+| Prueba | Resultado |
+|---|---|
+| Los días terminados (hasta el 6) se pueden pulsar; el de hoy y los futuros, no | Bien |
+| Formulario del 05/12 de un agente ficticio: dice cómo figura hoy, propone su sede y turno | Bien |
+| Motivo corto | Rechazado; el formulario conserva lo escrito |
+| Falta → Trabajó: el día pasa a trabajado con lápiz; totales: Trab. 1, Faltas 0 | Bien (hallazgo 11, corregido) |
+| Al volver a abrir el día aparece el historial y la opción «Quitar la corrección» | Bien |
+| Quitar la corrección: vuelve a FALTA; totales como antes | Bien |
+| Bitácora: 2 registros «Tareo corregido», sin el motivo | Bien |
+
+No se pudo probar en la PC: entrar como operador o supervisor (lo cubre `TareoIT`). Quedan en tu PC las dos correcciones de prueba en el historial de ese día (no se borran, por diseño).

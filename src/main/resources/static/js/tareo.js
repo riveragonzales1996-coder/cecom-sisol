@@ -27,7 +27,12 @@ const TAREO = (function () {
     const e = ESTADOS[c.estado] || [c.estado, c.estado, 'tar-libre'];
     let titulo = e[1];
     const lineas = [];
-    if (c.estado === 'TRABAJADO') {
+    if (c.estado === 'TRABAJADO' && !c.ingreso && c.corregido) {
+      /* Corregido a «trabajó» sin registro del sistema: cuenta el día, pero no hay horas (D123). */
+      lineas.push(N('strong', { texto: 'Trabajó' }));
+      lineas.push(N('span', { clase: 'tar-sede', texto: c.sede || '' }));
+      titulo = 'Trabajó en ' + (c.sede || '') + ' (' + (TURNOS[c.turno] || '') + '), sin horas registradas';
+    } else if (c.estado === 'TRABAJADO') {
       lineas.push(N('strong', { texto: c.ingreso || '—' }));
       lineas.push(N('span', { texto: (c.salida || '—') + (c.salidaEstimada ? '*' : '') }));
       lineas.push(N('span', { clase: 'tar-sede', texto: c.sede || '' }));
