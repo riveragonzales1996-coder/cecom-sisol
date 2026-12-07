@@ -35,6 +35,7 @@ const COBERTURA = (function () {
     const s = item.solicitud;
     const acc = N('div', { clase: 'acciones' });
     if (item.vencida) { acc.appendChild(N('span', { clase: 'nota', texto: 'El turno ya terminó.' })); }
+    if (item.aviso && item.puedoDecidir) { acc.appendChild(N('strong', { clase: 'aviso-turno-seguido', texto: item.aviso })); }
     if (item.puedoDecidir) {
       const motivo = N('input', { type: 'text', maxlength: '500', placeholder: 'Motivo (opcional)', 'aria-label': 'Motivo de la decisión' });
       acc.appendChild(motivo);
@@ -99,7 +100,7 @@ const COBERTURA = (function () {
     if (dobles.length) {
       const g2 = N('optgroup', { label: 'En doble turno (salen del turno anterior)' });
       for (const c of dobles) {
-        g2.appendChild(N('option', { value: 'X' + c.id, texto: c.nombre + ' — sale de ' + (c.sedeAnterior || 'su sede') + ', zona ' + (ZONAS[c.zona] || c.zona) }));
+        g2.appendChild(N('option', { value: 'X' + c.id, texto: c.nombre + ' — sale de ' + (c.sedeAnterior || 'su sede') + ', zona ' + (ZONAS[c.zona] || c.zona) + (c.turnoPropioDespues ? ' (ojo: luego le toca su turno propio)' : '') }));
       }
       sel.appendChild(g2);
     }

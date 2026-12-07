@@ -1065,6 +1065,38 @@ PRUEBAS += [
    "UPDATE cobertura SET motivo_resolucion='Cambio hecho desde el respaldo'", ("error", "read-only")),
 ]
 
+# --- Correcciones del tareo (F1.6 tercera parte, V16) ---
+def corr(dni, fecha, estado, quien=U, extra_c="", extra_v="", motivo="'Firmó el cuaderno de la sede ese día'"):
+    return (f"INSERT INTO tareo_correccion (agente_id,fecha,estado,antes,motivo,creado_por{extra_c}) "
+            f"VALUES ({ag(dni)},'{fecha}','{estado}','Falta',{motivo},{quien}{extra_v})")
+PRUEBAS += [
+  ("corrección del tareo: el administrador corrige un día pasado y la hora la pone la base", "cecom_app",
+   corr('48000001', '2025-03-04', 'DESCANSO', extra_c=",creado_en", extra_v=",'2020-01-01'") + "; "
+   f"SELECT estado || '/' || (creado_en > now() - interval '1 minute') FROM tareo_correccion WHERE agente_id={ag('48000001')} AND fecha='2025-03-04'",
+   ("valor", "DESCANSO/true")),
+  ("corrección del tareo: el operador no corrige", "cecom_app", corr('48000001', '2025-03-05', 'FALTA', quien=usr('op.prueba')), ("error", "TAREO_SIN_PERMISO")),
+  ("corrección del tareo: el supervisor no corrige", "cecom_app", corr('48000001', '2025-03-05', 'FALTA', quien=usr('sup.norte')), ("error", "TAREO_SIN_PERMISO")),
+  ("corrección del tareo: sin motivo suficiente rechazada", "cecom_app", corr('48000001', '2025-03-05', 'FALTA', motivo="'corto'"), ("error", "tareo_correccion_motivo_check")),
+  ("corrección del tareo: estado desconocido rechazado", "cecom_app", corr('48000001', '2025-03-05', 'PREMIADO'), ("error", "tareo_correccion_estado_check")),
+  ("corrección del tareo: «trabajó» exige sede y turno", "cecom_app", corr('48000001', '2025-03-05', 'TRABAJADO'), ("error", "tareo_correccion_trabajado_completo")),
+  ("corrección del tareo: «trabajó» con sede y turno aceptada", "cecom_app",
+   corr('48000001', '2025-03-05', 'TRABAJADO', extra_c=",sede_id,turno", extra_v=",(SELECT id FROM sede WHERE codigo='S06'),'DIURNO'"), ("ok", None)),
+  ("corrección del tareo: una falta no lleva sede", "cecom_app",
+   corr('48000001', '2025-03-06', 'FALTA', extra_c=",sede_id,turno", extra_v=",(SELECT id FROM sede WHERE codigo='S06'),'DIURNO'"), ("error", "tareo_correccion_trabajado_completo")),
+  ("corrección del tareo: el día de hoy no se corrige", "cecom_app",
+   corr('48000001', '2025-03-06', 'FALTA').replace("'2025-03-06'", "(now() AT TIME ZONE 'America/Lima')::date"), ("error", "TAREO_DIA_ABIERTO")),
+  ("corrección del tareo: «feriado libre» solo en un feriado", "cecom_app", corr('48000001', '2025-03-06', 'FERIADO_LIBRE'), ("error", "NO_ES_FERIADO")),
+  ("corrección del tareo: una corrección no se cambia", "cecom_app",
+   "UPDATE tareo_correccion SET estado='FALTA'", ("error", "permission denied")),
+  ("corrección del tareo: una corrección no se borra", "cecom_app", "DELETE FROM tareo_correccion", ("error", "permission denied")),
+  ("corrección del tareo: ni el dueño de la base la cambia (solo agregar)", "postgres",
+   "UPDATE tareo_correccion SET estado='FALTA'", ("error", "SOLO_AGREGAR")),
+  ("corrección del tareo: el historial conserva todas (vale la última)", "cecom_app",
+   corr('48000001', '2025-03-04', 'ORIGINAL') + "; "
+   f"SELECT count(*) || '/' || (array_agg(estado ORDER BY id DESC))[1] FROM tareo_correccion WHERE agente_id={ag('48000001')} AND fecha='2025-03-04'",
+   ("valor", "2/ORIGINAL")),
+]
+
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---
 for ts, esperado, nombre in [
     ("2026-12-03 06:59:59-05", "2026-12-02 NOCTURNO", "06:59:59 pertenece al nocturno del día anterior"),

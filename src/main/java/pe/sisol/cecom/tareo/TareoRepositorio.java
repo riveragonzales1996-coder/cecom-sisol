@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -247,5 +248,110 @@ public class TareoRepositorio {
                     rs.getString("nombre"),
                     rs.getString("zona")))
         .list();
+  }
+
+  // ------------------------------------------------------------------ correcciones (D123)
+
+  /** Una corrección del administrador sobre el día de un agente. */
+  public record Correccion(
+      long id,
+      long agenteId,
+      LocalDate fecha,
+      String estado,
+      String sedeNombre,
+      String turno,
+      String antes,
+      String motivo,
+      String por,
+      Instant cuando) {}
+
+  private static final String CORRECCION =
+      """
+      SELECT c.id, c.agente_id, c.fecha, c.estado, s.nombre AS sede_nombre, c.turno, c.antes,
+             c.motivo, u.nombre AS por, c.creado_en
+        FROM tareo_correccion c
+        LEFT JOIN sede s ON s.id = c.sede_id
+        JOIN usuario u ON u.id = c.creado_por
+      """;
+
+  private static Correccion leerCorreccion(ResultSet rs, int n) throws SQLException {
+    return new Correccion(
+        rs.getLong("id"),
+        rs.getLong("agente_id"),
+        rs.getObject("fecha", LocalDate.class),
+        rs.getString("estado"),
+        rs.getString("sede_nombre"),
+        rs.getString("turno"),
+        rs.getString("antes"),
+        rs.getString("motivo"),
+        rs.getString("por"),
+        instante(rs, "creado_en"));
+  }
+
+  /** La última corrección de cada agente y día, entre dos fechas. */
+  public List<Correccion> correccionesVigentes(LocalDate desde, LocalDate hasta) {
+    return jdbc.sql(
+            CORRECCION
+                + """
+                 WHERE c.id IN (SELECT DISTINCT ON (x.agente_id, x.fecha) x.id
+                                  FROM tareo_correccion x WHERE x.fecha BETWEEN :d AND :h
+                                 ORDER BY x.agente_id, x.fecha, x.id DESC)
+                """)
+        .param("d", desde)
+        .param("h", hasta)
+        .query(TareoRepositorio::leerCorreccion)
+        .list();
+  }
+
+  /** Todas las correcciones de un agente en un día, la más reciente primero. */
+  public List<Correccion> historial(long agenteId, LocalDate fecha) {
+    return jdbc.sql(CORRECCION + " WHERE c.agente_id = :a AND c.fecha = :f ORDER BY c.id DESC")
+        .param("a", agenteId)
+        .param("f", fecha)
+        .query(TareoRepositorio::leerCorreccion)
+        .list();
+  }
+
+  public long corregir(
+      long agenteId,
+      LocalDate fecha,
+      String estado,
+      Short sedeId,
+      String turno,
+      String antes,
+      String motivo,
+      long usuarioId) {
+    return jdbc.sql(
+            """
+            INSERT INTO tareo_correccion (agente_id, fecha, estado, sede_id, turno, antes, motivo,
+                   creado_por)
+            VALUES (:a, :f, :e, :s, :t, :antes, :m, :u) RETURNING id
+            """)
+        .param("a", agenteId)
+        .param("f", fecha)
+        .param("e", estado)
+        .param("s", sedeId, Types.SMALLINT)
+        .param("t", turno, Types.VARCHAR)
+        .param("antes", antes)
+        .param("m", motivo)
+        .param("u", usuarioId)
+        .query(Long.class)
+        .single();
+  }
+
+  /** Apellidos y nombres de un agente (vigente o de baja), si existe. */
+  public Optional<String> agente(long id) {
+    return jdbc.sql("SELECT apellidos || ', ' || nombres FROM agente WHERE id = :id")
+        .param("id", id)
+        .query(String.class)
+        .optional();
+  }
+
+  /** Nombre de una sede, si existe. */
+  public Optional<String> sedeNombre(short id) {
+    return jdbc.sql("SELECT nombre FROM sede WHERE id = :id")
+        .param("id", id)
+        .query(String.class)
+        .optional();
   }
 }

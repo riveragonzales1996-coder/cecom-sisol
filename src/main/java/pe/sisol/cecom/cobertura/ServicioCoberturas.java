@@ -50,7 +50,15 @@ public class ServicioCoberturas {
 
   /** Una solicitud tal como la ve una persona, con lo que ella puede hacer. */
   public record Item(
-      Solicitud solicitud, boolean puedoDecidir, boolean puedoRetirar, boolean vencida) {}
+      Solicitud solicitud,
+      boolean puedoDecidir,
+      boolean puedoRetirar,
+      boolean vencida,
+      String aviso) {}
+
+  /** Aviso para quien autoriza un doble turno seguido del turno propio del agente (D125). */
+  static final String AVISO_TURNO_SEGUIDO =
+      "Ojo: después de este apoyo le toca su turno propio. Serían más de 24 horas seguidas.";
 
   public record Bandeja(List<Item> solicitudes, boolean puedoPedir, boolean puedoAutorizar) {}
 
@@ -310,6 +318,9 @@ public class ServicioCoberturas {
     }
     Map<String, String> det = detalle(s, motivo);
     det.put("situacion", situacionTexto(c.situacion()));
+    if (c.turnoPropioDespues()) {
+      det.put("aviso", "Autorizado con su turno propio a continuación");
+    }
     det.put("motivo_solicitud", s.motivo());
     bitacora.deUsuario(quien, sede.id(), "COBERTURA_AUTORIZADA", det);
     return new Decision(
@@ -362,12 +373,20 @@ public class ServicioCoberturas {
     List<Item> lista = new ArrayList<>();
     for (Solicitud s : repo.recientes(quien.zonaLimitada())) {
       boolean pendiente = "PENDIENTE".equals(s.estado());
+      boolean seguido =
+          pendiente
+              && s.horas() != null
+              && repo
+                  .candidatosDoble(s.fecha(), s.turno(), s.sedeId(), s.zonaId(), s.agenteId(), s.id())
+                  .stream()
+                  .anyMatch(Candidato::turnoPropioDespues);
       lista.add(
           new Item(
               s,
               pendiente && decide(quien, s),
               pendiente && s.solicitadoPorId() == quien.id(),
-              pendiente && terminado(s.fecha(), s.turno(), ahora)));
+              pendiente && terminado(s.fecha(), s.turno(), ahora),
+              seguido ? AVISO_TURNO_SEGUIDO : null));
     }
     return new Bandeja(
         lista, quien.puede("COBERTURA_SOLICITAR"), quien.puede("COBERTURA_AUTORIZAR"));

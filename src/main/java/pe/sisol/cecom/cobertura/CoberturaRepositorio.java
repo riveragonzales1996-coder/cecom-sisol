@@ -49,7 +49,8 @@ public class CoberturaRepositorio {
       short zonaId,
       String zona,
       String situacion,
-      String sedeAnterior) {}
+      String sedeAnterior,
+      boolean turnoPropioDespues) {}
 
   private final JdbcClient jdbc;
 
@@ -186,7 +187,8 @@ public class CoberturaRepositorio {
                     rs.getShort("zona_id"),
                     rs.getString("zona"),
                     rs.getString("situacion"),
-                    null))
+                    null,
+                    false))
         .list();
   }
 
@@ -207,7 +209,10 @@ public class CoberturaRepositorio {
     return jdbc.sql(
             """
             SELECT a.id, a.apellidos || ', ' || a.nombres AS nombre, a.tipo, a.zona_id,
-                   z.codigo AS zona, sa.nombre AS sede_anterior
+                   z.codigo AS zona, sa.nombre AS sede_anterior,
+                   EXISTS (SELECT 1 FROM asignacion d
+                            WHERE d.agente_id = a.id AND d.estado <> 'CANCELADA'
+                              AND d.fecha_operativa = :fd AND d.turno = :ta) AS turno_despues
               FROM agente a
               JOIN zona z ON z.id = a.zona_id
               JOIN asignacion p ON p.agente_id = a.id AND p.tipo = 'TITULAR'
@@ -241,6 +246,7 @@ public class CoberturaRepositorio {
         .param("t", turno)
         .param("fa", diurno ? fecha.minusDays(1) : fecha)
         .param("ta", diurno ? "NOCTURNO" : "DIURNO")
+        .param("fd", diurno ? fecha : fecha.plusDays(1))
         .param("s", sedeId)
         .param("z", zonaSede)
         .param("solo", soloAgente, Types.BIGINT)
@@ -254,7 +260,8 @@ public class CoberturaRepositorio {
                     rs.getShort("zona_id"),
                     rs.getString("zona"),
                     "DOBLE",
-                    rs.getString("sede_anterior")))
+                    rs.getString("sede_anterior"),
+                    rs.getBoolean("turno_despues")))
         .list();
   }
 

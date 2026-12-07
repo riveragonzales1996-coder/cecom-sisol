@@ -23,7 +23,7 @@ const TAREO = (function () {
   function mensaje(r, porDefecto) { return (r.datos && r.datos.mensaje) || porDefecto; }
 
   function celda(c, dia) {
-    if (!c.estado) { return N('td', { clase: 'tar-celda' + (dia.feriado ? ' tar-feriado-col' : '') }); }
+    if (!c.estado) { return N('td', { clase: 'tar-celda' + (dia.feriado ? ' tar-feriado-col' : ''), title: 'Sin registro' }); }
     const e = ESTADOS[c.estado] || [c.estado, c.estado, 'tar-libre'];
     let titulo = e[1];
     const lineas = [];
@@ -43,6 +43,7 @@ const TAREO = (function () {
     }
     if (c.feriado && (c.estado === 'TRABAJADO' || c.estado === 'RETEN')) { titulo += ' · feriado trabajado (paga doble)'; }
     const clase = 'tar-celda ' + (c.feriado && (c.estado === 'TRABAJADO' || c.estado === 'RETEN') ? 'tar-feriado-trabajado' : e[2]);
+    if (c.corregido) { lineas.push(N('span', { clase: 'tar-corregido', texto: '✎' })); titulo += ' · ' + (c.correccion || 'Corregido por el administrador'); }
     return N('td', { clase: clase, title: titulo }, lineas);
   }
 
@@ -66,7 +67,19 @@ const TAREO = (function () {
       const quien = N('td', { clase: 'tar-fija' }, [N('strong', { texto: f.nombre }),
         N('div', { clase: 'nota', texto: (f.tipo === 'DESCANSERO' ? 'Descansero · zona ' + (ZONAS[f.zona] || f.zona) : 'Titular · ' + (f.sede || 'sin sede') + ' · ' + (TURNOS[f.turno] || '—')) + (f.activo ? '' : ' · de baja') })]);
       const tr = N('tr', {}, [quien]);
-      f.dias.forEach(function (x, i) { tr.appendChild(celda(x, datos.dias[i])); });
+      f.dias.forEach(function (x, i) {
+        const td = celda(x, datos.dias[i]);
+        if (datos.puedoCorregir && datos.dias[i].corregible) {
+          td.classList.add('tar-corregible');
+          td.setAttribute('tabindex', '0');
+          td.setAttribute('role', 'button');
+          td.setAttribute('aria-label', 'Corregir el día ' + datos.dias[i].numero + ' de ' + f.nombre + '. ' + (td.title || ''));
+          const abrir = function () { abrirCorreccion(f, i, x); };
+          td.addEventListener('click', abrir);
+          td.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(); } });
+        }
+        tr.appendChild(td);
+      });
       const t = f.totales;
       const valores = datos.detalleCompleto
         ? [t.trabajados, t.descansos, t.faltas, t.permisos, t.descansosMedicos, t.vacaciones, t.feriadosLibres, t.feriadosTrabajados, t.doblesTurnos, t.coberturas, t.totalDias]
@@ -78,8 +91,67 @@ const TAREO = (function () {
     porId('tar-cuenta').textContent = datos.filas.length === 1 ? '1 persona' : datos.filas.length + ' personas';
   }
 
+  // ==================================================================== correcciones (D123)
+  function cerrarCorreccion() { const c = porId('tar-form'); CECOM.vaciar(c); c.hidden = true; }
+
+  function fechaDe(i) { return datos.mes + '-' + String(datos.dias[i].numero).padStart(2, '0'); }
+
+  async function abrirCorreccion(f, i, c) {
+    const caja = porId('tar-form');
+    CECOM.vaciar(caja);
+    caja.hidden = false;
+    const dia = datos.dias[i];
+    const fecha = fechaDe(i);
+    const e = ESTADOS[c.estado];
+    const form = N('form', { clase: 'formulario', novalidate: true });
+    form.appendChild(N('h3', { texto: 'Corregir el ' + String(dia.numero).padStart(2, '0') + '/' + datos.mes.slice(5) + '/' + datos.mes.slice(0, 4) + ' de ' + f.nombre }));
+    form.appendChild(N('p', { clase: 'nota', texto: 'Hoy figura: ' + (e ? e[1] : 'Sin registro') + (c.sede ? ' · ' + c.sede : '') + (c.corregido ? ' (ya corregido)' : '') + '. Solo cambia qué pasó ese día; las horas de ingreso y salida no se tocan.' }));
+    const que = N('select', { 'aria-label': 'Qué pasó ese día' });
+    const opciones = [['TRABAJADO', 'Trabajó'], ['FALTA', 'Falta'], ['DESCANSO', 'Descanso'], ['PERMISO', 'Permiso'], ['DESCANSO_MEDICO', 'Descanso médico'], ['VACACIONES', 'Vacaciones']];
+    if (dia.feriado) { opciones.push(['FERIADO_LIBRE', 'Feriado libre']); }
+    if (c.corregido) { opciones.push(['ORIGINAL', 'Quitar la corrección (volver a lo que calcula el sistema)']); }
+    for (const o of opciones) { que.appendChild(N('option', { value: o[0], texto: o[1] })); }
+    const sede = N('select', { 'aria-label': 'Sede donde trabajó' });
+    for (const s of datos.sedes) { sede.appendChild(N('option', { value: String(s.id), texto: s.codigo + ' · ' + s.nombre })); }
+    if (f.sedeId) { sede.value = String(f.sedeId); }
+    const turno = N('select', { 'aria-label': 'Turno que trabajó' }, [N('option', { value: 'DIURNO', texto: 'Día' }), N('option', { value: 'NOCTURNO', texto: 'Noche' })]);
+    if (c.turno || f.turno) { turno.value = c.turno || f.turno; }
+    const campoSede = N('label', { clase: 'campo' }, ['Sede donde trabajó', sede]);
+    const campoTurno = N('label', { clase: 'campo campo-corto' }, ['Turno', turno]);
+    const alElegir = function () { const t = que.value === 'TRABAJADO'; campoSede.hidden = !t; campoTurno.hidden = !t; };
+    que.addEventListener('change', alElegir);
+    const motivo = N('textarea', { maxlength: '300', rows: '2', 'aria-label': 'Motivo de la corrección' });
+    form.appendChild(N('label', { clase: 'campo' }, ['Qué pasó ese día', que]));
+    form.appendChild(campoSede);
+    form.appendChild(campoTurno);
+    form.appendChild(N('label', { clase: 'campo campo-ancho' }, ['Motivo (mínimo 10 letras)', motivo]));
+    form.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Guardar corrección' }), N('button', { type: 'button', clase: 'boton-2', texto: 'Cancelar', alClic: cerrarCorreccion })]));
+    const historial = N('div', { clase: 'tar-historial' });
+    form.appendChild(historial);
+    alElegir();
+    form.addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      const cuerpo = { agenteId: f.id, fecha: fecha, estado: que.value, motivo: motivo.value };
+      if (que.value === 'TRABAJADO') { cuerpo.sedeId = Number(sede.value); cuerpo.turno = turno.value; }
+      const r = await ctx.pedir('POST', '/api/v1/tareo/correcciones', cuerpo);
+      if (!r.bien) { ctx.avisar('tar-aviso', mensaje(r, 'No se pudo guardar la corrección.'), 'aviso-error'); return; }
+      cerrarCorreccion();
+      await cargar();
+      ctx.avisar('tar-aviso', mensaje(r, 'Corrección guardada.'), 'aviso-bien');
+    });
+    caja.appendChild(form);
+    caja.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const h = await ctx.pedir('GET', '/api/v1/tareo/correcciones?agenteId=' + encodeURIComponent(f.id) + '&fecha=' + encodeURIComponent(fecha));
+    if (!h.bien || !h.datos.length || !historial.isConnected) { return; }
+    historial.appendChild(N('strong', { texto: 'Correcciones anteriores de este día' }));
+    for (const x of h.datos) {
+      historial.appendChild(N('p', { clase: 'nota', texto: x.cuando + ' · ' + x.por + ': ' + x.antes + ' → ' + x.estado + (x.sede ? ' en ' + x.sede : '') + '. Motivo: ' + x.motivo }));
+    }
+  }
+
   async function cargar() {
     const mio = ++pedido;
+    cerrarCorreccion();
     const mes = porId('tar-mes').value;
     const sede = porId('tar-sede').value;
     ctx.avisar('tar-aviso', '');

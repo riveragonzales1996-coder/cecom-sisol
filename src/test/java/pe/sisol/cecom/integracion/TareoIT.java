@@ -84,6 +84,33 @@ class TareoIT extends ConBaseDeDatos {
     }
   }
 
+  Respuesta enviar(Cookie c, String ruta, String json) throws Exception {
+    MvcResult r =
+        mvc.perform(
+                post(ruta)
+                    .cookie(c)
+                    .with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json))
+            .andReturn();
+    return new Respuesta(
+        r.getResponse().getStatus(), r.getResponse().getContentAsString(StandardCharsets.UTF_8));
+  }
+
+  String correccion(long agente, String fecha, String estado, String extra, String motivo) {
+    return "{\"agenteId\":"
+        + agente
+        + ",\"fecha\":\""
+        + fecha
+        + "\",\"estado\":\""
+        + estado
+        + "\""
+        + extra
+        + ",\"motivo\":\""
+        + motivo
+        + "\"}";
+  }
+
   Respuesta leer(Cookie c, String ruta) throws Exception {
     MvcResult r = mvc.perform(get(ruta).cookie(c)).andReturn();
     return new Respuesta(
@@ -262,6 +289,85 @@ class TareoIT extends ConBaseDeDatos {
       assertThat(leer(sesion("PANTALLA", null), "/api/v1/tareo").estado()).isEqualTo(403);
       assertThat(mvc.perform(get("/api/v1/tareo")).andReturn().getResponse().getStatus())
           .isEqualTo(401);
+
+      // ---- Correcciones (D123): solo el administrador, con motivo, sin tocar las horas.
+      String rutaC = "/api/v1/tareo/correcciones";
+      String motivo = "Sí trabajó: firmó el cuaderno de la sede";
+      String enS19 = ",\"sedeId\":" + s19 + ",\"turno\":\"DIURNO\"";
+      String falta4 = correccion(a, "2025-03-04", "TRABAJADO", enS19, motivo);
+      Cookie operador = sesion("OPERADOR", null);
+      assertThat(enviar(operador, rutaC, falta4).estado()).isEqualTo(403);
+      assertThat(enviar(sesion("SUPERVISOR", zonaS19), rutaC, falta4).estado()).isEqualTo(403);
+      assertThat(leer(operador, rutaC + "?agenteId=" + a + "&fecha=2025-03-04").estado())
+          .isEqualTo(403);
+      assertThat(
+              enviar(admin, rutaC, correccion(a, "2025-03-04", "TRABAJADO", enS19, "corto"))
+                  .estado())
+          .isEqualTo(400);
+      assertThat(
+              enviar(admin, rutaC, correccion(a, "2025-03-04", "TRABAJADO", "", motivo)).estado())
+          .as("trabajó sin sede")
+          .isEqualTo(400);
+      assertThat(enviar(admin, rutaC, correccion(a, "2025-03-04", "FALTA", "", motivo)).estado())
+          .as("ya figura como falta")
+          .isEqualTo(400);
+      assertThat(
+              enviar(admin, rutaC, correccion(a, "2025-03-04", "FERIADO_LIBRE", "", motivo))
+                  .estado())
+          .as("no es feriado")
+          .isEqualTo(400);
+      assertThat(
+              enviar(admin, rutaC, correccion(a, "2025-03-04", "ORIGINAL", "", motivo)).estado())
+          .as("nada que quitar")
+          .isEqualTo(400);
+      String manana = java.time.LocalDate.now(java.time.ZoneId.of("America/Lima")).toString();
+      assertThat(enviar(admin, rutaC, correccion(a, manana, "FALTA", "", motivo)).estado())
+          .as("el día de hoy aún no termina")
+          .isEqualTo(409);
+      // La falta del 4 pasa a trabajado (sin horas); el día 3 trabajado pasa a descanso médico.
+      Respuesta c1 = enviar(admin, rutaC, falta4);
+      assertThat(c1.estado()).as(c1.cuerpo()).isEqualTo(200);
+      Respuesta c2 =
+          enviar(admin, rutaC, correccion(a, "2025-03-03", "DESCANSO_MEDICO", "", motivo));
+      assertThat(c2.estado()).as(c2.cuerpo()).isEqualTo(200);
+      t = leer(admin, "/api/v1/tareo?mes=2025-03&sede=" + s19);
+      assertThat(t.<List<String>>json(filaA + ".dias[3].estado")).containsExactly("TRABAJADO");
+      assertThat(t.<List<Boolean>>json(filaA + ".dias[3].corregido")).containsExactly(true);
+      assertThat(t.<List<String>>json(filaA + ".dias[3].ingreso")).containsExactly((String) null);
+      assertThat(t.<List<String>>json(filaA + ".dias[3].sede"))
+          .containsExactly("S. F. Amancaes Amb.");
+      assertThat(t.<List<String>>json(filaA + ".dias[3].correccion").get(0))
+          .contains("Antes: Falta", motivo);
+      assertThat(t.<List<String>>json(filaA + ".dias[2].estado"))
+          .containsExactly("DESCANSO_MEDICO");
+      assertThat(t.<List<Integer>>json(filaA + ".totales.faltas")).containsExactly(0);
+      assertThat(t.<List<Integer>>json(filaA + ".totales.descansosMedicos")).containsExactly(2);
+      // Quien no corrige ve la marca, pero no el motivo ni el tipo exacto.
+      op = leer(operador, "/api/v1/tareo?mes=2025-03&sede=" + s19);
+      assertThat(op.<List<String>>json(filaA + ".dias[2].estado"))
+          .containsExactly("PERMISO_O_MEDICO");
+      assertThat(op.<List<Boolean>>json(filaA + ".dias[2].corregido")).containsExactly(true);
+      assertThat(op.cuerpo()).doesNotContain(motivo, "DESCANSO_MEDICO");
+      // Historial y bitácora (sin el motivo ni el tipo exacto del día libre).
+      Respuesta h = leer(admin, rutaC + "?agenteId=" + a + "&fecha=2025-03-03");
+      assertThat(h.<List<String>>json("$[*].estado")).containsExactly("Descanso médico");
+      assertThat(
+              jdbc.sql(
+                      "SELECT string_agg(detalle::text, ' | ') FROM bitacora"
+                          + " WHERE accion = 'TAREO_CORREGIDO'")
+                  .query(String.class)
+                  .single())
+          .contains("Permiso o descanso médico", "Zztareo A")
+          .doesNotContain(motivo, "Descanso médico\"");
+      // Quitar la corrección del día 3: vuelve a lo que calcula el sistema, con sus horas.
+      Respuesta c3 = enviar(admin, rutaC, correccion(a, "2025-03-03", "ORIGINAL", "", motivo));
+      assertThat(c3.estado()).as(c3.cuerpo()).isEqualTo(200);
+      t = leer(admin, "/api/v1/tareo?mes=2025-03&sede=" + s19);
+      assertThat(t.<List<String>>json(filaA + ".dias[2].estado")).containsExactly("TRABAJADO");
+      assertThat(t.<List<String>>json(filaA + ".dias[2].ingreso")).containsExactly("07:02");
+      assertThat(t.<List<Boolean>>json(filaA + ".dias[2].corregido")).containsExactly(false);
+      h = leer(admin, rutaC + "?agenteId=" + a + "&fecha=2025-03-03");
+      assertThat(h.<List<String>>json("$[*].estado")).hasSize(2);
     } finally {
       // Los agentes de prueba quedan de baja para no entrar en la programación de otras pruebas.
       jdbc.sql(

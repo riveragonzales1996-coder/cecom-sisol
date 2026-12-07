@@ -9,14 +9,20 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
 import pe.sisol.cecom.acceso.UsuarioActual;
 import pe.sisol.cecom.dominio.NombreCorto;
+import pe.sisol.cecom.dominio.TextoSeguro;
 import pe.sisol.cecom.dominio.Turnos;
+import pe.sisol.cecom.registro.Bitacora;
+import pe.sisol.cecom.tareo.TareoRepositorio.Correccion;
 import pe.sisol.cecom.tareo.TareoRepositorio.Extra;
 import pe.sisol.cecom.tareo.TareoRepositorio.Libre;
 import pe.sisol.cecom.tareo.TareoRepositorio.Persona;
@@ -58,7 +64,9 @@ public class ServicioTareo {
       boolean feriado,
       Integer horasExtra,
       boolean cobertura,
-      String sedeExtra) {}
+      String sedeExtra,
+      boolean corregido,
+      String correccion) {}
 
   public record Totales(
       int trabajados,
@@ -86,7 +94,22 @@ public class ServicioTareo {
       List<Celda> dias,
       Totales totales) {}
 
-  public record DiaMes(int numero, String letra, String feriado, boolean futuro) {}
+  public record DiaMes(
+      int numero, String letra, String feriado, boolean futuro, boolean corregible) {}
+
+  /** Lo que envía el administrador para corregir el día de un agente (D123). */
+  public record CorreccionDatos(
+      Long agenteId, String fecha, String estado, Short sedeId, String turno, String motivo) {}
+
+  /** Una corrección tal como se muestra en el historial del día. */
+  public record CorreccionVista(
+      String estado,
+      String sede,
+      String turno,
+      String antes,
+      String motivo,
+      String por,
+      String cuando) {}
 
   public record Tareo(
       String mes,
@@ -97,12 +120,58 @@ public class ServicioTareo {
       boolean detalleCompleto,
       boolean puedoCorregir) {}
 
+  private static final DateTimeFormatter DIA_MES_ANIO = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+  private static final DateTimeFormatter DIA_Y_HORA =
+      DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+  private static final Set<String> CORREGIBLES =
+      Set.of(
+          "TRABAJADO",
+          "FALTA",
+          "DESCANSO",
+          "PERMISO",
+          "DESCANSO_MEDICO",
+          "VACACIONES",
+          "FERIADO_LIBRE",
+          "ORIGINAL");
+
   private final TareoRepositorio repo;
+  private final Bitacora bitacora;
+  private final Turnos turnos;
   private final Clock reloj;
 
-  public ServicioTareo(TareoRepositorio repo, Clock reloj) {
+  public ServicioTareo(TareoRepositorio repo, Bitacora bitacora, Turnos turnos, Clock reloj) {
     this.repo = repo;
+    this.bitacora = bitacora;
+    this.turnos = turnos;
     this.reloj = reloj;
+  }
+
+  /** ¿Ya terminó ese día (acabó su turno de noche)? Recién entonces se corrige. */
+  private boolean terminado(LocalDate f, Instant ahora) {
+    return !ahora.isBefore(turnos.fin(new Turnos.TurnoOperativo(f, Turnos.Turno.NOCTURNO)));
+  }
+
+  /** Nombre de un estado del tareo. Con «junto», permiso y descanso médico no se distinguen. */
+  private static String nombreEstado(String estado, boolean junto) {
+    if (estado == null) {
+      return "Sin registro";
+    }
+    return switch (estado) {
+      case "TRABAJADO" -> "Trabajó";
+      case "RETEN" -> "Retén";
+      case "FALTA" -> "Falta";
+      case "EN_CURSO" -> "Turno en curso";
+      case "PROGRAMADO" -> "Programado";
+      case "DESCANSO" -> "Descanso";
+      case "PERMISO" -> junto ? "Permiso o descanso médico" : "Permiso";
+      case "DESCANSO_MEDICO" -> junto ? "Permiso o descanso médico" : "Descanso médico";
+      case "PERMISO_O_MEDICO" -> "Permiso o descanso médico";
+      case "VACACIONES" -> "Vacaciones";
+      case "FERIADO_LIBRE" -> "Feriado libre";
+      case "DOBLE_TURNO" -> "Doble turno";
+      case "ORIGINAL" -> "Lo que calcula el sistema";
+      default -> estado;
+    };
   }
 
   @Transactional(readOnly = true)
@@ -173,12 +242,21 @@ public class ServicioTareo {
     }
     horasDeCobertura.forEach((clave, horas) -> extraDe.merge(clave, horas, Integer::sum));
     Map<String, Instant> llegadas = repo.primerasLlegadas(desde, hasta.plusDays(1));
+    Map<String, Correccion> correccionDe = new HashMap<>();
+    for (Correccion c : repo.correccionesVigentes(desde, hasta)) {
+      correccionDe.put(c.agenteId() + "|" + c.fecha(), c);
+    }
 
     List<DiaMes> dias = new ArrayList<>();
     for (int d = 1; d <= mes.lengthOfMonth(); d++) {
       LocalDate f = mes.atDay(d);
       dias.add(
-          new DiaMes(d, LETRAS[f.getDayOfWeek().getValue() - 1], feriados.get(f), f.isAfter(hoy)));
+          new DiaMes(
+              d,
+              LETRAS[f.getDayOfWeek().getValue() - 1],
+              feriados.get(f),
+              f.isAfter(hoy),
+              terminado(f, ahora)));
     }
 
     List<Fila> filas = new ArrayList<>();
@@ -274,6 +352,49 @@ public class ServicioTareo {
             estimada = true;
           }
         }
+        // Corrección del administrador (D123): vale la última y no toca las horas del sistema.
+        String tipoLibre = l != null && t == null ? l.tipo() : null;
+        Correccion cx = correccionDe.get(p.id() + "|" + f);
+        boolean corregido = cx != null && !"ORIGINAL".equals(cx.estado());
+        String correccion = null;
+        if (corregido) {
+          tipoLibre = null;
+          if ("TRABAJADO".equals(cx.estado())) {
+            if (!"TRABAJADO".equals(estado)) {
+              ingreso = null;
+              salida = null;
+              estimada = false;
+            }
+            estado = "TRABAJADO";
+            sede = NombreCorto.deSede(cx.sedeNombre());
+            turno = cx.turno();
+          } else {
+            ingreso = null;
+            salida = null;
+            estimada = false;
+            if ("FALTA".equals(cx.estado())) {
+              estado = "FALTA";
+            } else {
+              sede = null;
+              turno = null;
+              boolean reservado =
+                  "PERMISO".equals(cx.estado()) || "DESCANSO_MEDICO".equals(cx.estado());
+              tipoLibre = reservado ? cx.estado() : null;
+              estado = reservado && !detalle ? "PERMISO_O_MEDICO" : cx.estado();
+            }
+          }
+          if (detalle) {
+            correccion =
+                "Corregido por "
+                    + cx.por()
+                    + " el "
+                    + DIA_Y_HORA.format(cx.cuando().atZone(Turnos.LIMA))
+                    + ". Antes: "
+                    + cx.antes()
+                    + ". Motivo: "
+                    + cx.motivo();
+          }
+        }
         // Cobertura autorizada de un puesto sin asignar (D113): se marca en el día.
         boolean cubrio = t != null && t.cobertura() && !"RETEN".equals(t.tipo());
         if (cubrio && "TRABAJADO".equals(estado)) {
@@ -296,12 +417,10 @@ public class ServicioTareo {
             }
           }
         }
-        if (l != null && t == null) {
-          if ("PERMISO".equals(l.tipo())) {
-            permisos++;
-          } else if ("DESCANSO_MEDICO".equals(l.tipo())) {
-            medicos++;
-          }
+        if ("PERMISO".equals(tipoLibre)) {
+          permisos++;
+        } else if ("DESCANSO_MEDICO".equals(tipoLibre)) {
+          medicos++;
         }
         celdas.add(
             new Celda(
@@ -314,7 +433,9 @@ public class ServicioTareo {
                 esFeriado,
                 horasExtra,
                 cubrio,
-                horasExtra == null ? null : sedeDeCobertura.get(p.id() + "|" + f)));
+                horasExtra == null ? null : sedeDeCobertura.get(p.id() + "|" + f),
+                corregido,
+                correccion));
       }
       filas.add(
           new Fila(
@@ -349,6 +470,131 @@ public class ServicioTareo {
         filas,
         detalle,
         detalle);
+  }
+
+  // ------------------------------------------------------------------ correcciones (D123)
+
+  @Transactional
+  public String corregir(UsuarioActual quien, CorreccionDatos d) {
+    if (!quien.puede("TAREO_CORREGIR")) {
+      throw new ErrorDeNegocio(403, "Solo el administrador corrige el tareo.");
+    }
+    if (d.agenteId() == null) {
+      throw ErrorDeNegocio.invalido("Elige a la persona.");
+    }
+    String nombre =
+        repo.agente(d.agenteId())
+            .orElseThrow(() -> ErrorDeNegocio.noExiste("Ese agente no existe."));
+    LocalDate f = fecha(d.fecha());
+    Instant ahora = reloj.instant();
+    if (f.getYear() < 2024) {
+      throw ErrorDeNegocio.invalido("El tareo se corrige desde 2024.");
+    }
+    if (!terminado(f, ahora)) {
+      throw ErrorDeNegocio.conflicto(
+          "Ese día todavía no termina: se corrige cuando acabe su turno de noche.");
+    }
+    String estado = d.estado() == null ? "" : d.estado();
+    if (!CORREGIBLES.contains(estado)) {
+      throw ErrorDeNegocio.invalido("Elige qué pasó ese día.");
+    }
+    Short sedeId = null;
+    String turno = null;
+    String sedeCorta = null;
+    if ("TRABAJADO".equals(estado)) {
+      if (d.sedeId() == null) {
+        throw ErrorDeNegocio.invalido("Elige la sede donde trabajó ese día.");
+      }
+      if (!"DIURNO".equals(d.turno()) && !"NOCTURNO".equals(d.turno())) {
+        throw ErrorDeNegocio.invalido("Elige si trabajó de día o de noche.");
+      }
+      sedeId = d.sedeId();
+      turno = d.turno();
+      sedeCorta =
+          NombreCorto.deSede(
+              repo.sedeNombre(sedeId)
+                  .orElseThrow(() -> ErrorDeNegocio.invalido("Esa sede no existe.")));
+    }
+    if ("FERIADO_LIBRE".equals(estado) && repo.feriados(f, f).isEmpty()) {
+      throw ErrorDeNegocio.invalido(
+          "El " + DIA_MES_ANIO.format(f) + " no está en la lista de feriados.");
+    }
+    String motivo = TextoSeguro.limpiar(d.motivo() == null ? "" : d.motivo(), 300);
+    if (motivo.codePointCount(0, motivo.length()) < 10) {
+      throw ErrorDeNegocio.invalido("Escribe el motivo de la corrección (mínimo 10 letras).");
+    }
+    // Cómo figura hoy ese día (con las correcciones anteriores).
+    Celda actual = null;
+    for (Fila x : tareo(quien, YearMonth.from(f).toString(), null).filas()) {
+      if (x.id() == d.agenteId()) {
+        actual = x.dias().get(f.getDayOfMonth() - 1);
+      }
+    }
+    boolean yaCorregido = actual != null && actual.corregido();
+    String estadoActual = actual == null ? null : actual.estado();
+    String sedeActual = actual == null ? null : actual.sede();
+    String turnoActual = actual == null ? null : actual.turno();
+    if ("ORIGINAL".equals(estado)) {
+      if (!yaCorregido) {
+        throw ErrorDeNegocio.invalido("Ese día no tiene ninguna corrección que quitar.");
+      }
+    } else if (estado.equals(estadoActual)
+        && (!"TRABAJADO".equals(estado)
+            || (Objects.equals(sedeCorta, sedeActual) && Objects.equals(turno, turnoActual)))) {
+      throw ErrorDeNegocio.invalido("Ese día ya figura así en el tareo.");
+    }
+    String antesExacto =
+        nombreEstado(estadoActual, false)
+            + ("TRABAJADO".equals(estadoActual) && sedeActual != null ? " en " + sedeActual : "");
+    String ahoraExacto =
+        nombreEstado(estado, false) + (sedeCorta == null ? "" : " en " + sedeCorta);
+    long id =
+        repo.corregir(d.agenteId(), f, estado, sedeId, turno, antesExacto, motivo, quien.id());
+    // En la bitácora, permiso y descanso médico no se distinguen y no va el motivo (D107).
+    Map<String, String> det = new LinkedHashMap<>();
+    det.put("correccion", String.valueOf(id));
+    det.put("agente", nombre);
+    det.put("fecha", DIA_MES_ANIO.format(f));
+    det.put("antes", nombreEstado(estadoActual, true));
+    det.put("ahora", nombreEstado(estado, true) + (sedeCorta == null ? "" : " en " + sedeCorta));
+    bitacora.deUsuario(quien, sedeId, "TAREO_CORREGIDO", det);
+    return "Tareo corregido: "
+        + nombre
+        + " · "
+        + DIA_MES_ANIO.format(f)
+        + ": "
+        + antesExacto
+        + " → "
+        + ahoraExacto
+        + ".";
+  }
+
+  @Transactional(readOnly = true)
+  public List<CorreccionVista> historial(UsuarioActual quien, long agenteId, String fechaTexto) {
+    if (!quien.puede("TAREO_CORREGIR")) {
+      throw new ErrorDeNegocio(403, "Solo el administrador ve las correcciones del tareo.");
+    }
+    List<CorreccionVista> r = new ArrayList<>();
+    for (Correccion c : repo.historial(agenteId, fecha(fechaTexto))) {
+      r.add(
+          new CorreccionVista(
+              nombreEstado(c.estado(), false),
+              c.sedeNombre() == null ? null : NombreCorto.deSede(c.sedeNombre()),
+              c.turno(),
+              c.antes(),
+              c.motivo(),
+              c.por(),
+              DIA_Y_HORA.format(c.cuando().atZone(Turnos.LIMA))));
+    }
+    return r;
+  }
+
+  private static LocalDate fecha(String texto) {
+    try {
+      return LocalDate.parse(texto == null ? "" : texto);
+    } catch (DateTimeParseException e) {
+      throw ErrorDeNegocio.invalido("Fecha no válida.");
+    }
   }
 
   private static String hora(Instant i) {
