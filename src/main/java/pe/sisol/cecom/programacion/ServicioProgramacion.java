@@ -406,7 +406,9 @@ public class ServicioProgramacion {
     det.put("antes", antes);
     det.put("ahora", ahoraTexto);
     bitacora.deUsuario(quien, sedeBitacora, "PROGRAMACION_CAMBIADA", det);
-    return p.nombre() + " · " + DIA_MES_ANIO.format(f) + ": " + ahoraTexto + "." + aviso;
+    // En la pantalla de quien programa sí va el tipo exacto del día libre.
+    String enPantalla = LIBRES.contains(tipo) ? libreExacto(tipo) : ahoraTexto;
+    return p.nombre() + " · " + DIA_MES_ANIO.format(f) + ": " + enPantalla + "." + aviso;
   }
 
   /** Quita los turnos vigentes de ese día; ninguno puede haber empezado. */
@@ -672,7 +674,7 @@ public class ServicioProgramacion {
             pendientes++;
             continue; // todavía sin programar ese día
           }
-          String ausencia = l != null ? libreTexto(l.tipo()) : "Trabaja en otro puesto ese día";
+          String ausencia = l != null ? libreExacto(l.tipo()) : "Trabaja en otro puesto ese día";
           Turno c = cubreA.get(p.id());
           Persona reemplazo = c == null ? null : porId.get(c.agenteId());
           if (c == null) {
@@ -856,6 +858,15 @@ public class ServicioProgramacion {
       case "VACACIONES" -> "Vacaciones";
       case "FERIADO" -> "Feriado libre";
       default -> "Permiso o descanso médico";
+    };
+  }
+
+  /** Nombre exacto del día libre: solo para las pantallas de quien programa. */
+  static String libreExacto(String tipo) {
+    return switch (tipo) {
+      case "PERMISO" -> "Permiso";
+      case "DESCANSO_MEDICO" -> "Descanso médico";
+      default -> libreTexto(tipo);
     };
   }
 

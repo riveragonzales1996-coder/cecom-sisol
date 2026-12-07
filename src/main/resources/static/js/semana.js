@@ -243,7 +243,7 @@ const SEMANA = (function () {
     ver.addEventListener('change', function () { vista = ver.value === 'DESC' ? 'DESC' : Number(ver.value); abierto = null; repintar(); });
     c.appendChild(N('div', { clase: 'fila' }, [campo('Ver la semana de', ver), boton('Programar la semana automáticamente…', function () { armar = true; abierto = null; avisar(''); repintar(); }, 'boton')]));
     if (datos.sinProgramar > 0) {
-      c.appendChild(linea('En esta semana hay ' + datos.sinProgramar + ' días de titulares sin programar (contando todas las sedes). Pulsa «Programar la semana automáticamente…» para llenarlos.', 'aviso'));
+      c.appendChild(linea('En esta semana hay ' + datos.sinProgramar + ' días de titulares sin programar (contando todas las sedes). «Programar la semana automáticamente…» los llena; si ya lo hiciste, son los que no entraron porque su sede ya tiene todos los agentes que pide.', 'aviso'));
     }
     if (armar) { c.appendChild(formularioArmar()); }
     else if (abierto) { const f = formularioDia(); if (f) { c.appendChild(f); } }
