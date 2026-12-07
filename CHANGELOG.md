@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## [0.6.0-F1.6a] · 2026-12-07 (fase F1.6, primera parte: tareo de asistencia)
+### Nuevo
+- **Pestaña Tareo:** la asistencia del mes, una fila por persona y una columna por día. En cada día trabajado: hora de ingreso (la del relevo validado), hora de salida (cuando llegó su relevo) y sede. Faltas automáticas, días libres, feriados trabajados, dobles turnos y totales del mes.
+- Lo ven el administrador y el operador (todo) y el supervisor (solo su zona). A quien no corrige el tareo, permiso y descanso médico se le muestran juntos.
+### Actualizado
+- Spring Boot 4.1.2 → 4.2.0 y Spotless 2.44.4 → 2.46.1 (propuestas de Dependabot, probadas con los seis filtros).
+### Base de datos
+- V13: permisos `TAREO_VER` y `TAREO_CORREGIR`.
+### Pruebas
+- BD: 362 → 365. Java: prueba nueva `TareoIT` con un mes completo.
+
 ## [0.5.2-F1.5c] · 2026-12-07 (fase F1.5, tercera parte: supervisores por semana y servicios del turno)
 ### Nuevo
 - **Servicios del turno** en «Sedes y relevos»: agentes programados contra los que piden las sedes (en su puesto, por confirmar, sin asignar), con una barra, y supervisores en servicio contra los requeridos.

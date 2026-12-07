@@ -228,6 +228,20 @@ En **Sedes y relevos**, arriba, el recuadro «Servicios del turno» resume el tu
 
 Una sede con un puesto sin asignar lo dice en su tarjeta y no figura «Cubierta». Si pide agentes y no tiene a nadie programado, figura «Sin asignar».
 
+## 7.3 Tareo de asistencia
+
+La pestaña **Tareo** muestra la asistencia del mes: una fila por persona y una columna por cada día. Nadie la llena a mano: el sistema la arma con la programación y con la hora real de cada relevo validado.
+
+- **Día trabajado:** arriba la hora de ingreso, en medio la hora de salida y abajo la sede. La salida es la hora en que llegó su relevo; si nadie lo relevó, es el fin de su turno y lleva un asterisco (*).
+- **FALTA:** tenía turno y no llegó, o su puesto lo cubrió otra persona. Aparece sola cuando termina el turno.
+- **X** descanso · **P** permiso · **M** descanso médico · **V** vacaciones · **F** feriado libre · **R** retén · **·** programado (aún no llega ese día).
+- En azul oscuro, **feriado trabajado** (se paga doble). **+12 h** es un doble turno.
+- A la derecha, los totales del mes. **Total días** = días trabajados + dobles turnos.
+
+Elige el mes y, si quieres, una sede o «Solo descanseros». El administrador y el operador ven a todo el personal; el supervisor, solo a los agentes de su zona. El operador y el supervisor ven permiso y descanso médico juntos («P/M»).
+
+Las correcciones (solo el administrador, con motivo) y la exportación a Excel llegan en las partes siguientes.
+
 ## 8. Solicitudes y bitácora
 
 **Solicitudes:** los dobles turnos y cambios de sede pendientes y los resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.
@@ -264,4 +278,4 @@ Una sede con un puesto sin asignar lo dice en su tarjeta y no figura «Cubierta�
 
 ## 11. Próximos capítulos
 
-Se agregarán al terminar cada fase: acceso de los supervisores por zonas y turno; tareo e intercambio con Excel; reportes y alertas; ocurrencias, emergencia y televisor; app Android del agente; operación en la nube.
+Se agregarán al terminar cada fase: acceso de los supervisores por zonas y turno; correcciones del tareo e intercambio con Excel; reportes y alertas; ocurrencias, emergencia y televisor; app Android del agente; operación en la nube.
