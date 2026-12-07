@@ -82,7 +82,7 @@ PRUEBAS = [
   ("catalogo: dotación 70 diurno / 70 nocturno", "cecom_app",
    "SELECT sum(dot_diurno_con_arma+dot_diurno_sin_arma)||'/'||sum(dot_nocturno_con_arma+dot_nocturno_sin_arma) FROM sede", ("valor", "70/70")),
   # --- Matriz de permisos ---
-  ("matriz: ADMIN tiene los 33 permisos", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=1", ("valor", "33")),
+  ("matriz: ADMIN tiene los 35 permisos", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=1", ("valor", "35")),
   ("matriz: PANTALLA solo TV_VER", "cecom_app",
    "SELECT string_agg(p.codigo, ',') FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=4", ("valor", "TV_VER")),
   ("matriz: PANTALLA sin DATOS_PERSONALES_VER ni EXPORTAR", "cecom_app",
@@ -965,6 +965,81 @@ PRUEBAS += [
    "WHERE p.codigo='TAREO_CORREGIR'", ("valor", "ADMIN")),
   ("tareo: el televisor y el agente no lo ven", "cecom_app",
    "SELECT count(*) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE p.codigo LIKE 'TAREO_%' AND rp.rol_id IN (4,5)", ("valor", "0")),
+]
+
+# --- Cobertura de puestos sin asignar (F1.6 segunda parte, V14) ---
+def cob(dni, fecha, quien=None, sede="'S07'", zona=1, turno="DIURNO", motivo="'El titular renunció y falta un agente'", extra_c="", extra_v=""):
+    quien = quien or usr('op.prueba')
+    return (f"INSERT INTO cobertura (sede_id,zona_id,fecha_operativa,turno,agente_id,motivo,solicitado_por{extra_c}) "
+            f"VALUES ((SELECT id FROM sede WHERE codigo={sede}),{zona},'{fecha}','{turno}',{ag(dni)},{motivo},{quien}{extra_v})")
+COB = lambda dni, fecha: f"(SELECT max(id) FROM cobertura WHERE agente_id={ag(dni)} AND fecha_operativa='{fecha}')"
+def matriz_de(codigo):
+    return ("SELECT string_agg(r.codigo || ':' || rp.alcance, ',' ORDER BY r.id) FROM rol_permiso rp JOIN rol r ON r.id=rp.rol_id "
+            f"JOIN permiso p ON p.id=rp.permiso_id WHERE p.codigo='{codigo}'")
+
+PRUEBAS += [
+  ("cobertura: la piden el administrador y el operador", "cecom_app", matriz_de('COBERTURA_SOLICITAR'), ("valor", "ADMIN:TODO,OPERADOR:TODO")),
+  ("cobertura: la autorizan el administrador y el supervisor de la zona", "cecom_app", matriz_de('COBERTURA_AUTORIZAR'), ("valor", "ADMIN:TODO,SUPERVISOR:ZONA")),
+  ("cobertura: (preparación) un segundo operador", "cecom_app",
+   f"INSERT INTO usuario (usuario,nombre,rol_id,hash_clave) VALUES ('op.dos','Operador Dos',2,'{ARGON}')", ("ok", None)),
+  ("cobertura: el operador registra la solicitud y la hora la pone la base", "cecom_app",
+   cob('48000002', '2031-07-01', extra_c=",solicitado_en", extra_v=",'2020-01-01'") + "; "
+   f"SELECT estado || '/' || (solicitado_en > now() - interval '1 minute') || '/' || version FROM cobertura WHERE id={COB('48000002', '2031-07-01')}",
+   ("valor", "PENDIENTE/true/0")),
+  ("cobertura: el supervisor no la pide", "cecom_app", cob('48000002', '2031-07-02', quien=usr('sup.norte')), ("error", "COBERTURA_SIN_PERMISO")),
+  ("cobertura: sin motivo suficiente rechazada", "cecom_app", cob('48000002', '2031-07-02', motivo="'corto'"), ("error", "cobertura_motivo_check")),
+  ("cobertura: la zona debe ser la de la sede", "cecom_app", cob('48000002', '2031-07-02', zona=2), ("error", "COBERTURA_INCOHERENTE")),
+  ("cobertura: no nace autorizada", "cecom_app",
+   cob('48000002', '2031-07-02', extra_c=",estado,resuelto_por", extra_v=f",'AUTORIZADA',{U}"), ("error", "COBERTURA_INVALIDA")),
+  ("cobertura: una sola solicitud pendiente por agente y día", "cecom_app", cob('48000002', '2031-07-01', sede="'S06'", zona=4), ("error", "duplicate key")),
+  ("cobertura: no la cubre quien ya tiene turno ese día", "cecom_app", cob('48000001', '2031-06-03'), ("error", "COBERTURA_INVALIDA")),
+  ("cobertura: (preparación) un agente de permiso", "cecom_app", libre('48000001', '2031-07-02', tipo="PERMISO"), ("ok", None)),
+  ("cobertura: no la cubre quien está de permiso", "cecom_app", cob('48000001', '2031-07-02'), ("error", "COBERTURA_INVALIDA")),
+  ("cobertura: sí puede cubrir quien está en su día de descanso", "cecom_app",
+   libre('48000001', '2031-07-03') + "; " + cob('48000001', '2031-07-03'), ("ok", None)),
+  ("cobertura: el operador no la decide", "cecom_app",
+   f"UPDATE cobertura SET estado='RECHAZADA', resuelto_por={usr('op.prueba')} WHERE id={COB('48000001', '2031-07-03')}", ("error", "AUTORIZACION_INVALIDA")),
+  ("cobertura: el supervisor de otra zona no la decide", "cecom_app",
+   f"UPDATE cobertura SET estado='RECHAZADA', resuelto_por={usr('sup.sur')} WHERE id={COB('48000001', '2031-07-03')}", ("error", "AUTORIZACION_INVALIDA")),
+  ("cobertura: no se autoriza sin el turno programado", "cecom_app",
+   f"UPDATE cobertura SET estado='AUTORIZADA', resuelto_por={usr('sup.norte')} WHERE id={COB('48000001', '2031-07-03')}", ("error", "COBERTURA_INCOHERENTE")),
+  ("cobertura: el turno debe ser el de la solicitud (mismo agente, sede, día y turno)", "cecom_app",
+   f"UPDATE cobertura SET estado='AUTORIZADA', resuelto_por={usr('sup.norte')}, asignacion_id={ASIG('48000001', '2031-06-03')} "
+   f"WHERE id={COB('48000001', '2031-07-03')}", ("error", "COBERTURA_INCOHERENTE")),
+  ("cobertura: el operador no deja sin efecto un descanso", "cecom_app",
+   f"UPDATE dia_libre SET activo=false, actualizado_por={usr('op.prueba')}, version=version+1 WHERE agente_id={ag('48000001')} AND fecha='2031-07-03'",
+   ("error", "PROGRAMACION_SIN_PERMISO")),
+  ("cobertura: quien autoriza no cambia el tipo de un día libre", "cecom_app",
+   f"UPDATE dia_libre SET tipo='VACACIONES', actualizado_por={usr('sup.norte')} WHERE agente_id={ag('48000001')} AND fecha='2031-07-03'",
+   ("error", "PROGRAMACION_SIN_PERMISO")),
+  ("cobertura: quien autoriza no deja sin efecto un permiso", "cecom_app",
+   f"UPDATE dia_libre SET activo=false, actualizado_por={usr('sup.norte')}, version=version+1 WHERE agente_id={ag('48000001')} AND fecha='2031-07-02'",
+   ("error", "PROGRAMACION_SIN_PERMISO")),
+  ("cobertura: quien autoriza sí deja sin efecto el descanso de quien cubre", "cecom_app",
+   f"UPDATE dia_libre SET activo=false, actualizado_por={usr('sup.norte')}, version=version+1 WHERE agente_id={ag('48000001')} AND fecha='2031-07-03'",
+   ("ok", None)),
+  ("cobertura: el supervisor de la zona autoriza y queda con su turno", "cecom_app",
+   turno_prog('48000001', '2031-07-03', sede="'S07'") + "; "
+   f"UPDATE cobertura SET estado='AUTORIZADA', resuelto_por={usr('sup.norte')}, asignacion_id={ASIG('48000001', '2031-07-03')}, resuelto_en='2020-01-01' "
+   f"WHERE id={COB('48000001', '2031-07-03')}; "
+   f"SELECT estado || '/' || version || '/' || (resuelto_en > now() - interval '1 minute') FROM cobertura WHERE id={COB('48000001', '2031-07-03')}",
+   ("valor", "AUTORIZADA/1/true")),
+  ("cobertura: una solicitud resuelta ya no se cambia", "cecom_app",
+   f"UPDATE cobertura SET estado='RECHAZADA', resuelto_por={U} WHERE id={COB('48000001', '2031-07-03')}", ("error", "COBERTURA_RESUELTA")),
+  ("cobertura: de una solicitud solo cambia su decisión", "cecom_app",
+   f"UPDATE cobertura SET estado='RECHAZADA', resuelto_por={U}, agente_id={ag('48000001')} WHERE id={COB('48000002', '2031-07-01')}", ("error", "COBERTURA_INVALIDA")),
+  ("cobertura: otra persona no la retira", "cecom_app",
+   f"UPDATE cobertura SET estado='SIN_EFECTO', resuelto_por={usr('op.dos')} WHERE id={COB('48000002', '2031-07-01')}", ("error", "AUTORIZACION_INVALIDA")),
+  ("cobertura: el administrador la rechaza con motivo", "cecom_app",
+   f"UPDATE cobertura SET estado='RECHAZADA', resuelto_por={U}, motivo_resolucion='Ese puesto se cubrirá mañana' WHERE id={COB('48000002', '2031-07-01')}; "
+   f"SELECT estado FROM cobertura WHERE id={COB('48000002', '2031-07-01')}", ("valor", "RECHAZADA")),
+  ("cobertura: rechazada la anterior, se puede volver a pedir y quien la pidió la retira", "cecom_app",
+   cob('48000002', '2031-07-01') + "; "
+   f"UPDATE cobertura SET estado='SIN_EFECTO', resuelto_por={usr('op.prueba')} WHERE id={COB('48000002', '2031-07-01')}; "
+   f"SELECT estado FROM cobertura WHERE id={COB('48000002', '2031-07-01')}", ("valor", "SIN_EFECTO")),
+  ("cobertura: no se borra", "cecom_app", "DELETE FROM cobertura", ("error", "permission denied")),
+  ("cobertura: el respaldo la lee pero no la cambia", "cecom_backup",
+   "UPDATE cobertura SET motivo_resolucion='Cambio hecho desde el respaldo'", ("error", "read-only")),
 ]
 
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---

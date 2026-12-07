@@ -35,7 +35,9 @@ const OPERACION = (function () {
     DOBLE_TURNO_SOLICITADO: 'Doble turno solicitado', DOBLE_TURNO_AUTORIZADO: 'Doble turno autorizado', DOBLE_TURNO_RECHAZADO: 'Doble turno rechazado',
     CAMBIO_SEDE_SOLICITADO: 'Cambio de sede solicitado', CAMBIO_SEDE_AUTORIZADO: 'Cambio de sede autorizado', CAMBIO_SEDE_RECHAZADO: 'Cambio de sede rechazado',
     CAMBIO_SEDE_SALIDA: 'Agente salió por cambio de sede', CAMBIO_SEDE_LLEGADA: 'Llegada por cambio de sede', SOLICITUD_RETIRADA: 'Solicitud retirada',
-    SOLICITUD_SIN_EFECTO: 'Solicitud sin efecto', NOTA_MANUAL: 'Nota', REGISTRO_ANULADO: 'Anulación', SIMULADOR_TURNO: 'Turno de prueba (simulador)',
+    SOLICITUD_SIN_EFECTO: 'Solicitud sin efecto',
+    COBERTURA_SOLICITADA: 'Cobertura de puesto solicitada', COBERTURA_AUTORIZADA: 'Cobertura de puesto autorizada', COBERTURA_RECHAZADA: 'Cobertura de puesto rechazada',
+    COBERTURA_RETIRADA: 'Cobertura de puesto retirada', COBERTURA_SIN_EFECTO: 'Cobertura de puesto sin efecto', NOTA_MANUAL: 'Nota', REGISTRO_ANULADO: 'Anulación', SIMULADOR_TURNO: 'Turno de prueba (simulador)',
     USUARIO_CREADO: 'Usuario creado', USUARIO_BLOQUEADO: 'Usuario bloqueado', USUARIO_DESBLOQUEADO: 'Usuario desbloqueado', USUARIO_BAJA: 'Usuario dado de baja',
     CLAVE_RESTABLECIDA: 'Clave temporal creada', USUARIO_ROL_CAMBIADO: 'Rol cambiado', ADMIN_INICIAL_CREADO: 'Primer administrador creado'
   };
@@ -133,7 +135,7 @@ const OPERACION = (function () {
     for (const s of sedesVisibles()) {
       const b = N('button', { type: 'button', clase: 'sede est-' + s.estado.toLowerCase() + (sedeAbierta === s.id ? ' abierta' : ''),
         'aria-pressed': sedeAbierta === s.id ? 'true' : 'false',
-        alClic: function () { sedeAbierta = s.id; formAbierto = null; ctx.avisar('rel-aviso', ''); pintarSedes(); pintarDetalle(); porId('rel-detalle').scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, [
+        alClic: function () { sedeAbierta = s.id; formAbierto = null; COBERTURA.cerrar(); ctx.avisar('rel-aviso', ''); pintarSedes(); pintarDetalle(); porId('rel-detalle').scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, [
         N('span', { clase: 'sede-nombre', texto: s.codigo + ' · ' + s.nombre }),
         N('span', { clase: 'sede-zona', texto: 'Zona ' + (ZONAS[s.zona] || s.zona) }),
         N('span', { clase: 'sede-estado', texto: ESTADO_SEDE[s.estado] || s.estado }),
@@ -169,11 +171,12 @@ const OPERACION = (function () {
     d.appendChild(N('div', { clase: 'detalle-cabeza' }, [
       N('h3', { texto: s.codigo + ' · ' + s.nombre }),
       N('span', { clase: 'nota', texto: 'Zona ' + (ZONAS[s.zona] || s.zona) + ' · geocerca de ' + s.radioM + ' m · ' + (ESTADO_SEDE[s.estado] || s.estado) }),
-      boton('Cerrar', function () { sedeAbierta = null; formAbierto = null; d.hidden = true; pintarSedes(); })
+      boton('Cerrar', function () { sedeAbierta = null; formAbierto = null; COBERTURA.cerrar(); d.hidden = true; pintarSedes(); })
     ]));
     if (s.sinAsignar) {
-      d.appendChild(N('p', { clase: 'aviso-error', texto: 'Esta sede pide ' + (s.pide === 1 ? '1 agente' : s.pide + ' agentes') + ' en este turno y tiene ' + s.total + ' programados: ' + (s.sinAsignar === 1 ? 'falta asignar 1 puesto' : 'faltan asignar ' + s.sinAsignar + ' puestos') + '. El administrador lo asigna en Programación → Descanseros (también con el turno ya empezado).' }));
+      d.appendChild(N('p', { clase: 'aviso-error', texto: 'Esta sede pide ' + (s.pide === 1 ? '1 agente' : s.pide + ' agentes') + ' en este turno y tiene ' + s.total + ' programados: ' + (s.sinAsignar === 1 ? 'falta asignar 1 puesto' : 'faltan asignar ' + s.sinAsignar + ' puestos') + '. Para cubrirlo, el operador pide la cobertura y la autoriza el supervisor de la zona o el administrador (el administrador también puede asignarlo en Programación → Descanseros).' }));
     }
+    COBERTURA.enSede(d, s, tablero, !turnoElegido, pintarDetalle, cargarRelevos);
     if (!s.puestos.length) { d.appendChild(N('p', { clase: 'nota', texto: 'Esta sede no tiene agentes programados en este turno.' })); }
     for (const p of s.puestos) { d.appendChild(tarjetaPuesto(s, p)); }
   }
@@ -377,6 +380,7 @@ const OPERACION = (function () {
     CECOM.vaciar(c);
     if (!b.solicitudes.length) { c.appendChild(N('tr', {}, [N('td', { colspan: '7', texto: 'No hay solicitudes pendientes ni resueltas en las últimas 24 horas.' })])); }
     for (const i of b.solicitudes) { c.appendChild(filaSolicitud(i, false)); }
+    await COBERTURA.cargarBandeja();
   }
 
   // ==================================================================== BITÁCORA
@@ -482,9 +486,9 @@ const OPERACION = (function () {
     porId('rel-ver').addEventListener('click', function () {
       const f = porId('rel-fecha').value;
       if (!f) { ctx.avisar('rel-aviso', 'Elige una fecha.', 'aviso-error'); return; }
-      turnoElegido = { fecha: f, turno: porId('rel-turno-sel').value }; sedeAbierta = null; formAbierto = null; cargarRelevos();
+      turnoElegido = { fecha: f, turno: porId('rel-turno-sel').value }; sedeAbierta = null; formAbierto = null; COBERTURA.cerrar(); cargarRelevos();
     });
-    porId('rel-actual').addEventListener('click', function () { turnoElegido = null; sedeAbierta = null; formAbierto = null; cargarRelevos(); });
+    porId('rel-actual').addEventListener('click', function () { turnoElegido = null; sedeAbierta = null; formAbierto = null; COBERTURA.cerrar(); cargarRelevos(); });
     porId('bit-ver').addEventListener('click', cargarBitacora);
     porId('bit-integridad').addEventListener('click', verificarIntegridad);
     porId('bit-nota').addEventListener('submit', guardarNota);
@@ -507,7 +511,7 @@ const OPERACION = (function () {
     if (vista === 'relevos') {
       porId('rel-zona-campo').hidden = !!(yo && yo.zona);
       cargarRelevos();
-      temporizador = window.setInterval(function () { if (!formAbierto) { cargarRelevos(); } }, 20000);
+      temporizador = window.setInterval(function () { if (!formAbierto && !COBERTURA.ocupado()) { cargarRelevos(); } }, 20000);
     } else if (vista === 'solicitudes') {
       cargarSolicitudes();
       temporizador = window.setInterval(cargarSolicitudes, 30000);

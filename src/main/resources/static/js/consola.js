@@ -223,6 +223,7 @@
   MAPA.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   PROGRAMACION.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   TAREO.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
+  COBERTURA.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   porId('form-clave').addEventListener('submit', guardarClave);
   porId('form-usuario').addEventListener('submit', crearUsuario);
   porId('nuevo-rol').addEventListener('change', function () { porId('nuevo-zona-campo').hidden = porId('nuevo-rol').value !== 'SUPERVISOR'; });

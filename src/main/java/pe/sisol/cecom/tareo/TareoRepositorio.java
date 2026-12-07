@@ -46,7 +46,8 @@ public class TareoRepositorio {
       Instant fin,
       String sedeDespacho,
       Short sedeDespachoId,
-      Instant llegadaReten) {}
+      Instant llegadaReten,
+      boolean cobertura) {}
 
   public record Libre(long agenteId, LocalDate fecha, String tipo) {}
 
@@ -109,7 +110,8 @@ public class TareoRepositorio {
             """
             SELECT a.agente_id, a.fecha_operativa, a.turno, a.tipo, a.sede_id, s.codigo AS sede,
                    r.estado AS relevo_estado, r.validado_en, a.inicio, a.fin,
-                   sd.codigo AS sede_despacho, a.sede_despacho_id, e.llegada_en
+                   sd.codigo AS sede_despacho, a.sede_despacho_id, e.llegada_en,
+                   EXISTS (SELECT 1 FROM cobertura c WHERE c.asignacion_id = a.id) AS cobertura
               FROM asignacion a
               LEFT JOIN sede s ON s.id = a.sede_id
               LEFT JOIN relevo r ON r.asignacion_id = a.id
@@ -135,7 +137,8 @@ public class TareoRepositorio {
                     instante(rs, "fin"),
                     rs.getString("sede_despacho"),
                     corto(rs, "sede_despacho_id"),
-                    instante(rs, "llegada_en")))
+                    instante(rs, "llegada_en"),
+                    rs.getBoolean("cobertura")))
         .list();
   }
 

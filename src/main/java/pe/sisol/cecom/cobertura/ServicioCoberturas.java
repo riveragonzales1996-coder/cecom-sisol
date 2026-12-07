@@ -1,0 +1,349 @@
+package pe.sisol.cecom.cobertura;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pe.sisol.cecom.acceso.ErrorDeNegocio;
+import pe.sisol.cecom.acceso.UsuarioActual;
+import pe.sisol.cecom.cobertura.CoberturaRepositorio.Candidato;
+import pe.sisol.cecom.cobertura.CoberturaRepositorio.Solicitud;
+import pe.sisol.cecom.dominio.TextoSeguro;
+import pe.sisol.cecom.dominio.Turnos;
+import pe.sisol.cecom.operacion.OperacionRepositorio;
+import pe.sisol.cecom.programacion.ProgramacionRepositorio;
+import pe.sisol.cecom.programacion.ServicioProgramacion;
+import pe.sisol.cecom.registro.Bitacora;
+
+/**
+ * Cubrir un puesto sin asignar (F1.6, D113). Un puesto «sin asignar» es una plaza que la sede pide
+ * en el turno y que nadie tiene programada. El operador registra la solicitud (sede, agente y
+ * motivo) y la autoriza el supervisor de la zona o el administrador. Recién autorizada, el agente
+ * queda programado en ese puesto: aparece como pendiente en «Sedes y relevos» y, cuando se valida
+ * su relevo, el día entra a su tareo. Todo queda en la bitácora: quién pidió y quién autorizó.
+ *
+ * <p>El retén no pasa por aquí: se sigue enviando como siempre.
+ */
+@Service
+public class ServicioCoberturas {
+
+  private static final DateTimeFormatter DIA_MES_ANIO = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+  /** Lo que ve quien va a pedir una cobertura para una sede en el turno actual. */
+  public record Opciones(
+      short sedeId,
+      String sede,
+      String fecha,
+      String turno,
+      int pide,
+      int programados,
+      int faltan,
+      int pendientes,
+      List<Candidato> candidatos) {}
+
+  /** Una solicitud tal como la ve una persona, con lo que ella puede hacer. */
+  public record Item(
+      Solicitud solicitud, boolean puedoDecidir, boolean puedoRetirar, boolean vencida) {}
+
+  public record Bandeja(List<Item> solicitudes, boolean puedoPedir, boolean puedoAutorizar) {}
+
+  /** Resultado de autorizar: si la solicitud quedó sin efecto, hecho = false. */
+  public record Decision(boolean hecho, String mensaje) {}
+
+  private final CoberturaRepositorio repo;
+  private final ProgramacionRepositorio programacion;
+  private final ServicioProgramacion servicioProgramacion;
+  private final OperacionRepositorio operacion;
+  private final Bitacora bitacora;
+  private final Turnos turnos;
+  private final Clock reloj;
+
+  public ServicioCoberturas(
+      CoberturaRepositorio repo,
+      ProgramacionRepositorio programacion,
+      ServicioProgramacion servicioProgramacion,
+      OperacionRepositorio operacion,
+      Bitacora bitacora,
+      Turnos turnos,
+      Clock reloj) {
+    this.repo = repo;
+    this.programacion = programacion;
+    this.servicioProgramacion = servicioProgramacion;
+    this.operacion = operacion;
+    this.bitacora = bitacora;
+    this.turnos = turnos;
+    this.reloj = reloj;
+  }
+
+  private static String turnoTexto(String turno) {
+    return "NOCTURNO".equals(turno) ? "noche" : "día";
+  }
+
+  private static String situacionTexto(String situacion) {
+    return switch (situacion) {
+      case "DESCANSO" -> "Trabaja en su día de descanso";
+      case "FERIADO" -> "Trabaja en su feriado libre";
+      default -> "No tenía nada programado ese día";
+    };
+  }
+
+  private boolean terminado(LocalDate fecha, String turno, Instant ahora) {
+    Instant fin = turnos.fin(new Turnos.TurnoOperativo(fecha, Turnos.Turno.valueOf(turno)));
+    return !ahora.isBefore(fin);
+  }
+
+  private ProgramacionRepositorio.Sede sedeVisible(UsuarioActual quien, Short sedeId) {
+    if (sedeId == null) {
+      throw ErrorDeNegocio.invalido("Elige la sede.");
+    }
+    ProgramacionRepositorio.Sede sede =
+        programacion
+            .sede(sedeId)
+            .orElseThrow(() -> ErrorDeNegocio.noExiste("Esa sede no existe o está dada de baja."));
+    Short z = quien.zonaLimitada();
+    if (z != null && z.shortValue() != sede.zonaId()) {
+      throw new ErrorDeNegocio(403, "Esa sede no es de tu zona.");
+    }
+    return sede;
+  }
+
+  // ------------------------------------------------------------------ pedir
+
+  @Transactional(readOnly = true)
+  public Opciones opciones(UsuarioActual quien, Short sedeId) {
+    ProgramacionRepositorio.Sede sede = sedeVisible(quien, sedeId);
+    Turnos.TurnoOperativo t = turnos.propuesto(reloj.instant());
+    String turno = t.turno().name();
+    int pide = sede.pide(turno);
+    int programados = programacion.ocupadas(sede.id(), t.fechaOperativa(), turno);
+    int faltan = Math.max(0, pide - programados);
+    return new Opciones(
+        sede.id(),
+        sede.texto(),
+        t.fechaOperativa().toString(),
+        turno,
+        pide,
+        programados,
+        faltan,
+        repo.pendientes(sede.id(), t.fechaOperativa(), turno),
+        faltan == 0
+            ? List.of()
+            : repo.candidatos(t.fechaOperativa(), turno, sede.zonaId(), null, null));
+  }
+
+  @Transactional
+  public String pedir(UsuarioActual quien, Short sedeId, Long agenteId, String texto) {
+    ProgramacionRepositorio.Sede sede = sedeVisible(quien, sedeId);
+    if (agenteId == null) {
+      throw ErrorDeNegocio.invalido("Elige al agente que cubrirá el puesto.");
+    }
+    String motivo = TextoSeguro.limpiar(texto == null ? "" : texto, 300);
+    if (motivo.codePointCount(0, motivo.length()) < 10) {
+      throw ErrorDeNegocio.invalido(
+          "Escribe el motivo de la cobertura (mínimo 10 letras). Por ejemplo: «el titular"
+              + " renunció y aún no hay reemplazo».");
+    }
+    Turnos.TurnoOperativo t = turnos.propuesto(reloj.instant());
+    LocalDate f = t.fechaOperativa();
+    String turno = t.turno().name();
+    programacion.bloquearPlaza(sede.id(), f, turno);
+    int faltan = sede.pide(turno) - programacion.ocupadas(sede.id(), f, turno);
+    if (faltan <= 0) {
+      throw ErrorDeNegocio.conflicto(
+          "Esta sede ya no tiene puestos sin asignar en este turno. Actualiza la pantalla.");
+    }
+    if (repo.pendientes(sede.id(), f, turno) >= faltan) {
+      throw ErrorDeNegocio.conflicto(
+          "Ya hay una solicitud pendiente por cada puesto sin asignar de esta sede: espera la"
+              + " decisión o retírala.");
+    }
+    Candidato c =
+        repo.candidatos(f, turno, sede.zonaId(), agenteId, null).stream()
+            .findFirst()
+            .orElseThrow(
+                () ->
+                    ErrorDeNegocio.conflicto(
+                        "Ese agente no puede cubrir el puesto: ya tiene turno ese día, trabaja el"
+                            + " turno pegado, está de permiso, descanso médico o vacaciones, o ya"
+                            + " tiene otra solicitud pendiente."));
+    long id = repo.crear(sede.id(), sede.zonaId(), f, turno, c.id(), motivo, quien.id());
+    Map<String, String> det = new LinkedHashMap<>();
+    det.put("solicitud", String.valueOf(id));
+    det.put("agente", c.nombre());
+    det.put("turno", turnoTexto(turno) + " del " + DIA_MES_ANIO.format(f));
+    det.put("situacion", situacionTexto(c.situacion()));
+    det.put("motivo", motivo);
+    bitacora.deUsuario(quien, sede.id(), "COBERTURA_SOLICITADA", det);
+    return "Cobertura solicitada para "
+        + c.nombre()
+        + ". Debe autorizarla el supervisor de la zona (o el administrador).";
+  }
+
+  // ------------------------------------------------------------------ decidir
+
+  private static boolean decide(UsuarioActual quien, Solicitud s) {
+    Short z = quien.zonaLimitada();
+    return quien.puede("COBERTURA_AUTORIZAR") && (z == null || z.shortValue() == s.zonaId());
+  }
+
+  private Solicitud pendiente(long id) {
+    Solicitud s =
+        repo.solicitud(id).orElseThrow(() -> ErrorDeNegocio.noExiste("Esa solicitud no existe."));
+    if (!"PENDIENTE".equals(s.estado())) {
+      throw ErrorDeNegocio.conflicto("Esta solicitud ya fue resuelta. Actualiza la pantalla.");
+    }
+    return s;
+  }
+
+  private static String motivoOpcional(String texto) {
+    String m = TextoSeguro.limpiar(texto == null ? "" : texto, 500);
+    if (m.isEmpty()) {
+      return null;
+    }
+    if (m.codePointCount(0, m.length()) < 10) {
+      throw ErrorDeNegocio.invalido("Si escribes un motivo, que tenga al menos 10 letras.");
+    }
+    return m;
+  }
+
+  private Map<String, String> detalle(Solicitud s, String motivo) {
+    Map<String, String> det = new LinkedHashMap<>();
+    det.put("solicitud", String.valueOf(s.id()));
+    det.put("agente", s.agente());
+    det.put("turno", turnoTexto(s.turno()) + " del " + DIA_MES_ANIO.format(s.fecha()));
+    det.put("pidio", s.solicitadoPor());
+    if (motivo != null) {
+      det.put("motivo", motivo);
+    }
+    return det;
+  }
+
+  private Decision sinEfecto(UsuarioActual quien, Solicitud s, String razon) {
+    if (repo.resolver(s.id(), "SIN_EFECTO", quien.id(), null, null) != 1) {
+      throw ErrorDeNegocio.conflicto("Otra persona decidió esta solicitud un instante antes.");
+    }
+    Map<String, String> det = detalle(s, null);
+    det.put("razon", razon);
+    bitacora.deUsuario(quien, s.sedeId(), "COBERTURA_SIN_EFECTO", det);
+    return new Decision(false, razon + " La solicitud quedó sin efecto.");
+  }
+
+  @Transactional
+  public Decision autorizar(UsuarioActual quien, long id, String texto) {
+    Solicitud s = pendiente(id);
+    if (!decide(quien, s)) {
+      throw new ErrorDeNegocio(403, "No te corresponde decidir esta solicitud.");
+    }
+    String motivo = motivoOpcional(texto);
+    Instant ahora = reloj.instant();
+    if (terminado(s.fecha(), s.turno(), ahora)) {
+      return sinEfecto(quien, s, "Ese turno ya terminó.");
+    }
+    ProgramacionRepositorio.Sede sede = programacion.sede(s.sedeId()).orElse(null);
+    if (sede == null) {
+      return sinEfecto(quien, s, "La sede fue dada de baja.");
+    }
+    programacion.bloquearPlaza(sede.id(), s.fecha(), s.turno());
+    if (programacion.ocupadas(sede.id(), s.fecha(), s.turno()) >= sede.pide(s.turno())) {
+      return sinEfecto(quien, s, "La sede ya no tiene puestos sin asignar en ese turno.");
+    }
+    Candidato c =
+        repo.candidatos(s.fecha(), s.turno(), sede.zonaId(), s.agenteId(), s.id()).stream()
+            .findFirst()
+            .orElse(null);
+    if (c == null) {
+      return sinEfecto(
+          quien, s, "El agente ya no está disponible (se le programó un turno o un día libre).");
+    }
+    if (!"LIBRE".equals(c.situacion())) {
+      // D118: el descanso o el feriado libre de quien cubre deja de valer ese día.
+      programacion.quitarLibre(c.id(), s.fecha(), quien.id());
+    }
+    Long cubreA = servicioProgramacion.titularAusente(c.id(), sede.id(), s.fecha(), s.turno());
+    Turnos.TurnoOperativo to =
+        new Turnos.TurnoOperativo(s.fecha(), Turnos.Turno.valueOf(s.turno()));
+    long asignacion =
+        programacion.crearTurno(
+            c.id(),
+            "TITULAR",
+            sede.id(),
+            sede.zonaId(),
+            s.fecha(),
+            s.turno(),
+            turnos.inicio(to),
+            turnos.fin(to),
+            cubreA,
+            s.motivo(),
+            quien.id());
+    operacion.crearRelevosDelTurno(s.fecha(), s.turno());
+    if (repo.resolver(s.id(), "AUTORIZADA", quien.id(), motivo, asignacion) != 1) {
+      throw ErrorDeNegocio.conflicto("Otra persona decidió esta solicitud un instante antes.");
+    }
+    Map<String, String> det = detalle(s, motivo);
+    det.put("situacion", situacionTexto(c.situacion()));
+    det.put("motivo_solicitud", s.motivo());
+    bitacora.deUsuario(quien, sede.id(), "COBERTURA_AUTORIZADA", det);
+    return new Decision(
+        true,
+        "Cobertura autorizada: "
+            + s.agente()
+            + " cubre un puesto en "
+            + sede.texto()
+            + " (turno de "
+            + turnoTexto(s.turno())
+            + "). Aparece como pendiente en «Sedes y relevos» hasta que llegue; el día entra a su"
+            + " tareo cuando se valide su relevo.");
+  }
+
+  @Transactional
+  public String rechazar(UsuarioActual quien, long id, String texto) {
+    Solicitud s = pendiente(id);
+    if (!decide(quien, s)) {
+      throw new ErrorDeNegocio(403, "No te corresponde decidir esta solicitud.");
+    }
+    String motivo = motivoOpcional(texto);
+    if (repo.resolver(s.id(), "RECHAZADA", quien.id(), motivo, null) != 1) {
+      throw ErrorDeNegocio.conflicto("Otra persona decidió esta solicitud un instante antes.");
+    }
+    bitacora.deUsuario(quien, s.sedeId(), "COBERTURA_RECHAZADA", detalle(s, motivo));
+    return "Solicitud rechazada. El puesto sigue sin asignar.";
+  }
+
+  @Transactional
+  public String retirar(UsuarioActual quien, long id) {
+    Solicitud s = pendiente(id);
+    if (s.solicitadoPorId() != quien.id()) {
+      throw new ErrorDeNegocio(403, "Solo quien hizo la solicitud puede retirarla.");
+    }
+    if (repo.resolver(s.id(), "SIN_EFECTO", quien.id(), null, null) != 1) {
+      throw ErrorDeNegocio.conflicto("Otra persona decidió esta solicitud un instante antes.");
+    }
+    bitacora.deUsuario(quien, s.sedeId(), "COBERTURA_RETIRADA", detalle(s, null));
+    return "Solicitud retirada.";
+  }
+
+  // ------------------------------------------------------------------ ver
+
+  @Transactional(readOnly = true)
+  public Bandeja bandeja(UsuarioActual quien) {
+    Instant ahora = reloj.instant();
+    List<Item> lista = new ArrayList<>();
+    for (Solicitud s : repo.recientes(quien.zonaLimitada())) {
+      boolean pendiente = "PENDIENTE".equals(s.estado());
+      lista.add(
+          new Item(
+              s,
+              pendiente && decide(quien, s),
+              pendiente && s.solicitadoPorId() == quien.id(),
+              pendiente && terminado(s.fecha(), s.turno(), ahora)));
+    }
+    return new Bandeja(
+        lista, quien.puede("COBERTURA_SOLICITAR"), quien.puede("COBERTURA_AUTORIZAR"));
+  }
+}

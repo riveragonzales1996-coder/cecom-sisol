@@ -139,7 +139,7 @@
         <li>Una fila por persona y una columna por cada día del mes. Nadie lo llena a mano: sale de la programación y de los relevos validados.</li>
         <li>Día trabajado: arriba la hora de ingreso (la del relevo validado), en medio la hora de salida (cuando llegó su relevo) y abajo la sede. Una salida con asterisco (*) es el fin del turno, porque nadie lo relevó.</li>
         <li><strong>FALTA:</strong> tenía turno y no llegó, o su puesto lo cubrió otra persona. Sale sola al terminar el turno.</li>
-        <li>X descanso · P permiso · M descanso médico · V vacaciones · F feriado libre · R retén · «·» programado. En azul oscuro, feriado trabajado (paga doble). «+12 h» es un doble turno.</li>
+        <li>X descanso · P permiso · M descanso médico · V vacaciones · F feriado libre · R retén · «·» programado. En azul oscuro, feriado trabajado (paga doble). «+12 h» es un doble turno. «cob.» marca el día en que cubrió un puesto sin asignar, con autorización.</li>
         <li>A la derecha, los totales del mes. «Total días» suma los días trabajados y los dobles turnos.</li>
         <li>El supervisor ve solo a los agentes de su zona. Las correcciones (solo el administrador) y el Excel llegan en las partes siguientes.</li>
       </ol>
@@ -169,6 +169,7 @@
         <li>El doble turno y el cambio de sede los autoriza el supervisor de la zona o el administrador. Puede autorizarlos la misma persona que los pidió: la bitácora guarda quién pidió y quién autorizó.</li>
         <li>Si una solicitud de otra zona lleva demasiado tiempo sin respuesta, un supervisor puede autorizarla con un motivo escrito: aparece en «Urgentes de otras zonas».</li>
         <li>Quien pidió una solicitud puede retirarla mientras siga pendiente.</li>
+        <li>Abajo están las <strong>coberturas de puestos sin asignar</strong>: cuando a una sede le falta asignar un puesto, el operador pide en «Sedes y relevos» que un agente lo cubra, y lo autoriza el supervisor de la zona o el administrador. Recién autorizado, el agente queda en el puesto y el día entra a su tareo.</li>
       </ol>
     </details>
     <div id="sol-aviso" role="alert" hidden></div>
@@ -185,6 +186,15 @@
       <thead><tr><th>Tipo</th><th>Sede</th><th>Agente</th><th>Detalle</th><th>Pidió</th><th>Estado</th><th>Acciones</th></tr></thead>
       <tbody id="sol-filas"></tbody>
     </table></div>
+    <div id="cob-caja" hidden>
+      <h3>Cobertura de puestos sin asignar</h3>
+      <p class="nota">Pendientes y de las últimas 24 horas. Se piden desde «Sedes y relevos», al abrir una sede a la que le falta asignar un puesto.</p>
+      <div id="cob-aviso" role="alert" hidden></div>
+      <div class="rollo"><table>
+        <thead><tr><th>Sede</th><th>Turno</th><th>Agente</th><th>Motivo</th><th>Pidió</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody id="cob-filas"></tbody>
+      </table></div>
+    </div>
   </section>
 
   <section class="caja" id="vista-bitacora" hidden>
@@ -307,6 +317,7 @@
 </div>
 <script src="/vendor/leaflet/leaflet.js"></script>
 <script src="/js/comun.js"></script>
+<script src="/js/cobertura.js"></script>
 <script src="/js/operacion.js"></script>
 <script src="/js/mapa.js"></script>
 <script src="/js/tareo.js"></script>

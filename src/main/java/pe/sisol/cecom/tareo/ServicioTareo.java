@@ -55,7 +55,8 @@ public class ServicioTareo {
       String salida,
       boolean salidaEstimada,
       boolean feriado,
-      Integer horasExtra) {}
+      Integer horasExtra,
+      boolean cobertura) {}
 
   public record Totales(
       int trabajados,
@@ -68,6 +69,7 @@ public class ServicioTareo {
       int feriadosLibres,
       int feriadosTrabajados,
       int doblesTurnos,
+      int coberturas,
       int totalDias) {}
 
   public record Fila(
@@ -174,6 +176,7 @@ public class ServicioTareo {
       int feriadosLibres = 0;
       int feriadosTrabajados = 0;
       int dobles = 0;
+      int coberturas = 0;
       for (int d = 1; d <= mes.lengthOfMonth(); d++) {
         LocalDate f = mes.atDay(d);
         boolean esFeriado = feriados.containsKey(f);
@@ -248,6 +251,11 @@ public class ServicioTareo {
             estimada = true;
           }
         }
+        // Cobertura autorizada de un puesto sin asignar (D113): se marca en el día.
+        boolean cubrio = t != null && t.cobertura() && !"RETEN".equals(t.tipo());
+        if (cubrio && "TRABAJADO".equals(estado)) {
+          coberturas++;
+        }
         if (estado != null) {
           switch (estado) {
             case "TRABAJADO", "RETEN" -> {
@@ -274,7 +282,15 @@ public class ServicioTareo {
         }
         celdas.add(
             new Celda(
-                estado, turno, sede, hora(ingreso), hora(salida), estimada, esFeriado, horasExtra));
+                estado,
+                turno,
+                sede,
+                hora(ingreso),
+                hora(salida),
+                estimada,
+                esFeriado,
+                horasExtra,
+                cubrio));
       }
       filas.add(
           new Fila(
@@ -298,6 +314,7 @@ public class ServicioTareo {
                   feriadosLibres,
                   feriadosTrabajados,
                   dobles,
+                  coberturas,
                   trabajados + dobles)));
     }
     return new Tareo(

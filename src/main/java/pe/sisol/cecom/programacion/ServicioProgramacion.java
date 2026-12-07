@@ -505,6 +505,20 @@ public class ServicioProgramacion {
     return ausentes.isEmpty() ? null : ausentes.get(0);
   }
 
+  /**
+   * Para una cobertura autorizada (D113): a qué titular ausente reemplaza quien entra a cubrir un
+   * puesto de esa sede, o null si la plaza no tiene titular.
+   */
+  @Transactional(readOnly = true)
+  public Long titularAusente(long agenteId, short sedeId, LocalDate f, String turno) {
+    Persona p = repo.persona(agenteId).orElse(null);
+    Sede sede = repo.sede(sedeId).orElse(null);
+    if (p == null || sede == null) {
+      return null;
+    }
+    return aQuienCubre(p, sede, f, turno, null);
+  }
+
   // ------------------------------------------------------------------ armar la semana
 
   @Transactional

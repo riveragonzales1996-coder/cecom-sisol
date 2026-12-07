@@ -36,6 +36,7 @@ const TAREO = (function () {
       lineas.push(N('strong', { texto: e[0] }));
       if (c.sede && (c.estado === 'FALTA' || c.estado === 'PROGRAMADO' || c.estado === 'EN_CURSO')) { lineas.push(N('span', { clase: 'tar-sede', texto: c.sede })); titulo += ' · ' + c.sede + ' (' + (TURNOS[c.turno] || '') + ')'; }
     }
+    if (c.cobertura) { lineas.push(N('span', { clase: 'tar-cobertura', texto: 'cob.' })); titulo += ' · cubrió un puesto sin asignar (cobertura autorizada)'; }
     if (c.horasExtra) { lineas.push(N('span', { clase: 'tar-extra', texto: '+' + c.horasExtra + ' h' })); titulo += ' · doble turno: ' + c.horasExtra + ' horas extras'; }
     if (c.feriado && (c.estado === 'TRABAJADO' || c.estado === 'RETEN')) { titulo += ' · feriado trabajado (paga doble)'; }
     const clase = 'tar-celda ' + (c.feriado && (c.estado === 'TRABAJADO' || c.estado === 'RETEN') ? 'tar-feriado-trabajado' : e[2]);
@@ -45,7 +46,7 @@ const TAREO = (function () {
   function pintar() {
     const c = porId('tar-cuerpo');
     CECOM.vaciar(c);
-    if (!datos) { return; }
+    if (!datos) { porId('tar-cuenta').textContent = ''; return; }
     const sel = porId('tar-sede');
     if (sel.options.length <= 2) {
       for (const s of datos.sedes) { sel.appendChild(N('option', { value: String(s.id), texto: s.codigo + ' · ' + s.nombre + ' (' + (ZONAS[s.zona] || s.zona) + ')' })); }
@@ -53,8 +54,8 @@ const TAREO = (function () {
     const cab = [N('th', { clase: 'tar-fija', texto: 'Apellidos y nombres' })];
     for (const d of datos.dias) { cab.push(N('th', { clase: 'tar-dia' + (d.feriado ? ' tar-feriado-col' : ''), title: d.feriado || '' }, [d.letra, N('div', { texto: String(d.numero) + (d.feriado ? '★' : '') })])); }
     const tot = datos.detalleCompleto
-      ? [['Trab.', 'Días trabajados'], ['Desc.', 'Descansos'], ['Faltas', 'Faltas'], ['Perm.', 'Permisos'], ['D. méd.', 'Descansos médicos'], ['Vac.', 'Vacaciones'], ['Fer. libres', 'Feriados libres'], ['Fer. trab.', 'Feriados trabajados (paga doble)'], ['Dobles', 'Dobles turnos'], ['Total días', 'Días trabajados + dobles turnos']]
-      : [['Trab.', 'Días trabajados'], ['Desc.', 'Descansos'], ['Faltas', 'Faltas'], ['Perm. y d. méd.', 'Permisos y descansos médicos'], ['Vac.', 'Vacaciones'], ['Fer. libres', 'Feriados libres'], ['Fer. trab.', 'Feriados trabajados (paga doble)'], ['Dobles', 'Dobles turnos'], ['Total días', 'Días trabajados + dobles turnos']];
+      ? [['Trab.', 'Días trabajados'], ['Desc.', 'Descansos'], ['Faltas', 'Faltas'], ['Perm.', 'Permisos'], ['D. méd.', 'Descansos médicos'], ['Vac.', 'Vacaciones'], ['Fer. libres', 'Feriados libres'], ['Fer. trab.', 'Feriados trabajados (paga doble)'], ['Dobles', 'Dobles turnos'], ['Cob.', 'Días en que cubrió un puesto sin asignar (ya contados en «Trab.»)'], ['Total días', 'Días trabajados + dobles turnos']]
+      : [['Trab.', 'Días trabajados'], ['Desc.', 'Descansos'], ['Faltas', 'Faltas'], ['Perm. y d. méd.', 'Permisos y descansos médicos'], ['Vac.', 'Vacaciones'], ['Fer. libres', 'Feriados libres'], ['Fer. trab.', 'Feriados trabajados (paga doble)'], ['Dobles', 'Dobles turnos'], ['Cob.', 'Días en que cubrió un puesto sin asignar (ya contados en «Trab.»)'], ['Total días', 'Días trabajados + dobles turnos']];
     for (const t of tot) { cab.push(N('th', { clase: 'tar-total', title: t[1], texto: t[0] })); }
     const cuerpo = N('tbody', {});
     if (!datos.filas.length) { cuerpo.appendChild(N('tr', {}, [N('td', { colspan: String(1 + datos.dias.length + tot.length), texto: 'No hay personal con ese filtro.' })])); }
@@ -65,8 +66,8 @@ const TAREO = (function () {
       f.dias.forEach(function (x, i) { tr.appendChild(celda(x, datos.dias[i])); });
       const t = f.totales;
       const valores = datos.detalleCompleto
-        ? [t.trabajados, t.descansos, t.faltas, t.permisos, t.descansosMedicos, t.vacaciones, t.feriadosLibres, t.feriadosTrabajados, t.doblesTurnos, t.totalDias]
-        : [t.trabajados, t.descansos, t.faltas, t.permisosYMedicos, t.vacaciones, t.feriadosLibres, t.feriadosTrabajados, t.doblesTurnos, t.totalDias];
+        ? [t.trabajados, t.descansos, t.faltas, t.permisos, t.descansosMedicos, t.vacaciones, t.feriadosLibres, t.feriadosTrabajados, t.doblesTurnos, t.coberturas, t.totalDias]
+        : [t.trabajados, t.descansos, t.faltas, t.permisosYMedicos, t.vacaciones, t.feriadosLibres, t.feriadosTrabajados, t.doblesTurnos, t.coberturas, t.totalDias];
       valores.forEach(function (v, i) { tr.appendChild(N('td', { clase: 'tar-total' + (i === valores.length - 1 ? ' tar-total-dias' : '') + (tot[i][0] === 'Faltas' && v > 0 ? ' tar-falta' : ''), texto: String(v) })); });
       cuerpo.appendChild(tr);
     }

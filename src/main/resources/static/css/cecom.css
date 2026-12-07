@@ -170,6 +170,10 @@ tr.fila-pie td { background: #f6f8fb; font-weight: 600; font-size: 0.82rem; }
 .tar-celda strong, .tar-celda span { display: block; }
 .tar-sede { color: #475569; font-size: 0.68rem; }
 .tar-extra { color: #7a0d2a; font-weight: 700; }
+.tar-cobertura { color: #7a4a00; font-weight: 700; font-size: 0.68rem; }
+.tar-feriado-trabajado .tar-cobertura { color: #ffe9b8; }
+.cobertura-sede { display: flex; flex-direction: column; gap: 8px; }
+.cobertura-sede > div { display: flex; flex-direction: column; gap: 8px; }
 .tar-trabajado { background: #e8f3fb; color: #0b3d5c; }
 .tar-falta { background: #fde2e8; color: #7a0d2a; font-weight: 700; }
 .tar-libre { background: #eef0f3; color: #334155; }
