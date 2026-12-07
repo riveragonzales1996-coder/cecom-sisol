@@ -59,4 +59,18 @@ class TeselasTest {
             () -> new Teselas("https://127.0.0.1:9/{z}/{x}/{y}.png", "x").tesela(3, 0, 0))
         .isInstanceOf(IllegalArgumentException.class);
   }
+
+  @Test
+  @DisplayName("Freno al proveedor: como mucho 600 descargas por minuto")
+  void topePorMinuto() {
+    Teselas t = new Teselas("https://127.0.0.1:9/{z}/{x}/{y}.png", "prueba");
+    int permitidas = 0;
+    for (int i = 0; i < Teselas.DESCARGAS_POR_MINUTO + 50; i++) {
+      if (t.cupoDelMinuto()) {
+        permitidas++;
+      }
+    }
+    // Si justo cambia el minuto durante la prueba, el contador se reinicia una vez.
+    assertThat(permitidas).isBetween(Teselas.DESCARGAS_POR_MINUTO, Teselas.DESCARGAS_POR_MINUTO + 50);
+  }
 }

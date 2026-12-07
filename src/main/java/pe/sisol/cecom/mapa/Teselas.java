@@ -49,6 +49,20 @@ public class Teselas {
 
   static final int TESELA_MAX_BYTES = 512 * 1024;
 
+  /**
+   * Freno al proveedor: como mucho 2 descargas a la vez (lo que pide OpenStreetMap) y 600 por
+   * minuto en total. Así una persona con sesión no puede usar el servidor para descargar Lima
+   * entera ni hacer que el proveedor bloquee a SISOL.
+   */
+  static final int DESCARGAS_SIMULTANEAS = 2;
+
+  static final int DESCARGAS_POR_MINUTO = 600;
+
+  private final java.util.concurrent.Semaphore turnos =
+      new java.util.concurrent.Semaphore(DESCARGAS_SIMULTANEAS, true);
+  private long minutoActual;
+  private int descargasEnElMinuto;
+
   private final String plantilla;
   private final String agente;
   private final HttpClient http;
@@ -105,6 +119,48 @@ public class Teselas {
       throw new IllegalArgumentException("Tesela fuera de la zona servida");
     }
     String clave = z + "/" + x + "/" + y;
+    synchronized (cache) {
+      byte[] guardada = cache.get(clave);
+      if (guardada != null) {
+        return Optional.of(guardada);
+      }
+    }
+    if (!cupoDelMinuto()) {
+      avisar("se alcanzó el tope de " + DESCARGAS_POR_MINUTO + " descargas por minuto");
+      return Optional.empty();
+    }
+    try {
+      if (!turnos.tryAcquire(8, java.util.concurrent.TimeUnit.SECONDS)) {
+        return Optional.empty();
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return Optional.empty();
+    }
+    try {
+      return descargar(clave, z, x, y);
+    } finally {
+      turnos.release();
+    }
+  }
+
+  /** ¿Queda cupo de descargas en este minuto? (cuenta la que se va a hacer). */
+  boolean cupoDelMinuto() {
+    long minuto = System.currentTimeMillis() / 60_000;
+    synchronized (cache) {
+      if (minuto != minutoActual) {
+        minutoActual = minuto;
+        descargasEnElMinuto = 0;
+      }
+      if (descargasEnElMinuto >= DESCARGAS_POR_MINUTO) {
+        return false;
+      }
+      descargasEnElMinuto++;
+      return true;
+    }
+  }
+
+  private Optional<byte[]> descargar(String clave, int z, int x, int y) {
     synchronized (cache) {
       byte[] guardada = cache.get(clave);
       if (guardada != null) {
