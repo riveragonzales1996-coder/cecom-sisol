@@ -133,7 +133,9 @@ public class ServicioProgramacion {
       int cubiertos,
       int sinProgramar) {}
 
-  /** Un día de un supervisor: si trabaja, y si eso es un cambio respecto de su descanso habitual. */
+  /**
+   * Un día de un supervisor: si trabaja, y si eso es un cambio respecto de su descanso habitual.
+   */
   public record SupCelda(boolean trabaja, boolean cambiado, boolean editable) {}
 
   public record SupFila(
@@ -902,7 +904,8 @@ public class ServicioProgramacion {
     Sup s =
         repo.supervisor(d.supervisorId())
             .orElseThrow(
-                () -> ErrorDeNegocio.noExiste("Ese supervisor no existe o ya no está en la lista."));
+                () ->
+                    ErrorDeNegocio.noExiste("Ese supervisor no existe o ya no está en la lista."));
     Instant ahora = reloj.instant();
     LocalDate f = fechaProgramable(d.fecha(), ahora, false);
     if (abierto(f, s.turno(), ahora)) {
@@ -951,7 +954,12 @@ public class ServicioProgramacion {
     det.put("fecha", DIA_MES_ANIO.format(f));
     det.put("ahora", ahoraTexto);
     bitacora.deUsuario(quien, "SUPERVISOR_DIA_CAMBIADO", det);
-    return s.nombre() + " · " + DIA_MES_ANIO.format(f) + ": " + ahoraTexto.toLowerCase(java.util.Locale.ROOT) + ".";
+    return s.nombre()
+        + " · "
+        + DIA_MES_ANIO.format(f)
+        + ": "
+        + ahoraTexto.toLowerCase(java.util.Locale.ROOT)
+        + ".";
   }
 
   /** Cuántos supervisores deben estar en servicio de día y de noche (D57, D88). */
@@ -1014,8 +1022,8 @@ public class ServicioProgramacion {
   }
 
   /**
-   * Fecha en la que se puede programar: de hoy a 62 días adelante. De madrugada también vale
-   * «ayer» para el turno de noche que todavía no termina.
+   * Fecha en la que se puede programar: de hoy a 62 días adelante. De madrugada también vale «ayer»
+   * para el turno de noche que todavía no termina.
    */
   private LocalDate fechaProgramable(String texto, Instant ahora, boolean nocturno) {
     LocalDate f = fecha(texto);

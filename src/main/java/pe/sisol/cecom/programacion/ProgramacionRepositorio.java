@@ -418,7 +418,8 @@ public class ProgramacionRepositorio {
   }
 
   /** Anota si un supervisor trabaja o descansa un día (uno por supervisor y día). */
-  public void ponerSupervisorDia(long supervisorId, LocalDate fecha, boolean trabaja, long usuario) {
+  public void ponerSupervisorDia(
+      long supervisorId, LocalDate fecha, boolean trabaja, long usuario) {
     jdbc.sql(
             """
             INSERT INTO supervisor_dia (supervisor_id, fecha, trabaja, creado_por)

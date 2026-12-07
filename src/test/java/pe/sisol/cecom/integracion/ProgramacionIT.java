@@ -311,7 +311,8 @@ class ProgramacionIT extends ConBaseDeDatos {
                   .single())
           .isEqualTo(programados);
 
-      // ---------- El tablero de ese día sale de la programación (D67) y cuenta los servicios ----------
+      // ---------- El tablero de ese día sale de la programación (D67) y cuenta los servicios
+      // ----------
       Respuesta tablero = leer(admin, "/api/v1/tablero?fecha=" + lunes + "&turno=DIURNO");
       assertThat(tablero.estado()).isEqualTo(200);
       List<String> estadoDos = tablero.json("$.sedes[?(@.id == " + dos + ")].estado");
@@ -423,7 +424,8 @@ class ProgramacionIT extends ConBaseDeDatos {
         assertThat(falta).containsExactly(1);
       }
       // Un día pasado ni siquiera para agregar.
-      assertThat(enviar(admin, ruta, dia(d2, hoy.minusDays(2), "NOCTURNO", uno, null, null)).estado())
+      assertThat(
+              enviar(admin, ruta, dia(d2, hoy.minusDays(2), "NOCTURNO", uno, null, null)).estado())
           .isEqualTo(400);
 
       // ---------- Descanseros ----------
