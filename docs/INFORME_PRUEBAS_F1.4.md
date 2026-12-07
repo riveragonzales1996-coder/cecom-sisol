@@ -57,3 +57,20 @@ Seis filtros de GitHub en verde (ejecución 47851688337):
 1. Pestaña **Mapa**: pulsa una sede, «Mover punto o cambiar radio…», arrastra el marcador, cambia el radio, escribe el motivo y guarda. Revisa el historial y prueba «Volver a esta versión».
 2. **Simulador** → «Crear turno de prueba». En **Sedes y relevos**, en un puesto pendiente, «Enviar retén…». Debe decir «Retén en camino».
 3. **Simulador**: elige a ese retén y envía una lectura «Dentro de la geocerca». Vuelve al puesto y pulsa «Confirmar llegada»: queda «Cubierto: retén».
+
+## 6. Prueba en la PC del usuario (2026-12-07)
+Claude copió la versión a `C:\cecom-sisol`, ejecutó `instalar.bat` y probó desde el navegador integrado, con la sesión del usuario:
+
+| Prueba | Resultado |
+|---|---|
+| El mapa carga con las 32 sedes y las calles de OpenStreetMap | Bien |
+| S31: arrastrar el punto (96 m), radio 80 → 120 m; sin motivo no guarda; con motivo guarda | Bien |
+| Historial con quién, cuándo, motivo y metros; vuelta al punto original | Bien |
+| Retén: al enviarlo queda «Retén en camino» y el puesto sigue pendiente | Bien |
+| Confirmar llegada sin ubicación, y a 3 km: rechazado con explicación | Bien |
+| Confirmar llegada a 45 m: «Cubierto: retén» | Bien |
+| Cancelar el envío con motivo: el retén vuelve a estar disponible | Bien |
+| Bitácora: todo registrado; integridad correcta | Bien |
+
+Detalles corregidos tras la prueba: un error en la consola del navegador al abrir el mapa (no afectaba el uso), el texto «de el retén» y el enlace externo que el componente del mapa agregaba por defecto.
+

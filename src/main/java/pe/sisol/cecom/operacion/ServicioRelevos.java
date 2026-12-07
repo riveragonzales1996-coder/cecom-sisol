@@ -289,7 +289,7 @@ public class ServicioRelevos {
       OperacionRepositorio.Relevo r,
       OperacionRepositorio.EnvioReten e,
       OperacionRepositorio.Solicitud cambio) {
-    OperacionRepositorio.Lectura l = puestos.lecturaValida(e.agenteId(), "el retén " + e.agente());
+    OperacionRepositorio.Lectura l = puestos.lecturaValida(e.agenteId(), e.agente() + " (retén)");
     if (!repo.lecturaPosteriorAlEnvio(l.id(), e.id())) {
       throw ErrorDeNegocio.conflicto(
           "Aún no llega una ubicación del retén "

@@ -43,6 +43,8 @@ const MAPA = (function () {
       return;
     }
     mapa = L.map('mapa', { minZoom: 10, maxZoom: 19, maxBounds: LIMITES, maxBoundsViscosity: 0.8, zoomControl: true });
+    // Sin el enlace externo que Leaflet agrega por defecto: el crédito del mapa va en texto.
+    mapa.attributionControl.setPrefix(false);
     mapa.setView([-12.05, -77.0], 11);
     const capa = L.tileLayer('/api/v1/mapa/teselas/{z}/{x}/{y}', {
       minZoom: 10, maxZoom: 19, bounds: LIMITES,
@@ -354,7 +356,7 @@ const MAPA = (function () {
     crearMapa();
     if (mapa) {
       // El mapa se creó con la pestaña oculta: hay que avisarle su tamaño real.
-      setTimeout(function () { mapa.invalidateSize(); if (!datos) { encuadrar(); } }, 0);
+      setTimeout(function () { mapa.invalidateSize(); }, 0);
     }
     cargar(!!datos);
   }
