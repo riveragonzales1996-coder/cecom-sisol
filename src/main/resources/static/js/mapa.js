@@ -494,11 +494,11 @@ const MAPA = (function () {
       if (datos.puedoGestionarSedes && !s.conAgentesProgramados) { acc.appendChild(boton('Dar de baja esta sede…', function () { accion = { tipo: 'baja', id: s.id }; volverA = null; pintarPanel(); }, 'boton-2 boton-peligro')); }
       p.appendChild(acc);
       if (datos.puedoGestionarSedes && s.conAgentesProgramados) {
-        p.appendChild(linea('Esta sede no se puede dar de baja ahora: tiene agentes programados en el turno actual o en turnos futuros. El botón «Dar de baja esta sede…» aparecerá cuando ya no los tenga.'));
+        p.appendChild(linea('Esta sede no se puede dar de baja ahora: tiene agentes en un turno en curso o por empezar. El botón «Dar de baja esta sede…» aparecerá cuando ese turno termine.'));
       }
       if (volverA === 'ORIGINAL') { p.appendChild(formularioVolver(null)); }
       if (accion && accion.tipo === 'baja') {
-        p.appendChild(formularioMotivo('Dar de baja ' + s.codigo + ' · ' + s.nombre + '. Dejará de verse en el mapa y en el tablero; su historia se conserva y se puede reactivar.', 'Dar de baja', '/api/v1/mapa/sedes/' + s.id + '/baja'));
+        p.appendChild(formularioMotivo('Dar de baja ' + s.codigo + ' · ' + s.nombre + '. Dejará de verse en el mapa y en el tablero; su historia se conserva y se puede reactivar.' + (s.turnosFuturos > 0 ? ' OJO: se quitarán de la programación sus ' + s.turnosFuturos + ' turnos futuros.' : ''), 'Dar de baja', '/api/v1/mapa/sedes/' + s.id + '/baja'));
       }
     } else if (datos.puedoEditar && !s.puedoEditar) {
       p.appendChild(linea('Esta sede no es de tu zona: solo puedes verla.'));

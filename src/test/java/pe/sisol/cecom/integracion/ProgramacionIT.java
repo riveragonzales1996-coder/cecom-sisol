@@ -456,6 +456,18 @@ class ProgramacionIT extends ConBaseDeDatos {
       assertThat(r.<String>json("$.mensaje")).contains("Se quitaron de la programación");
       assertThat(turnoDe(n, martes)).isEqualTo("NADA");
       assertThat(turnoDe(n, miercoles)).isEqualTo("NADA");
+      // Dar de baja una sede quita sus turnos futuros de la programación (y lo avisa antes).
+      List<Integer> futuros =
+          leer(admin, "/api/v1/mapa/sedes").json("$.sedes[?(@.id == " + dos + ")].turnosFuturos");
+      assertThat(futuros).containsExactly(1);
+      r =
+          enviar(
+              admin,
+              "/api/v1/mapa/sedes/" + dos + "/baja",
+              "{\"motivo\":\"La sede de prueba se cierra\"}");
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(r.<String>json("$.mensaje")).contains("turnos futuros");
+      assertThat(turnoDe(a, martes)).isEqualTo("NADA");
       // «Sin programar» quita lo que tenga.
       r = enviar(admin, ruta, dia(a, lunes, "SIN_PROGRAMAR", null, null, null));
       assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);

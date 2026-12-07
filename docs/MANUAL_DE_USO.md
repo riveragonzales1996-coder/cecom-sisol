@@ -170,7 +170,7 @@ Un cambio de geocerca vale desde ese momento: los relevos ya validados no cambia
 **Sedes nuevas y bajas (solo el administrador).**
 
 - **Nueva sede…**: pulsa en el mapa donde está la puerta, escribe el nombre, elige la zona y el radio. El sistema le da el código que sigue (S33, S34…). Cuántos agentes tiene por turno se define después, en la programación.
-- **Dar de baja esta sede…**: pide un motivo. La sede deja de verse en el mapa y en el tablero, pero **no se borra**: conserva su historia. No se puede si tiene agentes programados en el turno actual o en turnos futuros.
+- **Dar de baja esta sede…**: pide un motivo. La sede deja de verse en el mapa y en el tablero, pero **no se borra**: conserva su historia. Sus turnos futuros salen de la programación (el sistema te dice cuántos antes de confirmar). No se puede mientras tenga un turno en curso o por empezar.
 - Las sedes dadas de baja aparecen en el panel (cuando no hay ninguna sede elegida) con el botón **Reactivar…**.
 
 Los cuadritos del mapa los trae el servidor desde OpenStreetMap; si un día no hay internet, las sedes y sus círculos se ven igual sobre fondo gris. La vista satelital (Esri) se agregará cuando exista la cuenta de ArcGIS de SISOL.

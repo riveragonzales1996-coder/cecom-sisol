@@ -9,7 +9,7 @@
 - De esta programación sale el tablero de «Sedes y relevos».
 ### Reglas que decide el servidor
 - Tope: una sede no recibe más agentes que los que pide. Nadie tiene dos turnos el mismo día ni trabaja en su día libre. Un turno que ya empezó no se cambia aquí.
-- Dar de baja a un agente quita sus turnos futuros (quedan como puestos libres).
+- Dar de baja a un agente o a una sede quita sus turnos futuros de la programación (el mapa avisa cuántos). Solo lo impide un turno en curso.
 ### Base de datos
 - V11: días de descanso del agente; tabla `dia_libre`; en `asignacion`, a quién cubre y motivo; un turno quitado queda como historia y no se reactiva; un puesto quitado no se valida.
 ### Pruebas

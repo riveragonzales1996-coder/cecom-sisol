@@ -180,32 +180,70 @@ public class GeocercaRepositorio {
         .single();
   }
 
-  /** ¿Tiene agentes programados en el turno actual o en turnos futuros? */
+  /** ¿Tiene agentes programados en un turno en curso o por empezar (a 10 minutos o menos)? */
   public boolean tienePuestosVigentes(short sedeId) {
     return jdbc.sql(
             """
             SELECT EXISTS (SELECT 1 FROM asignacion a
                             WHERE (a.sede_id = :s OR a.sede_despacho_id = :s)
-                              AND a.estado <> 'CANCELADA' AND a.fin > now())
+                              AND a.estado <> 'CANCELADA' AND a.fin > now()
+                              AND a.inicio <= now() + interval '10 minutes')
             """)
         .param("s", sedeId)
         .query(Boolean.class)
         .single();
   }
 
-  /** Sedes con agentes programados en el turno actual o en turnos futuros. */
+  /** Sedes con agentes programados en un turno en curso o por empezar. */
   public java.util.Set<Short> sedesConPuestosVigentes() {
     return new java.util.HashSet<>(
         jdbc.sql(
                 """
                 SELECT a.sede_id FROM asignacion a
                  WHERE a.sede_id IS NOT NULL AND a.estado <> 'CANCELADA' AND a.fin > now()
+                   AND a.inicio <= now() + interval '10 minutes'
                 UNION
                 SELECT a.sede_despacho_id FROM asignacion a
                  WHERE a.sede_despacho_id IS NOT NULL AND a.estado <> 'CANCELADA' AND a.fin > now()
+                   AND a.inicio <= now() + interval '10 minutes'
                 """)
             .query(Short.class)
             .list());
+  }
+
+  /** Cuántos turnos futuros (que aún no empiezan) tiene programados cada sede. */
+  public java.util.Map<Short, Integer> turnosFuturosPorSede() {
+    java.util.Map<Short, Integer> r = new java.util.HashMap<>();
+    jdbc.sql(
+            """
+            SELECT a.sede_id, count(*) AS n FROM asignacion a
+             WHERE a.sede_id IS NOT NULL AND a.estado <> 'CANCELADA'
+               AND a.inicio > now() + interval '10 minutes'
+             GROUP BY a.sede_id
+            """)
+        .query(
+            (rs, n) -> {
+              r.put(rs.getShort("sede_id"), rs.getInt("n"));
+              return 0;
+            })
+        .list();
+    return r;
+  }
+
+  /**
+   * Quita de la programación los turnos de la sede que todavía no empiezan (quedan como historia).
+   * Devuelve cuántos quitó.
+   */
+  public int quitarTurnosFuturos(short sedeId, long usuarioId) {
+    return jdbc.sql(
+            """
+            UPDATE asignacion SET estado = 'CANCELADA', actualizado_por = :u, version = version + 1
+             WHERE sede_id = :s AND estado <> 'CANCELADA'
+               AND inicio > now() + interval '10 minutes'
+            """)
+        .param("u", usuarioId)
+        .param("s", sedeId)
+        .update();
   }
 
   public int darDeBaja(short sedeId, long usuarioId, String motivo) {

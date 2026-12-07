@@ -60,7 +60,8 @@ public class ServicioGeocercas {
       int version,
       boolean puedoEditar,
       List<PinVista> pines,
-      boolean conAgentesProgramados) {}
+      boolean conAgentesProgramados,
+      int turnosFuturos) {}
 
   public record Mapa(
       List<SedeMapa> sedes,
@@ -115,11 +116,19 @@ public class ServicioGeocercas {
       pines.computeIfAbsent(p.sedeId(), k -> new ArrayList<>()).add(p);
     }
     boolean gestiona = quien.puede("SEDES_GESTIONAR");
-    // Para avisar ANTES de intentar una baja que la sede tiene agentes programados.
+    // Para avisar ANTES de intentar una baja: si la sede tiene un turno en curso (no se puede) y
+    // cuántos turnos futuros saldrían de la programación.
     java.util.Set<Short> ocupadas = gestiona ? repo.sedesConPuestosVigentes() : java.util.Set.of();
+    Map<Short, Integer> futuros = gestiona ? repo.turnosFuturosPorSede() : Map.of();
     List<SedeMapa> sedes = new ArrayList<>();
     for (GeocercaRepositorio.Sede s : repo.sedes(quien.zonaLimitada())) {
-      sedes.add(vista(quien, s, pines.getOrDefault(s.id(), List.of()), ocupadas.contains(s.id())));
+      sedes.add(
+          vista(
+              quien,
+              s,
+              pines.getOrDefault(s.id(), List.of()),
+              ocupadas.contains(s.id()),
+              futuros.getOrDefault(s.id(), 0)));
     }
     return new Mapa(
         sedes,
@@ -145,7 +154,8 @@ public class ServicioGeocercas {
       UsuarioActual quien,
       GeocercaRepositorio.Sede s,
       List<GeocercaRepositorio.Pin> pines,
-      boolean conAgentesProgramados) {
+      boolean conAgentesProgramados,
+      int turnosFuturos) {
     List<PinVista> vistas = new ArrayList<>();
     for (GeocercaRepositorio.Pin p : pines) {
       vistas.add(
@@ -179,7 +189,8 @@ public class ServicioGeocercas {
         s.version(),
         puedeEditar(quien, s),
         vistas,
-        conAgentesProgramados);
+        conAgentesProgramados,
+        turnosFuturos);
   }
 
   /** La sede, si existe y es de la zona de quien la pide (el supervisor solo ve la suya). */
@@ -587,22 +598,31 @@ public class ServicioGeocercas {
               + s.codigo()
               + " · "
               + s.nombre()
-              + ": tiene agentes programados en el turno actual o en turnos futuros. Primero"
-              + " reprográmalos.");
+              + ": tiene agentes programados en un turno en curso o por empezar. Espera a que"
+              + " termine ese turno.");
     }
+    // Los turnos que aún no empiezan salen de la programación (quedan como historia).
+    int quitados =
+        quien.puede("ASIGNACIONES_EDITAR") ? repo.quitarTurnosFuturos(s.id(), quien.id()) : 0;
     if (repo.darDeBaja(s.id(), quien.id(), m) != 1) {
       throw ErrorDeNegocio.conflicto("Otra persona cambió esta sede un instante antes.");
     }
     Map<String, String> d = new java.util.LinkedHashMap<>();
     d.put("sede", s.codigo() + " · " + s.nombre());
     d.put("motivo", m);
+    if (quitados > 0) {
+      d.put("turnos_quitados", String.valueOf(quitados));
+    }
     bitacora.deUsuario(quien, s.id(), "SEDE_BAJA", d);
     return "Sede "
         + s.codigo()
         + " · "
         + s.nombre()
         + " dada de baja. Ya no aparece en el mapa ni en el tablero; su historia se conserva y se"
-        + " puede reactivar.";
+        + " puede reactivar."
+        + (quitados > 0
+            ? " Se quitaron de la programación sus " + quitados + " turnos futuros."
+            : "");
   }
 
   @Transactional
