@@ -14,8 +14,10 @@ import pe.sisol.cecom.registro.Bitacora;
  * <ul>
  *   <li>Doble turno (D35): lo pide el operador y lo autoriza el supervisor de la zona (o el
  *       administrador). Recién autorizado, el puesto queda cubierto y las horas pasan al tareo.
- *   <li>Cambio de sede (D41): lo pide el supervisor o el operador, con motivo, y lo autoriza el
- *       administrador. El puesto queda cubierto cuando el servidor confirma la llegada.
+ *   <li>Cambio de sede (D41, D84): lo pide el supervisor o el operador, con motivo, y lo autoriza
+ *       el administrador o el supervisor de la zona (puede ser la misma persona que lo pidió: queda
+ *       en la bitácora quién pidió y quién autorizó). El puesto queda cubierto cuando el servidor
+ *       confirma la llegada.
  *   <li>Urgencia (D69): si nadie responde en N minutos, puede autorizar un supervisor de otra zona,
  *       con motivo. Queda marcado en la bitácora.
  * </ul>
@@ -38,11 +40,14 @@ public class ServicioSolicitudes {
   private final OperacionRepositorio repo;
   private final Puestos puestos;
   private final Bitacora bitacora;
+  private final ServicioRelevos relevos;
 
-  public ServicioSolicitudes(OperacionRepositorio repo, Puestos puestos, Bitacora bitacora) {
+  public ServicioSolicitudes(
+      OperacionRepositorio repo, Puestos puestos, Bitacora bitacora, ServicioRelevos relevos) {
     this.repo = repo;
     this.puestos = puestos;
     this.bitacora = bitacora;
+    this.relevos = relevos;
   }
 
   private static String nombreZona(String codigo) {
@@ -63,6 +68,10 @@ public class ServicioSolicitudes {
     if (repo.cambioEnCamino(relevoId).isPresent()) {
       throw ErrorDeNegocio.conflicto(
           "Ya hay un cambio de sede autorizado hacia este puesto: confirma su llegada.");
+    }
+    if (repo.retenEnCamino(relevoId).isPresent()) {
+      throw ErrorDeNegocio.conflicto(
+          "Ya hay un retén en camino a este puesto: confirma su llegada o cancela el envío.");
     }
   }
 
@@ -158,7 +167,8 @@ public class ServicioSolicitudes {
             destino.titular(),
             "motivo",
             motivo));
-    return "Cambio de sede solicitado. Debe autorizarlo el administrador.";
+    return "Cambio de sede solicitado. Debe autorizarlo el administrador o el supervisor de la"
+        + " zona.";
   }
 
   private Short zonaDeCandidatos(UsuarioActual quien, OperacionRepositorio.Relevo r) {
@@ -254,6 +264,7 @@ public class ServicioSolicitudes {
           repo.registrarContingencia(
               "DOBLE_TURNO", r, s.agenteId(), null, s.id(), registro, null, quien.id());
       repo.registrarHorasExtra(s.agenteId(), r, s.horas(), contingencia, quien.id());
+      OperacionRepositorio.EnvioReten reten = repo.retenEnCamino(r.id()).orElse(null);
       puestos.cerrar(r, "CUBIERTO_DOBLE_TURNO", null, null, puestos.fase(r), quien);
       return new Decision(
           true,
@@ -263,7 +274,8 @@ public class ServicioSolicitudes {
               + s.agente()
               + " cubre el puesto, "
               + s.horas()
-              + " h extras al tareo.");
+              + " h extras al tareo."
+              + relevos.devolverRetenEnCamino(quien, r, reten));
     }
     bitacora.deUsuario(
         quien,

@@ -40,6 +40,9 @@ public class ServicioTablero {
       boolean llegada,
       boolean puedoDecidir) {}
 
+  /** Retén enviado que aún no llega. */
+  public record RetenVista(String agente, String por, Integer minutos) {}
+
   public record PuestoVista(
       long relevoId,
       String agente,
@@ -53,7 +56,8 @@ public class ServicioTablero {
       String coberturaTipo,
       String coberturaAgente,
       String enApoyoA,
-      String excepcion) {}
+      String excepcion,
+      RetenVista reten) {}
 
   public record SedeVista(
       short id,
@@ -241,6 +245,9 @@ public class ServicioTablero {
         f.coberturaTipo(),
         f.coberturaAgente(),
         f.enApoyoA(),
-        f.excepcionMotivo());
+        f.excepcionMotivo(),
+        f.retenEnvioId() == null
+            ? null
+            : new RetenVista(f.retenAgente(), f.retenPor(), f.retenMinutos()));
   }
 }

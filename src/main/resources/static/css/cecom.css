@@ -90,3 +90,21 @@ tr.anulado td { color: #64748b; text-decoration: line-through; }
 tr.anulado td:last-child { text-decoration: none; }
 .aviso-simulador { background: #fdf0d5; border: 2px dashed #8a5200; color: #4a2c00; border-radius: 8px; padding: 10px 12px; font-weight: 600; font-size: 0.9rem; }
 .acciones input[type="text"] { width: auto; min-width: 200px; min-height: 38px; font-size: 0.85rem; }
+
+/* ---------- Mapa y geocercas (F1.4) ---------- */
+.mapa-cuerpo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 12px; align-items: start; }
+.mapa { height: 560px; border: 1px solid #d5dbe5; border-radius: 10px; background: #e5e7eb; }
+.mapa-panel { display: flex; flex-direction: column; gap: 8px; max-height: 560px; overflow-y: auto; padding-right: 4px; }
+.mapa-panel h3, .mapa-panel h4 { margin: 0; }
+.mapa-panel .formulario .campo { flex: 1 1 100%; }
+.mapa-panel .formulario .campo-corto { flex: 0 1 110px; }
+.historial { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 0.85rem; }
+.historial li { display: flex; flex-direction: column; gap: 2px; }
+.historial-actual { color: #0b3d5c; }
+.casilla { flex-direction: row; align-items: center; gap: 8px; font-weight: 600; }
+.casilla input { width: auto; min-height: 0; }
+.leyenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.punto { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+.zona-norte { background: #1d4ed8; } .zona-sur { background: #047857; } .zona-este { background: #b45309; } .zona-centro { background: #7c3aed; }
+.leaflet-container { font: inherit; }
+@media (max-width: 900px) { .mapa-cuerpo { grid-template-columns: 1fr; } .mapa { height: 420px; } .mapa-panel { max-height: none; } }

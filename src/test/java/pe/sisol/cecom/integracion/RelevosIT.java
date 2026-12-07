@@ -479,7 +479,7 @@ class RelevosIT extends ConBaseDeDatos {
 
   @Test
   @DisplayName(
-      "Cambio de sede: lo pide el supervisor, lo autoriza el administrador y el servidor confirma la llegada")
+      "Cambio de sede: lo pide el supervisor, lo autoriza el supervisor de la zona (D84) y el servidor confirma la llegada")
   void cambioDeSede() throws Exception {
     Puesto destino = puesto("S19");
     // S18 y S19 están a unos 230 m: el agente camina de una a otra en un minuto.
@@ -487,7 +487,7 @@ class RelevosIT extends ConBaseDeDatos {
     Puesto o2 = puesto("S18");
     Cookie op = sesion("OPERADOR", null);
     Cookie norte = sesion("SUPERVISOR", "NORTE");
-    Cookie admin = sesion("ADMIN", null);
+    Cookie sur = sesion("SUPERVISOR", "SUR");
     lectura(o1.agente(), "S18", 10, 8, 60);
     lectura(o2.agente(), "S18", 12, 8, 60);
     assertThat(enviar(op, "/api/v1/relevos/" + o1.relevo() + "/validar", null).estado())
@@ -515,13 +515,19 @@ class RelevosIT extends ConBaseDeDatos {
                 + ",\"motivo\":\"Titular con descanso médico de último momento\"}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     long sol = ultimaSolicitud(destino.relevo());
-    // El supervisor y el operador no autorizan cambios de sede.
-    assertThat(enviar(norte, "/api/v1/solicitudes/" + sol + "/autorizar", null).estado())
-        .isEqualTo(403);
+    // El operador y el supervisor de otra zona no autorizan cambios de sede.
     assertThat(enviar(op, "/api/v1/solicitudes/" + sol + "/autorizar", null).estado())
         .isEqualTo(403);
-    r = enviar(admin, "/api/v1/solicitudes/" + sol + "/autorizar", null);
+    assertThat(enviar(sur, "/api/v1/solicitudes/" + sol + "/autorizar", null).estado())
+        .isEqualTo(403);
+    // El supervisor de la zona sí, aunque él mismo lo haya pedido: queda quién pidió y quién autorizó.
+    r = enviar(norte, "/api/v1/solicitudes/" + sol + "/autorizar", null);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(
+            contar(
+                "SELECT count(*) FROM solicitud WHERE id = :id AND resuelto_por = solicitado_por",
+                sol))
+        .isEqualTo(1L);
     // Autorizado no es cubierto: falta que llegue.
     assertThat(estadoRelevo(destino.relevo())).isEqualTo("PENDIENTE");
     r = enviar(op, "/api/v1/relevos/" + destino.relevo() + "/llegada", null);
@@ -566,8 +572,15 @@ class RelevosIT extends ConBaseDeDatos {
     assertThat(r.estado()).isEqualTo(409);
   }
 
+  String estadoAsignacion(long asignacion) {
+    return jdbc.sql("SELECT estado FROM asignacion WHERE id = :a")
+        .param("a", asignacion)
+        .query(String.class)
+        .single();
+  }
+
   @Test
-  @DisplayName("Retén: solo de la misma zona; al enviarlo, el puesto queda cubierto")
+  @DisplayName("Retén (D76): solo de la misma zona; cubre el puesto recién cuando el servidor confirma su llegada")
   void reten() throws Exception {
     Puesto p = puesto("S01");
     long reten = agente("S01");
@@ -575,6 +588,7 @@ class RelevosIT extends ConBaseDeDatos {
     long retenSur = agente("S04");
     long asigSur = asignar(retenSur, "RETEN", null, "SUR", turno());
     Cookie op = sesion("OPERADOR", null);
+    Cookie este = sesion("SUPERVISOR", "ESTE");
     List<Integer> retenes =
         leer(op, "/api/v1/relevos/" + p.relevo() + "/opciones").json("$.retenes[*].id");
     assertThat(retenes).contains((int) asigReten).doesNotContain((int) asigSur);
@@ -585,17 +599,105 @@ class RelevosIT extends ConBaseDeDatos {
                     "{\"asignacionId\":" + asigSur + "}")
                 .estado())
         .isEqualTo(409);
+    // El supervisor no despacha retenes.
+    assertThat(
+            enviar(
+                    este,
+                    "/api/v1/relevos/" + p.relevo() + "/reten",
+                    "{\"asignacionId\":" + asigReten + "}")
+                .estado())
+        .isEqualTo(403);
     Respuesta r =
         enviar(
             op, "/api/v1/relevos/" + p.relevo() + "/reten", "{\"asignacionId\":" + asigReten + "}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    // Enviado no es cubierto: falta que llegue.
+    assertThat(estadoRelevo(p.relevo())).isEqualTo("PENDIENTE");
+    assertThat(estadoAsignacion(asigReten)).isEqualTo("DESPACHADO");
+    List<String> enCamino =
+        leer(op, "/api/v1/tablero").json("$.sedes[?(@.codigo=='S01')].puestos[*].reten.agente");
+    assertThat(enCamino).hasSize(1);
+    // Mientras va en camino no se envía otro retén ni se pide doble turno.
+    assertThat(
+            enviar(
+                    op,
+                    "/api/v1/relevos/" + p.relevo() + "/reten",
+                    "{\"asignacionId\":" + asigReten + "}")
+                .estado())
+        .isEqualTo(409);
+    // Sin ubicación de su celular, no hay llegada.
+    r = enviar(op, "/api/v1/relevos/" + p.relevo() + "/llegada", null);
+    assertThat(r.estado()).isEqualTo(409);
+    // Lejos todavía.
+    lectura(reten, "S01", 400, 8, 60);
+    r = enviar(op, "/api/v1/relevos/" + p.relevo() + "/llegada", null);
+    assertThat(r.estado()).isEqualTo(409);
+    assertThat(r.cuerpo()).contains("aún no llega");
+    // Ya en la sede: el servidor confirma la llegada y el puesto queda cubierto.
+    lectura(reten, "S01", 10, 8);
+    r = enviar(op, "/api/v1/relevos/" + p.relevo() + "/llegada", null);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     assertThat(estadoRelevo(p.relevo())).isEqualTo("CUBIERTO_RETEN");
     assertThat(
-            jdbc.sql("SELECT estado FROM asignacion WHERE id = :a")
-                .param("a", asigReten)
-                .query(String.class)
-                .single())
-        .isEqualTo("DESPACHADO");
+            contar(
+                "SELECT count(*) FROM envio_reten WHERE relevo_id = :id AND estado = 'LLEGO' AND"
+                    + " llegada_distancia_m BETWEEN 9 AND 11",
+                p.relevo()))
+        .isEqualTo(1L);
+    assertThat(
+            contar(
+                "SELECT count(*) FROM contingencia WHERE relevo_id = :id AND tipo ="
+                    + " 'DESPACHO_RETEN'",
+                p.relevo()))
+        .isEqualTo(1L);
+    assertThat(
+            contar(
+                "SELECT count(*) FROM bitacora WHERE accion IN ('RETEN_DESPACHADO','RETEN_LLEGADA')"
+                    + " AND sede_id = (SELECT sede_id FROM relevo WHERE id = :id)",
+                p.relevo()))
+        .isGreaterThanOrEqualTo(2L);
+  }
+
+  @Test
+  @DisplayName("Retén: se cancela con motivo y queda libre; si el titular llega antes, el envío queda sin efecto")
+  void retenCanceladoOSinEfecto() throws Exception {
+    Puesto p = puesto("S20");
+    long reten = agente("S20");
+    long asig = asignar(reten, "RETEN", null, zonaDe("S20"), turno());
+    Cookie op = sesion("OPERADOR", null);
+    assertThat(
+            enviar(op, "/api/v1/relevos/" + p.relevo() + "/reten", "{\"asignacionId\":" + asig + "}")
+                .estado())
+        .isEqualTo(200);
+    // Cancelar exige motivo.
+    assertThat(
+            enviar(op, "/api/v1/relevos/" + p.relevo() + "/reten/cancelar", "{\"motivo\":\"no\"}")
+                .estado())
+        .isEqualTo(400);
+    Respuesta r =
+        enviar(
+            op,
+            "/api/v1/relevos/" + p.relevo() + "/reten/cancelar",
+            "{\"motivo\":\"El retén avisa que su moto se malogró\"}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(estadoAsignacion(asig)).isEqualTo("PROGRAMADA");
+    assertThat(estadoRelevo(p.relevo())).isEqualTo("PENDIENTE");
+    // Se envía de nuevo y esta vez llega primero el titular: el retén queda libre.
+    assertThat(
+            enviar(op, "/api/v1/relevos/" + p.relevo() + "/reten", "{\"asignacionId\":" + asig + "}")
+                .estado())
+        .isEqualTo(200);
+    lectura(p.agente(), "S20", 12, 8);
+    r = enviar(op, "/api/v1/relevos/" + p.relevo() + "/validar", null);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(r.cuerpo()).contains("queda libre");
+    assertThat(estadoAsignacion(asig)).isEqualTo("PROGRAMADA");
+    assertThat(
+            contar(
+                "SELECT count(*) FROM envio_reten WHERE relevo_id = :id AND estado IN"
+                    + " ('CANCELADO','SIN_EFECTO')",
+                p.relevo()))
+        .isEqualTo(2L);
   }
 
   @Test

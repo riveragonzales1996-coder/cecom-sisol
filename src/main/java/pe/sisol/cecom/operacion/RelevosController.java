@@ -119,6 +119,13 @@ public class RelevosController {
     return listo(relevos.despacharReten(quien, id, asignacion));
   }
 
+  @PostMapping("/api/v1/relevos/{id}/reten/cancelar")
+  @PreAuthorize("hasAuthority('RETEN_DESPACHAR')")
+  public Map<String, String> cancelarReten(
+      @AuthenticationPrincipal UsuarioActual quien, @PathVariable long id, @RequestBody Motivo m) {
+    return listo(relevos.cancelarReten(quien, id, m.motivo()));
+  }
+
   @PostMapping("/api/v1/relevos/{id}/cambio-sede")
   @PreAuthorize("hasAuthority('CAMBIO_SEDE_SOLICITAR')")
   public Map<String, String> cambioSede(

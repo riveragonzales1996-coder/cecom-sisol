@@ -80,7 +80,11 @@ cecom:
   simulador:
     habilitado: false        # SOLO el perfil de pruebas lo activa
   mapas:
-    esri-clave: ${CECOM_ESRI_CLAVE:}   # vacía = mapas desactivados (nunca se envía al navegador)
+    esri-clave: ${CECOM_ESRI_CLAVE:}   # vacía = sin vista satelital (nunca se envía al navegador)
+    # Cuadritos del mapa de calles. Los pide el SERVIDOR (con caché), nunca el navegador.
+    # OpenStreetMap es gratuito para uso ligero como este; su política exige identificarse.
+    teselas-url: ${CECOM_MAPA_TESELAS_URL:https://tile.openstreetmap.org/{z}/{x}/{y}.png}
+    identificacion: "CECOM-SISOL/0.4 (consola interna de SISOL, Lima)"
   admin-inicial:
     usuario: ${CECOM_ADMIN_USUARIO:}
     clave: ${CECOM_ADMIN_CLAVE_INICIAL:}

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Centro de Control CECOM SISOL</title>
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/css/cecom.css">
 </head>
 <body>
@@ -23,7 +24,7 @@
   <section class="caja" id="vista-inicio" hidden>
     <h2>Inicio</h2>
     <p id="saludo"></p>
-    <p class="nota">Esta versión tiene el ingreso seguro, la administración de usuarios y la operación de relevos: el tablero de sedes en vivo, la validación del relevo con la geocerca que calcula el servidor, las excepciones con motivo, los dobles turnos y cambios de sede con su autorización, los retenes y la bitácora. El mapa, la programación, el tareo, los reportes y las ocurrencias se agregan en las fases siguientes.</p>
+    <p class="nota">Esta versión tiene el ingreso seguro, la administración de usuarios, la operación de relevos (tablero de sedes en vivo, validación con la geocerca que calcula el servidor, excepciones con motivo, dobles turnos, cambios de sede y retenes con confirmación de llegada) y el mapa de sedes con sus geocercas, que se pueden ajustar con historial. La programación, el tareo, los reportes y las ocurrencias se agregan en las fases siguientes.</p>
     <p class="nota">La sesión se cierra sola a los 15 minutos sin uso. Al terminar, pulsa «Salir».</p>
   </section>
 
@@ -35,7 +36,8 @@
         <li>Cada tarjeta es una sede. Dice si todos sus puestos del turno ya tienen a su agente («Cubierta»), si faltan algunos («Parcial»), si aún no llega nadie («Pendiente») o si ya pasaron 21 minutos y falta alguien («Sin relevo»).</li>
         <li>Pulsa una sede para ver sus puestos. Ahí validas el relevo: el servidor mide la distancia con la última ubicación del celular del agente.</li>
         <li>Si el agente está fuera de la geocerca, solo se valida con una excepción y un motivo escrito.</li>
-        <li>Si el agente no llega, pide un doble turno (lo autoriza el supervisor de la zona), envía un retén de la zona o pide un cambio de sede (lo autoriza el administrador).</li>
+        <li>Si el agente no llega, pide un doble turno (lo autoriza el supervisor de la zona), envía un retén de la zona o pide un cambio de sede (lo autoriza el administrador o el supervisor de la zona).</li>
+        <li>El retén y el agente en cambio de sede cubren el puesto recién cuando llegan: su celular debe reportar desde dentro de la geocerca y se pulsa «Confirmar llegada». Si el retén ya no va, cancela el envío con un motivo.</li>
         <li>La pantalla se actualiza sola cada 20 segundos. Todo queda en la bitácora.</li>
       </ol>
     </details>
@@ -68,13 +70,48 @@
     <div id="rel-detalle" class="detalle" hidden></div>
   </section>
 
+  <section class="caja" id="vista-mapa" hidden>
+    <h2>Mapa y geocercas</h2>
+    <details class="ayuda">
+      <summary>¿Cómo se usa esta pantalla?</summary>
+      <ol>
+        <li>Cada marcador es una sede y el círculo es su geocerca: el área donde el celular del agente cuenta como «en su puesto». El color indica la zona.</li>
+        <li>Pulsa un marcador (o elige la sede en la lista) para ver su punto, su radio y el historial de cambios.</li>
+        <li>Si tienes permiso, pulsa «Mover punto o cambiar radio…»: arrastra el marcador hasta la puerta de la sede, o pega las coordenadas copiadas de Google Maps, y ajusta el radio (40 a 300 m). Escribe el motivo y guarda.</li>
+        <li>Nada se borra: cada cambio queda en el historial y en la bitácora, y puedes volver a cualquier versión anterior o al punto original.</li>
+        <li>El administrador edita todas las sedes; el supervisor, solo las de su zona.</li>
+      </ol>
+    </details>
+    <div class="fila">
+      <label class="campo campo-corto" id="map-zona-campo">Zona
+        <select id="map-zona">
+          <option value="">Todas</option>
+          <option value="NORTE">Norte</option>
+          <option value="SUR">Sur</option>
+          <option value="ESTE">Este</option>
+          <option value="CENTRO">Centro</option>
+        </select>
+      </label>
+      <label class="campo">Sede
+        <select id="map-sede"></select>
+      </label>
+      <button type="button" class="boton-2" id="map-todas">Ver todas</button>
+    </div>
+    <div id="map-aviso" role="alert" hidden></div>
+    <div class="mapa-cuerpo">
+      <div id="mapa" class="mapa" aria-label="Mapa de sedes y geocercas"></div>
+      <div id="map-panel" class="mapa-panel" aria-live="polite"></div>
+    </div>
+    <p class="nota leyenda"><span class="punto zona-norte"></span> Norte <span class="punto zona-sur"></span> Sur <span class="punto zona-este"></span> Este <span class="punto zona-centro"></span> Centro · Mapa: © colaboradores de OpenStreetMap</p>
+  </section>
+
   <section class="caja" id="vista-solicitudes" hidden>
     <h2>Solicitudes</h2>
     <details class="ayuda">
       <summary>¿Cómo se usa esta pantalla?</summary>
       <ol>
         <li>Aquí están los dobles turnos y cambios de sede pendientes de autorizar, y los resueltos en las últimas 24 horas.</li>
-        <li>El doble turno lo autoriza el supervisor de la zona (o el administrador). El cambio de sede lo autoriza el administrador.</li>
+        <li>El doble turno y el cambio de sede los autoriza el supervisor de la zona o el administrador. Puede autorizarlos la misma persona que los pidió: la bitácora guarda quién pidió y quién autorizó.</li>
         <li>Si una solicitud de otra zona lleva demasiado tiempo sin respuesta, un supervisor puede autorizarla con un motivo escrito: aparece en «Urgentes de otras zonas».</li>
         <li>Quien pidió una solicitud puede retirarla mientras siga pendiente.</li>
       </ol>
@@ -212,8 +249,10 @@
     </div>
   </section>
 </div>
+<script src="/vendor/leaflet/leaflet.js"></script>
 <script src="/js/comun.js"></script>
 <script src="/js/operacion.js"></script>
+<script src="/js/mapa.js"></script>
 <script src="/js/consola.js"></script>
 </body>
 </html>

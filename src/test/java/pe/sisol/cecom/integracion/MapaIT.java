@@ -1,0 +1,288 @@
+package pe.sisol.cecom.integracion;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.jayway.jsonpath.JsonPath;
+import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
+import java.sql.Types;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import pe.sisol.cecom.mapa.Teselas;
+
+/**
+ * Fase F1.4: mapa y geocercas con el sistema completo y un PostgreSQL REAL. Usa sedes que las otras
+ * pruebas no tocan (S30, S31 y S32) y deja cada una en su punto original al terminar.
+ */
+@SpringBootTest(
+    properties = {
+      // Las pruebas nunca salen a internet: el "proveedor" de mapas no existe.
+      "cecom.mapas.teselas-url=https://127.0.0.1:9/{z}/{x}/{y}.png"
+    })
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+class MapaIT extends ConBaseDeDatos {
+
+  static final String CLAVE = "Clave-De-Prueba-88";
+  static final AtomicInteger SERIE = new AtomicInteger(900);
+
+  @Autowired MockMvc mvc;
+  @Autowired JdbcClient jdbc;
+  @Autowired PasswordEncoder codificador;
+
+  Cookie sesion(String rol, String zona) throws Exception {
+    String usuario = rol.toLowerCase(Locale.ROOT) + ".m" + SERIE.incrementAndGet();
+    jdbc.sql(
+            "INSERT INTO usuario (usuario, nombre, rol_id, zona_id, hash_clave, debe_cambiar_clave)"
+                + " VALUES (:u, 'Persona de Prueba', (SELECT id FROM rol WHERE codigo = :r),"
+                + " (SELECT id FROM zona WHERE codigo = :z), :h, false)")
+        .param("u", usuario)
+        .param("r", rol)
+        .param("z", zona, Types.VARCHAR)
+        .param("h", codificador.encode(CLAVE))
+        .update();
+    String ip = "10.8." + (SERIE.incrementAndGet() % 250) + "." + (SERIE.incrementAndGet() % 250);
+    MvcResult r =
+        mvc.perform(
+                post("/api/v1/sesion/ingresar")
+                    .with(csrf())
+                    .with(
+                        pedido -> {
+                          pedido.setRemoteAddr(ip);
+                          return pedido;
+                        })
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"usuario\":\"" + usuario + "\",\"clave\":\"" + CLAVE + "\"}"))
+            .andReturn();
+    assertThat(r.getResponse().getStatus()).as("ingreso de " + usuario).isEqualTo(200);
+    for (Cookie c : r.getResponse().getCookies()) {
+      if (!c.getName().contains("XSRF")) {
+        return c;
+      }
+    }
+    throw new AssertionError("Sin cookie de sesión");
+  }
+
+  record Respuesta(int estado, String cuerpo) {
+    <T> T json(String ruta) {
+      return JsonPath.read(cuerpo, ruta);
+    }
+  }
+
+  Respuesta enviar(Cookie c, String ruta, String json) throws Exception {
+    MvcResult r =
+        mvc.perform(
+                post(ruta)
+                    .cookie(c)
+                    .with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json))
+            .andReturn();
+    return new Respuesta(
+        r.getResponse().getStatus(), r.getResponse().getContentAsString(StandardCharsets.UTF_8));
+  }
+
+  Respuesta leer(Cookie c, String ruta) throws Exception {
+    MvcResult r = mvc.perform(get(ruta).cookie(c)).andReturn();
+    return new Respuesta(
+        r.getResponse().getStatus(), r.getResponse().getContentAsString(StandardCharsets.UTF_8));
+  }
+
+  short sede(String codigo) {
+    return jdbc.sql("SELECT id FROM sede WHERE codigo = :c")
+        .param("c", codigo)
+        .query(Short.class)
+        .single();
+  }
+
+  int version(String codigo) {
+    return jdbc.sql("SELECT version FROM sede WHERE codigo = :c")
+        .param("c", codigo)
+        .query(Integer.class)
+        .single();
+  }
+
+  String edicion(double lat, double lon, Integer radio, String motivo, int version) {
+    return String.format(
+        Locale.ROOT,
+        "{\"latitud\":%.6f,\"longitud\":%.6f,\"radioM\":%s,\"motivo\":%s,\"version\":%d}",
+        lat,
+        lon,
+        radio,
+        motivo == null ? "null" : "\"" + motivo + "\"",
+        version);
+  }
+
+  @Test
+  @DisplayName("Ver el mapa: el supervisor solo ve las sedes de su zona; el televisor no ve el mapa")
+  void verSoloSuZona() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    Cookie sur = sesion("SUPERVISOR", "SUR");
+    Cookie tv = sesion("PANTALLA", null);
+    List<String> todas = leer(admin, "/api/v1/mapa/sedes").json("$.sedes[*].codigo");
+    assertThat(todas).hasSize(32);
+    List<String> zonas = leer(sur, "/api/v1/mapa/sedes").json("$.sedes[*].zona");
+    assertThat(zonas).isNotEmpty().containsOnly("SUR");
+    assertThat(leer(tv, "/api/v1/mapa/sedes").estado()).isEqualTo(403);
+    // El historial de una sede de otra zona tampoco.
+    assertThat(leer(sur, "/api/v1/mapa/sedes/" + sede("S32") + "/historial").estado())
+        .isEqualTo(403);
+  }
+
+  @Test
+  @DisplayName(
+      "Editar geocerca: el supervisor de la zona mueve el punto y el radio con motivo; queda en el historial y la bitácora")
+  void editarYRestaurar() throws Exception {
+    Cookie sur = sesion("SUPERVISOR", "SUR");
+    Cookie op = sesion("OPERADOR", null);
+    Cookie admin = sesion("ADMIN", null);
+    short s31 = sede("S31");
+    String ruta = "/api/v1/mapa/sedes/" + s31 + "/geocerca";
+    int v = version("S31");
+
+    // El operador ve el mapa pero no cambia geocercas.
+    assertThat(enviar(op, ruta, edicion(-12.1350, -76.8590, 100, "Ajuste de prueba del punto", v)).estado())
+        .isEqualTo(403);
+    // Datos inválidos.
+    assertThat(enviar(sur, ruta, edicion(-12.1350, -76.8590, 100, "corto", v)).estado())
+        .isEqualTo(400);
+    assertThat(enviar(sur, ruta, edicion(-12.1350, -76.8590, 301, "Radio fuera del rango", v)).estado())
+        .isEqualTo(400);
+    assertThat(enviar(sur, ruta, edicion(-12.1350, -76.8590, 39, "Radio fuera del rango", v)).estado())
+        .isEqualTo(400);
+    assertThat(enviar(sur, ruta, edicion(-13.5000, -76.1000, 100, "Punto fuera de Lima", v)).estado())
+        .isEqualTo(400);
+    assertThat(enviar(sur, ruta, "{\"latitud\":\"NaN\",\"radioM\":100}").estado()).isEqualTo(400);
+    // Una versión vieja: otra persona la cambió mientras tanto.
+    assertThat(
+            enviar(sur, ruta, edicion(-12.1350, -76.8590, 100, "Ajuste con versión vieja", v - 1))
+                .estado())
+        .isEqualTo(409);
+
+    Respuesta r =
+        enviar(sur, ruta, edicion(-12.1349, -76.8591, 120, "Punto verificado en la puerta principal", v));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(r.cuerpo()).contains("radio 120 m");
+    assertThat(version("S31")).isEqualTo(v + 1);
+    // Repetir lo mismo con la versión anterior no pisa el cambio.
+    assertThat(
+            enviar(sur, ruta, edicion(-12.1300, -76.8500, 90, "Otro intento con versión vieja", v))
+                .estado())
+        .isEqualTo(409);
+    // Guardar sin cambios no hace nada.
+    assertThat(
+            enviar(sur, ruta, edicion(-12.1349, -76.8591, 120, "Mismo punto y mismo radio", v + 1))
+                .estado())
+        .isEqualTo(400);
+
+    Respuesta h = leer(sur, "/api/v1/mapa/sedes/" + s31 + "/historial");
+    assertThat(h.estado()).isEqualTo(200);
+    List<Integer> radios = h.json("$[*].radioNuevo");
+    assertThat(radios).containsExactly(120);
+    List<String> quienes = h.json("$[*].usuario");
+    assertThat(quienes.get(0)).startsWith("supervisor.m");
+    long cambioId = ((Number) h.json("$[0].id")).longValue();
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM bitacora WHERE accion = 'GEOCERCA_CAMBIADA' AND sede_id ="
+                        + " :s")
+                .param("s", s31)
+                .query(Long.class)
+                .single())
+        .isEqualTo(1L);
+
+    // El administrador la cambia otra vez, y el supervisor vuelve a su versión.
+    r =
+        enviar(
+            admin,
+            ruta,
+            edicion(-12.1355, -76.8585, 150, "Ajuste del administrador por obras", version("S31")));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    String volver =
+        "{\"historialId\":"
+            + cambioId
+            + ",\"motivo\":\"Las obras terminaron, vuelve el punto anterior\",\"version\":"
+            + version("S31")
+            + "}";
+    r = enviar(sur, "/api/v1/mapa/sedes/" + s31 + "/restaurar", volver);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(
+            jdbc.sql("SELECT radio_m FROM sede WHERE id = :s").param("s", s31).query(Integer.class).single())
+        .isEqualTo(120);
+
+    // Una versión de OTRA sede no sirve para restaurar esta.
+    String ajena =
+        "{\"historialId\":999999,\"motivo\":\"Versión que no es de la sede\",\"version\":"
+            + version("S31")
+            + "}";
+    assertThat(enviar(sur, "/api/v1/mapa/sedes/" + s31 + "/restaurar", ajena).estado())
+        .isEqualTo(404);
+
+    // Vuelta al punto original (deja la sede como estaba para las demás pruebas).
+    String original =
+        "{\"original\":true,\"motivo\":\"Volver al punto de la importación\",\"version\":"
+            + version("S31")
+            + "}";
+    r = enviar(sur, "/api/v1/mapa/sedes/" + s31 + "/restaurar", original);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    List<Boolean> enOriginal =
+        leer(sur, "/api/v1/mapa/sedes").json("$.sedes[?(@.codigo=='S31')].enOriginal");
+    assertThat(enOriginal).containsExactly(true);
+    List<Integer> total =
+        leer(sur, "/api/v1/mapa/sedes/" + s31 + "/historial").json("$[*].id");
+    assertThat(total).hasSize(4);
+  }
+
+  @Test
+  @DisplayName("Editar geocerca: el supervisor NO cambia sedes de otra zona")
+  void otraZona() throws Exception {
+    Cookie sur = sesion("SUPERVISOR", "SUR");
+    Respuesta r =
+        enviar(
+            sur,
+            "/api/v1/mapa/sedes/" + sede("S32") + "/geocerca",
+            edicion(-12.0518, -77.0152, 150, "Intento sobre otra zona", version("S32")));
+    assertThat(r.estado()).isEqualTo(403);
+    assertThat(version("S32")).isZero();
+  }
+
+  @Test
+  @DisplayName("Mapa: solo se sirven cuadritos de Lima, con sesión, y nunca se sale a internet en las pruebas")
+  void teselas() throws Exception {
+    Cookie op = sesion("OPERADOR", null);
+    Cookie tv = sesion("PANTALLA", null);
+    int z = 12;
+    int x = Teselas.columna(-77.03, z);
+    int y = Teselas.fila(-12.05, z);
+    assertThat(leer(tv, "/api/v1/mapa/teselas/" + z + "/" + x + "/" + y).estado()).isEqualTo(403);
+    // Zoom muy lejano o fuera de Lima: no existe.
+    assertThat(leer(op, "/api/v1/mapa/teselas/3/2/4").estado()).isEqualTo(404);
+    assertThat(leer(op, "/api/v1/mapa/teselas/12/100/100").estado()).isEqualTo(404);
+    // De Lima, pero el "proveedor" de prueba no responde: 502, sin colgarse.
+    assertThat(leer(op, "/api/v1/mapa/teselas/" + z + "/" + x + "/" + y).estado()).isEqualTo(502);
+    // Sin sesión: 401.
+    assertThat(
+            mvc.perform(get("/api/v1/mapa/teselas/" + z + "/" + x + "/" + y))
+                .andReturn()
+                .getResponse()
+                .getStatus())
+        .isEqualTo(401);
+  }
+}

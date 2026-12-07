@@ -51,7 +51,22 @@ public class OperacionRepositorio {
       String coberturaTipo,
       String coberturaAgente,
       String enApoyoA,
-      String excepcionMotivo) {}
+      String excepcionMotivo,
+      Long retenEnvioId,
+      String retenAgente,
+      String retenPor,
+      Integer retenMinutos) {}
+
+  /** Retén enviado a un puesto (D76): cubre el puesto recién cuando se confirma su llegada. */
+  public record EnvioReten(
+      long id,
+      long relevoId,
+      long asignacionId,
+      long agenteId,
+      String agente,
+      short sedeId,
+      String estado,
+      Instant enviadoEn) {}
 
   /** Un puesto, para decidir una acción sobre él. */
   public record Relevo(
@@ -239,7 +254,10 @@ public class OperacionRepositorio {
                    floor(extract(epoch FROM now() - so.solicitado_en) / 60)::int AS so_minutos,
                    (so.llegada_en IS NOT NULL) AS so_llegada,
                    co.tipo AS co_tipo, cag.apellidos || ', ' || cag.nombres AS co_agente,
-                   ap.nombre AS en_apoyo_a, ex.motivo AS excepcion
+                   ap.nombre AS en_apoyo_a, ex.motivo AS excepcion,
+                   er.id AS er_id, erg.apellidos || ', ' || erg.nombres AS er_agente,
+                   eru.usuario AS er_por,
+                   floor(extract(epoch FROM now() - er.enviado_en) / 60)::int AS er_minutos
               FROM relevo r
               JOIN asignacion a ON a.id = r.asignacion_id
               JOIN agente ag ON ag.id = a.agente_id
@@ -263,6 +281,9 @@ public class OperacionRepositorio {
                  WHERE y.relevo_origen_id = r.id AND y.estado = 'AUTORIZADA'
                    AND cambio_vigente(y) LIMIT 1) ap ON true
               LEFT JOIN excepcion_relevo ex ON ex.relevo_id = r.id
+              LEFT JOIN envio_reten er ON er.relevo_id = r.id AND er.estado = 'EN_CAMINO'
+              LEFT JOIN agente erg ON erg.id = er.agente_id
+              LEFT JOIN usuario eru ON eru.id = er.enviado_por
              WHERE r.fecha_operativa = :f AND r.turno = :t
                AND (CAST(:z AS smallint) IS NULL OR s.zona_id = CAST(:z AS smallint))
              ORDER BY s.codigo, ag.apellidos, ag.nombres
@@ -303,7 +324,11 @@ public class OperacionRepositorio {
                     rs.getString("co_tipo"),
                     rs.getString("co_agente"),
                     rs.getString("en_apoyo_a"),
-                    rs.getString("excepcion")))
+                    rs.getString("excepcion"),
+                    largo(rs, "er_id"),
+                    rs.getString("er_agente"),
+                    rs.getString("er_por"),
+                    entero(rs, "er_minutos")))
         .list();
   }
 
@@ -768,6 +793,90 @@ public class OperacionRepositorio {
             """)
         .param("s", sedeId)
         .param("id", asignacionId)
+        .update();
+  }
+
+  // ------------------------------------------------------------------ envío de retén (D76)
+
+  /** Retén enviado a este puesto que aún no llega (como mucho uno). */
+  public Optional<EnvioReten> retenEnCamino(long relevoId) {
+    return jdbc.sql(
+            """
+            SELECT e.id, e.relevo_id, e.asignacion_reten_id, e.agente_id,
+                   g.apellidos || ', ' || g.nombres AS agente, e.sede_id, e.estado, e.enviado_en
+              FROM envio_reten e JOIN agente g ON g.id = e.agente_id
+             WHERE e.relevo_id = :r AND e.estado = 'EN_CAMINO'
+            """)
+        .param("r", relevoId)
+        .query(
+            (rs, n) ->
+                new EnvioReten(
+                    rs.getLong("id"),
+                    rs.getLong("relevo_id"),
+                    rs.getLong("asignacion_reten_id"),
+                    rs.getLong("agente_id"),
+                    rs.getString("agente"),
+                    rs.getShort("sede_id"),
+                    rs.getString("estado"),
+                    instante(rs, "enviado_en")))
+        .optional();
+  }
+
+  public long crearEnvioReten(Relevo r, Opcion reten, long usuarioId) {
+    return jdbc.sql(
+            """
+            INSERT INTO envio_reten (relevo_id, asignacion_reten_id, agente_id, sede_id, enviado_por)
+            VALUES (:r, :a, :g, :s, :u) RETURNING id
+            """)
+        .param("r", r.id())
+        .param("a", reten.id())
+        .param("g", reten.agenteId())
+        .param("s", r.sedeId())
+        .param("u", usuarioId)
+        .query(Long.class)
+        .single();
+  }
+
+  /** ¿La lectura llegó al servidor después del envío? (prueba que el retén está ahí ahora). */
+  public boolean lecturaPosteriorAlEnvio(long lecturaId, long envioId) {
+    return jdbc.sql(
+            """
+            SELECT EXISTS (SELECT 1 FROM lectura_ubicacion l, envio_reten e
+                            WHERE l.id = :l AND e.id = :e AND l.agente_id = e.agente_id
+                              AND l.hora_recepcion >= e.enviado_en)
+            """)
+        .param("l", lecturaId)
+        .param("e", envioId)
+        .query(Boolean.class)
+        .single();
+  }
+
+  public int registrarLlegadaReten(long envioId, double distanciaM, long lecturaId, long usuarioId) {
+    return jdbc.sql(
+            """
+            UPDATE envio_reten SET estado = 'LLEGO', llegada_distancia_m = :d, llegada_lectura_id = :l,
+                   cerrado_por = :u, version = version + 1
+             WHERE id = :id AND estado = 'EN_CAMINO'
+            """)
+        .param("d", distanciaM)
+        .param("l", lecturaId)
+        .param("u", usuarioId)
+        .param("id", envioId)
+        .update();
+  }
+
+  /** Cierra un envío en camino como CANCELADO (con motivo) o SIN_EFECTO. El retén queda libre. */
+  public int cerrarEnvioReten(long envioId, String estado, long usuarioId, String motivo) {
+    return jdbc.sql(
+            """
+            UPDATE envio_reten SET estado = :e, cerrado_por = :u, motivo_cierre = :m,
+                   version = version + 1
+             WHERE id = :id AND estado = 'EN_CAMINO'
+            """)
+        .param("e", estado)
+        .param("u", usuarioId)
+        .param("m", motivo, Types.VARCHAR)
+        .param("id", envioId)
         .update();
   }
 

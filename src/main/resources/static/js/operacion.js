@@ -23,6 +23,8 @@ const OPERACION = (function () {
   const ESTADO_SOL = { PENDIENTE: 'Pendiente', AUTORIZADA: 'Autorizada', RECHAZADA: 'Rechazada', SIN_EFECTO: 'Sin efecto' };
   const ACCIONES = {
     RELEVO_VALIDADO: 'Relevo validado', RELEVO_EXCEPCION: 'Relevo validado con excepción', RETEN_DESPACHADO: 'Retén enviado',
+    RETEN_LLEGADA: 'Llegada del retén', RETEN_CANCELADO: 'Envío de retén cancelado', RETEN_SIN_LLEGADA: 'Retén ya no hace falta (vuelve a su zona)',
+    CAMBIO_SEDE_SIN_LLEGADA: 'Cambio de sede sin llegada (vuelve a su sede)', GEOCERCA_CAMBIADA: 'Geocerca cambiada',
     DOBLE_TURNO_SOLICITADO: 'Doble turno solicitado', DOBLE_TURNO_AUTORIZADO: 'Doble turno autorizado', DOBLE_TURNO_RECHAZADO: 'Doble turno rechazado',
     CAMBIO_SEDE_SOLICITADO: 'Cambio de sede solicitado', CAMBIO_SEDE_AUTORIZADO: 'Cambio de sede autorizado', CAMBIO_SEDE_RECHAZADO: 'Cambio de sede rechazado',
     CAMBIO_SEDE_SALIDA: 'Agente salió por cambio de sede', CAMBIO_SEDE_LLEGADA: 'Llegada por cambio de sede', SOLICITUD_RETIRADA: 'Solicitud retirada',
@@ -98,6 +100,7 @@ const OPERACION = (function () {
 
   function textoEstadoPuesto(p) {
     if (p.enApoyoA) { return 'Salió por cambio de sede a ' + p.enApoyoA; }
+    if (p.estado === 'PENDIENTE' && p.reten) { return 'Retén en camino'; }
     if (p.estado === 'PENDIENTE' && p.solicitud) {
       if (p.solicitud.estado === 'PENDIENTE') { return p.solicitud.tipo === 'DOBLE_TURNO' ? 'Doble turno por autorizar' : 'Cambio de sede por autorizar'; }
       if (p.solicitud.tipo === 'CAMBIO_SEDE' && p.solicitud.estado === 'AUTORIZADA') { return 'Cambio de sede en camino'; }
@@ -151,12 +154,16 @@ const OPERACION = (function () {
     }
     if (p.excepcion) { caja.appendChild(linea('Motivo de la excepción: ' + p.excepcion)); }
     if (p.coberturaAgente) { caja.appendChild(linea('Cubre: ' + p.coberturaAgente + (p.coberturaTipo === 'DOBLE_TURNO' ? ' (doble turno)' : ' (retén)'))); }
+    if (p.reten && p.estado === 'PENDIENTE') {
+      caja.appendChild(linea('Retén en camino: ' + p.reten.agente + ', enviado por ' + (p.reten.por || '—') + ' hace ' + p.reten.minutos +
+        ' min. Cubre el puesto cuando se confirme su llegada (el servidor mide la ubicación de su celular).', 'nota resaltada'));
+    }
     const sol = p.solicitud;
     if (sol) {
       let t;
       if (sol.tipo === 'DOBLE_TURNO') { t = 'Doble turno: ' + sol.agente + ', ' + sol.horas + ' h extras, pedido por ' + sol.por + ' hace ' + sol.minutos + ' min.'; }
       else { t = 'Cambio de sede: ' + sol.agente + ' desde ' + sol.origen + ', pedido por ' + sol.por + '.'; }
-      if (sol.estado === 'PENDIENTE') { t += sol.puedoDecidir ? ' Te toca decidir.' : (sol.tipo === 'DOBLE_TURNO' ? ' Espera la autorización del supervisor de la zona.' : ' Espera la autorización del administrador.'); }
+      if (sol.estado === 'PENDIENTE') { t += sol.puedoDecidir ? ' Te toca decidir.' : (sol.tipo === 'DOBLE_TURNO' ? ' Espera la autorización del supervisor de la zona.' : ' Espera la autorización del administrador o del supervisor de la zona.'); }
       else if (sol.tipo === 'CAMBIO_SEDE' && !sol.llegada) { t += ' Autorizado: falta confirmar su llegada (el servidor mide su ubicación).'; }
       caja.appendChild(linea(t, 'nota resaltada'));
     }
@@ -168,16 +175,18 @@ const OPERACION = (function () {
     const sol = p.solicitud;
     const pendiente = sol && sol.estado === 'PENDIENTE';
     const enCamino = sol && sol.tipo === 'CAMBIO_SEDE' && sol.estado === 'AUTORIZADA' && !sol.llegada;
+    const retenEnCamino = !!p.reten;
     const zona = N('div', { clase: 'puesto-acciones' });
     const fila = N('div', { clase: 'acciones' });
     zona.appendChild(fila);
     const abierto = formAbierto && formAbierto.relevo === p.relevoId ? formAbierto.tipo : null;
-    if (enCamino && puede('RELEVO_VALIDAR')) { fila.appendChild(boton('Confirmar llegada', function () { accion('/api/v1/relevos/' + p.relevoId + '/llegada'); }, 'boton')); }
-    if (!enCamino && puede('RELEVO_VALIDAR')) { fila.appendChild(boton('Validar relevo', function () { accion('/api/v1/relevos/' + p.relevoId + '/validar'); }, 'boton')); }
+    if ((enCamino || retenEnCamino) && puede('RELEVO_VALIDAR')) { fila.appendChild(boton('Confirmar llegada', function () { accion('/api/v1/relevos/' + p.relevoId + '/llegada'); }, 'boton')); }
+    if (!enCamino && puede('RELEVO_VALIDAR')) { fila.appendChild(boton('Validar relevo', function () { accion('/api/v1/relevos/' + p.relevoId + '/validar'); }, retenEnCamino ? 'boton-2' : 'boton')); }
     if (!enCamino && puede('RELEVO_EXCEPCION')) { fila.appendChild(boton('Excepción con motivo…', function () { abrir(p, 'exc'); })); }
-    if (!pendiente && !enCamino && puede('CONTINGENCIA_REGISTRAR')) { fila.appendChild(boton('Pedir doble turno…', function () { abrir(p, 'doble'); })); }
-    if (!enCamino && puede('RETEN_DESPACHAR')) { fila.appendChild(boton('Enviar retén…', function () { abrir(p, 'reten'); })); }
-    if (!pendiente && !enCamino && puede('CAMBIO_SEDE_SOLICITAR')) { fila.appendChild(boton('Pedir cambio de sede…', function () { abrir(p, 'cambio'); })); }
+    if (!pendiente && !enCamino && !retenEnCamino && puede('CONTINGENCIA_REGISTRAR')) { fila.appendChild(boton('Pedir doble turno…', function () { abrir(p, 'doble'); })); }
+    if (!enCamino && !retenEnCamino && puede('RETEN_DESPACHAR')) { fila.appendChild(boton('Enviar retén…', function () { abrir(p, 'reten'); })); }
+    if (retenEnCamino && puede('RETEN_DESPACHAR')) { fila.appendChild(boton('Cancelar envío del retén…', function () { abrir(p, 'cancelar'); }, 'boton-2 boton-peligro')); }
+    if (!pendiente && !enCamino && !retenEnCamino && puede('CAMBIO_SEDE_SOLICITAR')) { fila.appendChild(boton('Pedir cambio de sede…', function () { abrir(p, 'cambio'); })); }
     if (pendiente && sol.puedoDecidir) {
       fila.appendChild(boton('Autorizar', function () { decidir(sol.id, 'autorizar', null, 'rel-aviso', cargarRelevos); }, 'boton'));
       fila.appendChild(boton('Rechazar', function () { decidir(sol.id, 'rechazar', null, 'rel-aviso', cargarRelevos); }, 'boton-2 boton-peligro'));
@@ -193,6 +202,14 @@ const OPERACION = (function () {
   function formulario(p, tipo) {
     const f = N('form', { clase: 'formulario', novalidate: true });
     const cancelar = boton('Cancelar', cerrarForm);
+    if (tipo === 'cancelar') {
+      const t = N('textarea', { maxlength: '500', rows: '2', 'aria-label': 'Motivo de la cancelación' });
+      f.appendChild(N('label', { clase: 'campo campo-ancho' }, ['Motivo (mínimo 10 letras): por qué ya no va el retén', t]));
+      f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Cancelar el envío' }), cancelar]));
+      f.addEventListener('submit', function (e) { e.preventDefault(); accion('/api/v1/relevos/' + p.relevoId + '/reten/cancelar', { motivo: t.value }); });
+      setTimeout(function () { t.focus(); }, 0);
+      return f;
+    }
     if (tipo === 'exc') {
       const t = N('textarea', { maxlength: '500', rows: '2', 'aria-label': 'Motivo de la excepción' });
       f.appendChild(N('label', { clase: 'campo campo-ancho' }, ['Motivo (mínimo 10 letras): por qué se valida aunque esté fuera de la geocerca', t]));
@@ -230,6 +247,7 @@ const OPERACION = (function () {
       });
     } else if (tipo === 'reten') {
       f.appendChild(N('label', { clase: 'campo' }, ['Retén de la zona', sel]));
+      f.appendChild(linea('El puesto queda cubierto cuando el retén llegue: su celular debe reportar desde dentro de la geocerca y aquí se pulsa «Confirmar llegada».'));
       f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Enviar retén' }), cancelar]));
       f.addEventListener('submit', function (e) { e.preventDefault(); accion('/api/v1/relevos/' + p.relevoId + '/reten', { asignacionId: Number(sel.value) }); });
     } else {
