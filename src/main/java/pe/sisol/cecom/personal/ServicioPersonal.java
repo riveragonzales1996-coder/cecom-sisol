@@ -254,11 +254,15 @@ public class ServicioPersonal {
     if (!a.activo()) {
       throw ErrorDeNegocio.conflicto(nombre + " ya está de baja.");
     }
+    // Sus turnos que aún no empiezan salen de la programación (quedan como puestos libres).
+    int quitados =
+        quien.puede("ASIGNACIONES_EDITAR") ? repo.quitarProgramacionFutura(id, quien.id()) : 0;
     if (repo.agenteConTurnos(id)) {
       throw ErrorDeNegocio.conflicto(
           "No se puede dar de baja a "
               + nombre
-              + ": tiene turnos programados ahora o más adelante. Primero reprográmalos.");
+              + ": tiene un turno en curso o por empezar. Espera a que termine (o resuélvelo en"
+              + " «Sedes y relevos») y vuelve a intentarlo.");
     }
     if (repo.darDeBajaAgente(id, quien.id(), m) != 1) {
       throw ErrorDeNegocio.conflicto(OTRA_PERSONA);
@@ -267,8 +271,17 @@ public class ServicioPersonal {
     det.put("agente", nombre);
     det.put("dni", dniCorto(a.dni()));
     det.put("motivo", m);
+    if (quitados > 0) {
+      det.put("turnos_quitados", String.valueOf(quitados));
+    }
     bitacora.deUsuario(quien, a.sedeId(), "AGENTE_BAJA", det);
-    return nombre + " quedó de baja. Sus registros se conservan y se le puede reactivar.";
+    return nombre
+        + " quedó de baja. Sus registros se conservan y se le puede reactivar."
+        + (quitados > 0
+            ? " Se quitaron de la programación sus "
+                + quitados
+                + " turnos futuros: esos puestos quedan libres."
+            : "");
   }
 
   @Transactional

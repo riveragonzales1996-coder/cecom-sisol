@@ -338,7 +338,7 @@ class PersonalIT extends ConBaseDeDatos {
         .update();
     r = enviar(admin, baja, "{\"motivo\":\"Renunció a la empresa\"}");
     assertThat(r.estado()).isEqualTo(409);
-    assertThat(r.<String>json("$.mensaje")).contains("turnos programados");
+    assertThat(r.<String>json("$.mensaje")).contains("turno en curso");
     jdbc.sql("UPDATE asignacion SET estado = 'CANCELADA' WHERE agente_id = :a")
         .param("a", id)
         .update();

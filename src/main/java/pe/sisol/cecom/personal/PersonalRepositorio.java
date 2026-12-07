@@ -218,6 +218,34 @@ public class PersonalRepositorio {
         .single();
   }
 
+  /**
+   * Quita de la programación los turnos del agente que todavía no empiezan (quedan como historia) y
+   * sus días libres futuros. Devuelve cuántos turnos quitó.
+   */
+  public int quitarProgramacionFutura(long id, long usuarioId) {
+    int turnos =
+        jdbc.sql(
+                """
+                UPDATE asignacion SET estado = 'CANCELADA', actualizado_por = :u,
+                       version = version + 1
+                 WHERE agente_id = :id AND estado <> 'CANCELADA'
+                   AND inicio > now() + interval '10 minutes'
+                """)
+            .param("u", usuarioId)
+            .param("id", id)
+            .update();
+    jdbc.sql(
+            """
+            UPDATE dia_libre SET activo = false, actualizado_por = :u, version = version + 1
+             WHERE agente_id = :id AND activo
+               AND fecha > CAST(now() AT TIME ZONE 'America/Lima' AS date)
+            """)
+        .param("u", usuarioId)
+        .param("id", id)
+        .update();
+    return turnos;
+  }
+
   public int darDeBajaAgente(long id, long usuarioId, String motivo) {
     return jdbc.sql(
             """

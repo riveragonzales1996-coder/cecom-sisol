@@ -445,6 +445,17 @@ class ProgramacionIT extends ConBaseDeDatos {
                   .query(Long.class)
                   .single())
           .isZero();
+      // Dar de baja a un agente quita sus turnos futuros de la programación.
+      assertThat(turnoDe(n, martes)).isEqualTo("TITULAR/NOCTURNO/SEDE PROG IT UNO");
+      r =
+          enviar(
+              admin,
+              "/api/v1/personal/agentes/" + n + "/baja",
+              "{\"motivo\":\"Ya no trabaja en SISOL\"}");
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(r.<String>json("$.mensaje")).contains("Se quitaron de la programación");
+      assertThat(turnoDe(n, martes)).isEqualTo("NADA");
+      assertThat(turnoDe(n, miercoles)).isEqualTo("NADA");
       // «Sin programar» quita lo que tenga.
       r = enviar(admin, ruta, dia(a, lunes, "SIN_PROGRAMAR", null, null, null));
       assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
