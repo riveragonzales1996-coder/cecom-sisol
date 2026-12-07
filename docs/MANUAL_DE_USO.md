@@ -195,6 +195,17 @@ La pestaña **Programación** guarda los datos con los que después se arma la p
 
 Todo cambio queda en la bitácora con quién lo hizo. En la bitácora el DNI aparece solo por sus tres últimos números y el celular no aparece.
 
+### 7.2.0 Importar agentes desde Excel (solo el administrador)
+
+En **Programación → Personal**, abajo, abre **«Importar agentes desde Excel»**:
+
+1. Pulsa **Descargar plantilla**. Trae tres hojas: Agentes (para llenar), Instrucciones y Sedes (con los códigos).
+2. Llena la hoja Agentes, **una fila por agente**: DNI, apellidos, nombres, tipo (Titular o Descansero); para titulares, sede (código como S05 o el nombre exacto) y turno (Día o Noche); para descanseros, zona. Celular, descansos y «con arma» son opcionales. No uses fórmulas.
+3. Elige el archivo y pulsa **Revisar archivo**. Aparece la **vista previa**: todavía no se guarda nada. Cada fila dice qué pasará: «Se cargará», «Repetido: no se carga», «Ya registrado: no se toca» o «Con error: no se carga», con el motivo.
+4. Si estás conforme, pulsa **Cargar N agentes nuevos**. Solo entran las filas «Se cargará». Si quieres corregir algo, arregla el Excel y vuelve a revisarlo.
+
+Reglas: un agente que ya existe (mismo DNI) nunca se modifica desde el Excel; si el mismo DNI o el mismo nombre aparece dos veces, esas filas se marcan y no se cargan (regístralas a mano si de verdad son personas distintas); máximo 500 filas. Mientras el sistema esté en tu PC de pruebas, **usa solo datos ficticios**.
+
 ### 7.2.1 La semana
 
 **Semana** muestra, por sede, qué tiene cada persona cada día. De aquí sale el tablero de «Sedes y relevos»: quien no esté programado no aparece ahí.

@@ -677,12 +677,28 @@ class PersonalIT extends ConBaseDeDatos {
       java.util.List<java.util.List<Object>> filas = new java.util.ArrayList<>();
       filas.add(
           java.util.List.of(
-              "DNI", "Apellidos", "Nombres", "Tipo", "Sede", "Turno", "Zona", "Celular",
-              "Descansos", "Con arma"));
+              "DNI",
+              "Apellidos",
+              "Nombres",
+              "Tipo",
+              "Sede",
+              "Turno",
+              "Zona",
+              "Celular",
+              "Descansos",
+              "Con arma"));
       filas.add(
           java.util.List.of(
-              "47700001", "Importado Uno", "Ana", "Titular", "S20", "Día", "", "987654321",
-              "Lun, Dom", "No"));
+              "47700001",
+              "Importado Uno",
+              "Ana",
+              "Titular",
+              "S20",
+              "Día",
+              "",
+              "987654321",
+              "Lun, Dom",
+              "No"));
       filas.add(
           java.util.Arrays.asList(
               47700002, "Importado Dos", "Luis", "Descansero", null, null, "Norte"));
@@ -735,8 +751,7 @@ class PersonalIT extends ConBaseDeDatos {
           .isEqualTo(403);
       assertThat(enviar(admin, base + "/cargar", subida(xlsx, "0".repeat(64), 3)).estado())
           .isEqualTo(409);
-      assertThat(enviar(admin, base + "/cargar", subida(xlsx, huella, 5)).estado())
-          .isEqualTo(409);
+      assertThat(enviar(admin, base + "/cargar", subida(xlsx, huella, 5)).estado()).isEqualTo(409);
       assertThat(importados()).isEqualTo(1);
       Respuesta c = enviar(admin, base + "/cargar", subida(xlsx, huella, 3));
       assertThat(c.estado()).as(c.cuerpo()).isEqualTo(200);
@@ -769,8 +784,7 @@ class PersonalIT extends ConBaseDeDatos {
                   .single())
           .isEqualTo(1);
       // Repetir la carga no duplica: ya no hay nada nuevo.
-      assertThat(enviar(admin, base + "/cargar", subida(xlsx, huella, 3)).estado())
-          .isEqualTo(409);
+      assertThat(enviar(admin, base + "/cargar", subida(xlsx, huella, 3)).estado()).isEqualTo(409);
       assertThat(importados()).isEqualTo(4);
       // Un archivo que no es Excel se rechaza con un mensaje claro.
       Respuesta falso =

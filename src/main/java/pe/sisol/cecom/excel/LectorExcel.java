@@ -69,7 +69,8 @@ public final class LectorExcel {
       byte[] bloque = new byte[8192];
       for (ZipEntry e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
         if (++partes > MAXIMO_PARTES) {
-          throw new ArchivoInvalido("El archivo tiene demasiadas partes: no parece un Excel normal.");
+          throw new ArchivoInvalido(
+              "El archivo tiene demasiadas partes: no parece un Excel normal.");
         }
         boolean interesa = HOJA.equals(e.getName()) || TEXTOS.equals(e.getName());
         ByteArrayOutputStream guardado = interesa ? new ByteArrayOutputStream() : null;

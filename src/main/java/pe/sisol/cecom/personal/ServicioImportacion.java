@@ -25,10 +25,10 @@ import pe.sisol.cecom.personal.ServicioPersonal.AgenteDatos;
 import pe.sisol.cecom.registro.Bitacora;
 
 /**
- * Importar agentes desde Excel (F1.6, D131). Dos pasos: primero una VISTA PREVIA que no guarda
- * nada y dice, fila por fila, qué se cargaría y qué no; después la carga, que vuelve a revisar el
- * mismo archivo y registra solo las filas nuevas y sin observaciones. Lo repetido se marca y no se
- * carga (D129). Un agente que ya existe nunca se modifica desde el Excel.
+ * Importar agentes desde Excel (F1.6, D131). Dos pasos: primero una VISTA PREVIA que no guarda nada
+ * y dice, fila por fila, qué se cargaría y qué no; después la carga, que vuelve a revisar el mismo
+ * archivo y registra solo las filas nuevas y sin observaciones. Lo repetido se marca y no se carga
+ * (D129). Un agente que ya existe nunca se modifica desde el Excel.
  */
 @Service
 public class ServicioImportacion {
@@ -116,20 +116,33 @@ public class ServicioImportacion {
     agentes.add(new ArrayList<>(TITULOS));
     List<List<Object>> ayuda = new ArrayList<>();
     ayuda.add(List.of("Columna", "Qué va"));
-    ayuda.add(List.of("DNI", "8 dígitos. Escríbelo como texto para no perder los ceros de la izquierda."));
+    ayuda.add(
+        List.of(
+            "DNI", "8 dígitos. Escríbelo como texto para no perder los ceros de la izquierda."));
     ayuda.add(List.of("Apellidos", "Como en el DNI."));
     ayuda.add(List.of("Nombres", "Como en el DNI."));
     ayuda.add(List.of("Tipo", "Titular o Descansero."));
-    ayuda.add(List.of("Sede", "Solo titulares: el código (S05) o el nombre exacto. Ver la hoja Sedes."));
+    ayuda.add(
+        List.of("Sede", "Solo titulares: el código (S05) o el nombre exacto. Ver la hoja Sedes."));
     ayuda.add(List.of("Turno", "Solo titulares: Día o Noche."));
     ayuda.add(List.of("Zona", "Solo descanseros: Norte, Sur, Este o Centro."));
     ayuda.add(List.of("Celular", "Opcional. 9 dígitos."));
-    ayuda.add(List.of("Descansos", "Opcional. Días habituales de descanso: Lun, Mar, Mie, Jue, Vie, Sab, Dom."));
+    ayuda.add(
+        List.of(
+            "Descansos",
+            "Opcional. Días habituales de descanso: Lun, Mar, Mie, Jue, Vie, Sab, Dom."));
     ayuda.add(List.of("Con arma", "Opcional. Sí o No (dato informativo)."));
     ayuda.add(List.of("", ""));
-    ayuda.add(List.of("Reglas", "Una fila por agente, desde la fila 2 de la hoja Agentes. Máximo 500 filas."));
-    ayuda.add(List.of("", "Primero verás una vista previa: nada se guarda hasta que pulses «Cargar»."));
-    ayuda.add(List.of("", "Un agente que ya existe (mismo DNI) no se modifica. Lo repetido se marca y no se carga."));
+    ayuda.add(
+        List.of(
+            "Reglas",
+            "Una fila por agente, desde la fila 2 de la hoja Agentes. Máximo 500 filas."));
+    ayuda.add(
+        List.of("", "Primero verás una vista previa: nada se guarda hasta que pulses «Cargar»."));
+    ayuda.add(
+        List.of(
+            "",
+            "Un agente que ya existe (mismo DNI) no se modifica. Lo repetido se marca y no se carga."));
     ayuda.add(List.of("", "No uses fórmulas: escribe los valores."));
     List<List<Object>> sedes = new ArrayList<>();
     sedes.add(List.of("Código", "Sede", "Zona"));
@@ -227,7 +240,8 @@ public class ServicioImportacion {
       if (!sedeTexto.isEmpty()) {
         sedeId = sedePorClave.get(llano(sedeTexto));
         if (sedeId == null) {
-          avisos.add("La sede «" + sedeTexto + "» no existe: usa el código (S05) o el nombre exacto.");
+          avisos.add(
+              "La sede «" + sedeTexto + "» no existe: usa el código (S05) o el nombre exacto.");
           error = true;
         }
       }
@@ -255,9 +269,13 @@ public class ServicioImportacion {
         if (d.isEmpty()) {
           continue;
         }
-        int dia = d.matches("[1-7]") ? Integer.parseInt(d) : DIAS.indexOf(d.length() >= 3 ? d.substring(0, 3) : d) + 1;
+        int dia =
+            d.matches("[1-7]")
+                ? Integer.parseInt(d)
+                : DIAS.indexOf(d.length() >= 3 ? d.substring(0, 3) : d) + 1;
         if (dia < 1) {
-          avisos.add("Día de descanso desconocido: «" + d + "». Usa Lun, Mar, Mie, Jue, Vie, Sab, Dom.");
+          avisos.add(
+              "Día de descanso desconocido: «" + d + "». Usa Lun, Mar, Mie, Jue, Vie, Sab, Dom.");
           error = true;
         } else if (!descansos.contains(dia)) {
           descansos.add(dia);
@@ -426,7 +444,9 @@ public class ServicioImportacion {
         + archivo
         + "»."
         + (filas.size() > nuevos
-            ? " " + (filas.size() - nuevos) + " filas no se cargaron (repetidas, ya registradas o con error)."
+            ? " "
+                + (filas.size() - nuevos)
+                + " filas no se cargaron (repetidas, ya registradas o con error)."
             : "");
   }
 }

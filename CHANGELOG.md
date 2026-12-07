@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [0.6.0-F1.6g] · 2026-12-07 (fase F1.6, cuarta parte: importar agentes desde Excel)
+### Nuevo
+- **Programación → Personal → «Importar agentes desde Excel»** (solo el administrador): descarga la plantilla, súbela llena y mira la **vista previa** fila por fila; nada se guarda hasta pulsar «Cargar».
+- Solo se cargan las filas nuevas y sin observaciones. Un agente que ya existe no se modifica; lo repetido se marca y no se carga.
+- El archivo subido se lee con límites estrictos (tamaño, filas, sin fórmulas ni contenido externo).
+### Pruebas
+- Java: `LectorExcelTest` (archivos normales, falsos, con fórmulas, con contenido externo y «bombas» de compresión) y `PersonalIT` con la importación completa.
+
 ## [0.6.0-F1.6f] · 2026-12-07 (fase F1.6, ajustes pedidos por el usuario)
 ### Cambiado
 - **El supervisor ve el tareo de todas las sedes**, solo para mirar (antes, solo su zona). No corrige ni descarga el Excel.
