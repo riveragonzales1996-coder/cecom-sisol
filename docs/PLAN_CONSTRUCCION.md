@@ -9,7 +9,7 @@ Reglas de trabajo (no cambian): una fase a la vez; cada fase trae su migración 
 
 - **F1.2 Ingreso y usuarios: terminada, verificada y probada en la PC del usuario el 2026-12-05.**
 - **F1.3 Relevos y contingencias: terminada y verificada el 2026-12-05** (seis filtros en verde, revisión de seguridad con 4 hallazgos corregidos). Falta la prueba del usuario en su PC.
-- Hecha: F1.4 Mapa y geocercas (mapa de calles, edición con historial, sedes nuevas y bajas, varios pines por sede). Sin vista satelital por decisión del usuario (D93). En curso: F1.5 Personal y programación. Hechas la primera parte (personal, agentes por sede, supervisores y feriados editables: D95 a D99) y la segunda (programación semanal y descanseros: D100 a D108). Siguen: semana de los supervisores, panel «Servicios del día» y acceso de supervisores por varias zonas (D88).
+- Hecha: F1.4 Mapa y geocercas (mapa de calles, edición con historial, sedes nuevas y bajas, varios pines por sede). Sin vista satelital por decisión del usuario (D93). En curso: F1.5 Personal y programación. Hechas la primera parte (personal, agentes por sede, supervisores y feriados editables: D95 a D99) la segunda (programación semanal y descanseros: D100 a D108) y la tercera (semana de los supervisores y «Servicios del turno»: D109 a D112). Sigue: acceso de supervisores por varias zonas y por turno (D88).
 
 ## Fases
 

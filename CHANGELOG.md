@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## [0.5.2-F1.5c] · 2026-12-07 (fase F1.5, tercera parte: supervisores por semana y servicios del turno)
+### Nuevo
+- **Servicios del turno** en «Sedes y relevos»: agentes programados contra los que piden las sedes (en su puesto, por confirmar, sin asignar), con una barra, y supervisores en servicio contra los requeridos.
+- **Puestos sin asignar:** la tarjeta de cada sede dice cuántos puestos pide y nadie tiene asignados; esa sede ya no figura «Cubierta». Estado nuevo «Sin asignar» para la sede que pide agentes y no tiene a nadie programado.
+- **Semana de los supervisores** (Programación → Supervisores): cada día, trabaja o descansa; avisa cuántos quedan en servicio contra los requeridos.
+- **Supervisores requeridos** por turno, editables (vienen 2 de día y 1 de noche).
+### Cambiado
+- Se puede **agregar** a una persona a un turno que ya empezó, para cubrir un puesto sin asignar. Quitar o cambiar un turno empezado sigue sin poderse.
+### Base de datos
+- V12: tabla `supervisor_dia` con sus candados; dos valores de configuración para los supervisores requeridos.
+### Pruebas
+- BD: 348 → 362. Java: 63 unitarias y 51 de integración.
+
 ## [0.5.1-F1.5b] · 2026-12-07 (fase F1.5, segunda parte: programación semanal y descanseros)
 ### Nuevo
 - **Programación → Semana:** qué tiene cada persona cada día (turno de día o de noche en una sede, retén, descanso, permiso, descanso médico, vacaciones, feriado libre). Se ve por sede, con cuántos hay programados contra los que pide. Se cambia pulsando el día.

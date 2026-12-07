@@ -214,6 +214,20 @@ Lo que el sistema no deja hacer: poner en una sede más agentes de los que pide;
 
 Si das de baja a un agente, sus turnos futuros salen de la programación y esos puestos quedan libres.
 
+Si un puesto amanece sin asignar y el turno ya empezó, todavía puedes asignarle un descansero desde aquí: aparecerá como «pendiente» en «Sedes y relevos» hasta que llegue. Lo que no se puede es quitar o cambiar un turno que ya empezó.
+
+### 7.2.3 La semana de los supervisores
+
+En **Supervisores**, debajo de la lista, está su semana. Cada casilla dice «Trabaja» o «Descansa»; púlsala para cambiarla. Lo que no toques sigue el descanso habitual de cada uno; los cambios se ven con borde ámbar. Las dos filas de abajo dicen cuántos quedan en servicio cada día contra los que se requieren. Ese número (vienen 2 de día y 1 de noche) se cambia ahí mismo. No se puede poner a trabajar a más supervisores que los requeridos.
+
+### 7.2.4 Servicios del turno
+
+En **Sedes y relevos**, arriba, el recuadro «Servicios del turno» resume el turno:
+- **Agentes:** cuántos hay programados contra los que piden las sedes, y de ellos cuántos ya están en su puesto, cuántos faltan confirmar y cuántos puestos están **sin asignar** (nadie programado).
+- **Supervisores:** cuántos trabajan ese día contra los requeridos, con sus nombres.
+
+Una sede con un puesto sin asignar lo dice en su tarjeta y no figura «Cubierta». Si pide agentes y no tiene a nadie programado, figura «Sin asignar».
+
 ## 8. Solicitudes y bitácora
 
 **Solicitudes:** los dobles turnos y cambios de sede pendientes y los resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.
@@ -250,4 +264,4 @@ Si das de baja a un agente, sus turnos futuros salen de la programación y esos 
 
 ## 11. Próximos capítulos
 
-Se agregarán al terminar cada fase: semana de los supervisores y servicios del día; tareo e intercambio con Excel; reportes y alertas; ocurrencias, emergencia y televisor; app Android del agente; operación en la nube.
+Se agregarán al terminar cada fase: acceso de los supervisores por zonas y turno; tareo e intercambio con Excel; reportes y alertas; ocurrencias, emergencia y televisor; app Android del agente; operación en la nube.
