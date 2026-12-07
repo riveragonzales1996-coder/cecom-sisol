@@ -243,11 +243,16 @@ public class ServicioGeocercas {
   }
 
   static String motivo(String texto) {
+    return motivo(
+        texto,
+        "Escribe por qué cambias la geocerca (mínimo 10 letras). Por ejemplo: «punto verificado"
+            + " en la puerta principal».");
+  }
+
+  static String motivo(String texto, String queFalta) {
     String m = TextoSeguro.limpiar(texto == null ? "" : texto, 500);
     if (m.codePointCount(0, m.length()) < 10) {
-      throw ErrorDeNegocio.invalido(
-          "Escribe por qué cambias la geocerca (mínimo 10 letras). Por ejemplo: «punto verificado"
-              + " en la puerta principal».");
+      throw ErrorDeNegocio.invalido(queFalta);
     }
     return m;
   }
@@ -420,7 +425,11 @@ public class ServicioGeocercas {
     BigDecimal lat = coordenada(latitud, "latitud");
     BigDecimal lon = coordenada(longitud, "longitud");
     int r = radio(radioM);
-    String m = motivo(texto);
+    String m =
+        motivo(
+            texto,
+            "Escribe por qué agregas el pin (mínimo 10 letras). Por ejemplo: «el turno noche"
+                + " ingresa por la puerta lateral».");
     if (!quien.puede("GEOCERCA_EDITAR")) {
       throw new ErrorDeNegocio(403, "No tienes permiso para cambiar geocercas.");
     }
@@ -468,7 +477,7 @@ public class ServicioGeocercas {
 
   @Transactional
   public String eliminarPin(UsuarioActual quien, short sedeId, long pinId, String texto) {
-    String m = motivo(texto);
+    String m = motivo(texto, "Escribe por qué eliminas el pin (mínimo 10 letras).");
     if (!quien.puede("GEOCERCA_EDITAR")) {
       throw new ErrorDeNegocio(403, "No tienes permiso para cambiar geocercas.");
     }
@@ -558,7 +567,7 @@ public class ServicioGeocercas {
   @Transactional
   public String darDeBaja(UsuarioActual quien, short sedeId, String texto) {
     exigirGestion(quien);
-    String m = motivo(texto);
+    String m = motivo(texto, "Escribe por qué das de baja la sede (mínimo 10 letras).");
     GeocercaRepositorio.Sede s =
         repo.sedeCualquiera(sedeId)
             .orElseThrow(() -> ErrorDeNegocio.noExiste("Esa sede no existe."));
@@ -592,7 +601,7 @@ public class ServicioGeocercas {
   @Transactional
   public String reactivar(UsuarioActual quien, short sedeId, String texto) {
     exigirGestion(quien);
-    String m = motivo(texto);
+    String m = motivo(texto, "Escribe por qué reactivas la sede (mínimo 10 letras).");
     GeocercaRepositorio.Sede s =
         repo.sedeCualquiera(sedeId)
             .orElseThrow(() -> ErrorDeNegocio.noExiste("Esa sede no existe."));
