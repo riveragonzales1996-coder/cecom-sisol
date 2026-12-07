@@ -619,4 +619,173 @@ class PersonalIT extends ConBaseDeDatos {
                 .single())
         .isEqualTo(3L);
   }
+
+  static String subida(byte[] xlsx, String huella, Integer nuevos) {
+    return "{\"nombre\":\"agentes de prueba.xlsx\",\"contenido\":\""
+        + java.util.Base64.getEncoder().encodeToString(xlsx)
+        + "\""
+        + (huella == null ? "" : ",\"huella\":\"" + huella + "\"")
+        + (nuevos == null ? "" : ",\"nuevos\":" + nuevos)
+        + "}";
+  }
+
+  int importados() {
+    return jdbc.sql("SELECT count(*) FROM agente WHERE apellidos LIKE 'Importado%'")
+        .query(Integer.class)
+        .single();
+  }
+
+  @Test
+  @DisplayName(
+      "Importar agentes desde Excel: plantilla, vista previa que no guarda, repetidos marcados y"
+          + " carga solo de lo nuevo")
+  void importarAgentesDesdeExcel() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    Cookie operador = sesion("OPERADOR", null);
+    String base = "/api/v1/personal/importar/agentes";
+    try {
+      // La plantilla la baja solo el administrador y el propio sistema la sabe leer.
+      assertThat(
+              mvc.perform(get(base + "/plantilla").cookie(operador))
+                  .andReturn()
+                  .getResponse()
+                  .getStatus())
+          .isEqualTo(403);
+      org.springframework.test.web.servlet.MvcResult p =
+          mvc.perform(get(base + "/plantilla").cookie(admin)).andReturn();
+      assertThat(p.getResponse().getStatus()).isEqualTo(200);
+      assertThat(
+              pe.sisol.cecom.excel.LectorExcel.primeraHoja(
+                      p.getResponse().getContentAsByteArray(), 10)
+                  .get(0))
+          .containsExactly(
+              "DNI",
+              "Apellidos",
+              "Nombres",
+              "Tipo",
+              "Sede",
+              "Turno",
+              "Zona",
+              "Celular",
+              "Descansos",
+              "Con arma");
+
+      jdbc.sql(
+              "INSERT INTO agente (dni, nombres, apellidos, zona_id, tipo) VALUES ('47700008',"
+                  + " 'De Prueba', 'Importado Ocho', 1, 'DESCANSERO')")
+          .update();
+      java.util.List<java.util.List<Object>> filas = new java.util.ArrayList<>();
+      filas.add(
+          java.util.List.of(
+              "DNI", "Apellidos", "Nombres", "Tipo", "Sede", "Turno", "Zona", "Celular",
+              "Descansos", "Con arma"));
+      filas.add(
+          java.util.List.of(
+              "47700001", "Importado Uno", "Ana", "Titular", "S20", "Día", "", "987654321",
+              "Lun, Dom", "No"));
+      filas.add(
+          java.util.Arrays.asList(
+              47700002, "Importado Dos", "Luis", "Descansero", null, null, "Norte"));
+      filas.add(
+          java.util.List.of("4770003", "Importado Tres", "Eva", "Titular", "surquillo", "Noche"));
+      filas.add(java.util.List.of("47700005", "Importado Cinco", "Rosa", "Titular", "S20", "Día"));
+      filas.add(java.util.List.of("47700005", "Importado Cinco", "Rosa", "Titular", "S20", "Día"));
+      filas.add(java.util.List.of("47700006", "Importado Seis", "Raúl", "Titular", "S99", "Día"));
+      filas.add(java.util.List.of("123", "Importado Siete", "Iván", "Titular", "S20", "Día"));
+      filas.add(
+          java.util.Arrays.asList(
+              "47700008", "Importado Ocho", "De Prueba", "Descansero", null, null, "Norte"));
+      filas.add(
+          java.util.Arrays.asList(
+              "47700009", "Importado Ocho", "De Prueba", "Descansero", null, null, "Sur"));
+      byte[] xlsx =
+          new pe.sisol.cecom.excel.LibroExcel()
+              .hoja("Agentes", filas, java.util.List.of(), 1, 0)
+              .bytes();
+
+      // Vista previa: solo el administrador; no guarda nada.
+      assertThat(enviar(operador, base + "/revisar", subida(xlsx, null, null)).estado())
+          .isEqualTo(403);
+      Respuesta v = enviar(admin, base + "/revisar", subida(xlsx, null, null));
+      assertThat(v.estado()).as(v.cuerpo()).isEqualTo(200);
+      assertThat(v.<Integer>json("$.total")).isEqualTo(9);
+      assertThat(v.<Integer>json("$.nuevos")).isEqualTo(3);
+      assertThat(v.<Integer>json("$.repetidos")).isEqualTo(3);
+      assertThat(v.<Integer>json("$.existentes")).isEqualTo(1);
+      assertThat(v.<Integer>json("$.errores")).isEqualTo(2);
+      java.util.List<String> estados = v.json("$.filas[*].estado");
+      assertThat(estados)
+          .containsExactly(
+              "NUEVO",
+              "NUEVO",
+              "NUEVO",
+              "REPETIDO",
+              "REPETIDO",
+              "ERROR",
+              "ERROR",
+              "YA_EXISTE",
+              "REPETIDO");
+      assertThat(v.<String>json("$.filas[2].dni")).isEqualTo("04770003");
+      assertThat(v.<Integer>json("$.filas[0].fila")).isEqualTo(2);
+      assertThat(importados()).as("la vista previa no guarda").isEqualTo(1);
+      String huella = v.json("$.huella");
+
+      // Cargar: tiene que ser el mismo archivo y la misma cuenta que se revisó.
+      assertThat(enviar(operador, base + "/cargar", subida(xlsx, huella, 3)).estado())
+          .isEqualTo(403);
+      assertThat(enviar(admin, base + "/cargar", subida(xlsx, "0".repeat(64), 3)).estado())
+          .isEqualTo(409);
+      assertThat(enviar(admin, base + "/cargar", subida(xlsx, huella, 5)).estado())
+          .isEqualTo(409);
+      assertThat(importados()).isEqualTo(1);
+      Respuesta c = enviar(admin, base + "/cargar", subida(xlsx, huella, 3));
+      assertThat(c.estado()).as(c.cuerpo()).isEqualTo(200);
+      assertThat(c.cuerpo()).contains("3 agentes nuevos", "6 filas no se cargaron");
+      assertThat(importados()).isEqualTo(4);
+      assertThat(
+              jdbc.sql(
+                      "SELECT s.codigo || '/' || a.turno || '/' || array_to_string(a.descansos, ',')"
+                          + " FROM agente a JOIN sede s ON s.id = a.sede_id"
+                          + " WHERE a.dni = '47700001'")
+                  .query(String.class)
+                  .single())
+          .isEqualTo("S20/DIURNO/1,7");
+      assertThat(
+              jdbc.sql("SELECT tipo || '/' || turno FROM agente WHERE dni = '04770003'")
+                  .query(String.class)
+                  .single())
+          .isEqualTo("TITULAR/NOCTURNO");
+      assertThat(
+              jdbc.sql(
+                      "SELECT filas_total || '/' || filas_ok || '/' || estado FROM importacion"
+                          + " WHERE archivo_sha256 = :h")
+                  .param("h", huella)
+                  .query(String.class)
+                  .single())
+          .isEqualTo("9/3/CONFIRMADA");
+      assertThat(
+              jdbc.sql("SELECT count(*) FROM bitacora WHERE accion = 'AGENTES_IMPORTADOS'")
+                  .query(Integer.class)
+                  .single())
+          .isEqualTo(1);
+      // Repetir la carga no duplica: ya no hay nada nuevo.
+      assertThat(enviar(admin, base + "/cargar", subida(xlsx, huella, 3)).estado())
+          .isEqualTo(409);
+      assertThat(importados()).isEqualTo(4);
+      // Un archivo que no es Excel se rechaza con un mensaje claro.
+      Respuesta falso =
+          enviar(
+              admin,
+              base + "/revisar",
+              subida("hola".getBytes(java.nio.charset.StandardCharsets.UTF_8), null, null));
+      assertThat(falso.estado()).isEqualTo(400);
+      assertThat(falso.cuerpo()).contains("no es un Excel");
+    } finally {
+      jdbc.sql(
+              "UPDATE agente SET activo = false, baja_motivo = 'Fin de la prueba automática',"
+                  + " baja_por = (SELECT id FROM usuario WHERE rol_id = 1 AND estado = 'ACTIVO'"
+                  + " ORDER BY id DESC LIMIT 1) WHERE apellidos LIKE 'Importado%' AND activo")
+          .update();
+    }
+  }
 }

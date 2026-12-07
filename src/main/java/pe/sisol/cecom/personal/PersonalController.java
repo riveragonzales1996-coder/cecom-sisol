@@ -1,6 +1,7 @@
 package pe.sisol.cecom.personal;
 
 import java.util.Map;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import pe.sisol.cecom.acceso.UsuarioActual;
+import pe.sisol.cecom.excel.LibroExcel;
 
 /**
  * Personal y datos de la programación (F1.5). Todo exige PERSONAL_GESTIONAR (solo el ADMIN), tanto
@@ -27,9 +29,11 @@ public class PersonalController {
   public record FeriadoCambio(String nombre, Integer version) {}
 
   private final ServicioPersonal personal;
+  private final ServicioImportacion importacion;
 
-  public PersonalController(ServicioPersonal personal) {
+  public PersonalController(ServicioPersonal personal, ServicioImportacion importacion) {
     this.personal = personal;
+    this.importacion = importacion;
   }
 
   @GetMapping("/api/v1/personal")
@@ -74,6 +78,31 @@ public class PersonalController {
       @RequestBody DotacionNueva d) {
     return Map.of(
         "mensaje", personal.cambiarDotacion(quien, id, d.diurno(), d.nocturno(), d.version()));
+  }
+
+  // ------------------------------------------------------------------ importar desde Excel
+
+  @GetMapping("/api/v1/personal/importar/agentes/plantilla")
+  public ResponseEntity<byte[]> plantilla(@AuthenticationPrincipal UsuarioActual quien) {
+    ServicioImportacion.Plantilla p = importacion.plantilla(quien);
+    return ResponseEntity.ok()
+        .header("Content-Type", LibroExcel.TIPO_MIME)
+        .header("Content-Disposition", "attachment; filename=\"" + p.nombre() + "\"")
+        .header("Cache-Control", "no-store")
+        .header("X-Content-Type-Options", "nosniff")
+        .body(p.contenido());
+  }
+
+  @PostMapping("/api/v1/personal/importar/agentes/revisar")
+  public ServicioImportacion.Vista revisarImportacion(
+      @AuthenticationPrincipal UsuarioActual quien, @RequestBody ServicioImportacion.Subida s) {
+    return importacion.revisar(quien, s);
+  }
+
+  @PostMapping("/api/v1/personal/importar/agentes/cargar")
+  public Map<String, String> cargarImportacion(
+      @AuthenticationPrincipal UsuarioActual quien, @RequestBody ServicioImportacion.Subida s) {
+    return Map.of("mensaje", importacion.cargar(quien, s));
   }
 
   // ------------------------------------------------------------------ supervisores

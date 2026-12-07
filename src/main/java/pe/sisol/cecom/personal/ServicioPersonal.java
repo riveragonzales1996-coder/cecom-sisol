@@ -184,6 +184,20 @@ public class ServicioPersonal {
         + ").";
   }
 
+  /**
+   * Para la importación desde Excel: revisa los datos como si fueran un alta, sin guardar nada.
+   * Devuelve null si están bien, o el motivo por el que no se aceptarían.
+   */
+  @Transactional(readOnly = true)
+  public String revisar(AgenteDatos d) {
+    try {
+      limpiar(d);
+      return null;
+    } catch (ErrorDeNegocio e) {
+      return e.getMessage();
+    }
+  }
+
   @Transactional
   public String editarAgente(UsuarioActual quien, long id, AgenteDatos d) {
     exigir(quien);

@@ -170,6 +170,8 @@ tr.fila-pie td { background: #f6f8fb; font-weight: 600; font-size: 0.82rem; }
 .tar-celda strong, .tar-celda span { display: block; }
 .tar-sede { color: #475569; font-size: 0.68rem; }
 .tar-extra { color: #7a0d2a; font-weight: 700; }
+.importar { margin-top: 14px; }
+.importar .acciones { margin: 8px 0; }
 .tar-repetido { margin-left: 6px; font-size: 0.68rem; }
 .tar-corregible { cursor: pointer; }
 .tar-corregible:hover, .tar-corregible:focus-visible { outline: 2px solid #1f4fd8; outline-offset: -2px; }

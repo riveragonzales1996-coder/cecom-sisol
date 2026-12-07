@@ -405,7 +405,11 @@ const PROGRAMACION = (function () {
     }
     CECOM.vaciar(c);
     if (!datos) { return; }
-    if (seccion === 'personal') { pintarPersonal(c); pintarTablaAgentes(); }
+    if (seccion === 'personal') {
+      pintarPersonal(c);
+      pintarTablaAgentes();
+      IMPORTAR.enPersonal(c, avisar, async function () { if (await cargar()) { await pintar(); } });
+    }
     else if (seccion === 'sedes') { pintarSedes(c); }
     else if (seccion === 'supervisores') {
       pintarSupervisores(c);
@@ -428,7 +432,7 @@ const PROGRAMACION = (function () {
     await pintar();
   }
 
-  function iniciar(contexto) { ctx = contexto; SEMANA.iniciar(contexto, avisar, pintar); }
+  function iniciar(contexto) { ctx = contexto; SEMANA.iniciar(contexto, avisar, pintar); IMPORTAR.iniciar(contexto); }
 
   return { iniciar: iniciar, mostrar: mostrar };
 })();
