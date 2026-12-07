@@ -486,13 +486,7 @@ public class ServicioTareo {
                   : vecesNombre.getOrDefault(nombreLlano(p.nombre()), 0) > 1 ? "NOMBRE" : null));
     }
     return new Tareo(
-        mes.toString(),
-        hoy.toString(),
-        dias,
-        repo.sedes(null),
-        filas,
-        detalle,
-        detalle);
+        mes.toString(), hoy.toString(), dias, repo.sedes(null), filas, detalle, detalle);
   }
 
   // ------------------------------------------------------------------ correcciones (D123)

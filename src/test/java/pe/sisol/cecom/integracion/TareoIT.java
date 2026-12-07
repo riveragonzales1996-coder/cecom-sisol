@@ -281,8 +281,7 @@ class TareoIT extends ConBaseDeDatos {
       assertThat(conDoble.<List<String>>json(filaA + ".repetido")).containsExactly("NOMBRE");
       assertThat(conDoble.<List<String>>json("$.filas[?(@.id == " + doble + ")].repetido"))
           .containsExactly("NOMBRE");
-      assertThat(conDoble.<List<String>>json(filaN + ".repetido"))
-          .containsExactly((String) null);
+      assertThat(conDoble.<List<String>>json(filaN + ".repetido")).containsExactly((String) null);
 
       // Filtros y datos inválidos.
       List<Integer> descanseros =
