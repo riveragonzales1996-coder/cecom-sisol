@@ -30,8 +30,7 @@ public class ProgramacionController {
 
   @GetMapping("/api/v1/programacion/semana")
   public ServicioProgramacion.Semana semana(
-      @AuthenticationPrincipal UsuarioActual quien,
-      @RequestParam(required = false) String desde) {
+      @AuthenticationPrincipal UsuarioActual quien, @RequestParam(required = false) String desde) {
     return programacion.semana(quien, desde);
   }
 
@@ -43,15 +42,13 @@ public class ProgramacionController {
 
   @PostMapping("/api/v1/programacion/dia")
   public Map<String, String> dia(
-      @AuthenticationPrincipal UsuarioActual quien,
-      @RequestBody ServicioProgramacion.DiaDatos d) {
+      @AuthenticationPrincipal UsuarioActual quien, @RequestBody ServicioProgramacion.DiaDatos d) {
     return Map.of("mensaje", programacion.cambiarDia(quien, d));
   }
 
   @GetMapping("/api/v1/programacion/descanseros")
   public ServicioProgramacion.DiaDescanseros descanseros(
-      @AuthenticationPrincipal UsuarioActual quien,
-      @RequestParam(required = false) String fecha) {
+      @AuthenticationPrincipal UsuarioActual quien, @RequestParam(required = false) String fecha) {
     return programacion.descanseros(quien, fecha);
   }
 

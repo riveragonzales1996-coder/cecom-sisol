@@ -147,7 +147,7 @@ public class SimuladorController {
                     FROM agente ag
                    WHERE ag.activo AND ag.dni ~ :patron AND substr(ag.dni, 4, 1) = :d
                   ON CONFLICT (agente_id, fecha_operativa, turno) WHERE estado <> 'CANCELADA'
-                DO NOTHING
+                  DO NOTHING
                   """)
               .param("f", t.fechaOperativa())
               .param("t", t.turno().name())

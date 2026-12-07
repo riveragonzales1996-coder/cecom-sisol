@@ -126,7 +126,11 @@ class ProgramacionIT extends ConBaseDeDatos {
             .param("n", nombre)
             .query(Short.class)
             .single();
-    int v = jdbc.sql("SELECT version FROM sede WHERE id = :s").param("s", id).query(Integer.class).single();
+    int v =
+        jdbc.sql("SELECT version FROM sede WHERE id = :s")
+            .param("s", id)
+            .query(Integer.class)
+            .single();
     r =
         enviar(
             admin,
@@ -152,10 +156,14 @@ class ProgramacionIT extends ConBaseDeDatos {
                 : ",\"tipo\":\"TITULAR\",\"sedeId\":" + sedeId + ",\"turno\":\"" + turno + "\"}");
     Respuesta r = enviar(admin, "/api/v1/personal/agentes", cuerpo);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
-    return jdbc.sql("SELECT id FROM agente WHERE dni = :d").param("d", dni).query(Long.class).single();
+    return jdbc.sql("SELECT id FROM agente WHERE dni = :d")
+        .param("d", dni)
+        .query(Long.class)
+        .single();
   }
 
-  static String dia(long agente, LocalDate fecha, String tipo, Short sede, String motivo, Long cubre) {
+  static String dia(
+      long agente, LocalDate fecha, String tipo, Short sede, String motivo, Long cubre) {
     return "{\"agenteId\":"
         + agente
         + ",\"fecha\":\""
@@ -193,7 +201,8 @@ class ProgramacionIT extends ConBaseDeDatos {
     assertThat(leer(admin, "/api/v1/programacion/descanseros").estado()).isEqualTo(200);
     LocalDate f = LocalDate.now(LIMA).plusDays(20);
     for (Cookie otro :
-        List.of(sesion("OPERADOR", null), sesion("SUPERVISOR", "NORTE"), sesion("PANTALLA", null))) {
+        List.of(
+            sesion("OPERADOR", null), sesion("SUPERVISOR", "NORTE"), sesion("PANTALLA", null))) {
       assertThat(leer(otro, "/api/v1/programacion/semana").estado()).isEqualTo(403);
       assertThat(leer(otro, "/api/v1/programacion/descanseros").estado()).isEqualTo(403);
       assertThat(
@@ -208,10 +217,7 @@ class ProgramacionIT extends ConBaseDeDatos {
                   .estado())
           .isEqualTo(403);
       assertThat(
-              enviar(
-                      otro,
-                      "/api/v1/programacion/descanseros/repartir",
-                      "{\"fecha\":\"" + f + "\"}")
+              enviar(otro, "/api/v1/programacion/descanseros/repartir", "{\"fecha\":\"" + f + "\"}")
                   .estado())
           .isEqualTo(403);
     }
@@ -342,7 +348,9 @@ class ProgramacionIT extends ConBaseDeDatos {
       assertThat(enviar(admin, ruta, dia(a, lunes, "NOCTURNO", null, null, null)).estado())
           .as("de noche pide 1 y ya está")
           .isEqualTo(409);
-      assertThat(turnoDe(a, lunes)).as("un rechazo no cambia nada").isEqualTo("LIBRE/DESCANSO_MEDICO");
+      assertThat(turnoDe(a, lunes))
+          .as("un rechazo no cambia nada")
+          .isEqualTo("LIBRE/DESCANSO_MEDICO");
       // Retén de su zona: no ocupa plaza de ninguna sede.
       r = enviar(admin, ruta, dia(a, lunes, "RETEN_DIURNO", null, null, null));
       assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
@@ -353,8 +361,9 @@ class ProgramacionIT extends ConBaseDeDatos {
       r = enviar(admin, ruta, dia(a, martes, "DIURNO", dos, "Refuerzo por campaña de salud", null));
       assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
       assertThat(turnoDe(a, martes)).isEqualTo("TITULAR/DIURNO/SEDE PROG IT DOS");
-      List<Boolean> otra = leer(admin, "/api/v1/programacion/semana?desde=" + lunes)
-          .json("$.filas[?(@.id == " + a + ")].dias[1].otraSede");
+      List<Boolean> otra =
+          leer(admin, "/api/v1/programacion/semana?desde=" + lunes)
+              .json("$.filas[?(@.id == " + a + ")].dias[1].otraSede");
       assertThat(otra).containsExactly(true);
       // Otra persona ya no cabe en la sede DOS (pide 1).
       assertThat(
@@ -363,9 +372,11 @@ class ProgramacionIT extends ConBaseDeDatos {
           .isEqualTo(409);
       // Fechas y tipos inválidos.
       LocalDate hoy = LocalDate.now(LIMA);
-      assertThat(enviar(admin, ruta, dia(a, hoy.minusDays(1), "DESCANSO", null, null, null)).estado())
+      assertThat(
+              enviar(admin, ruta, dia(a, hoy.minusDays(1), "DESCANSO", null, null, null)).estado())
           .isEqualTo(400);
-      assertThat(enviar(admin, ruta, dia(a, hoy.plusDays(90), "DESCANSO", null, null, null)).estado())
+      assertThat(
+              enviar(admin, ruta, dia(a, hoy.plusDays(90), "DESCANSO", null, null, null)).estado())
           .isEqualTo(400);
       assertThat(enviar(admin, ruta, dia(a, miercoles, "FALTA", null, null, null)).estado())
           .isEqualTo(400);
@@ -409,7 +420,9 @@ class ProgramacionIT extends ConBaseDeDatos {
       assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
       assertThat(turnoDe(d1, martes)).isEqualTo("LIBRE/DESCANSO");
       // Repartir: el puesto libre recibe un descansero disponible.
-      r = enviar(admin, "/api/v1/programacion/descanseros/repartir", "{\"fecha\":\"" + martes + "\"}");
+      r =
+          enviar(
+              admin, "/api/v1/programacion/descanseros/repartir", "{\"fecha\":\"" + martes + "\"}");
       assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
       assertThat(
               jdbc.sql(
@@ -437,7 +450,8 @@ class ProgramacionIT extends ConBaseDeDatos {
       assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
       assertThat(turnoDe(a, lunes)).isEqualTo("NADA");
     } finally {
-      // Se quita todo lo programado en esa semana y se dan de baja los agentes y las sedes de prueba.
+      // Se quita todo lo programado en esa semana y se dan de baja los agentes y las sedes de
+      // prueba.
       jdbc.sql(
               "UPDATE asignacion SET estado = 'CANCELADA' WHERE estado <> 'CANCELADA'"
                   + " AND fecha_operativa BETWEEN :l AND :d")

@@ -195,7 +195,8 @@ public class ServicioProgramacion {
                   feriados.containsKey(f),
                   !abierto(f, t.turno(), ahora)));
         } else if (l != null) {
-          celdas.add(new Celda(l.tipo(), null, null, false, null, null, null, false, libreEditable));
+          celdas.add(
+              new Celda(l.tipo(), null, null, false, null, null, null, false, libreEditable));
         } else {
           if (!f.isBefore(hoy) && "TITULAR".equals(p.tipo()) && p.sedeId() != null) {
             sinProgramar++;
@@ -205,7 +206,13 @@ public class ServicioProgramacion {
       }
       filas.add(
           new Fila(
-              p.id(), p.nombre(), p.tipo(), p.sedeId(), p.turno(), p.zona(), p.descansos(),
+              p.id(),
+              p.nombre(),
+              p.tipo(),
+              p.sedeId(),
+              p.turno(),
+              p.zona(),
+              p.descansos(),
               celdas));
     }
     List<SedeSemana> sedes = new ArrayList<>();
@@ -478,8 +485,7 @@ public class ServicioProgramacion {
       throw ErrorDeNegocio.invalido("Esa semana ya pasó: no se programa.");
     }
     if (lunes.isAfter(hoy.plusDays(DIAS_ADELANTE))) {
-      throw ErrorDeNegocio.invalido(
-          "Solo se programa hasta " + DIAS_ADELANTE + " días adelante.");
+      throw ErrorDeNegocio.invalido("Solo se programa hasta " + DIAS_ADELANTE + " días adelante.");
     }
     // Una sola persona arma semanas a la vez.
     repo.bloquearPlaza((short) 0, lunes, "SEMANA");
@@ -711,8 +717,16 @@ public class ServicioProgramacion {
           libres++;
           puestos.add(
               new Puesto(
-                  s.id(), s.texto(), s.zona(), turno, null, null, "Plaza sin titular", null,
-                  null, editable));
+                  s.id(),
+                  s.texto(),
+                  s.zona(),
+                  turno,
+                  null,
+                  null,
+                  "Plaza sin titular",
+                  null,
+                  null,
+                  editable));
         }
       }
     }
@@ -734,7 +748,9 @@ public class ServicioProgramacion {
         sinProgramar);
   }
 
-  /** Reparte a los descanseros disponibles en los puestos libres del día (primero los de la zona). */
+  /**
+   * Reparte a los descanseros disponibles en los puestos libres del día (primero los de la zona).
+   */
   @Transactional
   public String repartir(UsuarioActual quien, String fechaTexto) {
     exigir(quien);
@@ -789,8 +805,7 @@ public class ServicioProgramacion {
 
   /** ¿Ya se abrió la ventana de relevo de ese turno (10 minutos antes de su inicio)? */
   private boolean abierto(LocalDate fecha, String turno, Instant ahora) {
-    Instant inicio =
-        turnos.inicio(new Turnos.TurnoOperativo(fecha, Turnos.Turno.valueOf(turno)));
+    Instant inicio = turnos.inicio(new Turnos.TurnoOperativo(fecha, Turnos.Turno.valueOf(turno)));
     return !ahora.isBefore(inicio.minus(VENTANA));
   }
 
@@ -817,8 +832,7 @@ public class ServicioProgramacion {
           "Ese día ya pasó: su asistencia se corrige en el tareo, no en la programación.");
     }
     if (f.isAfter(hoy.plusDays(DIAS_ADELANTE))) {
-      throw ErrorDeNegocio.invalido(
-          "Solo se programa hasta " + DIAS_ADELANTE + " días adelante.");
+      throw ErrorDeNegocio.invalido("Solo se programa hasta " + DIAS_ADELANTE + " días adelante.");
     }
     return f;
   }

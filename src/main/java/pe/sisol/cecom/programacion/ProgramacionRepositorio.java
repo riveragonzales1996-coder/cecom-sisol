@@ -333,7 +333,9 @@ public class ProgramacionRepositorio {
         .optional();
   }
 
-  /** Marca el día como libre. Si ese día ya tuvo un registro, se actualiza (uno por persona y día). */
+  /**
+   * Marca el día como libre. Si ese día ya tuvo un registro, se actualiza (uno por persona y día).
+   */
   public void ponerLibre(long agenteId, LocalDate fecha, String tipo, long usuarioId) {
     jdbc.sql(
             """
