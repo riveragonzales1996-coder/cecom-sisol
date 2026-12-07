@@ -102,7 +102,7 @@ Rama `f1.5b-semana` · Versión 0.5.1-F1.5b · Decisiones D100 a D108
 Todavía NO incluye: la semana de los supervisores, el panel «Servicios del día» y el acceso de los supervisores a varias zonas.
 
 ## 7. Filtro 1 · estructura y ejecución
-Seis filtros de GitHub en verde (última ejecución: ver `DECISIONES.md`, Estado):
+Seis filtros de GitHub en verde (ejecución 47896451621):
 
 | Filtro | Resultado |
 |---|---|
