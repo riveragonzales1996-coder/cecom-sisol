@@ -9,7 +9,7 @@ Reglas de trabajo (no cambian): una fase a la vez; cada fase trae su migración 
 
 - **F1.2 Ingreso y usuarios: terminada, verificada y probada en la PC del usuario el 2026-12-05.**
 - **F1.3 Relevos y contingencias: terminada y verificada el 2026-12-05** (seis filtros en verde, revisión de seguridad con 4 hallazgos corregidos). Falta la prueba del usuario en su PC.
-- Siguiente: F1.4 Mapa y geocercas (necesita la cuenta de ArcGIS Location Platform de SISOL).
+- En curso: F1.4 Mapa y geocercas. Hecha la primera parte (mapa de calles, edición con historial). Falta la vista satelital (cuenta de ArcGIS de SISOL) y las coordenadas verificadas de las sedes.
 
 ## Fases
 

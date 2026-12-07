@@ -136,10 +136,31 @@ Pulsa una sede para ver sus puestos. En cada puesto:
 - **Validar relevo** (operador): el servidor toma la última ubicación del celular del agente (de los últimos 5 minutos y con buena precisión) y mide la distancia al punto de la sede. Si está dentro de la geocerca, queda validado. Si no, te dice a cuántos metros está.
 - **Excepción con motivo** (operador): solo si el agente está fuera de la geocerca. Escribe por qué validas igual (mínimo 10 letras). Queda en la bitácora.
 - **Pedir doble turno** (operador): elige al agente que sale de esa sede y las horas extras (1 a 12). No cubre el puesto todavía: debe autorizarlo el **supervisor de la zona** (o el administrador).
-- **Enviar retén** (operador): elige un retén de la misma zona. El puesto queda cubierto al enviarlo y se avisa al supervisor.
-- **Pedir cambio de sede** (operador o supervisor): elige a un agente ya validado en otra sede de la zona que se quede con al menos otro agente, y escribe el motivo. Lo autoriza el **administrador**. El puesto queda cubierto cuando el servidor confirma su llegada: pulsa **Confirmar llegada** cuando su app esté en la sede. Si antes llega el titular, valídalo: el agente en apoyo vuelve a su sede.
+- **Enviar retén** (operador): elige un retén de la misma zona. El puesto **todavía no** queda cubierto: dice «Retén en camino». Cuando su celular reporte desde dentro de la geocerca, pulsa **Confirmar llegada** y el puesto queda cubierto. Si el retén ya no va, pulsa **Cancelar envío del retén** y escribe el motivo: el retén vuelve a estar disponible. Si antes llega el titular, valídalo: el retén queda libre solo.
+- **Pedir cambio de sede** (operador o supervisor): elige a un agente ya validado en otra sede de la zona que se quede con al menos otro agente, y escribe el motivo. Lo autoriza el **administrador o el supervisor de la zona** (puede ser quien lo pidió: la bitácora guarda a los dos). El puesto queda cubierto cuando el servidor confirma su llegada: pulsa **Confirmar llegada** cuando su app esté en la sede. Si antes llega el titular, valídalo: el agente en apoyo vuelve a su sede.
 
 Si no hay ubicación reciente del celular, no se puede validar: usa doble turno, retén o cambio de sede.
+
+## 7.1 Mapa y geocercas
+
+La pestaña **Mapa** muestra las sedes sobre el mapa de calles de Lima. Cada marcador es una sede y el círculo es su **geocerca**: el área donde el celular del agente cuenta como «en su puesto». El color indica la zona (azul Norte, verde Sur, naranja Este, morado Centro). El supervisor solo ve las sedes de su zona.
+
+Pulsa un marcador o elige la sede en la lista para ver su punto, su radio y el **historial de cambios**.
+
+**Mover el punto o cambiar el radio** (administrador en todas las sedes; supervisor solo en las de su zona):
+
+1. Pulsa **Mover punto o cambiar radio…**.
+2. Arrastra el marcador hasta la puerta de la sede, o pulsa en el mapa donde está. También puedes pegar las coordenadas copiadas de Google Maps (clic derecho sobre la puerta → clic en los números).
+3. Ajusta el radio con la barra o escribiendo los metros (de 40 a 300).
+4. Escribe el motivo (mínimo 10 letras) y pulsa **Guardar geocerca**.
+
+Si el punto se mueve más de 300 m, el sistema te pide confirmar que es la sede correcta. El punto debe quedar dentro de Lima Metropolitana.
+
+**Nada se borra:** cada cambio queda en el historial (quién, cuándo, motivo, cuánto se movió) y en la bitácora. Puedes **volver a cualquier versión anterior** o **al punto original** (el de la importación), siempre con un motivo. Si otra persona cambió la geocerca mientras la editabas, el sistema no guarda y te pide actualizar.
+
+Un cambio de geocerca vale desde ese momento: los relevos ya validados no cambian.
+
+Los cuadritos del mapa los trae el servidor desde OpenStreetMap; si un día no hay internet, las sedes y sus círculos se ven igual sobre fondo gris. La vista satelital (Esri) se agregará cuando exista la cuenta de ArcGIS de SISOL.
 
 ## 8. Solicitudes y bitácora
 
@@ -171,9 +192,10 @@ Si no hay ubicación reciente del celular, no se puede validar: usa doble turno,
 | El administrador olvidó su clave y no hay otro administrador | En una instalación de prueba: borra todo y reinstala (sección 2). En operación real se resolverá con un procedimiento de recuperación que se definirá antes del despliegue |
 | «No hay una lectura reciente del celular» | El agente no envió ubicación en los últimos 5 minutos. En la PC de pruebas, envíala desde el Simulador |
 | No aparece nadie para doble turno | Solo puede quedarse quien trabajó en esa sede el turno anterior y está libre ahora |
-| `http://localhost:8080` no abre | Revisa que Docker Desktop diga «Engine running» y vuelve a ejecutar `instalar.bat` |
+| `http://localhost:8080` no abre | Abre Docker Desktop y espera «Engine running»: desde la versión 0.4 el sistema se enciende solo. Si no, ejecuta `instalar.bat` |
+| «Confirmar llegada» dice que aún no llega una ubicación del retén | Su celular debe enviar una ubicación DESPUÉS de que lo enviaste. En la PC de pruebas, envíala desde el Simulador |
 | «Demasiados intentos desde esta conexión» | Espera 10 minutos |
 
 ## 11. Próximos capítulos
 
-Se agregarán al terminar cada fase: mapa y geocercas; personal y programación; tareo e intercambio con Excel; reportes y alertas; ocurrencias, emergencia y televisor; app Android del agente; operación en la nube.
+Se agregarán al terminar cada fase: vista satelital; personal y programación; tareo e intercambio con Excel; reportes y alertas; ocurrencias, emergencia y televisor; app Android del agente; operación en la nube.

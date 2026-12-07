@@ -13,14 +13,18 @@ class TeselasTest {
   void soloLima() {
     for (int z = Teselas.ZOOM_MIN; z <= Teselas.ZOOM_MAX; z++) {
       // Plaza de Armas de Lima y una sede del extremo (Santa Eulalia).
-      assertThat(Teselas.permitida(z, Teselas.columna(-77.03, z), Teselas.fila(-12.046, z))).isTrue();
+      assertThat(Teselas.permitida(z, Teselas.columna(-77.03, z), Teselas.fila(-12.046, z)))
+          .isTrue();
       assertThat(Teselas.permitida(z, Teselas.columna(-76.6654, z), Teselas.fila(-11.9012, z)))
           .isTrue();
       // Cusco y Buenos Aires: no.
-      assertThat(Teselas.permitida(z, Teselas.columna(-71.97, z), Teselas.fila(-13.53, z))).isFalse();
-      assertThat(Teselas.permitida(z, Teselas.columna(-58.38, z), Teselas.fila(-34.60, z))).isFalse();
+      assertThat(Teselas.permitida(z, Teselas.columna(-71.97, z), Teselas.fila(-13.53, z)))
+          .isFalse();
+      assertThat(Teselas.permitida(z, Teselas.columna(-58.38, z), Teselas.fila(-34.60, z)))
+          .isFalse();
     }
-    assertThat(Teselas.permitida(9, Teselas.columna(-77.03, 9), Teselas.fila(-12.046, 9))).isFalse();
+    assertThat(Teselas.permitida(9, Teselas.columna(-77.03, 9), Teselas.fila(-12.046, 9)))
+        .isFalse();
     assertThat(Teselas.permitida(20, Teselas.columna(-77.03, 20), Teselas.fila(-12.046, 20)))
         .isFalse();
     assertThat(Teselas.permitida(12, -1, -1)).isFalse();
@@ -51,7 +55,8 @@ class TeselasTest {
         .isInstanceOf(IllegalStateException.class);
     assertThatThrownBy(() -> new Teselas("https://tile.example/mapa.png", "prueba"))
         .isInstanceOf(IllegalStateException.class);
-    assertThatThrownBy(() -> new Teselas("https://127.0.0.1:9/{z}/{x}/{y}.png", "x").tesela(3, 0, 0))
+    assertThatThrownBy(
+            () -> new Teselas("https://127.0.0.1:9/{z}/{x}/{y}.png", "x").tesela(3, 0, 0))
         .isInstanceOf(IllegalArgumentException.class);
   }
 }

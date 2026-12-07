@@ -515,12 +515,15 @@ class RelevosIT extends ConBaseDeDatos {
                 + ",\"motivo\":\"Titular con descanso médico de último momento\"}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     long sol = ultimaSolicitud(destino.relevo());
-    // El operador y el supervisor de otra zona no autorizan cambios de sede.
+    // El operador no autoriza cambios de sede; el supervisor de otra zona solo por urgencia, tras
+    // la espera (D69), así que todavía no.
     assertThat(enviar(op, "/api/v1/solicitudes/" + sol + "/autorizar", null).estado())
         .isEqualTo(403);
-    assertThat(enviar(sur, "/api/v1/solicitudes/" + sol + "/autorizar", null).estado())
-        .isEqualTo(403);
-    // El supervisor de la zona sí, aunque él mismo lo haya pedido: queda quién pidió y quién autorizó.
+    r = enviar(sur, "/api/v1/solicitudes/" + sol + "/autorizar", null);
+    assertThat(r.estado()).isEqualTo(409);
+    assertThat(r.cuerpo()).contains("urgente");
+    // El supervisor de la zona sí, aunque él mismo lo haya pedido: queda quién pidió y quién
+    // autorizó.
     r = enviar(norte, "/api/v1/solicitudes/" + sol + "/autorizar", null);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     assertThat(
@@ -580,7 +583,8 @@ class RelevosIT extends ConBaseDeDatos {
   }
 
   @Test
-  @DisplayName("Retén (D76): solo de la misma zona; cubre el puesto recién cuando el servidor confirma su llegada")
+  @DisplayName(
+      "Retén (D76): solo de la misma zona; cubre el puesto recién cuando el servidor confirma su llegada")
   void reten() throws Exception {
     Puesto p = puesto("S01");
     long reten = agente("S01");
@@ -659,14 +663,18 @@ class RelevosIT extends ConBaseDeDatos {
   }
 
   @Test
-  @DisplayName("Retén: se cancela con motivo y queda libre; si el titular llega antes, el envío queda sin efecto")
+  @DisplayName(
+      "Retén: se cancela con motivo y queda libre; si el titular llega antes, el envío queda sin efecto")
   void retenCanceladoOSinEfecto() throws Exception {
     Puesto p = puesto("S20");
     long reten = agente("S20");
     long asig = asignar(reten, "RETEN", null, zonaDe("S20"), turno());
     Cookie op = sesion("OPERADOR", null);
     assertThat(
-            enviar(op, "/api/v1/relevos/" + p.relevo() + "/reten", "{\"asignacionId\":" + asig + "}")
+            enviar(
+                    op,
+                    "/api/v1/relevos/" + p.relevo() + "/reten",
+                    "{\"asignacionId\":" + asig + "}")
                 .estado())
         .isEqualTo(200);
     // Cancelar exige motivo.
@@ -684,7 +692,10 @@ class RelevosIT extends ConBaseDeDatos {
     assertThat(estadoRelevo(p.relevo())).isEqualTo("PENDIENTE");
     // Se envía de nuevo y esta vez llega primero el titular: el retén queda libre.
     assertThat(
-            enviar(op, "/api/v1/relevos/" + p.relevo() + "/reten", "{\"asignacionId\":" + asig + "}")
+            enviar(
+                    op,
+                    "/api/v1/relevos/" + p.relevo() + "/reten",
+                    "{\"asignacionId\":" + asig + "}")
                 .estado())
         .isEqualTo(200);
     lectura(p.agente(), "S20", 12, 8);

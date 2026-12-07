@@ -85,8 +85,7 @@ public class Teselas {
 
   public static int fila(double lat, int z) {
     double r = Math.toRadians(lat);
-    return (int)
-        Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * (1 << z));
+    return (int) Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * (1 << z));
   }
 
   /** ¿Es una tesela de Lima (con margen) y de un zoom permitido? */
@@ -149,7 +148,8 @@ public class Teselas {
 
   /** PNG o JPEG, por sus primeros bytes. */
   static boolean esImagen(byte[] b) {
-    boolean png = b.length > 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G';
+    boolean png =
+        b.length > 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G';
     boolean jpg = b.length > 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8;
     return png || jpg;
   }

@@ -131,7 +131,8 @@ class MapaIT extends ConBaseDeDatos {
   }
 
   @Test
-  @DisplayName("Ver el mapa: el supervisor solo ve las sedes de su zona; el televisor no ve el mapa")
+  @DisplayName(
+      "Ver el mapa: el supervisor solo ve las sedes de su zona; el televisor no ve el mapa")
   void verSoloSuZona() throws Exception {
     Cookie admin = sesion("ADMIN", null);
     Cookie sur = sesion("SUPERVISOR", "SUR");
@@ -158,16 +159,22 @@ class MapaIT extends ConBaseDeDatos {
     int v = version("S31");
 
     // El operador ve el mapa pero no cambia geocercas.
-    assertThat(enviar(op, ruta, edicion(-12.1350, -76.8590, 100, "Ajuste de prueba del punto", v)).estado())
+    assertThat(
+            enviar(op, ruta, edicion(-12.1350, -76.8590, 100, "Ajuste de prueba del punto", v))
+                .estado())
         .isEqualTo(403);
     // Datos inválidos.
     assertThat(enviar(sur, ruta, edicion(-12.1350, -76.8590, 100, "corto", v)).estado())
         .isEqualTo(400);
-    assertThat(enviar(sur, ruta, edicion(-12.1350, -76.8590, 301, "Radio fuera del rango", v)).estado())
+    assertThat(
+            enviar(sur, ruta, edicion(-12.1350, -76.8590, 301, "Radio fuera del rango", v))
+                .estado())
         .isEqualTo(400);
-    assertThat(enviar(sur, ruta, edicion(-12.1350, -76.8590, 39, "Radio fuera del rango", v)).estado())
+    assertThat(
+            enviar(sur, ruta, edicion(-12.1350, -76.8590, 39, "Radio fuera del rango", v)).estado())
         .isEqualTo(400);
-    assertThat(enviar(sur, ruta, edicion(-13.5000, -76.1000, 100, "Punto fuera de Lima", v)).estado())
+    assertThat(
+            enviar(sur, ruta, edicion(-13.5000, -76.1000, 100, "Punto fuera de Lima", v)).estado())
         .isEqualTo(400);
     assertThat(enviar(sur, ruta, "{\"latitud\":\"NaN\",\"radioM\":100}").estado()).isEqualTo(400);
     // Una versión vieja: otra persona la cambió mientras tanto.
@@ -177,7 +184,10 @@ class MapaIT extends ConBaseDeDatos {
         .isEqualTo(409);
 
     Respuesta r =
-        enviar(sur, ruta, edicion(-12.1349, -76.8591, 120, "Punto verificado en la puerta principal", v));
+        enviar(
+            sur,
+            ruta,
+            edicion(-12.1349, -76.8591, 120, "Punto verificado en la puerta principal", v));
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     assertThat(r.cuerpo()).contains("radio 120 m");
     assertThat(version("S31")).isEqualTo(v + 1);
@@ -224,7 +234,10 @@ class MapaIT extends ConBaseDeDatos {
     r = enviar(sur, "/api/v1/mapa/sedes/" + s31 + "/restaurar", volver);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     assertThat(
-            jdbc.sql("SELECT radio_m FROM sede WHERE id = :s").param("s", s31).query(Integer.class).single())
+            jdbc.sql("SELECT radio_m FROM sede WHERE id = :s")
+                .param("s", s31)
+                .query(Integer.class)
+                .single())
         .isEqualTo(120);
 
     // Una versión de OTRA sede no sirve para restaurar esta.
@@ -245,8 +258,7 @@ class MapaIT extends ConBaseDeDatos {
     List<Boolean> enOriginal =
         leer(sur, "/api/v1/mapa/sedes").json("$.sedes[?(@.codigo=='S31')].enOriginal");
     assertThat(enOriginal).containsExactly(true);
-    List<Integer> total =
-        leer(sur, "/api/v1/mapa/sedes/" + s31 + "/historial").json("$[*].id");
+    List<Integer> total = leer(sur, "/api/v1/mapa/sedes/" + s31 + "/historial").json("$[*].id");
     assertThat(total).hasSize(4);
   }
 
@@ -264,7 +276,8 @@ class MapaIT extends ConBaseDeDatos {
   }
 
   @Test
-  @DisplayName("Mapa: solo se sirven cuadritos de Lima, con sesión, y nunca se sale a internet en las pruebas")
+  @DisplayName(
+      "Mapa: solo se sirven cuadritos de Lima, con sesión, y nunca se sale a internet en las pruebas")
   void teselas() throws Exception {
     Cookie op = sesion("OPERADOR", null);
     Cookie tv = sesion("PANTALLA", null);

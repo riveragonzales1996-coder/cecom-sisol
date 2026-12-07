@@ -56,7 +56,8 @@ public class MapaController {
       @RequestBody Edicion e) {
     return Map.of(
         "mensaje",
-        geocercas.editar(quien, id, e.latitud(), e.longitud(), e.radioM(), e.motivo(), e.version()));
+        geocercas.editar(
+            quien, id, e.latitud(), e.longitud(), e.radioM(), e.motivo(), e.version()));
   }
 
   @PostMapping("/api/v1/mapa/sedes/{id}/restaurar")

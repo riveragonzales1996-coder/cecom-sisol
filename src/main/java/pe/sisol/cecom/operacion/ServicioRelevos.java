@@ -12,10 +12,10 @@ import pe.sisol.cecom.registro.Bitacora;
 
 /**
  * Lo que la base hace con un puesto del turno: validarlo con el celular del agente, validarlo con
- * una excepción y motivo escrito, enviarle un retén o confirmar la llegada de quien viene a cubrirlo
- * (retén o agente en cambio de sede). El retén cubre el puesto recién cuando el servidor comprueba
- * que llegó (D76). Cada acción queda en la bitácora con la sede, para que el supervisor de esa zona
- * la vea.
+ * una excepción y motivo escrito, enviarle un retén o confirmar la llegada de quien viene a
+ * cubrirlo (retén o agente en cambio de sede). El retén cubre el puesto recién cuando el servidor
+ * comprueba que llegó (D76). Cada acción queda en la bitácora con la sede, para que el supervisor
+ * de esa zona la vea.
  */
 @Service
 public class ServicioRelevos {
@@ -248,9 +248,9 @@ public class ServicioRelevos {
   }
 
   /**
-   * Confirma la llegada de quien viene a cubrir el puesto: un retén enviado o un agente en cambio de
-   * sede autorizado. El servidor mide la distancia con la última lectura confiable de SU celular; si
-   * vienen los dos, cubre el puesto el primero que esté dentro de la geocerca.
+   * Confirma la llegada de quien viene a cubrir el puesto: un retén enviado o un agente en cambio
+   * de sede autorizado. El servidor mide la distancia con la última lectura confiable de SU
+   * celular; si vienen los dos, cubre el puesto el primero que esté dentro de la geocerca.
    */
   @Transactional
   public String confirmarLlegada(UsuarioActual quien, long relevoId) {

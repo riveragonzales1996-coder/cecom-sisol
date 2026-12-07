@@ -851,7 +851,8 @@ public class OperacionRepositorio {
         .single();
   }
 
-  public int registrarLlegadaReten(long envioId, double distanciaM, long lecturaId, long usuarioId) {
+  public int registrarLlegadaReten(
+      long envioId, double distanciaM, long lecturaId, long usuarioId) {
     return jdbc.sql(
             """
             UPDATE envio_reten SET estado = 'LLEGO', llegada_distancia_m = :d, llegada_lectura_id = :l,

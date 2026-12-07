@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## [0.4.0-F1.4] · 2026-12-07 (fase F1.4, primera parte: mapa y geocercas)
+### Nuevo
+- **Pestaña Mapa:** las sedes con su geocerca sobre el mapa de calles de Lima (OpenStreetMap), por zona. El supervisor solo ve su zona.
+- **Editar geocercas:** mover el punto (arrastrando, pulsando en el mapa o pegando coordenadas) y cambiar el radio de 40 a 300 m, con motivo. Historial de cambios con quién, cuándo, motivo y metros movidos; volver a cualquier versión anterior o al punto original. El ADMIN edita todas; el SUPERVISOR, las de su zona.
+- Los cuadritos del mapa los trae el servidor (con caché, solo Lima): el navegador no sale a internet.
+### Cambiado
+- **Retén (D76):** enviarlo ya no cubre el puesto. Queda «en camino» hasta que el servidor confirma su llegada con la ubicación de su celular; se puede cancelar el envío con motivo. Si el titular llega antes, el retén queda libre solo.
+- **Cambio de sede (D84):** lo autoriza el administrador o el supervisor de la zona.
+- Los contenedores se encienden solos con Docker Desktop.
+### Base de datos
+- V8: historial de geocerca con motivo y verificación (parte del punto actual, permiso y zona, punto en Lima, restauración exacta); punto original fijo; tabla `envio_reten` con sus candados; un puesto «cubierto por retén» exige la llegada confirmada.
+### Pruebas
+- BD: 171 → 213. Java: pruebas nuevas del mapa (MapaIT, TeselasTest) y del retén con llegada.
+
 ## [0.3.0-F1.3] · 2026-12-05 (fase F1.3: relevos y contingencias)
 ### Nuevo
 - **Sedes y relevos:** tablero en vivo por zona (cubierta, parcial, pendiente, sin relevo) con la fase del turno calculada con la hora del servidor; detalle por puesto con la ubicación del celular (solo para quien tiene permiso).
