@@ -423,4 +423,100 @@ public class TareoRepositorio {
                     rs.getString("estado")))
         .list();
   }
+
+  /** Una corrección del mes con el agente y su DNI, para la hoja «Correcciones» del Excel. */
+  public record CorreccionDelMes(
+      LocalDate fecha,
+      String agente,
+      String dni,
+      String antes,
+      String estado,
+      String sedeNombre,
+      String turno,
+      String motivo,
+      String por,
+      Instant cuando) {}
+
+  /** Todas las correcciones de un mes (el historial completo, no solo la última). */
+  public List<CorreccionDelMes> correccionesDelMes(LocalDate desde, LocalDate hasta) {
+    return jdbc.sql(
+            """
+            SELECT c.fecha, a.apellidos || ', ' || a.nombres AS agente, a.dni, c.antes, c.estado,
+                   s.nombre AS sede_nombre, c.turno, c.motivo, u.nombre AS por, c.creado_en
+              FROM tareo_correccion c
+              JOIN agente a ON a.id = c.agente_id
+              LEFT JOIN sede s ON s.id = c.sede_id
+              JOIN usuario u ON u.id = c.creado_por
+             WHERE c.fecha BETWEEN :d AND :h
+             ORDER BY c.fecha, a.apellidos, a.nombres, c.id
+            """)
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) ->
+                new CorreccionDelMes(
+                    rs.getObject("fecha", LocalDate.class),
+                    rs.getString("agente"),
+                    rs.getString("dni"),
+                    rs.getString("antes"),
+                    rs.getString("estado"),
+                    rs.getString("sede_nombre"),
+                    rs.getString("turno"),
+                    rs.getString("motivo"),
+                    rs.getString("por"),
+                    instante(rs, "creado_en")))
+        .list();
+  }
+
+  /** Un pedido de cobertura de un puesto sin asignar, para su hoja del Excel (D113, D121). */
+  public record CoberturaDelMes(
+      LocalDate fecha,
+      String turno,
+      String sede,
+      String agente,
+      String dni,
+      Integer horas,
+      String motivo,
+      String pidio,
+      Instant pedido,
+      String estado,
+      String resolvio,
+      Instant resuelto,
+      String motivoResolucion) {}
+
+  public List<CoberturaDelMes> coberturasDelMes(LocalDate desde, LocalDate hasta) {
+    return jdbc.sql(
+            """
+            SELECT c.fecha_operativa, c.turno, s.nombre AS sede,
+                   a.apellidos || ', ' || a.nombres AS agente, a.dni, c.horas, c.motivo,
+                   u.nombre AS pidio, c.solicitado_en, c.estado, r.nombre AS resolvio,
+                   c.resuelto_en, c.motivo_resolucion
+              FROM cobertura c
+              JOIN sede s ON s.id = c.sede_id
+              JOIN agente a ON a.id = c.agente_id
+              JOIN usuario u ON u.id = c.solicitado_por
+              LEFT JOIN usuario r ON r.id = c.resuelto_por
+             WHERE c.fecha_operativa BETWEEN :d AND :h
+             ORDER BY c.fecha_operativa, c.solicitado_en, c.id
+            """)
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) ->
+                new CoberturaDelMes(
+                    rs.getObject("fecha_operativa", LocalDate.class),
+                    rs.getString("turno"),
+                    rs.getString("sede"),
+                    rs.getString("agente"),
+                    rs.getString("dni"),
+                    rs.getObject("horas", Integer.class),
+                    rs.getString("motivo"),
+                    rs.getString("pidio"),
+                    instante(rs, "solicitado_en"),
+                    rs.getString("estado"),
+                    rs.getString("resolvio"),
+                    instante(rs, "resuelto_en"),
+                    rs.getString("motivo_resolucion")))
+        .list();
+  }
 }

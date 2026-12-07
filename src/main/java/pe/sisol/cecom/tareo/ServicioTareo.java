@@ -1,5 +1,6 @@
 package pe.sisol.cecom.tareo;
 
+import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -12,6 +13,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -94,7 +96,8 @@ public class ServicioTareo {
       String zona,
       boolean activo,
       List<Celda> dias,
-      Totales totales) {}
+      Totales totales,
+      String repetido) {}
 
   public record DiaMes(
       int numero, String letra, String feriado, boolean futuro, boolean corregible) {}
@@ -261,8 +264,23 @@ public class ServicioTareo {
               terminado(f, ahora)));
     }
 
+    // D128: el tareo se VE completo (todas las sedes) también para el supervisor; solo lectura.
+    List<Persona> personas = repo.personas(desde, hasta, null);
+    // D129: una persona que aparece dos veces (mismo DNI o mismo nombre) se marca. El DNI se usa
+    // aquí para comparar, pero no sale en la respuesta.
+    Map<Long, String> dniDe = repo.dnis();
+    Map<String, Integer> vecesDni = new HashMap<>();
+    Map<String, Integer> vecesNombre = new HashMap<>();
+    for (Persona p : personas) {
+      String dni = dniDe.get(p.id());
+      if (dni != null) {
+        vecesDni.merge(dni, 1, Integer::sum);
+      }
+      vecesNombre.merge(nombreLlano(p.nombre()), 1, Integer::sum);
+    }
+
     List<Fila> filas = new ArrayList<>();
-    for (Persona p : repo.personas(desde, hasta, quien.zonaLimitada())) {
+    for (Persona p : personas) {
       if (soloDescanseros && !"DESCANSERO".equals(p.tipo())) {
         continue;
       }
@@ -462,13 +480,16 @@ public class ServicioTareo {
                   feriadosTrabajados,
                   dobles,
                   coberturas,
-                  trabajados + dobles)));
+                  trabajados + dobles),
+              vecesDni.getOrDefault(dniDe.get(p.id()), 0) > 1
+                  ? "DNI"
+                  : vecesNombre.getOrDefault(nombreLlano(p.nombre()), 0) > 1 ? "NOMBRE" : null));
     }
     return new Tareo(
         mes.toString(),
         hoy.toString(),
         dias,
-        repo.sedes(quien.zonaLimitada()),
+        repo.sedes(null),
         filas,
         detalle,
         detalle);
@@ -677,7 +698,8 @@ public class ServicioTareo {
     // ---- Hoja 1: el tareo, una fila por persona.
     List<List<Object>> tareo = new ArrayList<>();
     List<Object> cab =
-        new ArrayList<>(List.of("N°", "Apellidos y nombres", "DNI", "Tipo", "Sede", "Turno"));
+        new ArrayList<>(
+            List.of("N°", "Apellidos y nombres", "DNI", "Tipo", "Sede", "Turno", "Aviso"));
     for (DiaMes d : t.dias()) {
       cab.add(d.letra() + " " + d.numero() + (d.feriado() == null ? "" : " (fer.)"));
     }
@@ -725,6 +747,12 @@ public class ServicioTareo {
       fila.add("DESCANSERO".equals(f.tipo()) ? "Descansero" : "Titular");
       fila.add(f.sede());
       fila.add(turnoCorto(f.turno()));
+      fila.add(
+          f.repetido() == null
+              ? null
+              : "DNI".equals(f.repetido())
+                  ? "REPETIDO: mismo DNI que otra fila"
+                  : "REPETIDO: mismo nombre que otra fila");
       int horas = 0;
       for (int i = 0; i < f.dias().size(); i++) {
         Celda c = f.dias().get(i);
@@ -778,7 +806,7 @@ public class ServicioTareo {
     }
     tareo.add(List.of());
     tareo.add(Arrays.asList(null, "Tareo de asistencia · " + titulo + " · " + generado));
-    List<Integer> anchos = new ArrayList<>(List.of(5, 34, 11, 11, 22, 8));
+    List<Integer> anchos = new ArrayList<>(List.of(5, 34, 11, 11, 22, 8, 32));
     for (int i = 0; i < t.dias().size(); i++) {
       anchos.add(9);
     }
@@ -826,6 +854,79 @@ public class ServicioTareo {
               }));
     }
 
+    // ---- Hoja 5: todas las correcciones del mes (historial completo).
+    List<List<Object>> correcciones = new ArrayList<>();
+    correcciones.add(
+        List.of(
+            "Fecha corregida",
+            "Agente",
+            "DNI",
+            "Antes figuraba",
+            "Quedó como",
+            "Sede",
+            "Turno",
+            "Motivo",
+            "Corrigió",
+            "Cuándo"));
+    for (TareoRepositorio.CorreccionDelMes c :
+        repo.correccionesDelMes(mes.atDay(1), mes.atEndOfMonth())) {
+      correcciones.add(
+          Arrays.asList(
+              DIA_MES_ANIO.format(c.fecha()),
+              c.agente(),
+              c.dni(),
+              c.antes(),
+              nombreEstado(c.estado(), false),
+              c.sedeNombre(),
+              turnoCorto(c.turno()),
+              c.motivo(),
+              c.por(),
+              DIA_Y_HORA.format(c.cuando().atZone(Turnos.LIMA))));
+    }
+
+    // ---- Hoja 6: pedidos de cobertura de puestos sin asignar (D113, D121).
+    List<List<Object>> coberturas = new ArrayList<>();
+    coberturas.add(
+        List.of(
+            "Fecha",
+            "Turno",
+            "Sede",
+            "Agente",
+            "DNI",
+            "Tipo",
+            "Horas extras",
+            "Motivo",
+            "Pidió",
+            "Cuándo",
+            "Estado",
+            "Autorizó o rechazó",
+            "Cuándo",
+            "Motivo de la decisión"));
+    for (TareoRepositorio.CoberturaDelMes c :
+        repo.coberturasDelMes(mes.atDay(1), mes.atEndOfMonth())) {
+      coberturas.add(
+          Arrays.asList(
+              DIA_MES_ANIO.format(c.fecha()),
+              turnoCorto(c.turno()),
+              c.sede(),
+              c.agente(),
+              c.dni(),
+              c.horas() == null ? "Turno completo" : "Doble turno",
+              c.horas(),
+              c.motivo(),
+              c.pidio(),
+              DIA_Y_HORA.format(c.pedido().atZone(Turnos.LIMA)),
+              switch (c.estado()) {
+                case "PENDIENTE" -> "Pendiente";
+                case "AUTORIZADA" -> "Autorizada";
+                case "RECHAZADA" -> "Rechazada";
+                default -> "Sin efecto";
+              },
+              c.resolvio(),
+              c.resuelto() == null ? null : DIA_Y_HORA.format(c.resuelto().atZone(Turnos.LIMA)),
+              c.motivoResolucion()));
+    }
+
     List<List<Object>> leyenda = new ArrayList<>();
     leyenda.add(List.of("Código", "Significado"));
     leyenda.add(List.of("T", "Trabajó (relevo validado por el sistema)"));
@@ -841,6 +942,11 @@ public class ServicioTareo {
     leyenda.add(List.of("*", "Día corregido por el administrador (ver la hoja Detalle)"));
     leyenda.add(List.of("·  …", "Programado o turno en curso (aún sin resultado)"));
     leyenda.add(List.of("(fer.)", "Feriado"));
+    leyenda.add(
+        List.of(
+            "REPETIDO",
+            "La misma persona aparece en dos filas (mismo DNI o mismo nombre): revísalo antes de"
+                + " pagar"));
     leyenda.add(List.of("Total días", "Días trabajados + dobles turnos"));
     leyenda.add(List.of("", generado));
 
@@ -860,6 +966,14 @@ public class ServicioTareo {
                 List.of(12, 8, 17, 34, 11, 26, 26, 50, 24, 24, 17, 12, 12),
                 1,
                 0)
+            .hoja(
+                "Correcciones", correcciones, List.of(14, 34, 11, 28, 26, 26, 8, 60, 24, 17), 1, 0)
+            .hoja(
+                "Coberturas",
+                coberturas,
+                List.of(12, 8, 26, 34, 11, 15, 10, 50, 24, 17, 12, 24, 17, 40),
+                1,
+                0)
             .hoja("Leyenda", leyenda, List.of(12, 110), 1, 0)
             .bytes();
     Map<String, String> det = new LinkedHashMap<>();
@@ -875,6 +989,15 @@ public class ServicioTareo {
     } catch (DateTimeParseException e) {
       throw ErrorDeNegocio.invalido("Fecha no válida.");
     }
+  }
+
+  /** Nombre sin tildes, en minúsculas y con espacios simples, para comparar personas. */
+  private static String nombreLlano(String nombre) {
+    return Normalizer.normalize(nombre == null ? "" : nombre, Normalizer.Form.NFD)
+        .replaceAll("\\p{M}", "")
+        .toLowerCase(Locale.ROOT)
+        .replaceAll("\\s+", " ")
+        .trim();
   }
 
   private static String hora(Instant i) {

@@ -254,7 +254,7 @@ La pestaña **Tareo** muestra la asistencia del mes: una fila por persona y una 
 - En azul oscuro, **feriado trabajado** (se paga doble). **+12 h** es un doble turno. **cob.** marca el día en que cubrió un puesto sin asignar, con autorización (ver 7.2.5).
 - A la derecha, los totales del mes. **Total días** = días trabajados + dobles turnos.
 
-Elige el mes y, si quieres, una sede o «Solo descanseros». El administrador y el operador ven a todo el personal; el supervisor, solo a los agentes de su zona. El operador y el supervisor ven permiso y descanso médico juntos («P/M»).
+Elige el mes y, si quieres, una sede o «Solo descanseros». El administrador, el operador y el supervisor ven a todo el personal de todas las sedes. El operador y el supervisor solo miran: ven permiso y descanso médico juntos («P/M»), no corrigen y no descargan el Excel.
 
 ### 7.3.1 Corregir un día (solo el administrador)
 
@@ -271,6 +271,9 @@ En el Tareo, elige el mes y pulsa **Descargar Excel del mes**. Baja el archivo `
 - **Tareo:** todo el personal (aunque en pantalla tengas un filtro), con DNI, tipo, sede, turno, un código por día y los totales, incluidas las horas extras.
 - **Detalle:** día por día, con hora de ingreso y de salida, sede, horas extras y el texto de cada corrección.
 - **Dobles turnos** y **Cambios de sede** del mes.
+- **Correcciones:** todas las correcciones del mes (también las que luego se quitaron), con motivo, quién y cuándo.
+- **Coberturas:** cada pedido de cobertura de un puesto sin asignar o de doble turno de apoyo, con quién pidió, quién autorizó y cuándo.
+- Si una persona aparece en dos filas (mismo DNI o mismo nombre), la columna «Aviso» dice **REPETIDO**. En la pantalla lleva la marca «Repetido». No debería pasar: revisa en Programación → Personal si está registrada dos veces.
 - **Leyenda:** qué significa cada código (T trabajó, F falta, X descanso, P permiso, M descanso médico, V vacaciones, FL feriado libre, R retén, «+8h» horas extras, «*» día corregido).
 
 El archivo tiene **datos personales** (el DNI de todos): guárdalo en un lugar seguro y no lo reenvíes sin necesidad. Cada descarga queda en la bitácora con tu usuario.

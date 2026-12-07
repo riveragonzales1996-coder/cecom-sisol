@@ -267,15 +267,22 @@ class TareoIT extends ConBaseDeDatos {
       assertThat(juntos).containsExactly(2);
       assertThat(op.cuerpo()).doesNotContain("DESCANSO_MEDICO");
 
-      // El supervisor ve solo a los agentes de su zona.
-      Respuesta suZona = leer(sesion("SUPERVISOR", zonaS19), "/api/v1/tareo?mes=2025-03");
-      List<Integer> propios = suZona.json("$.filas[*].id");
-      assertThat(propios).contains((int) a, (int) n);
-      List<String> zonas = suZona.json("$.filas[*].zona");
-      assertThat(zonas).containsOnly(zonaS19);
+      // El supervisor ve el tareo de TODAS las sedes (D128), sin el tipo exacto de día libre.
       Respuesta ajena = leer(sesion("SUPERVISOR", otraZona), "/api/v1/tareo?mes=2025-03");
-      List<Integer> ajenos = ajena.json("$.filas[*].id");
-      assertThat(ajenos).doesNotContain((int) a, (int) n);
+      List<Integer> todos = ajena.json("$.filas[*].id");
+      assertThat(todos).contains((int) a, (int) n);
+      assertThat(ajena.<Boolean>json("$.puedoCorregir")).isFalse();
+      assertThat(ajena.cuerpo()).doesNotContain("DESCANSO_MEDICO", "49500001");
+
+      // Una persona registrada dos veces (mismo nombre) sale marcada en las dos filas (D129).
+      assertThat(t.<List<String>>json(filaA + ".repetido")).containsExactly((String) null);
+      long doble = agente("49500003", "Zztareo A", "NOCTURNO");
+      Respuesta conDoble = leer(admin, "/api/v1/tareo?mes=2025-03&sede=" + s19);
+      assertThat(conDoble.<List<String>>json(filaA + ".repetido")).containsExactly("NOMBRE");
+      assertThat(conDoble.<List<String>>json("$.filas[?(@.id == " + doble + ")].repetido"))
+          .containsExactly("NOMBRE");
+      assertThat(conDoble.<List<String>>json(filaN + ".repetido"))
+          .containsExactly((String) null);
 
       // Filtros y datos inválidos.
       List<Integer> descanseros =
@@ -370,7 +377,7 @@ class TareoIT extends ConBaseDeDatos {
 
       // ---- Excel del mes (D56): todo el personal con DNI; solo el administrador.
       assertThat(leer(operador, "/api/v1/tareo/excel?mes=2025-03").estado()).isEqualTo(403);
-      assertThat(leer(sesion("SUPERVISOR", zonaS19), "/api/v1/tareo/excel?mes=2025-03").estado())
+      assertThat(leer(sesion("SUPERVISOR", otraZona), "/api/v1/tareo/excel?mes=2025-03").estado())
           .isEqualTo(403);
       MvcResult x = mvc.perform(get("/api/v1/tareo/excel?mes=2025-03").cookie(admin)).andReturn();
       assertThat(x.getResponse().getStatus()).isEqualTo(200);
@@ -386,7 +393,13 @@ class TareoIT extends ConBaseDeDatos {
         }
       }
       assertThat(partes.get("xl/workbook.xml"))
-          .contains("Tareo 2025-03", "Detalle", "Dobles turnos", "Cambios de sede", "Leyenda");
+          .contains("Tareo 2025-03", "Detalle", "Dobles turnos", "Cambios de sede", "Leyenda")
+          .contains("Correcciones", "Coberturas");
+      assertThat(partes.get("xl/worksheets/sheet1.xml"))
+          .contains("REPETIDO: mismo nombre que otra fila", "49500003");
+      // Hoja de correcciones: el historial completo (las tres del mes), con su motivo.
+      assertThat(partes.get("xl/worksheets/sheet5.xml"))
+          .contains("Lo que calcula el sistema", "Descanso médico", motivo);
       // Hoja del tareo: el agente con su DNI, el feriado y el día corregido con asterisco.
       assertThat(partes.get("xl/worksheets/sheet1.xml"))
           .contains("Zztareo A, De Prueba", "49500001", "49500002", "(fer.)", ">T *<", ">FL<");
@@ -401,7 +414,8 @@ class TareoIT extends ConBaseDeDatos {
       // Los agentes de prueba quedan de baja para no entrar en la programación de otras pruebas.
       jdbc.sql(
               "UPDATE agente SET activo = false, baja_por = :u, baja_motivo ="
-                  + " 'Fin de la prueba automática' WHERE id IN (:a, :n) AND activo")
+                  + " 'Fin de la prueba automática' WHERE (id IN (:a, :n)"
+                  + " OR dni = '49500003') AND activo")
           .param("u", adminId)
           .param("a", a)
           .param("n", n)

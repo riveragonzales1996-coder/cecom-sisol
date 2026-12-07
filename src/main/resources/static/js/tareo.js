@@ -70,6 +70,7 @@ const TAREO = (function () {
     if (!datos.filas.length) { cuerpo.appendChild(N('tr', {}, [N('td', { colspan: String(1 + datos.dias.length + tot.length), texto: 'No hay personal con ese filtro.' })])); }
     for (const f of datos.filas) {
       const quien = N('td', { clase: 'tar-fija' }, [N('strong', { texto: f.nombre }),
+        f.repetido ? N('span', { clase: 'chip chip-bloqueado tar-repetido', title: 'Esta persona aparece en dos filas del tareo. No debería: revisa en Programación → Personal si está registrada dos veces.', texto: f.repetido === 'DNI' ? 'Repetido: mismo DNI' : 'Repetido: mismo nombre' }) : null,
         N('div', { clase: 'nota', texto: (f.tipo === 'DESCANSERO' ? 'Descansero · zona ' + (ZONAS[f.zona] || f.zona) : 'Titular · ' + (f.sede || 'sin sede') + ' · ' + (TURNOS[f.turno] || '—')) + (f.activo ? '' : ' · de baja') })]);
       const tr = N('tr', {}, [quien]);
       f.dias.forEach(function (x, i) {

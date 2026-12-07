@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [0.6.0-F1.6f] · 2026-12-07 (fase F1.6, ajustes pedidos por el usuario)
+### Cambiado
+- **El supervisor ve el tareo de todas las sedes**, solo para mirar (antes, solo su zona). No corrige ni descarga el Excel.
+### Nuevo
+- **Personas repetidas marcadas:** si alguien aparece en dos filas (mismo DNI o mismo nombre), lleva «Repetido» en la pantalla y «REPETIDO» en el Excel.
+- **Excel con todo el detalle:** dos hojas más, «Correcciones» (historial completo del mes) y «Coberturas» (pedidos de cobertura y dobles turnos de apoyo, con quién pidió y quién autorizó).
+
 ## [0.6.0-F1.6e] · 2026-12-07 (fase F1.6, cuarta parte: Excel del tareo)
 ### Nuevo
 - **«Descargar Excel del mes»** en el Tareo (solo el administrador): un archivo con cinco hojas — Tareo (todo el personal con DNI, cada día y los totales), Detalle (día por día), Dobles turnos, Cambios de sede y Leyenda.
