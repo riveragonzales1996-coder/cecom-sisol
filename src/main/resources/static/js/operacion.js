@@ -94,6 +94,7 @@ const OPERACION = (function () {
     if (!v) { c.hidden = true; return; }
     c.hidden = false;
     const plural = function (n, uno, varios) { return n === 1 ? '1 ' + uno : n + ' ' + varios; };
+    c.appendChild(N('strong', { clase: 'servicios-titulo', texto: 'Servicios del turno' }));
     let balance = 'Completo';
     let clase = 'chip-activo';
     if (v.sinAsignar > 0) { balance = (v.sinAsignar === 1 ? 'Falta asignar 1' : 'Faltan asignar ' + v.sinAsignar); clase = 'chip-bloqueado'; }

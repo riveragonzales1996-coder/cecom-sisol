@@ -181,12 +181,18 @@ Rama `f1.5c-servicios` · Versión 0.5.2-F1.5c · Decisiones D109 a D112
 - **Semana de los supervisores** (D112) y **supervisores requeridos** por turno (2 de día, 1 de noche; editables).
 - **Asignar con el turno ya empezado** (D109): se puede agregar a alguien a un turno en curso para cubrir un puesto sin asignar.
 
-## 12. Estado de las pruebas
-- **Base de datos:** 362 de 362 en la base local (14 nuevas).
-- **Java y los demás filtros de GitHub:** PENDIENTES. El 2026-12-07, desde las 14:25 (hora de Lima), GitHub dejó las ejecuciones «en cola» sin arrancarlas (no es un fallo del código: tampoco arrancó la de la versión principal, que ya estaba en verde). **Mientras no pasen, esta parte no se instala en la PC ni pasa a la versión principal.**
-- Pruebas nuevas ya escritas: estado de la sede con puestos sin asignar (unitarias), tablero con servicios y sede «Sin asignar», asignación con el turno en curso, semana de los supervisores con su tope y supervisores requeridos (integración).
+## 12. Filtro 1 · estructura y ejecución
+Seis filtros de GitHub en verde (ejecución 47908720105). Entre las 14:25 y las 15:10 GitHub dejó las ejecuciones en cola sin arrancarlas (un problema suyo, no del código); la parte no se instaló hasta que corrieron.
 
-## 13. Revisión de seguridad (sobre el código, a falta de la ejecución de los filtros)
+| Filtro | Resultado |
+|---|---|
+| Base de datos (PostgreSQL 16 real) | **362 de 362** (14 nuevas) + respaldo restaurado idéntico |
+| Java | **63 unitarias + 51 de integración**; SpotBugs 0; formato oficial |
+| Seguridad / Instalación con Docker / Instalador de Windows / Prototipo | en verde |
+
+Pruebas nuevas: estado de la sede con puestos sin asignar (unitaria); tablero con servicios y sede «Sin asignar»; asignar con el turno en curso (se ejecutó: la prueba corrió a las 15:13, con el turno de día en curso); semana de los supervisores con su tope; supervisores requeridos.
+
+## 13. Filtro 2 · seguridad y reglas
 
 | # | Punto | Estado |
 |---|---|---|
@@ -197,3 +203,24 @@ Rama `f1.5c-servicios` · Versión 0.5.2-F1.5c · Decisiones D109 a D112
 | 10 | Casos límite | Tope de supervisores por turno; turno del supervisor ya empezado; sede que pide 0; sede con más programados que los que pide («sobran»); agregar a un turno en curso y de madrugada al turno de noche de ayer; turno ya terminado. |
 
 **Hallazgo abierto (funcional, media):** un puesto sin asignar solo lo puede cubrir el administrador desde Programación; el operador lo ve en el tablero pero no puede cubrirlo solo (el retén, el doble turno y el cambio de sede necesitan un puesto con agente). Hay que decidir con el usuario si el operador podrá asignar un descansero o un retén a un puesto sin asignar.
+
+Sin hallazgos críticos ni altos. **Sigue sin estar listo para datos reales** (falta la app con consentimiento, el despliegue con HTTPS, la revisión legal y la auditoría externa).
+
+## 14. Prueba en la PC del usuario (2026-12-07, 15:35 a 15:45)
+Instalada con `instalar.bat` (la migración V12 se aplicó sobre los datos existentes). Probada desde el navegador integrado con la sesión del administrador:
+
+| Prueba | Resultado |
+|---|---|
+| Turno de hoy: «Agentes: 70 de 70 · Completo · 2 en su puesto · 68 por confirmar»; «Supervisores: 1 de 2 · Falta 1», con el nombre del supervisor que cargó el usuario | Bien |
+| Mañana 08/12 (nadie programado): las 32 sedes «Sin asignar»; «Agentes: 0 de 70 · Faltan asignar 70»; barra toda en rojo | Bien |
+| 29/12 con un titular de S01 en descanso y sin cubrir: «69 de 70 · Falta asignar 1»; tarjeta de S01 «0 de 2 listos · 1 puesto sin asignar»; aviso en el detalle | Bien (después se devolvió el turno al titular) |
+| Semana de los supervisores: su descanso habitual (domingo); pasar un día a «Descansa» (borde ámbar, «0 de 2» en el pie) y volver a «Trabaja» | Bien |
+| Supervisores requeridos: 21 (rechazado); 3 (el pie pasa a «1 de 3»); vuelta a 2 | Bien |
+| Errores en el navegador | Ninguno (solo los rechazos esperados) |
+
+No se agregó a nadie al turno en curso de hoy en la PC (habría quedado un puesto pendiente que ya no se puede quitar); eso lo comprobó la prueba automática. Los datos del usuario quedaron como estaban.
+
+## 15. Cómo probarlo tú
+1. **Sedes y relevos:** arriba verás «Servicios del turno». Con «Otro turno», mira mañana: todas las sedes saldrán «Sin asignar» porque esa semana aún no está programada.
+2. **Programación → Supervisores:** registra a tus otros dos supervisores. Debajo de la lista, pulsa un día de la semana para cambiar «Trabaja» por «Descansa».
+3. Vuelve a **Sedes y relevos:** «Supervisores» debe contar solo a los que trabajan hoy.

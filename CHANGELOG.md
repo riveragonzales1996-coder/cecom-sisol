@@ -11,7 +11,7 @@
 ### Base de datos
 - V12: tabla `supervisor_dia` con sus candados; dos valores de configuración para los supervisores requeridos.
 ### Pruebas
-- BD: 348 → 362. Java: 63 unitarias y 51 de integración.
+- BD: 348 → 362. Java: 63 unitarias y 51 de integración. Probada en la PC del usuario (informe §14).
 
 ## [0.5.1-F1.5b] · 2026-12-07 (fase F1.5, segunda parte: programación semanal y descanseros)
 ### Nuevo

@@ -156,3 +156,4 @@ tr.fila-pie td { background: #f6f8fb; font-weight: 600; font-size: 0.82rem; }
 .celda.sup-trabaja { background: #d6eaf8; border-color: #7fb3d5; color: #0b3d5c; min-width: 86px; }
 .celda.sup-descansa { background: #e5e7eb; border-color: #cbd5e1; color: #334155; min-width: 86px; }
 .celda.sup-cambiado { box-shadow: inset 0 0 0 2px #f59e0b; }
+.servicios-titulo { font-size: 0.82rem; color: #475569; text-transform: uppercase; letter-spacing: 0.04em; }
