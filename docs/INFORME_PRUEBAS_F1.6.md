@@ -217,3 +217,32 @@ Sin hallazgos críticos ni altos. **Esta revisión no reemplaza una auditoría i
 | Bitácora: 2 registros «Tareo corregido», sin el motivo | Bien |
 
 No se pudo probar en la PC: entrar como operador o supervisor (lo cubre `TareoIT`). Quedan en tu PC las dos correcciones de prueba en el historial de ese día (no se borran, por diseño).
+
+## 9. Cuarta parte (primera mitad) · Excel del tareo (2026-12-07) · versión 0.6.0-F1.6e · rama `f1.6-excel`
+
+**Qué se construyó** (D56, D42, D33, D126, D127). Botón **«Descargar Excel del mes»** en el Tareo, solo para el administrador. Un archivo `tareo-AAAA-MM.xlsx` con cinco hojas: Tareo (todo el personal con DNI, un código por día y los totales, con horas extras), Detalle (día por día con ingreso, salida, sede y correcciones), Dobles turnos, Cambios de sede y Leyenda. Falta la otra mitad: **importar** sedes y agentes desde Excel.
+
+**Filtro 1.** Seis filtros en verde (ejecución 47935495019): base de datos 416 de 416; Java **70 unitarias** (3 nuevas, del generador de Excel) y 53 de integración (`TareoIT` descarga el Excel, lo abre y comprueba el contenido); SpotBugs 0. El archivo que produce el generador se abrió además con una librería de hojas de cálculo (openpyxl) para confirmar que es un Excel válido.
+
+**Filtro 2.**
+
+| # | Punto | Estado |
+|---|---|---|
+| 1 | Permisos en servidor | OK. La descarga exige a la vez «Corregir la asistencia» y «Exportar» (solo el ADMIN los tiene juntos), en la ruta y en el servicio. Probado: operador y supervisor reciben 403. |
+| 3 | Inyección | OK. **Sin fórmulas:** todo texto se guarda como texto aunque empiece con «=», «+», «-» o «@» (probado), se escapa y se le quitan los caracteres de control. Consultas con parámetros. |
+| 5 | Bitácora | OK. Cada descarga deja «Excel del tareo descargado» con el mes, cuántas personas y quién. |
+| 7 | Secretos | OK. El Excel no lleva usuarios, contraseñas ni datos de la consola. |
+| 8 | Datos personales | OK con pendientes. El archivo lleva el DNI de todo el personal y el tipo exacto de cada día libre: por eso solo lo baja el administrador, la respuesta va con «no guardar en caché» y la pantalla y el propio archivo lo advierten. **Pendiente (legal):** una vez descargado, el archivo queda fuera del sistema; hace falta una regla interna de quién lo recibe y cuánto se conserva. |
+| 11 | Dependencias | OK. Ninguna nueva (generador propio, D126). |
+| 12 | Exportaciones | OK. Sin contraseñas ni datos que el rol no debe ver; el supervisor y el operador no exportan el tareo. |
+| 2, 4, 6, 9, 10 | — | Sin cambios o no aplica. |
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 14 | Una prueba nueva buscaba «B2» en toda la hoja y lo encontraba en el panel fijo, no en una celda | Baja | `LibroExcelTest` | Se corrigió la prueba (el generador estaba bien) | Corregido |
+| 15 | D10 decía «Apache POI»; se usó un generador propio para no sumar una dependencia grande | Informativo | D126 | Decisión anotada; para importar se evaluará una librería probada | Informado |
+| 16 | El operador y el supervisor no pueden bajar ningún Excel del tareo | Media (funcional) | D127 | Confirmar con el usuario si lo necesitan y con qué datos | Pendiente |
+
+Sin hallazgos críticos ni altos. **Esta revisión no reemplaza una auditoría independiente; el sistema sigue sin estar listo para datos reales.**
+
+**Prueba en la PC del usuario (17:40).** Instalada. El botón aparece en el Tareo. Claude pidió el archivo de diciembre desde el navegador integrado y lo revisó por dentro, sin guardarlo en tu disco: 34 KB, cinco hojas, 148 personas en la hoja Tareo, 291 días en Detalle, un doble turno, un cambio de sede, DNI guardado como texto y ninguna fórmula. Esa revisión dejó un registro «Excel del tareo descargado» en la bitácora. **Falta que tú pulses el botón** y abras el archivo en Excel, porque Claude no descarga archivos a tu PC sin tu permiso.

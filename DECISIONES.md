@@ -202,5 +202,6 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 - **F1.6 (tercera parte), 2026-12-07:** correcciones del tareo (D123, D124) y aviso del doble turno seguido (D125). Rama `f1.6-correcciones`. Migración V16. Versión 0.6.0-F1.6d. Ver `docs/INFORME_PRUEBAS_F1.6.md` §8.
 - **F1.6 (tercera parte) instalada y probada en la PC del usuario el 2026-12-07, 17:15 a 17:30** (informe §8). Seis filtros en verde (ejecución 47932799160): BD 416, Java 67 + 53. **Aún no está en `main`:** espera la aprobación expresa del usuario.
 - **F1.6 (cuarta parte, primera mitad), 2026-12-07:** Excel del tareo (D126, D127). Rama `f1.6-excel` (sale de `f1.6-correcciones`). Sin migración. Versión 0.6.0-F1.6e. Ver `docs/INFORME_PRUEBAS_F1.6.md` §9.
+- **F1.6e instalada y probada en la PC del usuario el 2026-12-07, 17:40** (informe §9). Seis filtros en verde (ejecución 47935495019): BD 416, Java 70 + 53. **Aún no están en `main`** la tercera parte (`f1.6-correcciones`) ni esta (`f1.6-excel`, que la incluye): esperan la aprobación expresa del usuario.
 - **Falta de la F1.6:** importar sedes y agentes desde Excel, con vista previa de errores.
 - **Preguntas abiertas al usuario:** D118 y D120 (cobertura); la lista de abreviaturas de D122; D115 y D116 (tareo); D100 y D102 (programación).
