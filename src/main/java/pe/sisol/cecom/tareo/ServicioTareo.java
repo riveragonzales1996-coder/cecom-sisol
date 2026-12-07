@@ -606,8 +606,18 @@ public class ServicioTareo {
   }
 
   private static final String[] MESES = {
-    "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
-    "octubre", "noviembre", "diciembre"
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre"
   };
 
   /** Lo que va en la celda de un día en la hoja «Tareo». */
@@ -793,8 +803,7 @@ public class ServicioTareo {
             "Llegada",
             "Distancia (m)",
             "Estado"));
-    for (TareoRepositorio.CambioSede c :
-        repo.cambiosDeSede(mes.atDay(1), mes.atEndOfMonth())) {
+    for (TareoRepositorio.CambioSede c : repo.cambiosDeSede(mes.atDay(1), mes.atEndOfMonth())) {
       cambios.add(
           Arrays.asList(
               DIA_MES_ANIO.format(c.fecha()),
@@ -838,7 +847,12 @@ public class ServicioTareo {
     byte[] bytes =
         new LibroExcel()
             .hoja("Tareo " + t.mes(), tareo, anchos, 1, 2)
-            .hoja("Detalle", detalle, List.of(34, 11, 12, 24, 22, 8, 9, 9, 10, 9, 22, 12, 9, 80), 1, 1)
+            .hoja(
+                "Detalle",
+                detalle,
+                List.of(34, 11, 12, 24, 22, 8, 9, 9, 10, 9, 22, 12, 9, 80),
+                1,
+                1)
             .hoja("Dobles turnos", dobles, List.of(34, 11, 12, 12, 24), 1, 0)
             .hoja(
                 "Cambios de sede",

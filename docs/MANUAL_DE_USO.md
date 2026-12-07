@@ -264,7 +264,16 @@ Elige el mes y, si quieres, una sede o «Solo descanseros». El administrador y 
 
 El día corregido lleva un lápiz (✎); al pasar el cursor se ve quién lo corrigió, cuándo, qué figuraba antes y por qué. Las horas de ingreso y salida no se cambian: si corriges una falta a «trabajó», el día cuenta como trabajado pero sin horas. Nada se pisa: debajo del formulario aparecen las correcciones anteriores de ese día, y con «Quitar la corrección» el día vuelve a lo que calcula el sistema. El operador y el supervisor ven el lápiz, pero no el motivo.
 
-La exportación a Excel llega en la parte siguiente.
+### 7.3.2 Descargar el Excel del mes (solo el administrador)
+
+En el Tareo, elige el mes y pulsa **Descargar Excel del mes**. Baja el archivo `tareo-AAAA-MM.xlsx` con cinco hojas:
+
+- **Tareo:** todo el personal (aunque en pantalla tengas un filtro), con DNI, tipo, sede, turno, un código por día y los totales, incluidas las horas extras.
+- **Detalle:** día por día, con hora de ingreso y de salida, sede, horas extras y el texto de cada corrección.
+- **Dobles turnos** y **Cambios de sede** del mes.
+- **Leyenda:** qué significa cada código (T trabajó, F falta, X descanso, P permiso, M descanso médico, V vacaciones, FL feriado libre, R retén, «+8h» horas extras, «*» día corregido).
+
+El archivo tiene **datos personales** (el DNI de todos): guárdalo en un lugar seguro y no lo reenvíes sin necesidad. Cada descarga queda en la bitácora con tu usuario.
 
 ## 8. Solicitudes y bitácora
 

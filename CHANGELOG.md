@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [0.6.0-F1.6e] · 2026-12-07 (fase F1.6, cuarta parte: Excel del tareo)
+### Nuevo
+- **«Descargar Excel del mes»** en el Tareo (solo el administrador): un archivo con cinco hojas — Tareo (todo el personal con DNI, cada día y los totales), Detalle (día por día), Dobles turnos, Cambios de sede y Leyenda.
+- Cada descarga queda en la bitácora. El archivo no contiene fórmulas: todo texto se guarda como texto.
+### Técnico
+- Generador de Excel propio, sin dependencias nuevas (D126).
+### Pruebas
+- Java: prueba unitaria `LibroExcelTest`; `TareoIT` descarga el Excel, lo abre y comprueba su contenido y quién puede bajarlo.
+
 ## [0.6.0-F1.6d] · 2026-12-07 (fase F1.6, tercera parte: correcciones del tareo)
 ### Nuevo
 - **Corregir el tareo (solo el administrador):** pulsa el día de una persona, elige qué pasó (trabajó, falta, descanso, permiso, descanso médico, vacaciones, feriado libre) y escribe el motivo. No cambia las horas de ingreso y salida. Solo días que ya terminaron.

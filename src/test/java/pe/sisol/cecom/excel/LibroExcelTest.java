@@ -32,7 +32,8 @@ class LibroExcelTest {
   void estructura() throws Exception {
     byte[] xlsx =
         new LibroExcel()
-            .hoja("Tareo", List.of(List.of("N°", "Nombre"), Arrays.asList(1, null)), List.of(5), 1, 1)
+            .hoja(
+                "Tareo", List.of(List.of("N°", "Nombre"), Arrays.asList(1, null)), List.of(5), 1, 1)
             .hoja("Leyenda", List.of(List.of("T", "Trabajó")), List.of(), 0, 0)
             .bytes();
     assertThat(xlsx[0]).isEqualTo((byte) 'P');
@@ -54,7 +55,7 @@ class LibroExcelTest {
     }
     String hoja = p.get("xl/worksheets/sheet1.xml");
     assertThat(hoja).contains("<c r=\"A2\"><v>1</v></c>", "state=\"frozen\"", "s=\"1\"");
-    assertThat(hoja).doesNotContain("B2");
+    assertThat(hoja).doesNotContain("<c r=\"B2\"");
   }
 
   @Test
