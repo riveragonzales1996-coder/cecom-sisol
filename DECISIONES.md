@@ -198,5 +198,6 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 - **2026-12-07, 16:39:** el usuario pidió permitir el doble turno para apoyar en otra sede (D121), el nombre abreviado de la sede en el tareo (D122), pasar todo a GitHub y seguir con la fase siguiente. Versión 0.6.0-F1.6c, migración V15.
 - **F1.6c instalada en la PC del usuario el 2026-12-07, 16:55** (informe §7). Seis filtros en verde (ejecución 47927152205): BD 402, Java 67 + 53. Pasada a `main` por pedido expreso del usuario («pásalo a GitHub todo»).
 - **F1.6 (tercera parte), 2026-12-07:** correcciones del tareo (D123, D124) y aviso del doble turno seguido (D125). Rama `f1.6-correcciones`. Migración V16. Versión 0.6.0-F1.6d. Ver `docs/INFORME_PRUEBAS_F1.6.md` §8.
+- **F1.6 (tercera parte) instalada y probada en la PC del usuario el 2026-12-07, 17:15 a 17:30** (informe §8). Seis filtros en verde (ejecución 47932799160): BD 416, Java 67 + 53. **Aún no está en `main`:** espera la aprobación expresa del usuario.
 - **Falta de la F1.6:** (4) Excel: exportar el tareo y el de cambios de sede (D42, D56) e importar sedes y agentes.
 - **Preguntas abiertas al usuario:** D118 y D120 (cobertura); la lista de abreviaturas de D122; D115 y D116 (tareo); D100 y D102 (programación).

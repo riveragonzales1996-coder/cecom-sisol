@@ -182,7 +182,7 @@ Qué debe validar una persona responsable: que la regla «el operador pide y el 
 - **Historial, sin cierre de mes:** cada corrección es un registro nuevo (vale la última) con quién, cuándo, qué figuraba antes y por qué. «Quitar la corrección» devuelve el día a lo que calcula el sistema. El día corregido lleva un lápiz (✎).
 - **Aviso en el doble turno de apoyo:** si después del apoyo al agente le toca su turno propio, el sistema lo avisa al pedir y al autorizar; no lo bloquea.
 
-**Filtro 1.** Seis filtros en verde (ejecución 47931364162; la ejecución final, tras un ajuste de pantalla, se anota en `DECISIONES.md`): base de datos **416 de 416** (14 nuevas); Java 67 unitarias y 53 de integración (`TareoIT` ahora corrige, consulta el historial y quita una corrección); SpotBugs 0.
+**Filtro 1.** Seis filtros en verde (ejecución 47932799160, sobre la versión final del código): base de datos **416 de 416** (14 nuevas); Java 67 unitarias y 53 de integración (`TareoIT` ahora corrige, consulta el historial y quita una corrección); SpotBugs 0.
 
 **Filtro 2.**
 
