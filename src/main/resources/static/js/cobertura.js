@@ -56,7 +56,7 @@ const COBERTURA = (function () {
       N('td', { texto: s.sede + ' (' + (ZONAS[s.zona] || s.zona) + ')' }),
       N('td', { texto: (TURNOS[s.turno] || s.turno) + ' · ' + dia(s.fecha) }),
       N('td', { texto: s.agente }),
-      N('td', { texto: s.motivo }),
+      N('td', { texto: (s.horas ? 'Doble turno (' + s.horas + ' h). ' : '') + s.motivo }),
       N('td', { texto: s.solicitadoPor + ' · ' + hora(s.solicitadoEn) }),
       N('td', {}, [N('span', { clase: 'chip ' + clase, texto: estado })]),
       N('td', {}, [acciones(item, 'cob-aviso', cargarBandeja)])
@@ -82,23 +82,44 @@ const COBERTURA = (function () {
     const cancelar = boton('Cancelar', function () { formulario = null; recargar(); });
     f.appendChild(N('h3', { texto: 'Pedir cobertura de un puesto sin asignar' }));
     if (!o) { f.appendChild(N('p', { clase: 'nota', texto: 'Buscando agentes disponibles…' })); return f; }
-    if (!o.candidatos.length) {
-      f.appendChild(N('p', { clase: 'nota', texto: o.faltan ? 'No hay agentes disponibles para este turno: todos tienen turno, trabajan el turno pegado o están de permiso, descanso médico o vacaciones.' : 'Esta sede ya no tiene puestos sin asignar en este turno.' }));
+    const dobles = o.candidatosDoble || [];
+    if (!o.candidatos.length && !dobles.length) {
+      f.appendChild(N('p', { clase: 'nota', texto: o.faltan ? 'No hay agentes disponibles para este turno: nadie está libre y nadie del turno anterior tiene su relevo validado para quedarse en doble turno.' : 'Esta sede ya no tiene puestos sin asignar en este turno.' }));
       f.appendChild(N('div', { clase: 'acciones' }, [cancelar]));
       return f;
     }
     const sel = N('select', { 'aria-label': 'Agente que cubrirá el puesto' });
-    for (const c of o.candidatos) {
-      sel.appendChild(N('option', { value: String(c.id), texto: c.nombre + ' — ' + (c.tipo === 'DESCANSERO' ? 'descansero' : 'titular') + ', zona ' + (ZONAS[c.zona] || c.zona) + ', ' + (SITUACION[c.situacion] || c.situacion) }));
+    if (o.candidatos.length) {
+      const g1 = N('optgroup', { label: 'Cubren el turno completo (no trabajan hoy)' });
+      for (const c of o.candidatos) {
+        g1.appendChild(N('option', { value: 'D' + c.id, texto: c.nombre + ' — ' + (c.tipo === 'DESCANSERO' ? 'descansero' : 'titular') + ', zona ' + (ZONAS[c.zona] || c.zona) + ', ' + (SITUACION[c.situacion] || c.situacion) }));
+      }
+      sel.appendChild(g1);
     }
+    if (dobles.length) {
+      const g2 = N('optgroup', { label: 'En doble turno (salen del turno anterior)' });
+      for (const c of dobles) {
+        g2.appendChild(N('option', { value: 'X' + c.id, texto: c.nombre + ' — sale de ' + (c.sedeAnterior || 'su sede') + ', zona ' + (ZONAS[c.zona] || c.zona) }));
+      }
+      sel.appendChild(g2);
+    }
+    const horas = N('input', { type: 'number', min: '1', max: '12', step: '1', value: '12', 'aria-label': 'Horas extras del doble turno' });
+    const campoHoras = N('label', { clase: 'campo campo-corto' }, ['Horas extras (1 a 12)', horas]);
+    const esDoble = function () { return sel.value.charAt(0) === 'X'; };
+    const alElegir = function () { campoHoras.hidden = !esDoble(); };
+    sel.addEventListener('change', alElegir);
     const t = N('textarea', { maxlength: '300', rows: '2', 'aria-label': 'Motivo de la cobertura' });
     f.appendChild(N('label', { clase: 'campo' }, ['Agente que cubrirá el puesto', sel]));
+    f.appendChild(campoHoras);
+    alElegir();
     f.appendChild(N('label', { clase: 'campo campo-ancho' }, ['Motivo (mínimo 10 letras): por qué el puesto está sin asignar', t]));
-    f.appendChild(N('p', { clase: 'nota', texto: 'El agente recién queda en el puesto cuando lo autorice el supervisor de la zona o el administrador. Si está en su día de descanso, ese día pasa a ser trabajado. Queda en la bitácora quién pidió y quién autorizó.' }));
+    f.appendChild(N('p', { clase: 'nota', texto: 'El agente recién queda en el puesto cuando lo autorice el supervisor de la zona o el administrador. Si está en su día de descanso, ese día pasa a ser trabajado. En doble turno puede apoyar en otra sede: las horas extras entran a su tareo cuando llegue y se valide su relevo. Queda en la bitácora quién pidió y quién autorizó.' }));
     f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Pedir autorización' }), cancelar]));
     f.addEventListener('submit', async function (e) {
       e.preventDefault();
-      const r = await ctx.pedir('POST', '/api/v1/coberturas', { sedeId: s.id, agenteId: Number(sel.value), motivo: t.value });
+      const cuerpo = { sedeId: s.id, agenteId: Number(sel.value.slice(1)), motivo: t.value };
+      if (esDoble()) { cuerpo.horas = Number(horas.value); }
+      const r = await ctx.pedir('POST', '/api/v1/coberturas', cuerpo);
       ctx.avisar('rel-aviso', mensaje(r, r.bien ? 'Hecho.' : 'No se pudo pedir la cobertura.'), r.bien ? 'aviso-bien' : 'aviso-error');
       /* Si el servidor lo rechaza, el formulario se queda como está: no se pierde lo escrito. */
       if (r.bien) { formulario = null; await recargar(); }
@@ -138,7 +159,7 @@ const COBERTURA = (function () {
       for (const i of mias) {
         const x = i.solicitud;
         lista.appendChild(N('div', { clase: 'puesto' }, [
-          N('div', { clase: 'puesto-cabeza' }, [N('strong', { texto: x.agente }), N('span', { clase: 'chip chip-pendiente', texto: 'Cobertura por autorizar' })]),
+          N('div', { clase: 'puesto-cabeza' }, [N('strong', { texto: x.agente }), N('span', { clase: 'chip chip-pendiente', texto: x.horas ? 'Doble turno por autorizar (' + x.horas + ' h)' : 'Cobertura por autorizar' })]),
           N('p', { clase: 'nota', texto: 'La pidió ' + x.solicitadoPor + ' a las ' + hora(x.solicitadoEn) + ' · Motivo: ' + x.motivo }),
           acciones(i, 'rel-aviso', recargar)
         ]));

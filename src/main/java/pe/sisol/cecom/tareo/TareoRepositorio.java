@@ -47,7 +47,10 @@ public class TareoRepositorio {
       String sedeDespacho,
       Short sedeDespachoId,
       Instant llegadaReten,
-      boolean cobertura) {}
+      boolean cobertura,
+      Integer coberturaHoras,
+      String sedeNombre,
+      String sedeDespachoNombre) {}
 
   public record Libre(long agenteId, LocalDate fecha, String tipo) {}
 
@@ -79,7 +82,7 @@ public class TareoRepositorio {
     return jdbc.sql(
             """
             SELECT a.id, a.apellidos || ', ' || a.nombres AS nombre, a.tipo, a.sede_id,
-                   s.codigo AS sede, a.turno, z.codigo AS zona, a.activo
+                   s.nombre AS sede, a.turno, z.codigo AS zona, a.activo
               FROM agente a JOIN zona z ON z.id = a.zona_id LEFT JOIN sede s ON s.id = a.sede_id
              WHERE (a.activo OR EXISTS (SELECT 1 FROM asignacion x
                                          WHERE x.agente_id = a.id AND x.estado <> 'CANCELADA'
@@ -111,12 +114,14 @@ public class TareoRepositorio {
             SELECT a.agente_id, a.fecha_operativa, a.turno, a.tipo, a.sede_id, s.codigo AS sede,
                    r.estado AS relevo_estado, r.validado_en, a.inicio, a.fin,
                    sd.codigo AS sede_despacho, a.sede_despacho_id, e.llegada_en,
-                   EXISTS (SELECT 1 FROM cobertura c WHERE c.asignacion_id = a.id) AS cobertura
+                   c.id IS NOT NULL AS cobertura, c.horas AS cobertura_horas,
+                   s.nombre AS sede_nombre, sd.nombre AS sede_despacho_nombre
               FROM asignacion a
               LEFT JOIN sede s ON s.id = a.sede_id
               LEFT JOIN relevo r ON r.asignacion_id = a.id
               LEFT JOIN sede sd ON sd.id = a.sede_despacho_id
               LEFT JOIN envio_reten e ON e.asignacion_reten_id = a.id AND e.estado = 'LLEGO'
+              LEFT JOIN cobertura c ON c.asignacion_id = a.id
              WHERE a.estado <> 'CANCELADA' AND a.fecha_operativa BETWEEN :d AND :h
              ORDER BY a.id
             """)
@@ -138,7 +143,10 @@ public class TareoRepositorio {
                     rs.getString("sede_despacho"),
                     corto(rs, "sede_despacho_id"),
                     instante(rs, "llegada_en"),
-                    rs.getBoolean("cobertura")))
+                    rs.getBoolean("cobertura"),
+                    rs.getObject("cobertura_horas", Integer.class),
+                    rs.getString("sede_nombre"),
+                    rs.getString("sede_despacho_nombre")))
         .list();
   }
 

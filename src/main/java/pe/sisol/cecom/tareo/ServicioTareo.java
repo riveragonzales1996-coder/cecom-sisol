@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
 import pe.sisol.cecom.acceso.UsuarioActual;
+import pe.sisol.cecom.dominio.NombreCorto;
 import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.tareo.TareoRepositorio.Extra;
 import pe.sisol.cecom.tareo.TareoRepositorio.Libre;
@@ -56,7 +57,8 @@ public class ServicioTareo {
       boolean salidaEstimada,
       boolean feriado,
       Integer horasExtra,
-      boolean cobertura) {}
+      boolean cobertura,
+      String sedeExtra) {}
 
   public record Totales(
       int trabajados,
@@ -128,7 +130,27 @@ public class ServicioTareo {
     Map<LocalDate, String> feriados = repo.feriados(desde, hasta);
     Map<String, Turno> turnoDe = new HashMap<>();
     Map<Long, Boolean> enLaSede = new HashMap<>();
-    for (Turno t : repo.turnos(desde, hasta)) {
+    // Doble turno para cubrir un puesto sin asignar (D121): horas extras cuando llegó al puesto.
+    Map<String, Integer> horasDeCobertura = new HashMap<>();
+    Map<String, String> sedeDeCobertura = new HashMap<>();
+    for (Turno t : repo.turnos(desde, hasta.plusDays(1))) {
+      if (t.coberturaHoras() != null) {
+        boolean llego =
+            "VALIDADO".equals(t.relevoEstado())
+                || "VALIDADO_CON_EXCEPCION".equals(t.relevoEstado());
+        if (llego) {
+          horasDeCobertura.merge(
+              t.agenteId() + "|" + t.fecha() + "|" + t.turno(), t.coberturaHoras(), Integer::sum);
+          sedeDeCobertura.put(t.agenteId() + "|" + t.fecha(), NombreCorto.deSede(t.sedeNombre()));
+          if (sedeElegida != null && sedeElegida.equals(t.sedeId())) {
+            enLaSede.put(t.agenteId(), true);
+          }
+        }
+        continue;
+      }
+      if (t.fecha().isAfter(hasta)) {
+        continue;
+      }
       String clave = t.agenteId() + "|" + t.fecha();
       Turno previo = turnoDe.get(clave);
       // Si un día tuviera más de un turno, manda el puesto en una sede sobre el retén.
@@ -149,6 +171,7 @@ public class ServicioTareo {
     for (Extra x : repo.extras(desde, hasta.plusDays(1))) {
       extraDe.merge(x.agenteId() + "|" + x.fecha() + "|" + x.turno(), x.horas(), Integer::sum);
     }
+    horasDeCobertura.forEach((clave, horas) -> extraDe.merge(clave, horas, Integer::sum));
     Map<String, Instant> llegadas = repo.primerasLlegadas(desde, hasta.plusDays(1));
 
     List<DiaMes> dias = new ArrayList<>();
@@ -192,14 +215,14 @@ public class ServicioTareo {
           if ("RETEN".equals(t.tipo())) {
             if (t.llegadaReten() != null) {
               estado = "TRABAJADO";
-              sede = t.sedeDespacho();
+              sede = NombreCorto.deSede(t.sedeDespachoNombre());
               sedeDeTrabajo = t.sedeDespachoId();
               ingreso = t.llegadaReten();
             } else {
               estado = ahora.isBefore(t.inicio()) ? "PROGRAMADO" : "RETEN";
             }
           } else {
-            sede = t.sede();
+            sede = NombreCorto.deSede(t.sedeNombre());
             String relevo = t.relevoEstado();
             if ("VALIDADO".equals(relevo) || "VALIDADO_CON_EXCEPCION".equals(relevo)) {
               estado = "TRABAJADO";
@@ -290,7 +313,8 @@ public class ServicioTareo {
                 estimada,
                 esFeriado,
                 horasExtra,
-                cubrio));
+                cubrio,
+                horasExtra == null ? null : sedeDeCobertura.get(p.id() + "|" + f)));
       }
       filas.add(
           new Fila(
@@ -298,7 +322,7 @@ public class ServicioTareo {
               p.nombre(),
               p.tipo(),
               p.sedeId(),
-              p.sede(),
+              p.sede() == null ? null : NombreCorto.deSede(p.sede()),
               p.turno(),
               p.zona(),
               p.activo(),

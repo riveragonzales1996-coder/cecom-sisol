@@ -1037,6 +1037,29 @@ PRUEBAS += [
    cob('48000002', '2031-07-01') + "; "
    f"UPDATE cobertura SET estado='SIN_EFECTO', resuelto_por={usr('op.prueba')} WHERE id={COB('48000002', '2031-07-01')}; "
    f"SELECT estado FROM cobertura WHERE id={COB('48000002', '2031-07-01')}", ("valor", "SIN_EFECTO")),
+  # Doble turno para cubrir un puesto sin asignar (V15, D121)
+  ("cobertura en doble turno: no puede quien no trabajó el turno anterior", "cecom_app",
+   cob('48000002', '2031-07-08', turno="NOCTURNO", extra_c=",horas", extra_v=",12"), ("error", "COBERTURA_INVALIDA")),
+  ("cobertura en doble turno: (preparación) trabajó de día en S06 y su relevo quedó validado", "cecom_app",
+   turno_prog('48000002', '2031-07-08') + "; "
+   "INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno,estado,validado_por,validado_en,fase_al_validar) "
+   f"SELECT id, sede_id, fecha_operativa, turno, 'VALIDADO', {U}, now(), 1 FROM asignacion WHERE id={ASIG('48000002', '2031-07-08')}", ("ok", None)),
+  ("cobertura en doble turno: sin horas, quien ya trabajó ese día no cubre", "cecom_app",
+   cob('48000002', '2031-07-08', turno="NOCTURNO"), ("error", "COBERTURA_INVALIDA")),
+  ("cobertura en doble turno: horas fuera de 1 a 12 rechazadas", "cecom_app",
+   cob('48000002', '2031-07-08', turno="NOCTURNO", extra_c=",horas", extra_v=",13"), ("error", "cobertura_horas_check")),
+  ("cobertura en doble turno: no cubre el mismo turno en que ya tiene puesto", "cecom_app",
+   cob('48000002', '2031-07-08', extra_c=",horas", extra_v=",12"), ("error", "COBERTURA_INVALIDA")),
+  ("cobertura en doble turno: quien sale del turno de día apoya de noche en otra sede", "cecom_app",
+   cob('48000002', '2031-07-08', turno="NOCTURNO", extra_c=",horas", extra_v=",8") + "; "
+   f"SELECT horas || '/' || estado FROM cobertura WHERE id={COB('48000002', '2031-07-08')}", ("valor", "8/PENDIENTE")),
+  ("cobertura en doble turno: las horas no se cambian al decidir", "cecom_app",
+   f"UPDATE cobertura SET estado='RECHAZADA', resuelto_por={U}, horas=12 WHERE id={COB('48000002', '2031-07-08')}", ("error", "COBERTURA_INVALIDA")),
+  ("cobertura en doble turno: se autoriza con su turno de noche en la otra sede", "cecom_app",
+   turno_prog('48000002', '2031-07-08', turno="NOCTURNO", sede="'S07'") + "; "
+   f"UPDATE cobertura SET estado='AUTORIZADA', resuelto_por={usr('sup.norte')}, "
+   f"asignacion_id=(SELECT id FROM asignacion WHERE agente_id={ag('48000002')} AND fecha_operativa='2031-07-08' AND turno='NOCTURNO') "
+   f"WHERE id={COB('48000002', '2031-07-08')}; SELECT estado FROM cobertura WHERE id={COB('48000002', '2031-07-08')}", ("valor", "AUTORIZADA")),
   ("cobertura: no se borra", "cecom_app", "DELETE FROM cobertura", ("error", "permission denied")),
   ("cobertura: el respaldo la lee pero no la cambia", "cecom_backup",
    "UPDATE cobertura SET motivo_resolucion='Cambio hecho desde el respaldo'", ("error", "read-only")),

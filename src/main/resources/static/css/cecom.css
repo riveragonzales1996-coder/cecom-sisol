@@ -165,8 +165,8 @@ tr.fila-pie td { background: #f6f8fb; font-weight: 600; font-size: 0.82rem; }
 .tabla-tareo thead th { position: sticky; top: 0; background: #f6f8fb; z-index: 2; text-align: center; }
 .tabla-tareo .tar-fija { position: sticky; left: 0; background: #ffffff; z-index: 1; min-width: 210px; text-align: left; border-right: 2px solid #d5dbe5; }
 .tabla-tareo thead .tar-fija { z-index: 3; background: #f6f8fb; }
-.tar-dia { min-width: 46px; }
-.tar-celda { text-align: center; vertical-align: middle; line-height: 1.15; min-width: 46px; }
+.tar-dia { min-width: 62px; }
+.tar-celda { text-align: center; vertical-align: middle; line-height: 1.15; min-width: 62px; max-width: 84px; }
 .tar-celda strong, .tar-celda span { display: block; }
 .tar-sede { color: #475569; font-size: 0.68rem; }
 .tar-extra { color: #7a0d2a; font-weight: 700; }

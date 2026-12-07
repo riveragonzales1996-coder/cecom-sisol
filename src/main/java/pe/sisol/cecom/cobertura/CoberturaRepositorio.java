@@ -34,14 +34,22 @@ public class CoberturaRepositorio {
       int minutos,
       String resueltoPor,
       Instant resueltoEn,
-      String motivoResolucion) {}
+      String motivoResolucion,
+      Integer horas) {}
 
   /**
    * Un agente que puede cubrir el puesto. situacion: LIBRE (no tiene nada programado ese día),
-   * DESCANSO (está en su día de descanso) o FERIADO (feriado libre).
+   * DESCANSO (está en su día de descanso), FERIADO (feriado libre) o DOBLE (sale del turno
+   * anterior y se quedaría en doble turno; sedeAnterior dice dónde trabajó).
    */
   public record Candidato(
-      long id, String nombre, String tipo, short zonaId, String zona, String situacion) {}
+      long id,
+      String nombre,
+      String tipo,
+      short zonaId,
+      String zona,
+      String situacion,
+      String sedeAnterior) {}
 
   private final JdbcClient jdbc;
 
@@ -61,7 +69,7 @@ public class CoberturaRepositorio {
              c.motivo, c.estado, c.solicitado_por, u.nombre AS solicitado_por_nombre,
              c.solicitado_en,
              floor(extract(epoch FROM now() - c.solicitado_en) / 60)::integer AS minutos,
-             r.nombre AS resuelto_por_nombre, c.resuelto_en, c.motivo_resolucion
+             r.nombre AS resuelto_por_nombre, c.resuelto_en, c.motivo_resolucion, c.horas
         FROM cobertura c
         JOIN sede s ON s.id = c.sede_id
         JOIN zona z ON z.id = c.zona_id
@@ -89,7 +97,8 @@ public class CoberturaRepositorio {
         rs.getInt("minutos"),
         rs.getString("resuelto_por_nombre"),
         instante(rs, "resuelto_en"),
-        rs.getString("motivo_resolucion"));
+        rs.getString("motivo_resolucion"),
+        rs.getObject("horas", Integer.class));
   }
 
   public Optional<Solicitud> solicitud(long id) {
@@ -176,7 +185,76 @@ public class CoberturaRepositorio {
                     rs.getString("tipo"),
                     rs.getShort("zona_id"),
                     rs.getString("zona"),
-                    rs.getString("situacion")))
+                    rs.getString("situacion"),
+                    null))
+        .list();
+  }
+
+  /**
+   * Agentes que pueden cubrir el puesto en DOBLE TURNO (D121): trabajaron el turno anterior con su
+   * relevo validado (en cualquier sede), no tienen puesto en el turno que se cubre, no están de
+   * permiso, descanso médico ni vacaciones ese día, y no tienen otra solicitud en curso para ese
+   * turno. Primero los que salen de la misma sede y luego los de la zona.
+   */
+  public List<Candidato> candidatosDoble(
+      LocalDate fecha,
+      String turno,
+      short sedeId,
+      short zonaSede,
+      Long soloAgente,
+      Long exceptoSolicitud) {
+    boolean diurno = "DIURNO".equals(turno);
+    return jdbc.sql(
+            """
+            SELECT a.id, a.apellidos || ', ' || a.nombres AS nombre, a.tipo, a.zona_id,
+                   z.codigo AS zona, sa.nombre AS sede_anterior
+              FROM agente a
+              JOIN zona z ON z.id = a.zona_id
+              JOIN asignacion p ON p.agente_id = a.id AND p.tipo = 'TITULAR'
+                   AND p.estado <> 'CANCELADA' AND p.fecha_operativa = :fa AND p.turno = :ta
+              JOIN relevo rp ON rp.asignacion_id = p.id
+                   AND rp.estado IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION')
+              JOIN sede sa ON sa.id = p.sede_id
+             WHERE a.activo
+               AND (CAST(:solo AS bigint) IS NULL OR a.id = CAST(:solo AS bigint))
+               AND NOT EXISTS (
+                     SELECT 1 FROM asignacion x
+                      WHERE x.agente_id = a.id AND x.estado <> 'CANCELADA'
+                        AND x.fecha_operativa = :f AND x.turno = :t)
+               AND NOT EXISTS (
+                     SELECT 1 FROM dia_libre d
+                      WHERE d.agente_id = a.id AND d.fecha = :f AND d.activo
+                        AND d.tipo NOT IN ('DESCANSO', 'FERIADO'))
+               AND NOT EXISTS (
+                     SELECT 1 FROM cobertura c
+                      WHERE c.agente_id = a.id AND c.fecha_operativa = :f
+                        AND c.estado = 'PENDIENTE'
+                        AND (CAST(:exc AS bigint) IS NULL OR c.id <> CAST(:exc AS bigint)))
+               AND NOT EXISTS (
+                     SELECT 1 FROM solicitud s
+                      WHERE s.agente_id = a.id AND s.fecha_operativa = :f AND s.turno = :t
+                        AND s.estado IN ('PENDIENTE', 'AUTORIZADA'))
+             ORDER BY (p.sede_id = :s) DESC, (a.zona_id = :z) DESC, a.apellidos, a.nombres, a.id
+             LIMIT 300
+            """)
+        .param("f", fecha)
+        .param("t", turno)
+        .param("fa", diurno ? fecha.minusDays(1) : fecha)
+        .param("ta", diurno ? "NOCTURNO" : "DIURNO")
+        .param("s", sedeId)
+        .param("z", zonaSede)
+        .param("solo", soloAgente, Types.BIGINT)
+        .param("exc", exceptoSolicitud, Types.BIGINT)
+        .query(
+            (rs, n) ->
+                new Candidato(
+                    rs.getLong("id"),
+                    rs.getString("nombre"),
+                    rs.getString("tipo"),
+                    rs.getShort("zona_id"),
+                    rs.getString("zona"),
+                    "DOBLE",
+                    rs.getString("sede_anterior")))
         .list();
   }
 
@@ -187,12 +265,13 @@ public class CoberturaRepositorio {
       String turno,
       long agenteId,
       String motivo,
+      Integer horas,
       long usuarioId) {
     return jdbc.sql(
             """
             INSERT INTO cobertura (sede_id, zona_id, fecha_operativa, turno, agente_id, motivo,
-                   solicitado_por)
-            VALUES (:s, :z, :f, :t, :a, :m, :u) RETURNING id
+                   horas, solicitado_por)
+            VALUES (:s, :z, :f, :t, :a, :m, :h, :u) RETURNING id
             """)
         .param("s", sedeId)
         .param("z", zonaId)
@@ -200,6 +279,7 @@ public class CoberturaRepositorio {
         .param("t", turno)
         .param("a", agenteId)
         .param("m", motivo)
+        .param("h", horas, Types.SMALLINT)
         .param("u", usuarioId)
         .query(Long.class)
         .single();

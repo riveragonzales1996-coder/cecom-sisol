@@ -45,7 +45,8 @@ public class ServicioCoberturas {
       int programados,
       int faltan,
       int pendientes,
-      List<Candidato> candidatos) {}
+      List<Candidato> candidatos,
+      List<Candidato> candidatosDoble) {}
 
   /** Una solicitud tal como la ve una persona, con lo que ella puede hacer. */
   public record Item(
@@ -89,6 +90,7 @@ public class ServicioCoberturas {
     return switch (situacion) {
       case "DESCANSO" -> "Trabaja en su día de descanso";
       case "FERIADO" -> "Trabaja en su feriado libre";
+      case "DOBLE" -> "Doble turno: sale del turno anterior";
       default -> "No tenía nada programado ese día";
     };
   }
@@ -134,11 +136,19 @@ public class ServicioCoberturas {
         repo.pendientes(sede.id(), t.fechaOperativa(), turno),
         faltan == 0
             ? List.of()
-            : repo.candidatos(t.fechaOperativa(), turno, sede.zonaId(), null, null));
+            : repo.candidatos(t.fechaOperativa(), turno, sede.zonaId(), null, null),
+        faltan == 0
+            ? List.of()
+            : repo.candidatosDoble(
+                t.fechaOperativa(), turno, sede.id(), sede.zonaId(), null, null));
   }
 
   @Transactional
-  public String pedir(UsuarioActual quien, Short sedeId, Long agenteId, String texto) {
+  public String pedir(
+      UsuarioActual quien, Short sedeId, Long agenteId, String texto, Integer horas) {
+    if (horas != null && (horas < 1 || horas > 12)) {
+      throw ErrorDeNegocio.invalido("Las horas extras deben ser un número entero entre 1 y 12.");
+    }
     ProgramacionRepositorio.Sede sede = sedeVisible(quien, sedeId);
     if (agenteId == null) {
       throw ErrorDeNegocio.invalido("Elige al agente que cubrirá el puesto.");
@@ -163,24 +173,34 @@ public class ServicioCoberturas {
           "Ya hay una solicitud pendiente por cada puesto sin asignar de esta sede: espera la"
               + " decisión o retírala.");
     }
-    Candidato c =
-        repo.candidatos(f, turno, sede.zonaId(), agenteId, null).stream()
-            .findFirst()
-            .orElseThrow(
-                () ->
-                    ErrorDeNegocio.conflicto(
-                        "Ese agente no puede cubrir el puesto: ya tiene turno ese día, trabaja el"
-                            + " turno pegado, está de permiso, descanso médico o vacaciones, o ya"
-                            + " tiene otra solicitud pendiente."));
-    long id = repo.crear(sede.id(), sede.zonaId(), f, turno, c.id(), motivo, quien.id());
+    List<Candidato> validos =
+        horas == null
+            ? repo.candidatos(f, turno, sede.zonaId(), agenteId, null)
+            : repo.candidatosDoble(f, turno, sede.id(), sede.zonaId(), agenteId, null);
+    if (validos.isEmpty()) {
+      throw ErrorDeNegocio.conflicto(
+          horas == null
+              ? "Ese agente no puede cubrir el puesto: ya tiene turno ese día, trabaja el turno"
+                  + " pegado, está de permiso, descanso médico o vacaciones, o ya tiene otra"
+                  + " solicitud pendiente."
+              : "Ese agente no puede quedarse en doble turno: debe haber trabajado el turno"
+                  + " anterior con su relevo validado, no tener puesto en este turno ni otra"
+                  + " solicitud en curso.");
+    }
+    Candidato c = validos.get(0);
+    long id = repo.crear(sede.id(), sede.zonaId(), f, turno, c.id(), motivo, horas, quien.id());
     Map<String, String> det = new LinkedHashMap<>();
     det.put("solicitud", String.valueOf(id));
     det.put("agente", c.nombre());
     det.put("turno", turnoTexto(turno) + " del " + DIA_MES_ANIO.format(f));
     det.put("situacion", situacionTexto(c.situacion()));
+    if (horas != null) {
+      det.put("horas", String.valueOf(horas));
+      det.put("viene_de", c.sedeAnterior());
+    }
     det.put("motivo", motivo);
     bitacora.deUsuario(quien, sede.id(), "COBERTURA_SOLICITADA", det);
-    return "Cobertura solicitada para "
+    return (horas == null ? "Cobertura solicitada para " : "Doble turno solicitado para ")
         + c.nombre()
         + ". Debe autorizarla el supervisor de la zona (o el administrador).";
   }
@@ -218,6 +238,9 @@ public class ServicioCoberturas {
     det.put("agente", s.agente());
     det.put("turno", turnoTexto(s.turno()) + " del " + DIA_MES_ANIO.format(s.fecha()));
     det.put("pidio", s.solicitadoPor());
+    if (s.horas() != null) {
+      det.put("horas", String.valueOf(s.horas()));
+    }
     if (motivo != null) {
       det.put("motivo", motivo);
     }
@@ -253,18 +276,18 @@ public class ServicioCoberturas {
     if (programacion.ocupadas(sede.id(), s.fecha(), s.turno()) >= sede.pide(s.turno())) {
       return sinEfecto(quien, s, "La sede ya no tiene puestos sin asignar en ese turno.");
     }
-    Candidato c =
-        repo.candidatos(s.fecha(), s.turno(), sede.zonaId(), s.agenteId(), s.id()).stream()
-            .findFirst()
-            .orElse(null);
-    if (c == null) {
+    List<Candidato> validos =
+        s.horas() == null
+            ? repo.candidatos(s.fecha(), s.turno(), sede.zonaId(), s.agenteId(), s.id())
+            : repo.candidatosDoble(
+                s.fecha(), s.turno(), sede.id(), sede.zonaId(), s.agenteId(), s.id());
+    if (validos.isEmpty()) {
       return sinEfecto(
           quien, s, "El agente ya no está disponible (se le programó un turno o un día libre).");
     }
-    if (!"LIBRE".equals(c.situacion())) {
-      // D118: el descanso o el feriado libre de quien cubre deja de valer ese día.
-      programacion.quitarLibre(c.id(), s.fecha(), quien.id());
-    }
+    Candidato c = validos.get(0);
+    // D118: el descanso o el feriado libre de quien cubre deja de valer ese día.
+    programacion.quitarLibre(c.id(), s.fecha(), quien.id());
     Long cubreA = servicioProgramacion.titularAusente(c.id(), sede.id(), s.fecha(), s.turno());
     Turnos.TurnoOperativo to =
         new Turnos.TurnoOperativo(s.fecha(), Turnos.Turno.valueOf(s.turno()));
@@ -291,14 +314,17 @@ public class ServicioCoberturas {
     bitacora.deUsuario(quien, sede.id(), "COBERTURA_AUTORIZADA", det);
     return new Decision(
         true,
-        "Cobertura autorizada: "
+        (s.horas() == null ? "Cobertura autorizada: " : "Doble turno autorizado: ")
             + s.agente()
             + " cubre un puesto en "
             + sede.texto()
             + " (turno de "
             + turnoTexto(s.turno())
-            + "). Aparece como pendiente en «Sedes y relevos» hasta que llegue; el día entra a su"
-            + " tareo cuando se valide su relevo.");
+            + "). Aparece como pendiente en «Sedes y relevos» hasta que llegue; "
+            + (s.horas() == null
+                ? "el día entra a su tareo"
+                : "las " + s.horas() + " h extras entran a su tareo")
+            + " cuando se valide su relevo.");
   }
 
   @Transactional

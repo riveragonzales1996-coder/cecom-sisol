@@ -37,7 +37,10 @@ const TAREO = (function () {
       if (c.sede && (c.estado === 'FALTA' || c.estado === 'PROGRAMADO' || c.estado === 'EN_CURSO')) { lineas.push(N('span', { clase: 'tar-sede', texto: c.sede })); titulo += ' · ' + c.sede + ' (' + (TURNOS[c.turno] || '') + ')'; }
     }
     if (c.cobertura) { lineas.push(N('span', { clase: 'tar-cobertura', texto: 'cob.' })); titulo += ' · cubrió un puesto sin asignar (cobertura autorizada)'; }
-    if (c.horasExtra) { lineas.push(N('span', { clase: 'tar-extra', texto: '+' + c.horasExtra + ' h' })); titulo += ' · doble turno: ' + c.horasExtra + ' horas extras'; }
+    if (c.horasExtra) {
+      lineas.push(N('span', { clase: 'tar-extra', texto: '+' + c.horasExtra + ' h' })); titulo += ' · doble turno: ' + c.horasExtra + ' horas extras';
+      if (c.sedeExtra) { lineas.push(N('span', { clase: 'tar-sede', texto: c.sedeExtra })); titulo += ' en ' + c.sedeExtra + ' (cubrió un puesto sin asignar, con autorización)'; }
+    }
     if (c.feriado && (c.estado === 'TRABAJADO' || c.estado === 'RETEN')) { titulo += ' · feriado trabajado (paga doble)'; }
     const clase = 'tar-celda ' + (c.feriado && (c.estado === 'TRABAJADO' || c.estado === 'RETEN') ? 'tar-feriado-trabajado' : e[2]);
     return N('td', { clase: clase, title: titulo }, lineas);

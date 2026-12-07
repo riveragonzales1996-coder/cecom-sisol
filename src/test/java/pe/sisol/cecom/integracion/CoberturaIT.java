@@ -322,6 +322,8 @@ class CoberturaIT extends ConBaseDeDatos {
         .containsExactly("TRABAJADO");
     assertThat(tareo.<List<Boolean>>json(fila + ".dias[" + (diaDelMes - 1) + "].cobertura"))
         .containsExactly(true);
+    assertThat(tareo.<List<String>>json(fila + ".dias[" + (diaDelMes - 1) + "].sede"))
+        .containsExactly("S. C. Prueba");
     assertThat(tareo.<List<Integer>>json(fila + ".totales.coberturas")).containsExactly(1);
     assertThat(tareo.<List<Integer>>json(fila + ".totales.descansos")).containsExactly(0);
 
@@ -356,5 +358,83 @@ class CoberturaIT extends ConBaseDeDatos {
                 .query(Integer.class)
                 .single())
         .isZero();
+
+    // Doble turno (D121): quien sale del turno anterior en otra sede apoya en esta, con horas.
+    long saliente = descansero("49900004", "Cobertura Doble");
+    boolean diurno = "DIURNO".equals(turno);
+    jdbc.sql(
+            "INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa, turno,"
+                + " inicio, fin, creado_por) SELECT :a, 'TITULAR', s.id, s.zona_id,"
+                + " CAST(:f AS date) - CAST(:d AS integer), :t,"
+                + " CAST(:ini AS timestamptz) - interval '12 hours', CAST(:ini AS timestamptz),"
+                + " :u FROM sede s"
+                + " WHERE s.codigo = 'S19'")
+        .param("a", saliente)
+        .param("f", fecha)
+        .param("d", diurno ? 1 : 0)
+        .param("t", diurno ? "NOCTURNO" : "DIURNO")
+        .param("ini", fecha + (diurno ? " 07:00:00-05" : " 19:00:00-05"))
+        .param("u", adminId)
+        .update();
+    jdbc.sql(
+            "INSERT INTO relevo (asignacion_id, sede_id, fecha_operativa, turno, estado,"
+                + " validado_por, validado_en, fase_al_validar) SELECT a.id, a.sede_id,"
+                + " a.fecha_operativa, a.turno, 'VALIDADO', :u, a.inicio, 1"
+                + " FROM asignacion a WHERE a.agente_id = :a")
+        .param("u", adminId)
+        .param("a", saliente)
+        .update();
+    dotacion(admin, sede, 2);
+    o = leer(operador, "/api/v1/coberturas/opciones?sedeId=" + sede);
+    List<Integer> dobles = o.json("$.candidatosDoble[*].id");
+    assertThat(dobles).contains((int) saliente).doesNotContain((int) libreHoy);
+    List<Integer> deDia = o.json("$.candidatos[*].id");
+    assertThat(deDia).doesNotContain((int) saliente);
+    String doble =
+        "{\"sedeId\":"
+            + sede
+            + ",\"agenteId\":%d,\"motivo\":\""
+            + motivo
+            + "\",\"horas\":%d}";
+    assertThat(enviar(operador, "/api/v1/coberturas", doble.formatted(saliente, 13)).estado())
+        .isEqualTo(400);
+    assertThat(enviar(operador, "/api/v1/coberturas", doble.formatted(libreHoy, 8)).estado())
+        .isEqualTo(409);
+    r = enviar(operador, "/api/v1/coberturas", doble.formatted(saliente, 8));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    r = enviar(supNorte, "/api/v1/coberturas/" + solicitudDe(saliente) + "/autorizar", "{}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(r.cuerpo()).contains("8 h extras");
+    long relevoDoble =
+        jdbc.sql(
+                "SELECT r.id FROM relevo r JOIN asignacion a ON a.id = r.asignacion_id"
+                    + " WHERE a.agente_id = :a AND a.sede_id = :s")
+            .param("a", saliente)
+            .param("s", sede)
+            .query(Long.class)
+            .single();
+    // Las horas entran al tareo recién cuando llega al puesto.
+    String filaDoble = "$.filas[?(@.id == " + saliente + ")]";
+    String celda = ".dias[" + (diaDelMes - 1) + "]";
+    tareo = leer(admin, "/api/v1/tareo?mes=" + fecha.substring(0, 7));
+    assertThat(tareo.<List<Integer>>json(filaDoble + ".totales.doblesTurnos")).containsExactly(0);
+    ubicacion.registrar(
+        UUID.randomUUID(),
+        saliente,
+        -11.9300,
+        -77.0500,
+        8,
+        80,
+        reloj.instant().minusSeconds(5),
+        "SIMULADOR");
+    r = enviar(operador, "/api/v1/relevos/" + relevoDoble + "/validar", "{}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    tareo = leer(admin, "/api/v1/tareo?mes=" + fecha.substring(0, 7));
+    assertThat(tareo.<List<Integer>>json(filaDoble + celda + ".horasExtra")).containsExactly(8);
+    assertThat(tareo.<List<String>>json(filaDoble + celda + ".sedeExtra"))
+        .containsExactly("S. C. Prueba");
+    assertThat(tareo.<List<String>>json(filaDoble + celda + ".estado"))
+        .containsExactly(diurno ? "DOBLE_TURNO" : "TRABAJADO");
+    assertThat(tareo.<List<Integer>>json(filaDoble + ".totales.doblesTurnos")).containsExactly(1);
   }
 }

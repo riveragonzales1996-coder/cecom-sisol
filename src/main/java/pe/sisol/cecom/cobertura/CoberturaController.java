@@ -20,7 +20,7 @@ import pe.sisol.cecom.acceso.UsuarioActual;
 @RestController
 public class CoberturaController {
 
-  public record Pedido(Short sedeId, Long agenteId, String motivo) {}
+  public record Pedido(Short sedeId, Long agenteId, String motivo, Integer horas) {}
 
   public record Motivo(String motivo) {}
 
@@ -47,7 +47,8 @@ public class CoberturaController {
   @PreAuthorize("hasAuthority('COBERTURA_SOLICITAR')")
   public Map<String, String> pedir(
       @AuthenticationPrincipal UsuarioActual quien, @RequestBody Pedido p) {
-    return Map.of("mensaje", coberturas.pedir(quien, p.sedeId(), p.agenteId(), p.motivo()));
+    return Map.of(
+        "mensaje", coberturas.pedir(quien, p.sedeId(), p.agenteId(), p.motivo(), p.horas()));
   }
 
   @PostMapping("/api/v1/coberturas/{id}/autorizar")
