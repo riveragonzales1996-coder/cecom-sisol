@@ -1,0 +1,267 @@
+package pe.sisol.cecom.integracion;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.jayway.jsonpath.JsonPath;
+import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
+import java.sql.Types;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+/**
+ * Fase F1.6 (primera parte): tareo de asistencia con el sistema completo y un PostgreSQL REAL. Arma
+ * un mes pasado (marzo de 2025) con dos agentes propios en la sede S19 y comprueba cada día.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+class TareoIT extends ConBaseDeDatos {
+
+  static final String CLAVE = "Clave-De-Prueba-88";
+  static final AtomicInteger SERIE = new AtomicInteger(300);
+
+  @Autowired MockMvc mvc;
+  @Autowired JdbcClient jdbc;
+  @Autowired PasswordEncoder codificador;
+
+  String ultimoUsuario;
+
+  Cookie sesion(String rol, String zona) throws Exception {
+    String usuario = rol.toLowerCase(Locale.ROOT) + ".t" + SERIE.incrementAndGet();
+    jdbc.sql(
+            "INSERT INTO usuario (usuario, nombre, rol_id, zona_id, hash_clave, debe_cambiar_clave)"
+                + " VALUES (:u, 'Persona de Prueba', (SELECT id FROM rol WHERE codigo = :r),"
+                + " (SELECT id FROM zona WHERE codigo = :z), :h, false)")
+        .param("u", usuario)
+        .param("r", rol)
+        .param("z", zona, Types.VARCHAR)
+        .param("h", codificador.encode(CLAVE))
+        .update();
+    ultimoUsuario = usuario;
+    String ip = "10.6." + (SERIE.incrementAndGet() % 250) + "." + (SERIE.incrementAndGet() % 250);
+    MvcResult r =
+        mvc.perform(
+                post("/api/v1/sesion/ingresar")
+                    .with(csrf())
+                    .with(
+                        pedido -> {
+                          pedido.setRemoteAddr(ip);
+                          return pedido;
+                        })
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"usuario\":\"" + usuario + "\",\"clave\":\"" + CLAVE + "\"}"))
+            .andReturn();
+    assertThat(r.getResponse().getStatus()).as("ingreso de " + usuario).isEqualTo(200);
+    for (Cookie c : r.getResponse().getCookies()) {
+      if (!c.getName().contains("XSRF")) {
+        return c;
+      }
+    }
+    throw new AssertionError("Sin cookie de sesión");
+  }
+
+  record Respuesta(int estado, String cuerpo) {
+    <T> T json(String ruta) {
+      return JsonPath.read(cuerpo, ruta);
+    }
+  }
+
+  Respuesta leer(Cookie c, String ruta) throws Exception {
+    MvcResult r = mvc.perform(get(ruta).cookie(c)).andReturn();
+    return new Respuesta(
+        r.getResponse().getStatus(), r.getResponse().getContentAsString(StandardCharsets.UTF_8));
+  }
+
+  long agente(String dni, String apellidos, String turno) {
+    return jdbc.sql(
+            "INSERT INTO agente (dni, nombres, apellidos, zona_id, tipo, sede_id, turno) SELECT :d,"
+                + " 'De Prueba', :a, s.zona_id, 'TITULAR', s.id, :t FROM sede s"
+                + " WHERE s.codigo = 'S19' RETURNING id")
+        .param("d", dni)
+        .param("a", apellidos)
+        .param("t", turno)
+        .query(Long.class)
+        .single();
+  }
+
+  /** Programa un turno pasado en S19 y, si se indica la hora, valida su relevo a esa hora. */
+  void turno(long agente, String fecha, String turno, String validadoEn, long admin) {
+    boolean diurno = "DIURNO".equals(turno);
+    long asignacion =
+        jdbc.sql(
+                "INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa, turno,"
+                    + " inicio, fin, creado_por) SELECT :a, 'TITULAR', s.id, s.zona_id,"
+                    + " CAST(:f AS date), :t, CAST(:ini AS timestamptz),"
+                    + " CAST(:ini AS timestamptz) + interval '12 hours', :u FROM sede s"
+                    + " WHERE s.codigo = 'S19' RETURNING id")
+            .param("a", agente)
+            .param("f", fecha)
+            .param("t", turno)
+            .param("ini", fecha + (diurno ? " 07:00:00-05" : " 19:00:00-05"))
+            .param("u", admin)
+            .query(Long.class)
+            .single();
+    if (validadoEn != null) {
+      jdbc.sql(
+              "INSERT INTO relevo (asignacion_id, sede_id, fecha_operativa, turno, estado,"
+                  + " validado_por, validado_en, fase_al_validar) SELECT a.id, a.sede_id,"
+                  + " a.fecha_operativa, a.turno, 'VALIDADO', :u, CAST(:v AS timestamptz), 1"
+                  + " FROM asignacion a WHERE a.id = :id")
+          .param("u", admin)
+          .param("v", validadoEn)
+          .param("id", asignacion)
+          .update();
+    }
+  }
+
+  void libre(long agente, String fecha, String tipo, long admin) {
+    jdbc.sql(
+            "INSERT INTO dia_libre (agente_id, fecha, tipo, creado_por)"
+                + " VALUES (:a, CAST(:f AS date), :t, :u)")
+        .param("a", agente)
+        .param("f", fecha)
+        .param("t", tipo)
+        .param("u", admin)
+        .update();
+  }
+
+  @Test
+  @DisplayName(
+      "Tareo del mes: ingreso y salida de cada día trabajado, faltas, días libres, feriado trabajado y totales; cada rol ve lo que le toca")
+  void tareoDelMes() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    long adminId =
+        jdbc.sql("SELECT id FROM usuario WHERE usuario = :u")
+            .param("u", ultimoUsuario)
+            .query(Long.class)
+            .single();
+    String zonaS19 =
+        jdbc.sql("SELECT z.codigo FROM sede s JOIN zona z ON z.id = s.zona_id WHERE s.codigo = 'S19'")
+            .query(String.class)
+            .single();
+    String otraZona = "NORTE".equals(zonaS19) ? "SUR" : "NORTE";
+    short s19 = jdbc.sql("SELECT id FROM sede WHERE codigo = 'S19'").query(Short.class).single();
+    long a = agente("49500001", "Zztareo A", "DIURNO");
+    long n = agente("49500002", "Zztareo N", "NOCTURNO");
+    jdbc.sql("INSERT INTO feriado (fecha, nombre) VALUES (DATE '2025-03-10', 'Feriado de prueba')")
+        .update();
+    try {
+      // A: trabaja el 3 (lo releva N a las 19:04), falta el 4, días libres del 5 al 8 y trabaja
+      // el feriado del 10 sin que nadie lo releve.
+      turno(a, "2025-03-03", "DIURNO", "2025-03-03 07:02:00-05", adminId);
+      turno(n, "2025-03-03", "NOCTURNO", "2025-03-03 19:04:00-05", adminId);
+      turno(a, "2025-03-04", "DIURNO", null, adminId);
+      libre(a, "2025-03-05", "DESCANSO", adminId);
+      libre(a, "2025-03-06", "PERMISO", adminId);
+      libre(a, "2025-03-07", "DESCANSO_MEDICO", adminId);
+      libre(a, "2025-03-08", "VACACIONES", adminId);
+      turno(a, "2025-03-10", "DIURNO", "2025-03-10 07:00:00-05", adminId);
+      libre(n, "2025-03-10", "FERIADO", adminId);
+
+      Respuesta t = leer(admin, "/api/v1/tareo?mes=2025-03&sede=" + s19);
+      assertThat(t.estado()).as(t.cuerpo()).isEqualTo(200);
+      assertThat(t.<Boolean>json("$.detalleCompleto")).isTrue();
+      List<Integer> dias = t.json("$.dias[*].numero");
+      assertThat(dias).hasSize(31);
+      List<String> feriado = t.json("$.dias[9].feriado");
+      String filaA = "$.filas[?(@.id == " + a + ")]";
+      String filaN = "$.filas[?(@.id == " + n + ")]";
+      // Día 3: ingreso 07:02 y salida cuando llegó su relevo (19:04).
+      List<String> estado3 = t.json(filaA + ".dias[2].estado");
+      List<String> ingreso3 = t.json(filaA + ".dias[2].ingreso");
+      List<String> salida3 = t.json(filaA + ".dias[2].salida");
+      List<Boolean> estimada3 = t.json(filaA + ".dias[2].salidaEstimada");
+      assertThat(estado3).containsExactly("TRABAJADO");
+      assertThat(ingreso3).containsExactly("07:02");
+      assertThat(salida3).containsExactly("19:04");
+      assertThat(estimada3).containsExactly(false);
+      // Día 4: tenía turno y no llegó.
+      List<String> estado4 = t.json(filaA + ".dias[3].estado");
+      assertThat(estado4).containsExactly("FALTA");
+      // Días libres, con su tipo exacto para quien corrige el tareo.
+      List<String> libres = t.json(filaA + ".dias[4,5,6,7].estado");
+      assertThat(libres).containsExactly("DESCANSO", "PERMISO", "DESCANSO_MEDICO", "VACACIONES");
+      // Día 10: feriado trabajado; nadie lo relevó: la salida es el fin del turno, estimada.
+      List<Boolean> feriado10 = t.json(filaA + ".dias[9].feriado");
+      List<String> salida10 = t.json(filaA + ".dias[9].salida");
+      List<Boolean> estimada10 = t.json(filaA + ".dias[9].salidaEstimada");
+      assertThat(feriado10).containsExactly(true);
+      assertThat(salida10).containsExactly("19:00");
+      assertThat(estimada10).containsExactly(true);
+      // Totales de A.
+      List<Integer> totales =
+          t.json(
+              filaA
+                  + ".totales['trabajados','faltas','descansos','permisos','descansosMedicos',"
+                  + "'vacaciones','feriadosTrabajados','doblesTurnos','totalDias']");
+      assertThat(totales).containsExactlyInAnyOrder(2, 1, 1, 1, 1, 1, 1, 0, 2);
+      // N: trabajó la noche del 3 (salida al fin de su turno: A faltó el 4) y tuvo feriado libre.
+      List<String> salidaN = t.json(filaN + ".dias[2].salida");
+      List<String> feriadoN = t.json(filaN + ".dias[9].estado");
+      assertThat(salidaN).containsExactly("07:00");
+      assertThat(feriadoN).containsExactly("FERIADO_LIBRE");
+      // El tareo no lleva DNI ni celular.
+      assertThat(t.cuerpo()).doesNotContain("49500001", "\"dni\"", "\"celular\"");
+      assertThat(feriado).isNotNull();
+
+      // El operador lo ve completo, pero sin distinguir permiso de descanso médico.
+      Respuesta op = leer(sesion("OPERADOR", null), "/api/v1/tareo?mes=2025-03&sede=" + s19);
+      assertThat(op.estado()).isEqualTo(200);
+      assertThat(op.<Boolean>json("$.detalleCompleto")).isFalse();
+      List<String> unidos = op.json(filaA + ".dias[5,6].estado");
+      assertThat(unidos).containsExactly("PERMISO_O_MEDICO", "PERMISO_O_MEDICO");
+      List<Integer> juntos = op.json(filaA + ".totales.permisosYMedicos");
+      assertThat(juntos).containsExactly(2);
+      assertThat(op.cuerpo()).doesNotContain("DESCANSO_MEDICO");
+
+      // El supervisor ve solo a los agentes de su zona.
+      Respuesta suZona = leer(sesion("SUPERVISOR", zonaS19), "/api/v1/tareo?mes=2025-03");
+      List<Integer> propios = suZona.json("$.filas[*].id");
+      assertThat(propios).contains((int) a, (int) n);
+      List<String> zonas = suZona.json("$.filas[*].zona");
+      assertThat(zonas).containsOnly(zonaS19);
+      Respuesta ajena = leer(sesion("SUPERVISOR", otraZona), "/api/v1/tareo?mes=2025-03");
+      List<Integer> ajenos = ajena.json("$.filas[*].id");
+      assertThat(ajenos).doesNotContain((int) a, (int) n);
+
+      // Filtros y datos inválidos.
+      List<Integer> descanseros = leer(admin, "/api/v1/tareo?mes=2025-03&sede=DESC").json("$.filas[*].id");
+      assertThat(descanseros).doesNotContain((int) a);
+      assertThat(leer(admin, "/api/v1/tareo?mes=marzo").estado()).isEqualTo(400);
+      assertThat(leer(admin, "/api/v1/tareo?mes=2019-01").estado()).isEqualTo(400);
+      assertThat(leer(admin, "/api/v1/tareo?mes=2025-03&sede=xyz").estado()).isEqualTo(400);
+      assertThat(leer(admin, "/api/v1/tareo").estado()).as("mes actual").isEqualTo(200);
+      // El televisor no lo ve; sin sesión, tampoco.
+      assertThat(leer(sesion("PANTALLA", null), "/api/v1/tareo").estado()).isEqualTo(403);
+      assertThat(mvc.perform(get("/api/v1/tareo")).andReturn().getResponse().getStatus())
+          .isEqualTo(401);
+    } finally {
+      // Los agentes de prueba quedan de baja para no entrar en la programación de otras pruebas.
+      jdbc.sql(
+              "UPDATE agente SET activo = false, baja_por = :u, baja_motivo ="
+                  + " 'Fin de la prueba automática' WHERE id IN (:a, :n) AND activo")
+          .param("u", adminId)
+          .param("a", a)
+          .param("n", n)
+          .update();
+    }
+  }
+}

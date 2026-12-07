@@ -82,7 +82,7 @@ PRUEBAS = [
   ("catalogo: dotación 70 diurno / 70 nocturno", "cecom_app",
    "SELECT sum(dot_diurno_con_arma+dot_diurno_sin_arma)||'/'||sum(dot_nocturno_con_arma+dot_nocturno_sin_arma) FROM sede", ("valor", "70/70")),
   # --- Matriz de permisos ---
-  ("matriz: ADMIN tiene los 31 permisos", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=1", ("valor", "31")),
+  ("matriz: ADMIN tiene los 33 permisos", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=1", ("valor", "33")),
   ("matriz: PANTALLA solo TV_VER", "cecom_app",
    "SELECT string_agg(p.codigo, ',') FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=4", ("valor", "TV_VER")),
   ("matriz: PANTALLA sin DATOS_PERSONALES_VER ni EXPORTAR", "cecom_app",
@@ -953,6 +953,18 @@ PRUEBAS += [
   ("semana de supervisores: la app no puede borrarla", "cecom_app", "DELETE FROM supervisor_dia", ("error", "permission denied")),
   ("semana de supervisores: ni el dueño la borra", "cecom_owner", "DELETE FROM supervisor_dia", ("error", "SOLO_AGREGAR")),
   ("respaldo: puede leer la semana de los supervisores", "cecom_backup", "SELECT count(*) > 0 FROM supervisor_dia", ("valor", "t")),
+]
+
+# --- Tareo de asistencia (F1.6 primera parte, V13) ---
+PRUEBAS += [
+  ("tareo: lo ven el administrador, el operador y el supervisor", "cecom_app",
+   "SELECT string_agg(r.codigo || ':' || rp.alcance, ',' ORDER BY r.id) FROM rol_permiso rp JOIN rol r ON r.id=rp.rol_id "
+   "JOIN permiso p ON p.id=rp.permiso_id WHERE p.codigo='TAREO_VER'", ("valor", "ADMIN:TODO,OPERADOR:TODO,SUPERVISOR:ZONA")),
+  ("tareo: solo el administrador lo corrige", "cecom_app",
+   "SELECT string_agg(r.codigo, ',') FROM rol_permiso rp JOIN rol r ON r.id=rp.rol_id JOIN permiso p ON p.id=rp.permiso_id "
+   "WHERE p.codigo='TAREO_CORREGIR'", ("valor", "ADMIN")),
+  ("tareo: el televisor y el agente no lo ven", "cecom_app",
+   "SELECT count(*) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE p.codigo LIKE 'TAREO_%' AND rp.rol_id IN (4,5)", ("valor", "0")),
 ]
 
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---

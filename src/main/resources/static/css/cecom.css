@@ -157,3 +157,26 @@ tr.fila-pie td { background: #f6f8fb; font-weight: 600; font-size: 0.82rem; }
 .celda.sup-descansa { background: #e5e7eb; border-color: #cbd5e1; color: #334155; min-width: 86px; }
 .celda.sup-cambiado { box-shadow: inset 0 0 0 2px #f59e0b; }
 .servicios-titulo { font-size: 0.82rem; color: #475569; text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* ---------- Tareo de asistencia (F1.6) ---------- */
+.tar-rollo { max-height: 70vh; overflow: auto; border: 1px solid #d5dbe5; border-radius: 8px; }
+.tabla-tareo { border-collapse: separate; border-spacing: 0; font-size: 0.74rem; }
+.tabla-tareo th, .tabla-tareo td { border-bottom: 1px solid #e6eaf0; border-right: 1px solid #eef1f5; padding: 3px 4px; }
+.tabla-tareo thead th { position: sticky; top: 0; background: #f6f8fb; z-index: 2; text-align: center; }
+.tabla-tareo .tar-fija { position: sticky; left: 0; background: #ffffff; z-index: 1; min-width: 210px; text-align: left; border-right: 2px solid #d5dbe5; }
+.tabla-tareo thead .tar-fija { z-index: 3; background: #f6f8fb; }
+.tar-dia { min-width: 46px; }
+.tar-celda { text-align: center; vertical-align: middle; line-height: 1.15; min-width: 46px; }
+.tar-celda strong, .tar-celda span { display: block; }
+.tar-sede { color: #475569; font-size: 0.68rem; }
+.tar-extra { color: #7a0d2a; font-weight: 700; }
+.tar-trabajado { background: #e8f3fb; color: #0b3d5c; }
+.tar-falta { background: #fde2e8; color: #7a0d2a; font-weight: 700; }
+.tar-libre { background: #eef0f3; color: #334155; }
+.tar-programado { color: #64748b; }
+.tar-doble { background: #fde9c4; color: #4a2c00; }
+.tar-feriado-trabajado { background: #1e3a8a; color: #ffffff; }
+.tar-feriado-trabajado .tar-sede { color: #dbe4ff; }
+th.tar-feriado-col { color: #7a0d2a; }
+.tar-total { text-align: center; font-weight: 600; min-width: 48px; background: #fbfcfe; }
+.tar-total-dias { background: #e8f0fe; font-weight: 700; }

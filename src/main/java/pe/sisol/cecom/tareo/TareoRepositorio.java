@@ -1,0 +1,240 @@
+package pe.sisol.cecom.tareo;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.sql.Types;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Lecturas para el tareo de asistencia (F1.6). El tareo no guarda nada: se calcula con los turnos
+ * programados, los relevos, los días libres, los dobles turnos y los feriados. Solo lectura y
+ * siempre con parámetros.
+ */
+@Repository
+public class TareoRepositorio {
+
+  /** Una persona del tareo (sin DNI ni celular). */
+  public record Persona(
+      long id,
+      String nombre,
+      String tipo,
+      Short sedeId,
+      String sede,
+      String turno,
+      String zona,
+      boolean activo) {}
+
+  /** Un turno programado y vigente, con lo que pasó en su relevo. */
+  public record Turno(
+      long agenteId,
+      LocalDate fecha,
+      String turno,
+      String tipo,
+      Short sedeId,
+      String sede,
+      String relevoEstado,
+      Instant validadoEn,
+      Instant inicio,
+      Instant fin,
+      String sedeDespacho,
+      Short sedeDespachoId,
+      Instant llegadaReten) {}
+
+  public record Libre(long agenteId, LocalDate fecha, String tipo) {}
+
+  public record Extra(long agenteId, LocalDate fecha, String turno, int horas) {}
+
+  public record SedeOpcion(short id, String codigo, String nombre, String zona) {}
+
+  private final JdbcClient jdbc;
+
+  public TareoRepositorio(JdbcClient jdbc) {
+    this.jdbc = jdbc;
+  }
+
+  private static Instant instante(ResultSet rs, String columna) throws SQLException {
+    Timestamp t = rs.getTimestamp(columna);
+    return t == null ? null : t.toInstant();
+  }
+
+  private static Short corto(ResultSet rs, String columna) throws SQLException {
+    short v = rs.getShort(columna);
+    return rs.wasNull() ? null : v;
+  }
+
+  /**
+   * Personas del tareo de un mes: las vigentes y las que, ya de baja, tuvieron turnos ese mes. Con
+   * zona, solo las de esa zona (el supervisor ve solo la suya).
+   */
+  public List<Persona> personas(LocalDate desde, LocalDate hasta, Short zona) {
+    return jdbc.sql(
+            """
+            SELECT a.id, a.apellidos || ', ' || a.nombres AS nombre, a.tipo, a.sede_id,
+                   s.codigo AS sede, a.turno, z.codigo AS zona, a.activo
+              FROM agente a JOIN zona z ON z.id = a.zona_id LEFT JOIN sede s ON s.id = a.sede_id
+             WHERE (a.activo OR EXISTS (SELECT 1 FROM asignacion x
+                                         WHERE x.agente_id = a.id AND x.estado <> 'CANCELADA'
+                                           AND x.fecha_operativa BETWEEN :d AND :h))
+               AND (CAST(:z AS smallint) IS NULL OR a.zona_id = CAST(:z AS smallint))
+             ORDER BY a.apellidos, a.nombres, a.id
+            """)
+        .param("d", desde)
+        .param("h", hasta)
+        .param("z", zona, Types.SMALLINT)
+        .query(
+            (rs, n) ->
+                new Persona(
+                    rs.getLong("id"),
+                    rs.getString("nombre"),
+                    rs.getString("tipo"),
+                    corto(rs, "sede_id"),
+                    rs.getString("sede"),
+                    rs.getString("turno"),
+                    rs.getString("zona"),
+                    rs.getBoolean("activo")))
+        .list();
+  }
+
+  /** Turnos vigentes entre dos fechas operativas, con el estado de su relevo. */
+  public List<Turno> turnos(LocalDate desde, LocalDate hasta) {
+    return jdbc.sql(
+            """
+            SELECT a.agente_id, a.fecha_operativa, a.turno, a.tipo, a.sede_id, s.codigo AS sede,
+                   r.estado AS relevo_estado, r.validado_en, a.inicio, a.fin,
+                   sd.codigo AS sede_despacho, a.sede_despacho_id, e.llegada_en
+              FROM asignacion a
+              LEFT JOIN sede s ON s.id = a.sede_id
+              LEFT JOIN relevo r ON r.asignacion_id = a.id
+              LEFT JOIN sede sd ON sd.id = a.sede_despacho_id
+              LEFT JOIN envio_reten e ON e.asignacion_reten_id = a.id AND e.estado = 'LLEGO'
+             WHERE a.estado <> 'CANCELADA' AND a.fecha_operativa BETWEEN :d AND :h
+             ORDER BY a.id
+            """)
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) ->
+                new Turno(
+                    rs.getLong("agente_id"),
+                    rs.getObject("fecha_operativa", LocalDate.class),
+                    rs.getString("turno"),
+                    rs.getString("tipo"),
+                    corto(rs, "sede_id"),
+                    rs.getString("sede"),
+                    rs.getString("relevo_estado"),
+                    instante(rs, "validado_en"),
+                    instante(rs, "inicio"),
+                    instante(rs, "fin"),
+                    rs.getString("sede_despacho"),
+                    corto(rs, "sede_despacho_id"),
+                    instante(rs, "llegada_en")))
+        .list();
+  }
+
+  /** Días libres vigentes entre dos fechas. */
+  public List<Libre> libres(LocalDate desde, LocalDate hasta) {
+    return jdbc.sql(
+            "SELECT agente_id, fecha, tipo FROM dia_libre WHERE activo AND fecha BETWEEN :d AND :h")
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) ->
+                new Libre(
+                    rs.getLong("agente_id"),
+                    rs.getObject("fecha", LocalDate.class),
+                    rs.getString("tipo")))
+        .list();
+  }
+
+  /** Dobles turnos (horas extras autorizadas) entre dos fechas operativas. */
+  public List<Extra> extras(LocalDate desde, LocalDate hasta) {
+    return jdbc.sql(
+            """
+            SELECT agente_id, fecha_operativa, turno, horas FROM hora_extra
+             WHERE fecha_operativa BETWEEN :d AND :h
+            """)
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) ->
+                new Extra(
+                    rs.getLong("agente_id"),
+                    rs.getObject("fecha_operativa", LocalDate.class),
+                    rs.getString("turno"),
+                    rs.getInt("horas")))
+        .list();
+  }
+
+  /** Feriados vigentes entre dos fechas: fecha → nombre. */
+  public Map<LocalDate, String> feriados(LocalDate desde, LocalDate hasta) {
+    Map<LocalDate, String> r = new LinkedHashMap<>();
+    jdbc.sql("SELECT fecha, nombre FROM feriado WHERE activo AND fecha BETWEEN :d AND :h")
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) -> {
+              r.put(rs.getObject("fecha", LocalDate.class), rs.getString("nombre"));
+              return 0;
+            })
+        .list();
+    return r;
+  }
+
+  /**
+   * Primera llegada validada de cada sede en cada turno: «sede|fecha|turno» → hora. Sirve para la
+   * hora de salida de quien sale (D115: sale cuando llega su relevo).
+   */
+  public Map<String, Instant> primerasLlegadas(LocalDate desde, LocalDate hasta) {
+    Map<String, Instant> r = new HashMap<>();
+    jdbc.sql(
+            """
+            SELECT sede_id, fecha_operativa, turno, min(validado_en) AS primera FROM relevo
+             WHERE estado IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION')
+               AND fecha_operativa BETWEEN :d AND :h
+             GROUP BY sede_id, fecha_operativa, turno
+            """)
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) -> {
+              r.put(
+                  rs.getShort("sede_id")
+                      + "|"
+                      + rs.getObject("fecha_operativa", LocalDate.class)
+                      + "|"
+                      + rs.getString("turno"),
+                  instante(rs, "primera"));
+              return 0;
+            })
+        .list();
+    return r;
+  }
+
+  /** Sedes vigentes (de una zona, si zona no es null), para el filtro de la pantalla. */
+  public List<SedeOpcion> sedes(Short zona) {
+    return jdbc.sql(
+            """
+            SELECT s.id, s.codigo, s.nombre, z.codigo AS zona FROM sede s
+              JOIN zona z ON z.id = s.zona_id
+             WHERE s.activa AND (CAST(:z AS smallint) IS NULL OR s.zona_id = CAST(:z AS smallint))
+             ORDER BY s.codigo
+            """)
+        .param("z", zona, Types.SMALLINT)
+        .query(
+            (rs, n) ->
+                new SedeOpcion(
+                    rs.getShort("id"),
+                    rs.getString("codigo"),
+                    rs.getString("nombre"),
+                    rs.getString("zona")))
+        .list();
+  }
+}
