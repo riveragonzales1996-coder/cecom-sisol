@@ -23,7 +23,8 @@ class GeoPinesTest {
   }
 
   @Test
-  @DisplayName("Con varios pines, vale el que más favorece a la lectura: dentro de cualquiera es dentro")
+  @DisplayName(
+      "Con varios pines, vale el que más favorece a la lectura: dentro de cualquiera es dentro")
   void variosPines() {
     List<Geo.Punto> puntos = List.of(PRINCIPAL, PUERTA_2);
     // Junto a la puerta 2: lejos del principal, pero dentro del pin.

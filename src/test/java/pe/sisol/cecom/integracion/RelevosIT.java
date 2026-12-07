@@ -556,7 +556,8 @@ class RelevosIT extends ConBaseDeDatos {
   }
 
   @Test
-  @DisplayName("Pin adicional (D91): el agente valida desde otra puerta de la sede, lejos del punto principal")
+  @DisplayName(
+      "Pin adicional (D91): el agente valida desde otra puerta de la sede, lejos del punto principal")
   void validarEnPinAdicional() throws Exception {
     Puesto p = puesto("S06");
     Cookie op = sesion("OPERADOR", null);

@@ -129,7 +129,8 @@ public class ServicioGeocercas {
         PINES_MAX);
   }
 
-  private static double metrosEntre(BigDecimal lat1, BigDecimal lon1, BigDecimal lat2, BigDecimal lon2) {
+  private static double metrosEntre(
+      BigDecimal lat1, BigDecimal lon1, BigDecimal lat2, BigDecimal lon2) {
     return Math.round(
             Geo.distanciaMetros(
                     lat1.doubleValue(), lon1.doubleValue(), lat2.doubleValue(), lon2.doubleValue())
@@ -477,7 +478,8 @@ public class ServicioGeocercas {
             .filter(x -> x.id() == pinId)
             .findFirst()
             .orElseThrow(
-                () -> ErrorDeNegocio.noExiste("Ese pin no existe en esta sede o ya fue eliminado."));
+                () ->
+                    ErrorDeNegocio.noExiste("Ese pin no existe en esta sede o ya fue eliminado."));
     if (repo.eliminarPin(p.id(), s.id(), quien.id(), m) != 1) {
       throw ErrorDeNegocio.conflicto("Otra persona eliminó ese pin un instante antes.");
     }
@@ -533,7 +535,8 @@ public class ServicioGeocercas {
       throw ErrorDeNegocio.conflicto("Ya existe una sede vigente con ese nombre.");
     }
     String codigo = repo.siguienteCodigo();
-    short id = repo.crearSede(codigo, n, zonaId, dir.isEmpty() ? null : dir, lat, lon, r, quien.id());
+    short id =
+        repo.crearSede(codigo, n, zonaId, dir.isEmpty() ? null : dir, lat, lon, r, quien.id());
     Map<String, String> d = new java.util.LinkedHashMap<>();
     d.put("sede", codigo + " · " + n);
     d.put("zona", zona);

@@ -160,6 +160,19 @@ Si el punto se mueve más de 300 m, el sistema te pide confirmar que es la sede 
 
 Un cambio de geocerca vale desde ese momento: los relevos ya validados no cambian.
 
+**Pines adicionales (otras puertas).** Si una sede tiene más de un acceso, elige la sede, pulsa **Agregar pin…** y pulsa en el mapa donde está la otra puerta. Ponle un nombre («Puerta de emergencia»), su radio y el motivo. El agente cuenta como «en su puesto» dentro de cualquiera de los pines, y la bitácora anota desde cuál se validó. Reglas:
+
+- Un pin adicional debe quedar a **500 m o menos** del punto principal: es otra puerta de la misma sede, no otro local.
+- Máximo **5** por sede. Se ven en el mapa con un círculo punteado.
+- Un pin no se edita: si hay que moverlo, pulsa **Eliminar pin…** (con motivo) y agrégalo de nuevo. Eliminado no es borrado: queda en la historia.
+- Los agrega y elimina el administrador, o el supervisor en las sedes de su zona.
+
+**Sedes nuevas y bajas (solo el administrador).**
+
+- **Nueva sede…**: pulsa en el mapa donde está la puerta, escribe el nombre, elige la zona y el radio. El sistema le da el código que sigue (S33, S34…). Cuántos agentes tiene por turno se define después, en la programación.
+- **Dar de baja esta sede…**: pide un motivo. La sede deja de verse en el mapa y en el tablero, pero **no se borra**: conserva su historia. No se puede si tiene agentes programados en el turno actual o en turnos futuros.
+- Las sedes dadas de baja aparecen en el panel (cuando no hay ninguna sede elegida) con el botón **Reactivar…**.
+
 Los cuadritos del mapa los trae el servidor desde OpenStreetMap; si un día no hay internet, las sedes y sus círculos se ven igual sobre fondo gris. La vista satelital (Esri) se agregará cuando exista la cuenta de ArcGIS de SISOL.
 
 ## 8. Solicitudes y bitácora

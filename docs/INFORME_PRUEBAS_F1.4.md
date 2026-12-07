@@ -74,3 +74,32 @@ Claude copió la versión a `C:\cecom-sisol`, ejecutó `instalar.bat` y probó d
 
 Detalles corregidos tras la prueba: un error en la consola del navegador al abrir el mapa (no afectaba el uso), el texto «de el retén» y el enlace externo que el componente del mapa agregaba por defecto.
 
+## 7. Segunda parte (2026-12-07): sedes y pines
+
+Pedido del usuario: «agregar o eliminar pines de geocercas» (confirmó: las dos cosas, sedes y varios pines por sede). Decisiones D90 y D91. **Esta revisión no reemplaza una auditoría independiente.**
+
+### 7.1 Filtro 1 · estructura y ejecución
+| Filtro | Resultado |
+|---|---|
+| Base de datos (PostgreSQL 16 real) | **261 de 261** (48 nuevas) |
+| Java | 62 unitarias + 43 de integración con PostgreSQL real; SpotBugs 0 |
+| Seguridad, instalación, instalador de Windows, prototipo | en verde |
+
+### 7.2 Filtro 2 · seguridad y reglas
+| # | Punto | Estado |
+|---|---|---|
+| 1 | Permisos en servidor | OK. Sedes: solo `SEDES_GESTIONAR` (ADMIN), en la ruta, el servicio y la base. Pines: `GEOCERCA_EDITAR` y zona, en los tres niveles. El supervisor no recibe la lista de sedes de baja. |
+| 3 | Inyección / XSS | OK. Nombres de sedes y pines saneados; todo con parámetros y textContent. |
+| 4 | Geocerca | OK. El servidor mide contra el pin que más favorece a la lectura; la base limita los pines a 500 m del principal, a 5 por sede y a radios de 40 a 300 m; mover el principal lejos de sus pines se rechaza. Nadie mueve ubicaciones de agentes. |
+| 5 | Bitácora | OK. SEDE_CREADA, SEDE_BAJA, SEDE_REACTIVADA, GEOCERCA_PIN_AGREGADO, GEOCERCA_PIN_ELIMINADO; la validación anota el pin usado. Sedes y pines no se borran. |
+| 10 | Casos límite | OK: baja con agentes programados; programar en una sede de baja; nombre repetido; reactivar con nombre ya usado; sexto pin; dos personas agregando pines a la vez (la sede se bloquea). |
+| 2, 6, 7, 8, 9, 11, 12 | Sin cambios | OK / no aplica |
+
+### 7.3 Hallazgos
+| # | Hallazgo | Severidad | Corrección | Estado |
+|---|---|---|---|---|
+| H4 | Con pines adicionales, alguien con permiso podría poner un pin lejos de la sede (por ejemplo, cerca de la casa de un agente) | Alta | Tope de 500 m al punto principal en el servicio y en la base; motivo obligatorio; bitácora; el pin se ve en el mapa | Corregido en el diseño y probado |
+| H5 | La bitácora no decía desde qué pin se validó un relevo | Media | Se anota el nombre del pin | Corregido |
+| H6 | El simulador fallaba entero si una sede de prueba estaba de baja | Baja | El simulador solo programa sedes vigentes | Corregido |
+| H7 | Un pin a 500 m con radio de 300 m extiende la zona válida hasta 800 m del punto principal | Baja | Queda a criterio de quien administra; todo cambio queda registrado. Revisar en la auditoría si conviene un tope menor | Pendiente de decisión |
+

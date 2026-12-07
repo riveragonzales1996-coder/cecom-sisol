@@ -122,8 +122,7 @@ public class ServicioTablero {
         repo.puestos(t.fechaOperativa(), turno, quien.zonaLimitada())) {
       porSede
           .computeIfAbsent(f.sedeId(), k -> new ArrayList<>())
-          .add(
-              vista(quien, f, conUbicacion, reglas, factor, ahora, pines.get(f.sedeId())));
+          .add(vista(quien, f, conUbicacion, reglas, factor, ahora, pines.get(f.sedeId())));
     }
 
     List<SedeVista> sedes = new ArrayList<>();

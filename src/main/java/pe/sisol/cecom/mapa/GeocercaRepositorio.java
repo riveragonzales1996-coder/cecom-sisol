@@ -55,7 +55,12 @@ public class GeocercaRepositorio {
 
   /** Una sede dada de baja (no se borra: conserva su historia y se puede reactivar). */
   public record SedeDeBaja(
-      short id, String codigo, String nombre, String zona, String bajaHora, String bajaPor,
+      short id,
+      String codigo,
+      String nombre,
+      String zona,
+      String bajaHora,
+      String bajaPor,
       String bajaMotivo) {}
 
   private static final String CAMPOS_SEDE =

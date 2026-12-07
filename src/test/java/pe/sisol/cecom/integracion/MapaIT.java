@@ -340,7 +340,10 @@ class MapaIT extends ConBaseDeDatos {
                 .estado())
         .isEqualTo(400);
     assertThat(
-            enviar(admin, "/api/v1/mapa/sedes", sedeNueva("Sede sin zona", "OESTE", -12.2, -76.95, 80))
+            enviar(
+                    admin,
+                    "/api/v1/mapa/sedes",
+                    sedeNueva("Sede sin zona", "OESTE", -12.2, -76.95, 80))
                 .estado())
         .isEqualTo(400);
     assertThat(
@@ -358,11 +361,15 @@ class MapaIT extends ConBaseDeDatos {
     String base = "/api/v1/mapa/sedes/" + id;
 
     // Pines: el supervisor de la zona agrega otra puerta a unos 100 m.
-    String puerta = pin("Puerta 2", -12.1991, -76.9500, 120, "Ingreso del turno noche por la puerta lateral");
+    String puerta =
+        pin("Puerta 2", -12.1991, -76.9500, 120, "Ingreso del turno noche por la puerta lateral");
     assertThat(enviar(op, base + "/pines", puerta).estado()).isEqualTo(403);
     assertThat(enviar(norte, base + "/pines", puerta).estado()).isEqualTo(403);
     assertThat(
-            enviar(sur, base + "/pines", pin("Lejos", -12.1900, -76.9500, 80, "Pin a más de un kilómetro"))
+            enviar(
+                    sur,
+                    base + "/pines",
+                    pin("Lejos", -12.1900, -76.9500, 80, "Pin a más de un kilómetro"))
                 .estado())
         .isEqualTo(400);
     assertThat(
@@ -395,11 +402,11 @@ class MapaIT extends ConBaseDeDatos {
         .isEqualTo(400);
     r = enviar(sur, base + "/pines/" + pinId + "/eliminar", quitar);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
-    assertThat(enviar(sur, base + "/pines/" + pinId + "/eliminar", quitar).estado())
-        .isEqualTo(404);
+    assertThat(enviar(sur, base + "/pines/" + pinId + "/eliminar", quitar).estado()).isEqualTo(404);
     // Eliminado no es borrado.
     assertThat(
-            jdbc.sql("SELECT count(*) FROM sede_punto WHERE id = :p AND NOT activo AND baja_en IS NOT NULL")
+            jdbc.sql(
+                    "SELECT count(*) FROM sede_punto WHERE id = :p AND NOT activo AND baja_en IS NOT NULL")
                 .param("p", pinId)
                 .query(Long.class)
                 .single())
@@ -438,4 +445,3 @@ class MapaIT extends ConBaseDeDatos {
         .isEqualTo(6L);
   }
 }
-

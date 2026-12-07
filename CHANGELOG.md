@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## [0.4.1-F1.4] · 2026-12-07 (fase F1.4, segunda parte: sedes y pines)
+### Nuevo
+- **Nueva sede** desde el mapa (solo el administrador): nombre, zona, punto y radio; el código se asigna solo.
+- **Dar de baja y reactivar una sede**, con motivo. Una sede no se borra; no se da de baja si tiene agentes programados.
+- **Pines adicionales** por sede (otras puertas): hasta 5, cada uno con su radio, a 500 m o menos del punto principal. El agente cuenta como «en su puesto» dentro de cualquiera. Se agregan y eliminan con motivo.
+- La bitácora anota desde qué pin se validó un relevo o una llegada.
+### Base de datos
+- V9: permiso `SEDES_GESTIONAR`; tabla `sede_punto` con sus candados; alta y baja de sedes; distancia Haversine en la base; a una sede de baja no se le programan agentes.
+### Corregido
+- Error interno al abrir el mapa, texto «de el retén» y enlace externo del componente del mapa.
+### Pruebas
+- BD: 213 → 261. Java: 62 unitarias y 43 de integración.
+
 ## [0.4.0-F1.4] · 2026-12-07 (fase F1.4, primera parte: mapa y geocercas)
 ### Nuevo
 - **Pestaña Mapa:** las sedes con su geocerca sobre el mapa de calles de Lima (OpenStreetMap), por zona. El supervisor solo ve su zona.
