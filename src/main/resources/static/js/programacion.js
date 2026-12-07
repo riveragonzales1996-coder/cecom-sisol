@@ -141,7 +141,7 @@ const PROGRAMACION = (function () {
       N('td', { texto: a.dni }),
       N('td', { texto: a.celular || '—' }),
       N('td', {}, [N('span', { clase: 'chip ' + (a.tipo === 'DESCANSERO' ? 'chip-pendiente' : 'chip-activo'), texto: TIPOS[a.tipo] || a.tipo })]),
-      N('td', { texto: puestoDe(a) }),
+      N('td', {}, [puestoDe(a), a.activo && !a.sedeVigente ? N('div', {}, [N('span', { clase: 'chip chip-bloqueado', texto: 'Sede dada de baja: asígnale otra' })]) : null]),
       N('td', { texto: ZONAS[a.zona] || a.zona }),
       N('td', { texto: a.conArma ? 'Sí' : 'No' }),
       N('td', {}, [acciones])

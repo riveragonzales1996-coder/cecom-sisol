@@ -27,6 +27,7 @@ public class PersonalRepositorio {
       String tipo,
       Short sedeId,
       String sede,
+      boolean sedeVigente,
       String turno,
       short zonaId,
       String zona,
@@ -81,7 +82,8 @@ public class PersonalRepositorio {
   private static final String AGENTE =
       """
       SELECT a.id, a.dni, a.nombres, a.apellidos, a.celular, a.tipo, a.sede_id,
-             s.codigo || ' · ' || s.nombre AS sede, a.turno, a.zona_id, z.codigo AS zona,
+             s.codigo || ' · ' || s.nombre AS sede, coalesce(s.activa, true) AS sede_vigente,
+             a.turno, a.zona_id, z.codigo AS zona,
              a.con_arma, a.activo,
              to_char(a.baja_en AT TIME ZONE 'America/Lima', 'DD/MM/YYYY HH24:MI') AS baja_hora,
              a.baja_motivo, a.version
@@ -100,6 +102,7 @@ public class PersonalRepositorio {
         rs.getString("tipo"),
         sedeId,
         rs.getString("sede"),
+        rs.getBoolean("sede_vigente"),
         rs.getString("turno"),
         rs.getShort("zona_id"),
         rs.getString("zona"),
