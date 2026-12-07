@@ -40,3 +40,11 @@ SELECT q.dni,
        q.zona_id, q.con_arma
   FROM numerados q
 ON CONFLICT (dni) DO UPDATE SET nombres = EXCLUDED.nombres, apellidos = EXCLUDED.apellidos;
+
+-- F1.5: cada titular ficticio queda con su sede y su turno habituales (los dice su DNI ficticio).
+UPDATE agente ag
+   SET sede_id = s.id,
+       turno = CASE substr(ag.dni, 4, 1) WHEN '1' THEN 'DIURNO' ELSE 'NOCTURNO' END
+  FROM sede s
+ WHERE ag.dni ~ '^7[0-3][0-9][12][0-9]{2}00$' AND s.codigo = 'S' || substr(ag.dni, 2, 2)
+   AND s.activa AND ag.sede_id IS NULL AND ag.tipo = 'TITULAR';
