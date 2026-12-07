@@ -238,7 +238,7 @@ Cuando a una sede le falta asignar un puesto en el turno en curso:
 4. Al autorizar, el agente queda programado en ese puesto y aparece como pendiente hasta que llegue; su relevo se valida como cualquier otro. Si estaba en su día de descanso, ese día pasa a ser trabajado.
 5. En el **Tareo**, ese día sale marcado **cob.** y cuenta en la columna «Cob.».
 
-**Doble turno (apoyo en otra sede):** la lista de agentes tiene un segundo grupo, «En doble turno (salen del turno anterior)». Son quienes acaban de trabajar el turno anterior con su relevo validado, en esa sede o en otra; al lado dice de qué sede salen. Al elegir a uno, indica las **horas extras (1 a 12)**. Se autoriza igual. Cuando llega a la sede y se valida su relevo, las horas entran a su tareo como doble turno («+8 h» y la sede de apoyo).
+**Doble turno (apoyo en otra sede):** la lista de agentes tiene un segundo grupo, «En doble turno (salen del turno anterior)». Son quienes acaban de trabajar el turno anterior con su relevo validado, en esa sede o en otra; al lado dice de qué sede salen. Al elegir a uno, indica las **horas extras (1 a 12)**. Se autoriza igual. Cuando llega a la sede y se valida su relevo, las horas entran a su tareo como doble turno («+8 h» y la sede de apoyo). Si después del apoyo al agente le toca su turno propio, el sistema lo avisa al pedir y al autorizar (serían más de 24 horas seguidas); quien autoriza decide.
 
 Reglas: para cubrir el turno completo no puede quien ya tiene turno ese día ni quien trabaja el turno pegado (esos van por doble turno, con horas); tampoco quien está de permiso, descanso médico o vacaciones. El supervisor autoriza pero no pide. Quien pidió puede **Retirar** el pedido mientras siga pendiente. Si el puesto deja de faltar o el turno termina, el pedido queda sin efecto. Todo queda en la bitácora: quién pidió y quién autorizó.
 
@@ -256,7 +256,15 @@ La pestaña **Tareo** muestra la asistencia del mes: una fila por persona y una 
 
 Elige el mes y, si quieres, una sede o «Solo descanseros». El administrador y el operador ven a todo el personal; el supervisor, solo a los agentes de su zona. El operador y el supervisor ven permiso y descanso médico juntos («P/M»).
 
-Las correcciones (solo el administrador, con motivo) y la exportación a Excel llegan en las partes siguientes.
+### 7.3.1 Corregir un día (solo el administrador)
+
+1. En el Tareo, pulsa el día de la persona (solo se puede en días que ya terminaron).
+2. Elige **qué pasó ese día**: trabajó (indica la sede y el turno), falta, descanso, permiso, descanso médico, vacaciones o feriado libre.
+3. Escribe el **motivo** (mínimo 10 letras) y pulsa **Guardar corrección**.
+
+El día corregido lleva un lápiz (✎); al pasar el cursor se ve quién lo corrigió, cuándo, qué figuraba antes y por qué. Las horas de ingreso y salida no se cambian: si corriges una falta a «trabajó», el día cuenta como trabajado pero sin horas. Nada se pisa: debajo del formulario aparecen las correcciones anteriores de ese día, y con «Quitar la corrección» el día vuelve a lo que calcula el sistema. El operador y el supervisor ven el lápiz, pero no el motivo.
+
+La exportación a Excel llega en la parte siguiente.
 
 ## 8. Solicitudes y bitácora
 

@@ -316,8 +316,7 @@ class TareoIT extends ConBaseDeDatos {
                   .estado())
           .as("no es feriado")
           .isEqualTo(400);
-      assertThat(
-              enviar(admin, rutaC, correccion(a, "2025-03-04", "ORIGINAL", "", motivo)).estado())
+      assertThat(enviar(admin, rutaC, correccion(a, "2025-03-04", "ORIGINAL", "", motivo)).estado())
           .as("nada que quitar")
           .isEqualTo(400);
       String manana = java.time.LocalDate.now(java.time.ZoneId.of("America/Lima")).toString();

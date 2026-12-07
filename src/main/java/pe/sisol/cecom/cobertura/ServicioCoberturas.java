@@ -377,7 +377,8 @@ public class ServicioCoberturas {
           pendiente
               && s.horas() != null
               && repo
-                  .candidatosDoble(s.fecha(), s.turno(), s.sedeId(), s.zonaId(), s.agenteId(), s.id())
+                  .candidatosDoble(
+                      s.fecha(), s.turno(), s.sedeId(), s.zonaId(), s.agenteId(), s.id())
                   .stream()
                   .anyMatch(Candidato::turnoPropioDespues);
       lista.add(

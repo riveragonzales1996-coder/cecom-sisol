@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [0.6.0-F1.6d] · 2026-12-07 (fase F1.6, tercera parte: correcciones del tareo)
+### Nuevo
+- **Corregir el tareo (solo el administrador):** pulsa el día de una persona, elige qué pasó (trabajó, falta, descanso, permiso, descanso médico, vacaciones, feriado libre) y escribe el motivo. No cambia las horas de ingreso y salida. Solo días que ya terminaron.
+- **Historial:** cada corrección queda guardada (quién, cuándo, qué figuraba antes y por qué). Se puede quitar la corrección y también queda registrado. El día corregido lleva un lápiz (✎).
+- **Aviso en el doble turno de apoyo:** si después del apoyo al agente le toca su turno propio, lo avisa al pedir y al autorizar.
+### Base de datos
+- V16: tabla `tareo_correccion`, de solo agregar.
+### Pruebas
+- BD: 402 → 416. Java: `TareoIT` con las correcciones.
+
 ## [0.6.0-F1.6c] · 2026-12-07 (fase F1.6, ajuste pedido por el usuario)
 ### Nuevo
 - **Doble turno para cubrir un puesto sin asignar, también en otra sede:** al pedir cobertura, la lista tiene un segundo grupo «En doble turno (salen del turno anterior)» con la sede de donde sale cada agente; se indican las horas extras (1 a 12). Se autoriza igual. Las horas entran al tareo cuando llega al puesto y se valida su relevo.

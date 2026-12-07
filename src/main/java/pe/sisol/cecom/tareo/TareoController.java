@@ -36,8 +36,7 @@ public class TareoController {
   @PostMapping("/api/v1/tareo/correcciones")
   @PreAuthorize("hasAuthority('TAREO_CORREGIR')")
   public Map<String, String> corregir(
-      @AuthenticationPrincipal UsuarioActual quien,
-      @RequestBody ServicioTareo.CorreccionDatos d) {
+      @AuthenticationPrincipal UsuarioActual quien, @RequestBody ServicioTareo.CorreccionDatos d) {
     return Map.of("mensaje", tareo.corregir(quien, d));
   }
 
