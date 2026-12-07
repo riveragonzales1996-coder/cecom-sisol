@@ -100,8 +100,8 @@ const COBERTURA = (function () {
       e.preventDefault();
       const r = await ctx.pedir('POST', '/api/v1/coberturas', { sedeId: s.id, agenteId: Number(sel.value), motivo: t.value });
       ctx.avisar('rel-aviso', mensaje(r, r.bien ? 'Hecho.' : 'No se pudo pedir la cobertura.'), r.bien ? 'aviso-bien' : 'aviso-error');
-      if (r.bien) { formulario = null; }
-      await recargar();
+      /* Si el servidor lo rechaza, el formulario se queda como está: no se pierde lo escrito. */
+      if (r.bien) { formulario = null; await recargar(); }
       porId('rel-aviso').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
     return f;
