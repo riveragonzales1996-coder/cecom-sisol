@@ -175,6 +175,26 @@ Un cambio de geocerca vale desde ese momento: los relevos ya validados no cambia
 
 Los cuadritos del mapa los trae el servidor desde OpenStreetMap; si un día no hay internet, las sedes y sus círculos se ven igual sobre fondo gris. La vista satelital (Esri) se agregará cuando exista la cuenta de ArcGIS de SISOL.
 
+## 7.2 Programación: personal, agentes por sede, supervisores y feriados (solo el administrador)
+
+La pestaña **Programación** guarda los datos con los que después se arma la programación semanal. Solo el administrador la ve: aquí están el DNI y el celular de las personas. Tiene cuatro partes; se cambia de una a otra con los botones de arriba.
+
+**Personal.** La lista de agentes.
+- **Titular:** tiene una sede y un turno fijos (día o noche). Su zona es la de su sede.
+- **Descansero:** no tiene sede fija; cubre los descansos de los titulares de su zona.
+- **Nuevo agente…** abre el formulario: apellidos, nombres, DNI (8 números), celular (opcional, 9 números), tipo y, según el tipo, la sede con su turno o la zona.
+- **Editar** cambia cualquier dato, incluso pasar a un titular a descansero o cambiarlo de sede.
+- **Dar de baja…** pide un motivo. El agente no se borra: pasa a «Ver los de baja» y desde ahí se puede **Reactivar**. No se da de baja a quien tiene turnos programados.
+- El buscador filtra por apellido, nombre, DNI o sede.
+
+**Agentes por sede.** Cuántos agentes necesita cada sede de día y de noche. Cambia el número (de 0 a 50) y pulsa **Guardar** en esa fila. Las columnas «Titulares» comparan ese número con los agentes que tienen esa sede y ese turno: «Falta 1» o «Sobran 2» son avisos, no bloquean.
+
+**Supervisores.** La lista de supervisores con su turno, sus zonas a cargo (una o varias) y sus días de descanso. Todo se puede editar. **Quitar de la lista…** pide un motivo y conserva el registro. *Importante:* por ahora esta lista no cambia lo que cada supervisor ve al entrar a la consola; eso sigue dependiendo de su cuenta en «Usuarios».
+
+**Feriados.** Vienen cargados los feriados nacionales. **Agregar feriado** suma uno (por ejemplo, un día no laborable que declare el Gobierno); se puede cambiar el nombre o **Quitar**. Para cambiar la fecha, quítalo y agrégalo de nuevo.
+
+Todo cambio queda en la bitácora con quién lo hizo. En la bitácora el DNI aparece solo por sus tres últimos números y el celular no aparece.
+
 ## 8. Solicitudes y bitácora
 
 **Solicitudes:** los dobles turnos y cambios de sede pendientes y los resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.
@@ -211,4 +231,4 @@ Los cuadritos del mapa los trae el servidor desde OpenStreetMap; si un día no h
 
 ## 11. Próximos capítulos
 
-Se agregarán al terminar cada fase: vista satelital; personal y programación; tareo e intercambio con Excel; reportes y alertas; ocurrencias, emergencia y televisor; app Android del agente; operación en la nube.
+Se agregarán al terminar cada fase: programación semanal y servicios del día; tareo e intercambio con Excel; reportes y alertas; ocurrencias, emergencia y televisor; app Android del agente; operación en la nube.

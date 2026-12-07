@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## [0.5.0-F1.5a] · 2026-12-07 (fase F1.5, primera parte: personal, agentes por sede, supervisores y feriados)
+### Nuevo
+- **Pestaña Programación** (solo el administrador), con cuatro partes:
+  - **Personal:** alta, edición y baja de agentes. Cada uno es *titular* (con sede y turno habituales) o *descansero* (sin sede fija, de una zona). Búsqueda por nombre, DNI o sede; filtros por zona y tipo; los de baja se pueden reactivar.
+  - **Agentes por sede:** cuántos agentes pide cada sede de día y de noche (0 a 50), comparado con sus titulares asignados.
+  - **Supervisores:** lista con todos sus datos editables: apellidos y nombres, DNI, celular, turno, zonas a cargo (una o varias) y días de descanso.
+  - **Feriados:** vienen cargados los nacionales (fin de 2026 y 2027); se agregan, se renombran y se quitan.
+- Nada se borra: las bajas llevan motivo y todo cambio queda en la bitácora (con el DNI recortado a sus tres últimos dígitos y sin el celular).
+### Base de datos
+- V10: permiso `PERSONAL_GESTIONAR` (solo ADMIN); `agente` con tipo, sede y turno habituales y datos de baja; tablas `supervisor` y `feriado` con sus candados (permiso, nada se borra, baja con motivo); tope de 50 agentes por sede y turno.
+### Datos de prueba
+- Los agentes ficticios quedan con su sede y turno habituales; los retenes ficticios, como descanseros.
+### Pruebas
+- BD: 261 → 314. Java: 62 unitarias y 48 de integración (5 nuevas en `PersonalIT`).
+
 ## [0.4.1-F1.4] · 2026-12-07 (fase F1.4, segunda parte: sedes y pines)
 ### Nuevo
 - **Nueva sede** desde el mapa (solo el administrador): nombre, zona, punto y radio; el código se asigna solo.
