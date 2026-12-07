@@ -195,6 +195,25 @@ La pestaña **Programación** guarda los datos con los que después se arma la p
 
 Todo cambio queda en la bitácora con quién lo hizo. En la bitácora el DNI aparece solo por sus tres últimos números y el celular no aparece.
 
+### 7.2.1 La semana
+
+**Semana** muestra, por sede, qué tiene cada persona cada día. De aquí sale el tablero de «Sedes y relevos»: quien no esté programado no aparece ahí.
+
+1. Antes de la primera vez: en **Personal**, marca en cada agente sus **días de descanso habituales**, y en **Agentes por sede** pon cuántos agentes pide cada sede.
+2. Elige la semana (botones «Semana anterior» y «Semana siguiente») y pulsa **Programar la semana automáticamente…**: cada titular queda en su sede y turno habituales, con sus descansos. Si la semana tiene un feriado, eliges si ese día todos trabajan o todos quedan libres. Lo que ya programaste a mano no se toca.
+3. Para cambiar un día, púlsalo y elige: turno de día, turno de noche, retén, descanso, permiso, descanso médico, vacaciones, feriado libre o «sin programar». Si lo mandas a **otra sede**, escribe el motivo.
+4. Las dos filas de abajo dicen cuántos hay programados cada día contra los que pide la sede.
+
+Letras: **D** día · **N** noche · **RD / RN** retén · **X** descanso · **P** permiso · **M** descanso médico · **V** vacaciones · **F** feriado libre · **—** sin programar. En ámbar, trabaja en otra sede; en azul oscuro, feriado trabajado.
+
+Lo que el sistema no deja hacer: poner en una sede más agentes de los que pide; dar dos turnos a una persona el mismo día; cambiar un día que ya pasó o un turno que ya empezó (eso se resuelve en «Sedes y relevos»).
+
+### 7.2.2 Los descanseros
+
+**Descanseros** muestra, para el día que elijas, los puestos que quedan libres: los de los titulares que no trabajan ese día y las plazas que no tienen titular. En cada uno eliges qué descansero lo cubre (salen primero los de la zona), o pulsas **Repartir a los disponibles automáticamente**. Abajo está la semana de cada descansero.
+
+Si das de baja a un agente, sus turnos futuros salen de la programación y esos puestos quedan libres.
+
 ## 8. Solicitudes y bitácora
 
 **Solicitudes:** los dobles turnos y cambios de sede pendientes y los resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.
@@ -231,4 +250,4 @@ Todo cambio queda en la bitácora con quién lo hizo. En la bitácora el DNI apa
 
 ## 11. Próximos capítulos
 
-Se agregarán al terminar cada fase: programación semanal y servicios del día; tareo e intercambio con Excel; reportes y alertas; ocurrencias, emergencia y televisor; app Android del agente; operación en la nube.
+Se agregarán al terminar cada fase: semana de los supervisores y servicios del día; tareo e intercambio con Excel; reportes y alertas; ocurrencias, emergencia y televisor; app Android del agente; operación en la nube.

@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## [0.5.1-F1.5b] · 2026-12-07 (fase F1.5, segunda parte: programación semanal y descanseros)
+### Nuevo
+- **Programación → Semana:** qué tiene cada persona cada día (turno de día o de noche en una sede, retén, descanso, permiso, descanso médico, vacaciones, feriado libre). Se ve por sede, con cuántos hay programados contra los que pide. Se cambia pulsando el día.
+- **«Programar la semana automáticamente»:** llena los días sin programar con la sede, el turno y los descansos habituales de cada agente. No toca lo ya programado. En feriados se elige si trabajan o quedan libres.
+- **Programación → Descanseros:** los puestos que quedan libres cada día y qué descansero los cubre; reparto automático.
+- **Días de descanso habituales** en la ficha de cada agente.
+- De esta programación sale el tablero de «Sedes y relevos».
+### Reglas que decide el servidor
+- Tope: una sede no recibe más agentes que los que pide. Nadie tiene dos turnos el mismo día ni trabaja en su día libre. Un turno que ya empezó no se cambia aquí.
+- Dar de baja a un agente quita sus turnos futuros (quedan como puestos libres).
+### Base de datos
+- V11: días de descanso del agente; tabla `dia_libre`; en `asignacion`, a quién cubre y motivo; un turno quitado queda como historia y no se reactiva; un puesto quitado no se valida.
+### Pruebas
+- BD: 314 → 348. Java: 62 unitarias y 50 de integración (2 nuevas en `ProgramacionIT`).
+
 ## [0.5.0-F1.5a] · 2026-12-07 (fase F1.5, primera parte: personal, agentes por sede, supervisores y feriados)
 ### Nuevo
 - **Pestaña Programación** (solo el administrador), con cuatro partes:
