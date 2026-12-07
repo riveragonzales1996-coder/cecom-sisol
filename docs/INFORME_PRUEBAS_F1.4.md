@@ -103,3 +103,21 @@ Pedido del usuario: «agregar o eliminar pines de geocercas» (confirmó: las do
 | H6 | El simulador fallaba entero si una sede de prueba estaba de baja | Baja | El simulador solo programa sedes vigentes | Corregido |
 | H7 | Un pin a 500 m con radio de 300 m extiende la zona válida hasta 800 m del punto principal | Baja | Queda a criterio de quien administra; todo cambio queda registrado. Revisar en la auditoría si conviene un tope menor | Pendiente de decisión |
 
+### 7.4 Prueba en la PC del usuario (2026-12-07)
+Claude copió la versión a `C:\cecom-sisol`, ejecutó `instalar.bat` (la migración V9 se aplicó sobre la base existente, sin perder datos) y probó desde el navegador integrado, con la sesión del usuario:
+
+| Prueba | Resultado |
+|---|---|
+| Agregar un pin a MANCHAY II pulsando en el mapa (a 210 m del punto principal) | Bien; se ve con círculo punteado |
+| Simulador: lectura «dentro de un pin adicional»; el tablero la muestra «En puesto» y el relevo se valida a 13 m del pin | Bien |
+| La bitácora anota el pin usado («pin: Puerta de prueba») | Bien |
+| Eliminar el pin: sin motivo no deja; con motivo sí | Bien |
+| Nueva sede pulsando en el mapa: recibió el código S33 | Bien |
+| Dar de baja una sede con agentes programados | Rechazado, con explicación |
+| Dar de baja la sede de prueba, reactivarla y volver a darla de baja | Bien |
+| Integridad de la bitácora | Correcta |
+
+Detalles corregidos tras la prueba: el mensaje al faltar el motivo hablaba de «geocerca» también en bajas y pines; un botón del panel salía estirado. Se agregó al simulador la lectura «dentro de un pin adicional» para poder probar los pines sin la app.
+
+En la PC quedó de baja la sede S33 «SEDE DE PRUEBA (BORRAR)» y, en la historia de MANCHAY II, el pin de prueba eliminado.
+
