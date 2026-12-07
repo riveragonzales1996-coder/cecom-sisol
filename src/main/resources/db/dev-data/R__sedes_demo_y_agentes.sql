@@ -48,3 +48,7 @@ UPDATE agente ag
   FROM sede s
  WHERE ag.dni ~ '^7[0-3][0-9][12][0-9]{2}00$' AND s.codigo = 'S' || substr(ag.dni, 2, 2)
    AND s.activa AND ag.sede_id IS NULL AND ag.tipo = 'TITULAR';
+
+-- Los retenes ficticios no tienen sede fija: quedan como descanseros de su zona.
+UPDATE agente SET tipo = 'DESCANSERO'
+ WHERE dni ~ '^79[1-4][12]0000$' AND tipo = 'TITULAR' AND sede_id IS NULL;

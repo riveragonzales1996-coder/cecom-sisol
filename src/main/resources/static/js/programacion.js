@@ -1,0 +1,406 @@
+'use strict';
+/* Pantalla «Programación» (fase F1.5, primera parte): personal (titulares y descanseros), agentes
+   que pide cada sede por turno, lista de supervisores y feriados. Solo la ve el administrador.
+   Todo texto entra con textContent (CECOM.nodo). El SERVIDOR valida y decide: esta pantalla solo
+   ayuda a llenar los datos. Nada se borra: se da de baja o se quita, y queda en la bitácora. */
+const PROGRAMACION = (function () {
+  const N = CECOM.nodo;
+  const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
+  const TURNOS = { DIURNO: 'Día', NOCTURNO: 'Noche' };
+  const TIPOS = { TITULAR: 'Titular', DESCANSERO: 'Descansero' };
+  const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  const SECCIONES = [['personal', 'Personal'], ['sedes', 'Agentes por sede'], ['supervisores', 'Supervisores'], ['feriados', 'Feriados']];
+
+  let ctx = null;
+  let datos = null;            // { agentes, sedes, supervisores, feriados, dotacionMax }
+  let seccion = 'personal';
+  let abierto = null;          // formulario abierto: { tipo: 'agente' | 'bajaAgente' | 'supervisor' | 'bajaSupervisor', id }
+  let ocupado = false;         // hay un envío en curso (evita el doble clic)
+  const filtro = { texto: '', zona: '', tipo: '', bajas: false, zonaSedes: '' };
+
+  function porId(id) { return document.getElementById(id); }
+  /* El resultado se muestra arriba Y se trae a la vista, para que nadie se quede sin saber qué pasó. */
+  function avisar(texto, clase) {
+    ctx.avisar('prog-aviso', texto, clase);
+    if (texto) { porId('prog-aviso').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  }
+  function mensaje(r, porDefecto) { return (r.datos && r.datos.mensaje) || porDefecto; }
+  function boton(texto, alClic, clase) { return N('button', { type: 'button', clase: clase || 'boton-2', texto: texto, alClic: alClic }); }
+  function linea(texto, clase) { return N('p', { clase: clase || 'nota', texto: texto }); }
+  function campo(etiqueta, control, clase) { return N('label', { clase: 'campo' + (clase ? ' ' + clase : '') }, [etiqueta, control]); }
+  function persona(x) { return x.apellidos + ', ' + x.nombres; }
+
+  function selector(opciones, elegido, etiqueta) {
+    const s = N('select', { 'aria-label': etiqueta });
+    for (const o of opciones) { s.appendChild(N('option', { value: o[0], texto: o[1] })); }
+    s.value = elegido === null || elegido === undefined ? '' : String(elegido);
+    return s;
+  }
+  function casilla(texto, marcada) {
+    const c = N('input', { type: 'checkbox' });
+    c.checked = !!marcada;
+    return { control: c, nodo: N('label', { clase: 'campo casilla' }, [c, texto]) };
+  }
+
+  async function cargar() {
+    const r = await ctx.pedir('GET', '/api/v1/personal');
+    if (!r.bien) { avisar(mensaje(r, 'No se pudieron cargar los datos del personal.'), 'aviso-error'); return false; }
+    datos = r.datos;
+    return true;
+  }
+
+  /* Envía un cambio. Si no se pudo, el motivo se repite junto al botón (parrafo), no solo arriba. */
+  async function enviar(ruta, cuerpo, porDefecto, parrafo) {
+    if (ocupado) { return; }
+    ocupado = true;
+    try {
+      const r = await ctx.pedir('POST', ruta, cuerpo);
+      if (!r.bien) {
+        const m = mensaje(r, porDefecto);
+        avisar(m, 'aviso-error');
+        if (parrafo) { parrafo.textContent = m; parrafo.hidden = false; }
+        return;
+      }
+      abierto = null;
+      await cargar();
+      pintar();
+      avisar(mensaje(r, 'Hecho.'), 'aviso-bien');
+    } finally { ocupado = false; }
+  }
+
+  function parrafoError() { return N('p', { clase: 'aviso-error', role: 'alert', hidden: true }); }
+  function cerrarFormulario() { abierto = null; avisar(''); pintar(); }
+  function abrir(tipo, id) { abierto = { tipo: tipo, id: id }; avisar(''); pintar(); porId('prog-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+
+  function formularioMotivo(texto, etiqueta, ruta) {
+    const f = N('form', { clase: 'formulario', novalidate: true });
+    const motivo = N('textarea', { maxlength: '500', rows: '2', 'aria-label': 'Motivo' });
+    const error = parrafoError();
+    f.appendChild(N('label', { clase: 'campo campo-ancho' }, [texto + ' Motivo (mínimo 10 letras):', motivo]));
+    f.appendChild(error);
+    f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: etiqueta }), boton('Cancelar', cerrarFormulario)]));
+    f.addEventListener('submit', function (e) { e.preventDefault(); enviar(ruta, { motivo: motivo.value }, 'No se pudo completar.', error); });
+    return f;
+  }
+
+  // ==================================================================== PERSONAL
+  function puestoDe(a) { return a.sede ? a.sede + ' · ' + TURNOS[a.turno] : 'Sin sede fija'; }
+
+  function formularioAgente(a) {
+    const f = N('form', { clase: 'formulario', novalidate: true });
+    const apellidos = N('input', { type: 'text', maxlength: '80', autocomplete: 'off', value: a ? a.apellidos : '' });
+    const nombres = N('input', { type: 'text', maxlength: '80', autocomplete: 'off', value: a ? a.nombres : '' });
+    const dni = N('input', { type: 'text', inputmode: 'numeric', maxlength: '8', autocomplete: 'off', value: a ? a.dni : '' });
+    const celular = N('input', { type: 'text', inputmode: 'numeric', maxlength: '11', autocomplete: 'off', value: a && a.celular ? a.celular : '' });
+    const tipo = selector([['TITULAR', 'Titular (tiene sede y turno fijos)'], ['DESCANSERO', 'Descansero (cubre descansos, sin sede fija)']], a ? a.tipo : 'TITULAR', 'Tipo de agente');
+    const sedes = [['', 'Elige la sede…']].concat(datos.sedes.map(function (s) { return [String(s.id), s.codigo + ' · ' + s.nombre + ' (' + ZONAS[s.zona] + ')']; }));
+    const sede = selector(sedes, a && a.sedeId ? a.sedeId : '', 'Sede habitual');
+    const turno = selector([['DIURNO', 'Día (07:00 a 19:00)'], ['NOCTURNO', 'Noche (19:00 a 07:00)']], a && a.turno ? a.turno : 'DIURNO', 'Turno habitual');
+    const zona = selector(Object.keys(ZONAS).map(function (z) { return [z, ZONAS[z]]; }), a ? a.zona : 'NORTE', 'Zona del descansero');
+    const arma = casilla('Porta arma (dato informativo)', a && a.conArma);
+    const cSede = campo('Sede habitual', sede);
+    const cTurno = campo('Turno habitual', turno, 'campo-corto');
+    const cZona = campo('Zona donde cubre descansos', zona, 'campo-corto');
+    const error = parrafoError();
+    function segunTipo() {
+      const titular = tipo.value === 'TITULAR';
+      cSede.hidden = !titular; cTurno.hidden = !titular; cZona.hidden = titular;
+    }
+    tipo.addEventListener('change', segunTipo);
+    segunTipo();
+    f.appendChild(N('h3', { texto: a ? 'Cambiar datos de ' + persona(a) : 'Nuevo agente' }));
+    f.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Apellidos', apellidos), campo('Nombres', nombres), campo('DNI (8 números)', dni, 'campo-corto'), campo('Celular (opcional)', celular, 'campo-corto')]));
+    f.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Tipo', tipo), cSede, cTurno, cZona, arma.nodo]));
+    f.appendChild(error);
+    f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: a ? 'Guardar cambios' : 'Registrar agente' }), boton('Cancelar', cerrarFormulario)]));
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      const titular = tipo.value === 'TITULAR';
+      enviar(a ? '/api/v1/personal/agentes/' + a.id : '/api/v1/personal/agentes', {
+        dni: dni.value, nombres: nombres.value, apellidos: apellidos.value, celular: celular.value, tipo: tipo.value,
+        sedeId: titular && sede.value ? Number(sede.value) : null, turno: titular ? turno.value : null,
+        zona: titular ? null : zona.value, conArma: arma.control.checked, version: a ? a.version : null
+      }, 'No se pudo guardar el agente.', error);
+    });
+    return f;
+  }
+
+  function filaAgente(a) {
+    const acciones = N('div', { clase: 'acciones' });
+    if (a.activo) {
+      acciones.appendChild(boton('Editar', function () { abrir('agente', a.id); }));
+      acciones.appendChild(boton('Dar de baja…', function () { abrir('bajaAgente', a.id); }, 'boton-2 boton-peligro'));
+    } else {
+      acciones.appendChild(boton('Reactivar', function () {
+        if (window.confirm('¿Reactivar a ' + persona(a) + '?')) { enviar('/api/v1/personal/agentes/' + a.id + '/reactivar', undefined, 'No se pudo reactivar.'); }
+      }));
+    }
+    const estado = a.activo ? null : N('div', { clase: 'nota', texto: 'De baja desde ' + (a.bajaHora || '—') + (a.bajaMotivo ? ': ' + a.bajaMotivo : '') });
+    return N('tr', { clase: a.activo ? '' : 'fila-baja' }, [
+      N('td', {}, [N('strong', { texto: persona(a) }), estado]),
+      N('td', { texto: a.dni }),
+      N('td', { texto: a.celular || '—' }),
+      N('td', {}, [N('span', { clase: 'chip ' + (a.tipo === 'DESCANSERO' ? 'chip-pendiente' : 'chip-activo'), texto: TIPOS[a.tipo] || a.tipo })]),
+      N('td', { texto: puestoDe(a) }),
+      N('td', { texto: ZONAS[a.zona] || a.zona }),
+      N('td', { texto: a.conArma ? 'Sí' : 'No' }),
+      N('td', {}, [acciones])
+    ]);
+  }
+
+  function pintarTablaAgentes() {
+    const cuerpo = porId('prog-agentes');
+    if (!cuerpo) { return; }
+    CECOM.vaciar(cuerpo);
+    const t = filtro.texto.trim().toLowerCase();
+    const lista = datos.agentes.filter(function (a) {
+      if (a.activo === filtro.bajas) { return false; }
+      if (filtro.zona && a.zona !== filtro.zona) { return false; }
+      if (filtro.tipo && a.tipo !== filtro.tipo) { return false; }
+      if (!t) { return true; }
+      return (a.apellidos + ' ' + a.nombres + ' ' + a.dni + ' ' + (a.sede || '')).toLowerCase().indexOf(t) >= 0;
+    });
+    if (!lista.length) {
+      cuerpo.appendChild(N('tr', {}, [N('td', { colspan: '8', texto: filtro.bajas ? 'No hay agentes de baja con ese filtro.' : 'No hay agentes con ese filtro.' })]));
+    }
+    for (const a of lista) { cuerpo.appendChild(filaAgente(a)); }
+    porId('prog-cuenta').textContent = lista.length === 1 ? '1 agente en la lista' : lista.length + ' agentes en la lista';
+  }
+
+  function pintarPersonal(c) {
+    const vigentes = datos.agentes.filter(function (a) { return a.activo; });
+    const cuenta = function (f) { return vigentes.filter(f).length; };
+    c.appendChild(N('div', { clase: 'resumen' }, [
+      N('span', { clase: 'cuenta', texto: 'Vigentes: ' + vigentes.length }),
+      N('span', { clase: 'cuenta', texto: 'Titulares de día: ' + cuenta(function (a) { return a.tipo === 'TITULAR' && a.turno === 'DIURNO'; }) }),
+      N('span', { clase: 'cuenta', texto: 'Titulares de noche: ' + cuenta(function (a) { return a.tipo === 'TITULAR' && a.turno === 'NOCTURNO'; }) }),
+      N('span', { clase: 'cuenta', texto: 'Descanseros: ' + cuenta(function (a) { return a.tipo === 'DESCANSERO'; }) }),
+      N('span', { clase: 'cuenta', texto: 'De baja: ' + (datos.agentes.length - vigentes.length) })
+    ]));
+    const buscar = N('input', { type: 'search', maxlength: '60', placeholder: 'Apellido, nombre, DNI o sede', value: filtro.texto });
+    buscar.addEventListener('input', function () { filtro.texto = buscar.value; pintarTablaAgentes(); });
+    const zona = selector([['', 'Todas']].concat(Object.keys(ZONAS).map(function (z) { return [z, ZONAS[z]]; })), filtro.zona, 'Zona');
+    zona.addEventListener('change', function () { filtro.zona = zona.value; pintarTablaAgentes(); });
+    const tipo = selector([['', 'Todos'], ['TITULAR', 'Titulares'], ['DESCANSERO', 'Descanseros']], filtro.tipo, 'Tipo');
+    tipo.addEventListener('change', function () { filtro.tipo = tipo.value; pintarTablaAgentes(); });
+    const bajas = casilla('Ver los de baja', filtro.bajas);
+    bajas.control.addEventListener('change', function () { filtro.bajas = bajas.control.checked; pintarTablaAgentes(); });
+    c.appendChild(N('div', { clase: 'fila' }, [campo('Buscar', buscar), campo('Zona', zona, 'campo-corto'), campo('Tipo', tipo, 'campo-corto'), bajas.nodo,
+      boton('Nuevo agente…', function () { abrir('agente', null); }, 'boton')]));
+    const zonaForm = N('div', { id: 'prog-form' });
+    if (abierto && abierto.tipo === 'agente') {
+      const a = abierto.id === null ? null : datos.agentes.find(function (x) { return x.id === abierto.id; });
+      if (abierto.id === null || a) { zonaForm.appendChild(formularioAgente(a)); }
+    } else if (abierto && abierto.tipo === 'bajaAgente') {
+      const a = datos.agentes.find(function (x) { return x.id === abierto.id; });
+      if (a) { zonaForm.appendChild(formularioMotivo('Vas a dar de baja a ' + persona(a) + '. No se borra: su historia se conserva y se le puede reactivar.', 'Dar de baja', '/api/v1/personal/agentes/' + a.id + '/baja')); }
+    }
+    c.appendChild(zonaForm);
+    c.appendChild(N('p', { clase: 'nota', id: 'prog-cuenta' }));
+    c.appendChild(N('div', { clase: 'rollo' }, [N('table', {}, [
+      N('thead', {}, [N('tr', {}, ['Apellidos y nombres', 'DNI', 'Celular', 'Tipo', 'Sede y turno', 'Zona', 'Arma', 'Acciones'].map(function (t) { return N('th', { texto: t }); }))]),
+      N('tbody', { id: 'prog-agentes' })
+    ])]));
+  }
+
+  // ==================================================================== AGENTES POR SEDE
+  function estadoTitulares(tiene, pide) {
+    if (tiene === pide) { return null; }
+    const n = Math.abs(tiene - pide);
+    return N('span', { clase: 'chip ' + (tiene < pide ? 'chip-pendiente' : 'chip-parcial'), texto: (tiene < pide ? (n === 1 ? 'Falta 1' : 'Faltan ' + n) : (n === 1 ? 'Sobra 1' : 'Sobran ' + n)) });
+  }
+
+  function filaSede(s) {
+    const dia = N('input', { type: 'number', min: '0', max: String(datos.dotacionMax), step: '1', value: String(s.diurno), 'aria-label': 'Agentes de día en ' + s.nombre, clase: 'numero' });
+    const noche = N('input', { type: 'number', min: '0', max: String(datos.dotacionMax), step: '1', value: String(s.nocturno), 'aria-label': 'Agentes de noche en ' + s.nombre, clase: 'numero' });
+    const guardar = boton('Guardar', function () {
+      enviar('/api/v1/personal/sedes/' + s.id + '/dotacion', { diurno: dia.value === '' ? null : Number(dia.value), nocturno: noche.value === '' ? null : Number(noche.value), version: s.version }, 'No se pudo guardar.');
+    });
+    guardar.disabled = true;
+    const cambio = function () { guardar.disabled = Number(dia.value) === s.diurno && Number(noche.value) === s.nocturno; };
+    dia.addEventListener('input', cambio);
+    noche.addEventListener('input', cambio);
+    return N('tr', {}, [
+      N('td', {}, [N('strong', { texto: s.codigo + ' · ' + s.nombre })]),
+      N('td', { texto: ZONAS[s.zona] || s.zona }),
+      N('td', {}, [dia]),
+      N('td', {}, [noche]),
+      N('td', {}, ['Día: ' + s.titularesDiurno + ' de ' + s.diurno + ' ', estadoTitulares(s.titularesDiurno, s.diurno)]),
+      N('td', {}, ['Noche: ' + s.titularesNocturno + ' de ' + s.nocturno + ' ', estadoTitulares(s.titularesNocturno, s.nocturno)]),
+      N('td', {}, [N('div', { clase: 'acciones' }, [guardar])])
+    ]);
+  }
+
+  function pintarSedes(c) {
+    const suma = function (k) { return datos.sedes.reduce(function (t, s) { return t + s[k]; }, 0); };
+    c.appendChild(linea('Aquí defines cuántos agentes necesita cada sede en cada turno (desde 0 hasta ' + datos.dotacionMax + '). Con ese número el sistema sabrá, al programar, si a una sede le falta gente. «Titulares asignados» cuenta a los agentes de la lista «Personal» que tienen esa sede y ese turno.'));
+    c.appendChild(N('div', { clase: 'resumen' }, [
+      N('span', { clase: 'cuenta', texto: 'Sedes vigentes: ' + datos.sedes.length }),
+      N('span', { clase: 'cuenta', texto: 'Piden de día: ' + suma('diurno') + ' (titulares: ' + suma('titularesDiurno') + ')' }),
+      N('span', { clase: 'cuenta', texto: 'Piden de noche: ' + suma('nocturno') + ' (titulares: ' + suma('titularesNocturno') + ')' })
+    ]));
+    const zona = selector([['', 'Todas']].concat(Object.keys(ZONAS).map(function (z) { return [z, ZONAS[z]]; })), filtro.zonaSedes, 'Zona');
+    zona.addEventListener('change', function () { filtro.zonaSedes = zona.value; pintar(); });
+    c.appendChild(N('div', { clase: 'fila' }, [campo('Zona', zona, 'campo-corto')]));
+    const cuerpo = N('tbody', {});
+    for (const s of datos.sedes) {
+      if (!filtro.zonaSedes || s.zona === filtro.zonaSedes) { cuerpo.appendChild(filaSede(s)); }
+    }
+    c.appendChild(N('div', { clase: 'rollo' }, [N('table', {}, [
+      N('thead', {}, [N('tr', {}, ['Sede', 'Zona', 'Agentes de día', 'Agentes de noche', 'Titulares de día', 'Titulares de noche', ''].map(function (t) { return N('th', { texto: t }); }))]),
+      cuerpo
+    ])]));
+  }
+
+  // ==================================================================== SUPERVISORES
+  function formularioSupervisor(s) {
+    const f = N('form', { clase: 'formulario', novalidate: true });
+    const apellidos = N('input', { type: 'text', maxlength: '80', autocomplete: 'off', value: s ? s.apellidos : '' });
+    const nombres = N('input', { type: 'text', maxlength: '80', autocomplete: 'off', value: s ? s.nombres : '' });
+    const dni = N('input', { type: 'text', inputmode: 'numeric', maxlength: '8', autocomplete: 'off', value: s ? s.dni : '' });
+    const celular = N('input', { type: 'text', inputmode: 'numeric', maxlength: '11', autocomplete: 'off', value: s && s.celular ? s.celular : '' });
+    const turno = selector([['DIURNO', 'Día (07:00 a 19:00)'], ['NOCTURNO', 'Noche (19:00 a 07:00)']], s ? s.turno : 'DIURNO', 'Turno');
+    const zonas = Object.keys(ZONAS).map(function (z) { const c = casilla(ZONAS[z], s && s.zonas.indexOf(z) >= 0); c.valor = z; return c; });
+    const dias = DIAS.map(function (d, i) { const c = casilla(d, s && s.descansos.indexOf(i + 1) >= 0); c.valor = i + 1; return c; });
+    const error = parrafoError();
+    f.appendChild(N('h3', { texto: s ? 'Cambiar datos de ' + persona(s) : 'Nuevo supervisor' }));
+    f.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Apellidos', apellidos), campo('Nombres', nombres), campo('DNI (8 números)', dni, 'campo-corto'), campo('Celular (opcional)', celular, 'campo-corto'), campo('Turno', turno, 'campo-corto')]));
+    f.appendChild(N('fieldset', { clase: 'grupo' }, [N('legend', { texto: 'Zonas a cargo (una o varias)' })].concat(zonas.map(function (z) { return z.nodo; }))));
+    f.appendChild(N('fieldset', { clase: 'grupo' }, [N('legend', { texto: 'Días de descanso habituales' })].concat(dias.map(function (d) { return d.nodo; }))));
+    f.appendChild(error);
+    f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: s ? 'Guardar cambios' : 'Registrar supervisor' }), boton('Cancelar', cerrarFormulario)]));
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      const marcados = function (lista) { return lista.filter(function (x) { return x.control.checked; }).map(function (x) { return x.valor; }); };
+      enviar(s ? '/api/v1/personal/supervisores/' + s.id : '/api/v1/personal/supervisores', {
+        dni: dni.value, nombres: nombres.value, apellidos: apellidos.value, celular: celular.value, turno: turno.value,
+        zonas: marcados(zonas), descansos: marcados(dias), version: s ? s.version : null
+      }, 'No se pudo guardar el supervisor.', error);
+    });
+    return f;
+  }
+
+  function filaSupervisor(s) {
+    const acciones = N('div', { clase: 'acciones' });
+    if (s.activo) {
+      acciones.appendChild(boton('Editar', function () { abrir('supervisor', s.id); }));
+      acciones.appendChild(boton('Quitar de la lista…', function () { abrir('bajaSupervisor', s.id); }, 'boton-2 boton-peligro'));
+    }
+    const estado = s.activo ? null : N('div', { clase: 'nota', texto: 'De baja desde ' + (s.bajaHora || '—') + (s.bajaMotivo ? ': ' + s.bajaMotivo : '') });
+    return N('tr', { clase: s.activo ? '' : 'fila-baja' }, [
+      N('td', {}, [N('strong', { texto: persona(s) }), estado]),
+      N('td', { texto: s.dni }),
+      N('td', { texto: s.celular || '—' }),
+      N('td', {}, [N('span', { clase: 'chip ' + (s.turno === 'NOCTURNO' ? 'chip-baja' : 'chip-activo'), texto: TURNOS[s.turno] })]),
+      N('td', { texto: s.zonas.map(function (z) { return ZONAS[z] || z; }).join(', ') }),
+      N('td', { texto: s.descansos.length ? s.descansos.map(function (d) { return DIAS[d - 1]; }).join(', ') : 'Sin día fijo' }),
+      N('td', {}, [acciones])
+    ]);
+  }
+
+  function tablaSupervisores(lista) {
+    const cuerpo = N('tbody', {});
+    if (!lista.length) { cuerpo.appendChild(N('tr', {}, [N('td', { colspan: '7', texto: 'Todavía no hay supervisores en la lista. Pulsa «Nuevo supervisor…».' })])); }
+    for (const s of lista) { cuerpo.appendChild(filaSupervisor(s)); }
+    return N('div', { clase: 'rollo' }, [N('table', {}, [
+      N('thead', {}, [N('tr', {}, ['Apellidos y nombres', 'DNI', 'Celular', 'Turno', 'Zonas a cargo', 'Descansa', 'Acciones'].map(function (t) { return N('th', { texto: t }); }))]),
+      cuerpo
+    ])]);
+  }
+
+  function pintarSupervisores(c) {
+    const vigentes = datos.supervisores.filter(function (s) { return s.activo; });
+    const deBaja = datos.supervisores.filter(function (s) { return !s.activo; });
+    c.appendChild(linea('Lista de supervisores para la programación: quién supervisa, en qué turno, qué zonas tiene a cargo y qué días descansa. Todos los datos se pueden cambiar.'));
+    c.appendChild(linea('Importante: lo que cada supervisor puede ver al entrar a la consola todavía depende de su cuenta en «Usuarios» (una sola zona). Unir esta lista con las cuentas, para que el de noche vea las cuatro zonas, es una parte siguiente.', 'nota resaltada'));
+    c.appendChild(N('div', { clase: 'resumen' }, [
+      N('span', { clase: 'cuenta', texto: 'De día: ' + vigentes.filter(function (s) { return s.turno === 'DIURNO'; }).length }),
+      N('span', { clase: 'cuenta', texto: 'De noche: ' + vigentes.filter(function (s) { return s.turno === 'NOCTURNO'; }).length })
+    ]));
+    c.appendChild(N('div', { clase: 'fila' }, [boton('Nuevo supervisor…', function () { abrir('supervisor', null); }, 'boton')]));
+    const zonaForm = N('div', { id: 'prog-form' });
+    if (abierto && abierto.tipo === 'supervisor') {
+      const s = abierto.id === null ? null : vigentes.find(function (x) { return x.id === abierto.id; });
+      if (abierto.id === null || s) { zonaForm.appendChild(formularioSupervisor(s)); }
+    } else if (abierto && abierto.tipo === 'bajaSupervisor') {
+      const s = vigentes.find(function (x) { return x.id === abierto.id; });
+      if (s) { zonaForm.appendChild(formularioMotivo('Vas a quitar a ' + persona(s) + ' de la lista de supervisores. Su registro se conserva.', 'Quitar de la lista', '/api/v1/personal/supervisores/' + s.id + '/baja')); }
+    }
+    c.appendChild(zonaForm);
+    c.appendChild(tablaSupervisores(vigentes));
+    if (deBaja.length) {
+      c.appendChild(N('details', { clase: 'ayuda' }, [N('summary', { texto: 'Supervisores que ya no están en la lista (' + deBaja.length + ')' }), tablaSupervisores(deBaja)]));
+    }
+  }
+
+  // ==================================================================== FERIADOS
+  function fechaLarga(iso) {
+    const p = iso.split('-');
+    const d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12);
+    const texto = d.toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    return texto.charAt(0).toUpperCase() + texto.slice(1);
+  }
+
+  function filaFeriado(f) {
+    const nombre = N('input', { type: 'text', maxlength: '80', value: f.nombre, 'aria-label': 'Nombre del feriado del ' + f.fecha });
+    const guardar = boton('Guardar nombre', function () { enviar('/api/v1/personal/feriados/' + f.id, { nombre: nombre.value, version: f.version }, 'No se pudo guardar.'); });
+    guardar.disabled = true;
+    nombre.addEventListener('input', function () { guardar.disabled = nombre.value.trim() === f.nombre; });
+    const quitar = boton('Quitar', function () {
+      if (window.confirm('¿Quitar el feriado del ' + fechaLarga(f.fecha) + ' (' + f.nombre + ')? Ese día volverá a contar como un día normal.')) {
+        enviar('/api/v1/personal/feriados/' + f.id + '/quitar', { version: f.version }, 'No se pudo quitar.');
+      }
+    }, 'boton-2 boton-peligro');
+    return N('tr', {}, [N('td', { texto: fechaLarga(f.fecha) }), N('td', {}, [nombre]), N('td', {}, [N('div', { clase: 'acciones' }, [guardar, quitar])])]);
+  }
+
+  function pintarFeriados(c) {
+    c.appendChild(linea('Días feriados que usará la programación. Vienen cargados los feriados nacionales del Perú; puedes agregar los que falten (por ejemplo, un día no laborable que declare el Gobierno), cambiarles el nombre o quitarlos. Para cambiar la fecha de un feriado, quítalo y agrégalo con la fecha correcta.'));
+    const fecha = N('input', { type: 'date', min: '2020-01-01', max: '2100-12-31' });
+    const nombre = N('input', { type: 'text', maxlength: '80', autocomplete: 'off' });
+    const error = parrafoError();
+    const f = N('form', { clase: 'formulario', novalidate: true }, [campo('Fecha', fecha, 'campo-corto'), campo('Nombre del feriado', nombre), N('button', { type: 'submit', clase: 'boton', texto: 'Agregar feriado' }), error]);
+    f.addEventListener('submit', function (e) { e.preventDefault(); enviar('/api/v1/personal/feriados', { fecha: fecha.value, nombre: nombre.value }, 'No se pudo agregar el feriado.', error); });
+    c.appendChild(N('div', { id: 'prog-form' }, [f]));
+    const cuerpo = N('tbody', {});
+    if (!datos.feriados.length) { cuerpo.appendChild(N('tr', {}, [N('td', { colspan: '3', texto: 'No hay feriados cargados desde este año.' })])); }
+    for (const x of datos.feriados) { cuerpo.appendChild(filaFeriado(x)); }
+    c.appendChild(N('div', { clase: 'rollo' }, [N('table', {}, [
+      N('thead', {}, [N('tr', {}, ['Fecha', 'Nombre', 'Acciones'].map(function (t) { return N('th', { texto: t }); }))]),
+      cuerpo
+    ])]));
+  }
+
+  // ==================================================================== general
+  function pintarMenu() {
+    const m = porId('prog-menu');
+    CECOM.vaciar(m);
+    for (const s of SECCIONES) {
+      m.appendChild(N('button', { type: 'button', clase: 'boton-2', 'aria-pressed': s[0] === seccion ? 'true' : 'false', texto: s[1],
+        alClic: function () { seccion = s[0]; abierto = null; avisar(''); pintar(); } }));
+    }
+  }
+
+  function pintar() {
+    pintarMenu();
+    const c = porId('prog-cuerpo');
+    CECOM.vaciar(c);
+    if (!datos) { return; }
+    if (seccion === 'personal') { pintarPersonal(c); pintarTablaAgentes(); }
+    else if (seccion === 'sedes') { pintarSedes(c); }
+    else if (seccion === 'supervisores') { pintarSupervisores(c); }
+    else { pintarFeriados(c); }
+  }
+
+  async function mostrar(vista) {
+    if (vista !== 'programacion' || !ctx) { return; }
+    abierto = null;
+    avisar('');
+    await cargar();
+    pintar();
+  }
+
+  function iniciar(contexto) { ctx = contexto; }
+
+  return { iniciar: iniciar, mostrar: mostrar };
+})();

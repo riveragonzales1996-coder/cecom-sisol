@@ -3,7 +3,7 @@
   const N = CECOM.nodo;
   const ROLES = { ADMIN: 'Administrador', OPERADOR: 'Operador', SUPERVISOR: 'Supervisor', PANTALLA: 'Pantalla (televisor)' };
   const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
-  const VISTAS = ['inicio', 'relevos', 'mapa', 'solicitudes', 'bitacora', 'simulador', 'usuarios', 'clave'];
+  const VISTAS = ['inicio', 'relevos', 'mapa', 'programacion', 'solicitudes', 'bitacora', 'simulador', 'usuarios', 'clave'];
   let yo = null;
   let vistaActual = null;
   let conSimulador = false;
@@ -42,13 +42,14 @@
     if (vista === 'usuarios') { cargarUsuarios(); }
     OPERACION.mostrar(vista);
     MAPA.mostrar(vista);
+    PROGRAMACION.mostrar(vista).catch(function () { /* sin sesión: ya se redirigió */ });
   }
 
   function armarMenu() {
     const menu = porId('menu');
     CECOM.vaciar(menu);
     const p = function (x) { return yo.permisos.indexOf(x) >= 0; };
-    const opciones = [['inicio', 'Inicio', true], ['relevos', 'Sedes y relevos', p('SEDES_VER')], ['mapa', 'Mapa', p('MAPA_VER')], ['solicitudes', 'Solicitudes', p('SEDES_VER')],
+    const opciones = [['inicio', 'Inicio', true], ['relevos', 'Sedes y relevos', p('SEDES_VER')], ['mapa', 'Mapa', p('MAPA_VER')], ['programacion', 'Programación', p('PERSONAL_GESTIONAR')], ['solicitudes', 'Solicitudes', p('SEDES_VER')],
       ['bitacora', 'Bitácora', p('BITACORA_VER')], ['simulador', 'Simulador', conSimulador], ['usuarios', 'Usuarios', p('USUARIOS_GESTIONAR')], ['clave', 'Mi clave', true]];
     for (const o of opciones) {
       if (!o[2]) { continue; }
@@ -219,6 +220,7 @@
   });
   OPERACION.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   MAPA.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
+  PROGRAMACION.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   porId('form-clave').addEventListener('submit', guardarClave);
   porId('form-usuario').addEventListener('submit', crearUsuario);
   porId('nuevo-rol').addEventListener('change', function () { porId('nuevo-zona-campo').hidden = porId('nuevo-rol').value !== 'SUPERVISOR'; });
