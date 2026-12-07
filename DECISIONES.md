@@ -212,5 +212,6 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 - **2026-12-07, 18:05:** el usuario pidió el Excel con todo el detalle (D130), marcar a las personas repetidas (D129) y que el supervisor vea todas las sedes sin editar (D128); y pasarlo a GitHub al terminar. Versión 0.6.0-F1.6f.
 - **F1.6f instalada en la PC del usuario el 2026-12-07, 18:35** (informe §10). Seis filtros en verde (ejecución 47941864598): BD 416, Java 70 + 53. Pasada a `main` (con las partes 3 y 4a) por pedido expreso del usuario («luego de corregir lo que te pedí, pásalo a GitHub»).
 - **F1.6 (cuarta parte, segunda mitad), 2026-12-07:** importar agentes desde Excel (D131 a D133). Rama `f1.6-importar`. Sin migración (usa la tabla `importacion` que ya existía). Versión 0.6.0-F1.6g. Ver `docs/INFORME_PRUEBAS_F1.6.md` §11.
+- **F1.6g instalada y probada en la PC del usuario el 2026-12-07, 19:05** (informe §11). Seis filtros en verde (ejecución 47946857061): BD 416, Java 74 + 54. **Aún no está en `main`:** espera la aprobación expresa del usuario.
 - **Falta de la F1.6:** nada construible sin decidir: importar sedes (D133) y la programación desde Excel, si el usuario las quiere.
 - **Preguntas abiertas al usuario:** D118 y D120 (cobertura); la lista de abreviaturas de D122; D115 y D116 (tareo); D100 y D102 (programación).

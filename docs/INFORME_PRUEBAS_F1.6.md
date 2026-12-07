@@ -274,3 +274,32 @@ Sin hallazgos críticos ni altos. **Esta revisión no reemplaza una auditoría i
 Sin hallazgos críticos ni altos. **Esta revisión no reemplaza una auditoría independiente; el sistema sigue sin estar listo para datos reales.**
 
 **Prueba en la PC del usuario (18:35).** Instalada. El tareo de diciembre carga con sus 148 personas y ninguna sale repetida (en tus datos no hay repetidos, así que la marca no se pudo ver en la PC: la comprueba la prueba automática). El Excel de diciembre ahora trae siete hojas. No se pudo probar en la PC la vista del supervisor (Claude no escribe contraseñas): la cubre la prueba automática y conviene que la pruebes tú entrando con un supervisor.
+
+## 11. Cuarta parte (segunda mitad) · importar agentes desde Excel (2026-12-07) · versión 0.6.0-F1.6g · rama `f1.6-importar`
+
+**Qué se construyó** (D131 a D133). En **Programación → Personal**, el administrador tiene «Importar agentes desde Excel»: descarga una plantilla, la sube llena y ve una **vista previa** fila por fila (nada se guarda). Al pulsar «Cargar», el sistema vuelve a revisar el mismo archivo y registra solo las filas nuevas y sin observaciones. Un agente que ya existe no se modifica; lo repetido se marca y no se carga. Importar **sedes** queda sin construir hasta que el usuario confirme que lo necesita (D133).
+
+**Filtro 1.** Seis filtros en verde (ejecución 47946857061): base de datos 416 de 416; Java **74 unitarias** (4 nuevas, del lector de Excel) y **54 de integración** (1 nueva: la importación completa); SpotBugs 0. El lector se probó además, fuera de los filtros, con un archivo hecho por otra herramienta (openpyxl).
+
+**Filtro 2.**
+
+| # | Punto | Estado |
+|---|---|---|
+| 1 | Permisos en servidor | OK. Plantilla, vista previa y carga exigen «Administrar personal» e «Importar» (solo ADMIN), en la ruta y en el servicio. Probado: el operador recibe 403 en las tres. Cada alta pasa además por los candados de la base de siempre. |
+| 3 | Inyección / archivo ajeno | OK. El Excel subido se trata con desconfianza (D132): máximo 600 KB; tope de 12 MB al descomprimir (probado con una «bomba» de compresión); XML sin DTD ni entidades externas (probado con un intento de leer un archivo del servidor); máximo 500 filas y 30 columnas, 200 letras por celda; **se rechazan las fórmulas** (probado). Cada fila pasa por las mismas validaciones que el alta manual; SQL con parámetros; la vista previa se pinta con `textContent`. |
+| 5 | Bitácora | OK. Una entrada «Agentes importados desde Excel» (archivo y cuántos) y una «Agente registrado» por cada agente, con el DNI recortado como siempre. El registro de importaciones guarda el nombre y la huella del archivo y los conteos, **sin datos personales**. |
+| 8 | Datos personales | OK con pendientes. El archivo no se guarda en el servidor: se lee y se descarta. La vista previa muestra los DNI solo al administrador. **Pendiente:** cargar personal real exige antes el consentimiento, el despliegue con HTTPS y la revisión legal; la pantalla y el manual lo recuerdan. |
+| 10 | Casos límite | OK, con prueba: DNI repetido dentro del archivo (ninguna de esas filas entra), mismo nombre con otro DNI, DNI ya registrado, DNI de un agente de baja, sede inexistente, DNI corto, DNI escrito como número (se completa el cero y se avisa), archivo distinto al revisado (rechazado), datos que cambiaron entre la vista previa y la carga (rechazado), repetir la carga (no duplica), archivo que no es Excel. Todo o nada: si una fila fallara al guardar, no entra ninguna. |
+| 11 | Dependencias | OK. Ninguna nueva (lector propio). **Para la auditoría externa:** revisar el lector de Excel, que es código propio expuesto a archivos de fuera. |
+| 2, 4, 6, 7, 9, 12 | — | Sin cambios o no aplica. |
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 20 | El lector de Excel es código propio que abre archivos ajenos | Media (seguridad) | `LectorExcel` | Límites y pruebas de ataque incluidos; solo lo usa el administrador con sesión. Pedir revisión en la auditoría externa | Para la auditoría |
+| 21 | En la vista previa la zona del descansero sale en mayúsculas («CENTRO») | Baja | Vista previa | Solo estético | Aceptado |
+| 22 | Dos personas distintas con el mismo nombre no se cargan por Excel (se marcan «Repetido») | Baja | D129 | Se registran a mano en Personal | Aceptado |
+| 23 | No se importan sedes ni la programación | Media (funcional) | D133 | Confirmar con el usuario si las necesita | Pendiente |
+
+Sin hallazgos críticos ni altos. **Esta revisión no reemplaza una auditoría independiente; el sistema sigue sin estar listo para datos reales.**
+
+**Prueba en la PC del usuario (19:05).** Instalada. Por la pantalla, con un Excel ficticio de 5 filas: la vista previa mostró 2 «Se cargará», 2 «Repetido» (mismo DNI en dos filas) y 1 «Con error» (sede S99), y antes de cargar no había nada guardado. «Cargar 2 agentes nuevos» pidió confirmación y registró a los dos (uno titular de S03 de día con descanso el domingo, otro descansero del Centro). La bitácora tiene la importación y las dos altas. Al terminar, Claude dio de baja a los dos agentes ficticios. No se probó en la PC el botón «Descargar plantilla» (Claude no descarga archivos a tu disco sin permiso): lo cubre la prueba automática.
