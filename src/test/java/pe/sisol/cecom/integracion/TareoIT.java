@@ -154,7 +154,8 @@ class TareoIT extends ConBaseDeDatos {
             .query(Long.class)
             .single();
     String zonaS19 =
-        jdbc.sql("SELECT z.codigo FROM sede s JOIN zona z ON z.id = s.zona_id WHERE s.codigo = 'S19'")
+        jdbc.sql(
+                "SELECT z.codigo FROM sede s JOIN zona z ON z.id = s.zona_id WHERE s.codigo = 'S19'")
             .query(String.class)
             .single();
     String otraZona = "NORTE".equals(zonaS19) ? "SUR" : "NORTE";
@@ -250,7 +251,8 @@ class TareoIT extends ConBaseDeDatos {
       assertThat(ajenos).doesNotContain((int) a, (int) n);
 
       // Filtros y datos inválidos.
-      List<Integer> descanseros = leer(admin, "/api/v1/tareo?mes=2025-03&sede=DESC").json("$.filas[*].id");
+      List<Integer> descanseros =
+          leer(admin, "/api/v1/tareo?mes=2025-03&sede=DESC").json("$.filas[*].id");
       assertThat(descanseros).doesNotContain((int) a);
       assertThat(leer(admin, "/api/v1/tareo?mes=marzo").estado()).isEqualTo(400);
       assertThat(leer(admin, "/api/v1/tareo?mes=2019-01").estado()).isEqualTo(400);

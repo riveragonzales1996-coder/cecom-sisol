@@ -153,8 +153,7 @@ public class ServicioTareo {
     for (int d = 1; d <= mes.lengthOfMonth(); d++) {
       LocalDate f = mes.atDay(d);
       dias.add(
-          new DiaMes(
-              d, LETRAS[f.getDayOfWeek().getValue() - 1], feriados.get(f), f.isAfter(hoy)));
+          new DiaMes(d, LETRAS[f.getDayOfWeek().getValue() - 1], feriados.get(f), f.isAfter(hoy)));
     }
 
     List<Fila> filas = new ArrayList<>();
@@ -162,9 +161,7 @@ public class ServicioTareo {
       if (soloDescanseros && !"DESCANSERO".equals(p.tipo())) {
         continue;
       }
-      if (sedeElegida != null
-          && !sedeElegida.equals(p.sedeId())
-          && !enLaSede.containsKey(p.id())) {
+      if (sedeElegida != null && !sedeElegida.equals(p.sedeId()) && !enLaSede.containsKey(p.id())) {
         continue;
       }
       List<Celda> celdas = new ArrayList<>();
@@ -277,14 +274,7 @@ public class ServicioTareo {
         }
         celdas.add(
             new Celda(
-                estado,
-                turno,
-                sede,
-                hora(ingreso),
-                hora(salida),
-                estimada,
-                esFeriado,
-                horasExtra));
+                estado, turno, sede, hora(ingreso), hora(salida), estimada, esFeriado, horasExtra));
       }
       filas.add(
           new Fila(
