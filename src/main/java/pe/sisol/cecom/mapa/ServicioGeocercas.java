@@ -620,7 +620,8 @@ public class ServicioGeocercas {
         + s.nombre()
         + " dada de baja. Ya no aparece en el mapa ni en el tablero; su historia se conserva y se"
         + " puede reactivar."
-        + (quitados > 0
+        + (quitados == 1 ? " Se quitó de la programación su turno futuro." : "")
+        + (quitados > 1
             ? " Se quitaron de la programación sus " + quitados + " turnos futuros."
             : "");
   }

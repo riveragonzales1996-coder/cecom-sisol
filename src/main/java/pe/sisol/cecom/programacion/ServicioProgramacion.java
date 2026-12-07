@@ -329,7 +329,7 @@ public class ServicioProgramacion {
                   + agentes(pide)
                   + " en el turno de "
                   + turnoTexto(turno)
-                  + " y ya los tiene programados el "
+                  + (pide == 1 ? " y ya lo tiene programado el " : " y ya los tiene programados el ")
                   + DIA_MES_ANIO.format(f)
                   + ". Libera un puesto ese día o cambia el número en «Agentes por sede».");
         }

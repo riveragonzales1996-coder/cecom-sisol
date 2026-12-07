@@ -277,7 +277,10 @@ public class ServicioPersonal {
     bitacora.deUsuario(quien, a.sedeId(), "AGENTE_BAJA", det);
     return nombre
         + " quedó de baja. Sus registros se conservan y se le puede reactivar."
-        + (quitados > 0
+        + (quitados == 1
+            ? " Se quitó de la programación su turno futuro: ese puesto queda libre."
+            : "")
+        + (quitados > 1
             ? " Se quitaron de la programación sus "
                 + quitados
                 + " turnos futuros: esos puestos quedan libres."

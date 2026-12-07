@@ -466,7 +466,7 @@ class ProgramacionIT extends ConBaseDeDatos {
               "/api/v1/mapa/sedes/" + dos + "/baja",
               "{\"motivo\":\"La sede de prueba se cierra\"}");
       assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
-      assertThat(r.<String>json("$.mensaje")).contains("turnos futuros");
+      assertThat(r.<String>json("$.mensaje")).contains("de la programación su turno futuro");
       assertThat(turnoDe(a, martes)).isEqualTo("NADA");
       // «Sin programar» quita lo que tenga.
       r = enviar(admin, ruta, dia(a, lunes, "SIN_PROGRAMAR", null, null, null));

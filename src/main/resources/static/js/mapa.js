@@ -498,7 +498,7 @@ const MAPA = (function () {
       }
       if (volverA === 'ORIGINAL') { p.appendChild(formularioVolver(null)); }
       if (accion && accion.tipo === 'baja') {
-        p.appendChild(formularioMotivo('Dar de baja ' + s.codigo + ' · ' + s.nombre + '. Dejará de verse en el mapa y en el tablero; su historia se conserva y se puede reactivar.' + (s.turnosFuturos > 0 ? ' OJO: se quitarán de la programación sus ' + s.turnosFuturos + ' turnos futuros.' : ''), 'Dar de baja', '/api/v1/mapa/sedes/' + s.id + '/baja'));
+        p.appendChild(formularioMotivo('Dar de baja ' + s.codigo + ' · ' + s.nombre + '. Dejará de verse en el mapa y en el tablero; su historia se conserva y se puede reactivar.' + (s.turnosFuturos === 1 ? ' OJO: se quitará de la programación su turno futuro.' : (s.turnosFuturos > 1 ? ' OJO: se quitarán de la programación sus ' + s.turnosFuturos + ' turnos futuros.' : '')), 'Dar de baja', '/api/v1/mapa/sedes/' + s.id + '/baja'));
       }
     } else if (datos.puedoEditar && !s.puedoEditar) {
       p.appendChild(linea('Esta sede no es de tu zona: solo puedes verla.'));
