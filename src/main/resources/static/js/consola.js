@@ -50,7 +50,7 @@
     const menu = porId('menu');
     CECOM.vaciar(menu);
     const p = function (x) { return yo.permisos.indexOf(x) >= 0; };
-    const opciones = [['inicio', 'Inicio', true], ['relevos', 'Sedes y relevos', p('SEDES_VER')], ['mapa', 'Mapa', p('MAPA_VER')], ['programacion', 'Programación', p('PERSONAL_GESTIONAR')], ['tareo', 'Tareo', p('TAREO_VER')], ['solicitudes', 'Solicitudes', p('SEDES_VER')],
+    const opciones = [['inicio', 'Inicio', true], ['relevos', 'Sedes y relevos', p('SEDES_VER')], ['mapa', 'Mapa', p('MAPA_VER')], ['programacion', 'Programación', p('PERSONAL_GESTIONAR') || p('PROGRAMACION_VER')], ['tareo', 'Tareo', p('TAREO_VER')], ['solicitudes', 'Solicitudes', p('SEDES_VER')],
       ['bitacora', 'Bitácora', p('BITACORA_VER')], ['simulador', 'Simulador', conSimulador], ['usuarios', 'Usuarios', p('USUARIOS_GESTIONAR')], ['clave', 'Mi clave', true]];
     for (const o of opciones) {
       if (!o[2]) { continue; }

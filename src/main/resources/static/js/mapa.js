@@ -593,10 +593,17 @@ const MAPA = (function () {
     porId('map-todas').addEventListener('click', encuadrar);
   }
 
+  /* Importar sedes desde Excel (D138): solo lo ve quien puede (el servidor decide igual). */
+  function pintarImportar() {
+    const c = porId('map-importar');
+    CECOM.vaciar(c);
+    IMPORTAR.enMapa(c, avisar, async function () { await cargar(false); pintarImportar(); });
+  }
+
   function mostrar(vista) {
     if (vista !== 'mapa') { return; }
-    const yo = ctx.yo();
     porId('map-zona-campo').hidden = false; /* D134: todos ven todas las zonas y pueden filtrar */
+    pintarImportar();
     crearMapa();
     if (mapa) {
       // El mapa se creó con la pestaña oculta: hay que avisarle su tamaño real.

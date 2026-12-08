@@ -538,16 +538,22 @@ public class ServicioGeocercas {
     }
   }
 
-  @Transactional
-  public String crearSede(
-      UsuarioActual quien,
+  /** Los datos de una sede nueva, ya revisados y limpios. */
+  public record SedeLimpia(
+      String nombre,
+      short zonaId,
+      String direccion,
+      BigDecimal latitud,
+      BigDecimal longitud,
+      int radioM) {}
+
+  private SedeLimpia limpiarSede(
       String nombreSede,
       String zona,
       String direccion,
       Double latitud,
       Double longitud,
       Integer radioM) {
-    exigirGestion(quien);
     String n = nombre(nombreSede, 80, "de la sede").toUpperCase(java.util.Locale.ROOT);
     short zonaId =
         repo.zonaId(zona == null ? "" : zona)
@@ -561,12 +567,52 @@ public class ServicioGeocercas {
       throw ErrorDeNegocio.invalido(
           "El punto debe quedar en Lima Metropolitana. Pulsa en el mapa donde está la sede.");
     }
-    if (repo.nombreEnUso(n)) {
+    return new SedeLimpia(n, zonaId, dir, lat, lon, r);
+  }
+
+  /**
+   * Revisa los datos de una sede nueva SIN guardarla (importar desde Excel, D138). Devuelve null
+   * si están bien, o el motivo por el que no se aceptarían. No mira si el nombre ya existe.
+   */
+  @Transactional(readOnly = true)
+  public String revisarSede(
+      String nombreSede,
+      String zona,
+      String direccion,
+      Double latitud,
+      Double longitud,
+      Integer radioM) {
+    try {
+      limpiarSede(nombreSede, zona, direccion, latitud, longitud, radioM);
+      return null;
+    } catch (ErrorDeNegocio e) {
+      return e.getMessage();
+    }
+  }
+
+  @Transactional
+  public String crearSede(
+      UsuarioActual quien,
+      String nombreSede,
+      String zona,
+      String direccion,
+      Double latitud,
+      Double longitud,
+      Integer radioM) {
+    exigirGestion(quien);
+    SedeLimpia s = limpiarSede(nombreSede, zona, direccion, latitud, longitud, radioM);
+    if (repo.nombreEnUso(s.nombre())) {
       throw ErrorDeNegocio.conflicto("Ya existe una sede vigente con ese nombre.");
     }
+    String n = s.nombre();
+    String dir = s.direccion();
+    BigDecimal lat = s.latitud();
+    BigDecimal lon = s.longitud();
+    int r = s.radioM();
     String codigo = repo.siguienteCodigo();
     short id =
-        repo.crearSede(codigo, n, zonaId, dir.isEmpty() ? null : dir, lat, lon, r, quien.id());
+        repo.crearSede(
+            codigo, n, s.zonaId(), dir.isEmpty() ? null : dir, lat, lon, r, quien.id());
     Map<String, String> d = new java.util.LinkedHashMap<>();
     d.put("sede", codigo + " · " + n);
     d.put("zona", zona);

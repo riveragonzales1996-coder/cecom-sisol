@@ -194,17 +194,27 @@ class ProgramacionIT extends ConBaseDeDatos {
 
   @Test
   @DisplayName(
-      "Solo quien programa (el administrador) ve y cambia la semana: operador, supervisor y televisor no")
+      "Solo el administrador cambia la semana; el supervisor la mira sin cambiarla (D136);"
+          + " operador y televisor no la ven")
   void soloElAdministrador() throws Exception {
     Cookie admin = sesion("ADMIN", null);
     assertThat(leer(admin, "/api/v1/programacion/semana").estado()).isEqualTo(200);
     assertThat(leer(admin, "/api/v1/programacion/descanseros").estado()).isEqualTo(200);
     LocalDate f = LocalDate.now(LIMA).plusDays(20);
-    for (Cookie otro :
-        List.of(
-            sesion("OPERADOR", null), sesion("SUPERVISOR", "NORTE"), sesion("PANTALLA", null))) {
-      assertThat(leer(otro, "/api/v1/programacion/semana").estado()).isEqualTo(403);
-      assertThat(leer(otro, "/api/v1/programacion/descanseros").estado()).isEqualTo(403);
+    Cookie supervisor = sesion("SUPERVISOR", "NORTE");
+    for (Cookie otro : List.of(sesion("OPERADOR", null), supervisor, sesion("PANTALLA", null))) {
+      // Mirar: solo el supervisor (además del administrador). Cambiar: ninguno de los tres.
+      int mirar = otro == supervisor ? 200 : 403;
+      assertThat(leer(otro, "/api/v1/programacion/semana").estado()).isEqualTo(mirar);
+      assertThat(leer(otro, "/api/v1/programacion/descanseros").estado()).isEqualTo(mirar);
+      assertThat(leer(otro, "/api/v1/programacion/supervisores").estado()).isEqualTo(403);
+      assertThat(
+              enviar(
+                      otro,
+                      "/api/v1/programacion/supervisores/dia",
+                      "{\"supervisorId\":1,\"fecha\":\"" + f + "\",\"trabaja\":false}")
+                  .estado())
+          .isEqualTo(403);
       assertThat(
               enviar(otro, "/api/v1/programacion/dia", dia(1, f, "DESCANSO", null, null, null))
                   .estado())
@@ -346,6 +356,34 @@ class ProgramacionIT extends ConBaseDeDatos {
       String ruta = "/api/v1/programacion/dia";
       r = enviar(admin, ruta, dia(a, lunes, "DESCANSO_MEDICO", null, null, null));
       assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(turnoDe(a, lunes)).isEqualTo("LIBRE/DESCANSO_MEDICO");
+      // El supervisor mira la semana de todas las sedes (D136): no sabe si fue permiso o
+      // descanso médico, no recibe motivos y no puede cambiar ningún día.
+      Cookie mira = sesion("SUPERVISOR", "SUR");
+      Respuesta vista = leer(mira, "/api/v1/programacion/semana?desde=" + lunes);
+      assertThat(vista.estado()).as(vista.cuerpo()).isEqualTo(200);
+      List<String> tipoVisto = vista.json("$.filas[?(@.id == " + a + ")].dias[0].tipo");
+      assertThat(tipoVisto).containsExactly("PERMISO_O_MEDICO");
+      List<String> tipoReal =
+          leer(admin, "/api/v1/programacion/semana?desde=" + lunes)
+              .json("$.filas[?(@.id == " + a + ")].dias[0].tipo");
+      assertThat(tipoReal).containsExactly("DESCANSO_MEDICO");
+      List<Boolean> editables = vista.json("$.filas[*].dias[*].editable");
+      assertThat(editables).isNotEmpty().containsOnly(false);
+      List<String> motivos = vista.json("$.filas[*].dias[*].motivo");
+      assertThat(motivos).containsOnlyNulls();
+      List<String> zonasVistas = vista.json("$.sedes[*].zona");
+      assertThat(zonasVistas).contains("NORTE", "SUR", "ESTE", "CENTRO");
+      assertThat(vista.cuerpo()).doesNotContain("DESCANSO_MEDICO", "\"dni\"", "\"celular\"");
+      Respuesta diaVisto = leer(mira, "/api/v1/programacion/descanseros?fecha=" + lunes);
+      assertThat(diaVisto.estado()).as(diaVisto.cuerpo()).isEqualTo(200);
+      assertThat(diaVisto.cuerpo()).doesNotContain("Descanso médico\"");
+      List<Boolean> puestosEditables = diaVisto.json("$.puestos[*].editable");
+      assertThat(puestosEditables).doesNotContain(true);
+      List<Boolean> puestosQuitables = diaVisto.json("$.puestos[*].puedeQuitar");
+      assertThat(puestosQuitables).doesNotContain(true);
+      assertThat(enviar(mira, ruta, dia(a, lunes, "DESCANSO", null, null, null)).estado())
+          .isEqualTo(403);
       assertThat(turnoDe(a, lunes)).isEqualTo("LIBRE/DESCANSO_MEDICO");
       assertThat(enviar(admin, ruta, dia(a, lunes, "DESCANSO_MEDICO", null, null, null)).estado())
           .as("ya está así")

@@ -761,7 +761,8 @@ class RelevosIT extends ConBaseDeDatos {
 
   @Test
   @DisplayName(
-      "Bitácora: nota, anulación con motivo (el original se conserva) y zona del supervisor")
+      "Bitácora: nota, anulación con motivo (el original se conserva); el supervisor ve la de"
+          + " todas las sedes (D137) pero no los registros de administración")
   void bitacora() throws Exception {
     Cookie op = sesion("OPERADOR", null);
     Cookie admin = sesion("ADMIN", null);
@@ -780,8 +781,20 @@ class RelevosIT extends ConBaseDeDatos {
             .single();
     List<Integer> vistosNorte = leer(norte, "/api/v1/bitacora").json("$[*].id");
     assertThat(vistosNorte).contains((int) nota);
+    // El supervisor de otra zona también la ve (D137)...
     List<Integer> vistosSur = leer(sur, "/api/v1/bitacora").json("$[*].id");
-    assertThat(vistosSur).doesNotContain((int) nota);
+    assertThat(vistosSur).contains((int) nota);
+    // ...pero no los registros que no son de ninguna sede (usuarios, personal, importaciones).
+    r = enviar(op, "/api/v1/bitacora/notas", "{\"texto\":\"Nota general sin sede\"}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    long sinSede =
+        jdbc.sql("SELECT max(id) FROM bitacora WHERE accion = 'NOTA_MANUAL' AND sede_id IS NULL")
+            .query(Long.class)
+            .single();
+    List<Integer> otraVez = leer(sur, "/api/v1/bitacora").json("$[*].id");
+    assertThat(otraVez).contains((int) nota).doesNotContain((int) sinSede);
+    List<Integer> delOperador = leer(op, "/api/v1/bitacora").json("$[*].id");
+    assertThat(delOperador).contains((int) nota, (int) sinSede);
     // El supervisor no escribe ni anula.
     assertThat(
             enviar(norte, "/api/v1/bitacora/notas", "{\"texto\":\"Nota del supervisor\"}").estado())

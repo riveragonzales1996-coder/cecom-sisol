@@ -172,7 +172,7 @@ public class ServicioProgramacion {
 
   @Transactional(readOnly = true)
   public Semana semana(UsuarioActual quien, String desde) {
-    exigir(quien);
+    boolean edita = exigirVer(quien);
     Instant ahora = reloj.instant();
     LocalDate hoy = ahora.atZone(Turnos.LIMA).toLocalDate();
     LocalDate lunes = lunes(desde == null || desde.isBlank() ? hoy : fecha(desde));
@@ -221,17 +221,27 @@ public class ServicioProgramacion {
                   !reten && p.sedeId() != null && !p.sedeId().equals(t.sedeId()),
                   t.cubreA(),
                   cubierto == null ? null : cubierto.nombre(),
-                  t.motivo(),
+                  edita ? t.motivo() : null,
                   feriados.containsKey(f),
-                  !abierto(f, t.turno(), ahora)));
+                  edita && !abierto(f, t.turno(), ahora)));
         } else if (l != null) {
           celdas.add(
-              new Celda(l.tipo(), null, null, false, null, null, null, false, libreEditable));
+              new Celda(
+                  edita ? l.tipo() : sinDetalle(l.tipo()),
+                  null,
+                  null,
+                  false,
+                  null,
+                  null,
+                  null,
+                  false,
+                  edita && libreEditable));
         } else {
           if (!f.isBefore(hoy) && "TITULAR".equals(p.tipo()) && p.sedeId() != null) {
             sinProgramar++;
           }
-          celdas.add(new Celda(null, null, null, false, null, null, null, false, libreEditable));
+          celdas.add(
+              new Celda(null, null, null, false, null, null, null, false, edita && libreEditable));
         }
       }
       filas.add(
@@ -655,11 +665,43 @@ public class ServicioProgramacion {
 
   @Transactional(readOnly = true)
   public DiaDescanseros descanseros(UsuarioActual quien, String fechaTexto) {
-    exigir(quien);
+    boolean edita = exigirVer(quien);
     Instant ahora = reloj.instant();
     LocalDate hoy = ahora.atZone(Turnos.LIMA).toLocalDate();
     LocalDate f = fechaTexto == null || fechaTexto.isBlank() ? hoy : fecha(fechaTexto);
-    return armarDia(f, ahora);
+    DiaDescanseros dia = armarDia(f, ahora);
+    if (edita) {
+      return dia;
+    }
+    // Quien solo mira (D136): nada se puede cambiar y el motivo de la ausencia va sin detalle.
+    List<Puesto> puestos = new ArrayList<>();
+    for (Puesto p : dia.puestos()) {
+      String ausencia =
+          "Permiso".equals(p.ausencia()) || "Descanso médico".equals(p.ausencia())
+              ? "Permiso o descanso médico"
+              : p.ausencia();
+      puestos.add(
+          new Puesto(
+              p.sedeId(),
+              p.sede(),
+              p.zona(),
+              p.turno(),
+              p.titularId(),
+              p.titular(),
+              ausencia,
+              p.cubreId(),
+              p.cubre(),
+              false,
+              false));
+    }
+    return new DiaDescanseros(
+        dia.fecha(),
+        dia.feriado(),
+        puestos,
+        dia.disponibles(),
+        dia.libres(),
+        dia.cubiertos(),
+        dia.sinProgramar());
   }
 
   private DiaDescanseros armarDia(LocalDate f, Instant ahora) {
@@ -1004,8 +1046,24 @@ public class ServicioProgramacion {
 
   private static void exigir(UsuarioActual quien) {
     if (!quien.puede("ASIGNACIONES_EDITAR")) {
-      throw new ErrorDeNegocio(403, "Solo el administrador ve y cambia la programación.");
+      throw new ErrorDeNegocio(403, "Solo el administrador cambia la programación.");
     }
+  }
+
+  /** Para mirar la semana (D136). Devuelve si además la puede cambiar. */
+  private static boolean exigirVer(UsuarioActual quien) {
+    boolean edita = quien.puede("ASIGNACIONES_EDITAR");
+    if (!edita && !quien.puede("PROGRAMACION_VER")) {
+      throw new ErrorDeNegocio(403, "No tienes permiso para ver la programación.");
+    }
+    return edita;
+  }
+
+  /** A quien solo mira no se le distingue el permiso del descanso médico. */
+  private static String sinDetalle(String tipoLibre) {
+    return "PERMISO".equals(tipoLibre) || "DESCANSO_MEDICO".equals(tipoLibre)
+        ? "PERMISO_O_MEDICO"
+        : tipoLibre;
   }
 
   /** ¿Ya se abrió la ventana de relevo de ese turno (10 minutos antes de su inicio)? */

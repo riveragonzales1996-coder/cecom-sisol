@@ -477,4 +477,170 @@ class MapaIT extends ConBaseDeDatos {
                 .single())
         .isEqualTo(6L);
   }
+
+  static String subida(byte[] xlsx, String huella, Integer nuevos) {
+    return "{\"nombre\":\"sedes de prueba.xlsx\",\"contenido\":\""
+        + java.util.Base64.getEncoder().encodeToString(xlsx)
+        + "\""
+        + (huella == null ? "" : ",\"huella\":\"" + huella + "\"")
+        + (nuevos == null ? "" : ",\"nuevos\":" + nuevos)
+        + "}";
+  }
+
+  int importadas(boolean soloVigentes) {
+    return jdbc.sql(
+            "SELECT count(*) FROM sede WHERE nombre LIKE 'SEDE IMPORTADA%' AND (activa OR NOT :v)")
+        .param("v", soloVigentes)
+        .query(Integer.class)
+        .single();
+  }
+
+  @Test
+  @DisplayName(
+      "Importar sedes desde Excel (D138): plantilla, vista previa que no guarda, repetidas y"
+          + " errores marcados, y carga solo de lo nuevo")
+  void importarSedesDesdeExcel() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    Cookie supervisor = sesion("SUPERVISOR", "SUR");
+    Cookie operador = sesion("OPERADOR", null);
+    String base = "/api/v1/mapa/importar/sedes";
+    try {
+      // La plantilla la baja solo el administrador y el propio sistema la sabe leer.
+      for (Cookie otro : List.of(supervisor, operador)) {
+        assertThat(
+                mvc.perform(get(base + "/plantilla").cookie(otro))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus())
+            .isEqualTo(403);
+      }
+      MvcResult p = mvc.perform(get(base + "/plantilla").cookie(admin)).andReturn();
+      assertThat(p.getResponse().getStatus()).isEqualTo(200);
+      assertThat(
+              pe.sisol.cecom.excel.LectorExcel.primeraHoja(
+                      p.getResponse().getContentAsByteArray(), 10)
+                  .get(0))
+          .containsExactly("Nombre", "Zona", "Dirección", "Latitud", "Longitud", "Radio");
+
+      String existente =
+          jdbc.sql("SELECT nombre FROM sede WHERE codigo = 'S30'").query(String.class).single();
+      List<List<Object>> filas = new java.util.ArrayList<>();
+      filas.add(List.of("Nombre", "Zona", "Dirección", "Latitud", "Longitud", "Radio"));
+      filas.add(List.of("Sede importada uno", "Sur", "Av. De Prueba 123", -12.21, -76.94, 90));
+      // Coma decimal, zona en minúsculas y sin radio: vale, con el radio por defecto.
+      filas.add(List.of("Sede importada dos", "norte", "", "-11,95", "-77,06"));
+      filas.add(List.of("Sede importada tres", "Oeste", "", "-12.05", "-77.03", "80"));
+      filas.add(List.of("Sede importada cuatro", "Este", "", "", "-76.95", "80"));
+      // Latitud y longitud cambiadas: el punto cae fuera de Lima.
+      filas.add(List.of("Sede importada cinco", "Centro", "", "-77.03", "-12.05", "80"));
+      filas.add(List.of(existente.toLowerCase(Locale.ROOT), "Sur", "", "-12.20", "-76.95", "80"));
+      filas.add(List.of("Sede importada siete", "Este", "", "-12.03", "-76.93", "80"));
+      filas.add(List.of("SEDE IMPORTADA SIETE", "Este", "", "-12.04", "-76.92", "80"));
+      filas.add(List.of("Sede importada nueve", "Centro", "", "-12.05", "-77.03", "20"));
+      filas.add(List.of("<b>Sede importada diez</b>", "Centro", "", "=1+1", "-77.03", "80"));
+      byte[] xlsx =
+          new pe.sisol.cecom.excel.LibroExcel().hoja("Sedes", filas, List.of(), 1, 0).bytes();
+
+      // Vista previa: solo el administrador; no guarda nada.
+      for (Cookie otro : List.of(supervisor, operador)) {
+        assertThat(enviar(otro, base + "/revisar", subida(xlsx, null, null)).estado())
+            .isEqualTo(403);
+      }
+      Respuesta v = enviar(admin, base + "/revisar", subida(xlsx, null, null));
+      assertThat(v.estado()).as(v.cuerpo()).isEqualTo(200);
+      List<String> estados = v.json("$.filas[*].estado");
+      assertThat(estados)
+          .as(v.cuerpo())
+          .containsExactly(
+              "NUEVO",
+              "NUEVO",
+              "ERROR",
+              "ERROR",
+              "ERROR",
+              "YA_EXISTE",
+              "REPETIDO",
+              "REPETIDO",
+              "ERROR",
+              "ERROR");
+      assertThat(v.<Integer>json("$.total")).isEqualTo(10);
+      assertThat(v.<Integer>json("$.nuevos")).isEqualTo(2);
+      assertThat(v.<Integer>json("$.repetidos")).isEqualTo(2);
+      assertThat(v.<Integer>json("$.existentes")).isEqualTo(1);
+      assertThat(v.<Integer>json("$.errores")).isEqualTo(5);
+      assertThat(v.<String>json("$.filas[0].sede")).isEqualTo("SEDE IMPORTADA UNO");
+      assertThat(v.<String>json("$.filas[1].punto")).isEqualTo("-11.950000, -77.060000 · 80 m");
+      assertThat(v.<Integer>json("$.filas[0].fila")).isEqualTo(2);
+      List<String> avisoFueraDeLima = v.json("$.filas[4].avisos[*]");
+      assertThat(String.join(" ", avisoFueraDeLima)).contains("Lima", "latitud");
+      assertThat(importadas(false)).as("la vista previa no guarda").isZero();
+      String huella = v.json("$.huella");
+
+      // Cargar: tiene que ser el mismo archivo y la misma cuenta que se revisó.
+      for (Cookie otro : List.of(supervisor, operador)) {
+        assertThat(enviar(otro, base + "/cargar", subida(xlsx, huella, 2)).estado())
+            .isEqualTo(403);
+      }
+      assertThat(enviar(admin, base + "/cargar", subida(xlsx, "0".repeat(64), 2)).estado())
+          .isEqualTo(409);
+      assertThat(enviar(admin, base + "/cargar", subida(xlsx, huella, 4)).estado()).isEqualTo(409);
+      assertThat(importadas(false)).isZero();
+      Respuesta c = enviar(admin, base + "/cargar", subida(xlsx, huella, 2));
+      assertThat(c.estado()).as(c.cuerpo()).isEqualTo(200);
+      assertThat(c.cuerpo()).contains("2 sedes nuevas", "8 filas no se cargaron");
+      assertThat(importadas(true)).isEqualTo(2);
+      assertThat(
+              jdbc.sql(
+                      "SELECT z.codigo || '/' || s.radio_m || '/' || s.latitud || '/' || s.longitud"
+                          + " FROM sede s JOIN zona z ON z.id = s.zona_id"
+                          + " WHERE s.nombre = 'SEDE IMPORTADA DOS'")
+                  .query(String.class)
+                  .single())
+          .isEqualTo("NORTE/80/-11.950000/-77.060000");
+      assertThat(
+              jdbc.sql(
+                      "SELECT tipo || '/' || filas_total || '/' || filas_ok || '/' || estado"
+                          + " FROM importacion WHERE archivo_sha256 = :h")
+                  .param("h", huella)
+                  .query(String.class)
+                  .single())
+          .isEqualTo("SEDES/10/2/CONFIRMADA");
+      assertThat(
+              jdbc.sql(
+                      "SELECT count(*) FROM bitacora b JOIN sede s ON s.id = b.sede_id"
+                          + " WHERE b.accion = 'SEDE_CREADA' AND s.nombre LIKE 'SEDE IMPORTADA%'")
+                  .query(Integer.class)
+                  .single())
+          .isEqualTo(2);
+      assertThat(
+              jdbc.sql("SELECT count(*) FROM bitacora WHERE accion = 'SEDES_IMPORTADAS'")
+                  .query(Integer.class)
+                  .single())
+          .isEqualTo(1);
+      // Las sedes nuevas aparecen en el mapa.
+      List<String> enMapa = leer(admin, "/api/v1/mapa/sedes").json("$.sedes[*].nombre");
+      assertThat(enMapa).contains("SEDE IMPORTADA UNO", "SEDE IMPORTADA DOS");
+      // Repetir la carga no duplica: ya no hay nada nuevo.
+      assertThat(enviar(admin, base + "/cargar", subida(xlsx, huella, 2)).estado()).isEqualTo(409);
+      assertThat(importadas(false)).isEqualTo(2);
+      // Un archivo que no es Excel se rechaza con un mensaje claro.
+      Respuesta falso =
+          enviar(
+              admin,
+              base + "/revisar",
+              subida("hola".getBytes(StandardCharsets.UTF_8), null, null));
+      assertThat(falso.estado()).isEqualTo(400);
+      assertThat(falso.cuerpo()).contains("no es un Excel");
+    } finally {
+      // Las sedes de la prueba quedan de baja para no afectar a las demás pruebas.
+      for (Short id :
+          jdbc.sql("SELECT id FROM sede WHERE nombre LIKE 'SEDE IMPORTADA%' AND activa")
+              .query(Short.class)
+              .list()) {
+        enviar(
+            admin,
+            "/api/v1/mapa/sedes/" + id + "/baja",
+            "{\"motivo\":\"Fin de la prueba automática de importación\"}");
+      }
+    }
+  }
 }

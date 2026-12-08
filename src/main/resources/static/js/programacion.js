@@ -380,17 +380,22 @@ const PROGRAMACION = (function () {
     const m = porId('prog-menu');
     CECOM.vaciar(m);
     for (const s of SECCIONES) {
-      if (deSemana(s[0]) && !puedeProgramar()) { continue; }
+      if (deSemana(s[0]) ? !puedeVerSemana() : !puedeGestionar()) { continue; }
       m.appendChild(N('button', { type: 'button', clase: 'boton-2', 'aria-pressed': s[0] === seccion ? 'true' : 'false', texto: s[1],
         alClic: function () { seccion = s[0]; abierto = null; SEMANA.reiniciar(); avisar(''); pintar(); } }));
     }
   }
 
   function deSemana(s) { return s === 'semana' || s === 'descanseros'; }
-  function puedeProgramar() { const yo = ctx.yo(); return !!yo && yo.permisos.indexOf('ASIGNACIONES_EDITAR') >= 0; }
+  function tiene(p) { const yo = ctx.yo(); return !!yo && yo.permisos.indexOf(p) >= 0; }
+  function puedeProgramar() { return tiene('ASIGNACIONES_EDITAR'); }
+  /* Mirar la Semana y los Descanseros también lo puede el supervisor (D136); el resto, solo quien gestiona el personal. */
+  function puedeVerSemana() { return puedeProgramar() || tiene('PROGRAMACION_VER'); }
+  function puedeGestionar() { return tiene('PERSONAL_GESTIONAR'); }
 
   async function pintar() {
-    if (deSemana(seccion) && !puedeProgramar()) { seccion = 'personal'; }
+    if (deSemana(seccion) && !puedeVerSemana()) { seccion = 'personal'; }
+    if (!deSemana(seccion) && !puedeGestionar()) { seccion = 'semana'; }
     pintarMenu();
     const mia = ++pintura;
     const c = porId('prog-cuerpo');
@@ -428,7 +433,7 @@ const PROGRAMACION = (function () {
     abierto = null;
     SEMANA.reiniciar();
     avisar('');
-    await cargar();
+    if (puedeGestionar()) { await cargar(); }
     await pintar();
   }
 

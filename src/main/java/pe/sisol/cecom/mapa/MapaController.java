@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import pe.sisol.cecom.acceso.UsuarioActual;
+import pe.sisol.cecom.excel.LibroExcel;
 
 /**
  * Mapa de sedes y geocercas (F1.4). Ver exige MAPA_VER; cambiar exige GEOCERCA_EDITAR y el servicio
@@ -41,11 +42,44 @@ public class MapaController {
   public record Motivo(String motivo) {}
 
   private final ServicioGeocercas geocercas;
+  private final ServicioImportacionSedes importacion;
   private final Teselas teselas;
 
-  public MapaController(ServicioGeocercas geocercas, Teselas teselas) {
+  public MapaController(
+      ServicioGeocercas geocercas, ServicioImportacionSedes importacion, Teselas teselas) {
     this.geocercas = geocercas;
+    this.importacion = importacion;
     this.teselas = teselas;
+  }
+
+  // ------------------------------------------------------------------ importar sedes (D138)
+
+  @GetMapping("/api/v1/mapa/importar/sedes/plantilla")
+  @PreAuthorize("hasAuthority('SEDES_GESTIONAR') and hasAuthority('IMPORTAR')")
+  public ResponseEntity<byte[]> plantillaDeSedes(@AuthenticationPrincipal UsuarioActual quien) {
+    ServicioImportacionSedes.Plantilla p = importacion.plantilla(quien);
+    return ResponseEntity.ok()
+        .header("Content-Type", LibroExcel.TIPO_MIME)
+        .header("Content-Disposition", "attachment; filename=\"" + p.nombre() + "\"")
+        .header("Cache-Control", "no-store")
+        .header("X-Content-Type-Options", "nosniff")
+        .body(p.contenido());
+  }
+
+  @PostMapping("/api/v1/mapa/importar/sedes/revisar")
+  @PreAuthorize("hasAuthority('SEDES_GESTIONAR') and hasAuthority('IMPORTAR')")
+  public ServicioImportacionSedes.Vista revisarSedes(
+      @AuthenticationPrincipal UsuarioActual quien,
+      @RequestBody ServicioImportacionSedes.Subida s) {
+    return importacion.revisar(quien, s);
+  }
+
+  @PostMapping("/api/v1/mapa/importar/sedes/cargar")
+  @PreAuthorize("hasAuthority('SEDES_GESTIONAR') and hasAuthority('IMPORTAR')")
+  public Map<String, String> cargarSedes(
+      @AuthenticationPrincipal UsuarioActual quien,
+      @RequestBody ServicioImportacionSedes.Subida s) {
+    return Map.of("mensaje", importacion.cargar(quien, s));
   }
 
   @GetMapping("/api/v1/mapa/sedes")

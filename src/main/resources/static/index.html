@@ -83,6 +83,7 @@
         <li>Nada se borra: cada cambio queda en el historial y en la bitácora, y puedes volver a cualquier versión anterior o al punto original.</li>
         <li>Solo el administrador edita las geocercas. El supervisor ve todas las sedes y a los agentes en el mapa, pero no edita nada.</li>
         <li>Si la sede tiene otra puerta o acceso, pulsa «Agregar pin…» y marca el lugar en el mapa (a 500 m o menos del punto principal). El agente cuenta como «en su puesto» dentro de cualquiera de los pines. Un pin que ya no sirve se elimina con un motivo.</li>
+        <li>Solo el administrador: debajo del mapa, «Importar sedes desde Excel» crea varias sedes de una vez (plantilla, vista previa y carga); cada fila lleva su punto (latitud y longitud).</li>
         <li>Solo el administrador: «Nueva sede…» crea una sede marcando su punto en el mapa, y «Dar de baja esta sede…» la retira del mapa y del tablero. Una sede no se borra: conserva su historia y se puede reactivar. Al darla de baja, sus turnos futuros salen de la programación; no se da de baja mientras tenga un turno en curso.</li>
       </ol>
     </details>
@@ -107,6 +108,7 @@
       <div id="mapa" class="mapa" aria-label="Mapa de sedes y geocercas"></div>
       <div id="map-panel" class="mapa-panel" aria-live="polite"></div>
     </div>
+    <div id="map-importar"></div>
     <p class="nota leyenda"><span class="punto zona-norte"></span> Norte <span class="punto zona-sur"></span> Sur <span class="punto zona-este"></span> Este <span class="punto zona-centro"></span> Centro · Mapa: © colaboradores de OpenStreetMap</p>
   </section>
 
@@ -116,6 +118,7 @@
       <summary>¿Cómo se usa esta pantalla?</summary>
       <ol>
         <li>Solo el administrador ve y cambia estos datos. Aquí están el DNI y el celular de las personas: no los compartas.</li>
+        <li>El supervisor ve solo «Semana» y «Descanseros», de todas las sedes y sin poder cambiar nada. No ve DNI ni celulares, y el permiso y el descanso médico le aparecen juntos como «P/M».</li>
         <li><strong>Semana:</strong> qué hace cada persona cada día. «Programar la semana automáticamente…» llena los días sin programar con la sede, el turno y los descansos habituales de cada uno; después pulsas un día para cambiarlo (descanso, permiso, descanso médico, vacaciones, feriado, otra sede o retén). De aquí sale el tablero de «Sedes y relevos».</li>
         <li><strong>Descanseros:</strong> los puestos que quedan libres cada día y qué descansero los cubre.</li>
         <li>Una sede nunca puede tener más agentes programados que los que pide en «Agentes por sede». Los días pasados y los turnos que ya empezaron no se cambian aquí.</li>
@@ -207,6 +210,7 @@
       <summary>¿Cómo se usa esta pantalla?</summary>
       <ol>
         <li>La bitácora guarda todo lo que pasa en el sistema. Nada se borra ni se edita.</li>
+        <li>El supervisor ve los registros de las sedes de todas las zonas, pero no los de administración (usuarios, personal, importaciones).</li>
         <li>Elige un día para verlo. Los registros más recientes aparecen primero.</li>
         <li>Si un registro estuvo mal, se anula con un motivo: queda un registro nuevo que apunta al original, y el original se conserva.</li>
         <li>«Verificar integridad» comprueba que nadie haya alterado ni borrado registros.</li>

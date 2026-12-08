@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [0.6.0-F1.6i] · 2026-12-08 (cierre de la F1.6)
+### Añadido
+- **Importar sedes desde Excel** (pestaña Mapa, solo el administrador): plantilla, vista previa que no guarda nada y creación de las sedes nuevas. Cada fila lleva su punto (latitud y longitud).
+- **El supervisor ve la programación**: «Semana» y «Descanseros» de todas las sedes, solo para mirar, sin DNI ni celulares y sin distinguir permiso de descanso médico.
+### Cambiado
+- **Bitácora del supervisor:** ve los registros de las sedes de todas las zonas (antes, solo su zona). No ve los registros de administración.
+### Base de datos
+- V18: permiso nuevo `PROGRAMACION_VER` (administrador y supervisor).
+
 ## [0.6.0-F1.6h] · 2026-12-08 (el supervisor mira todo y no edita)
 ### Cambiado
 - **El supervisor ve todas las sedes** en el Mapa (con los agentes), en Sedes y relevos y en Solicitudes, además del Tareo. Tiene el filtro por zona para ordenarse.

@@ -1,6 +1,5 @@
 package pe.sisol.cecom.registro;
 
-import java.sql.Types;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -69,7 +68,9 @@ public class BitacoraController {
     } catch (DateTimeParseException e) {
       throw ErrorDeNegocio.invalido("La fecha debe tener el formato AAAA-MM-DD.");
     }
-    Short zona = quien.zonaLimitada();
+    // El supervisor ve la bitácora de las sedes de TODAS las zonas (D137), pero no los registros
+    // de administración (los que no son de ninguna sede: usuarios, personal, importaciones).
+    boolean soloSedes = quien.zonaLimitada() != null;
     return jdbc.sql(
             """
             SELECT b.id, to_char(b.hora_servidor AT TIME ZONE 'America/Lima', 'HH24:MI:SS') AS hora,
@@ -79,14 +80,14 @@ public class BitacoraController {
               FROM bitacora b LEFT JOIN sede s ON s.id = b.sede_id
              WHERE b.hora_servidor >= (CAST(:d AS date)::timestamp AT TIME ZONE 'America/Lima')
                AND b.hora_servidor < ((CAST(:d AS date) + 1)::timestamp AT TIME ZONE 'America/Lima')
-               AND (CAST(:z AS smallint) IS NULL OR s.zona_id = CAST(:z AS smallint)
+               AND (NOT :soloSedes OR b.sede_id IS NOT NULL
                     OR (b.anula_a IS NOT NULL AND EXISTS (
-                          SELECT 1 FROM bitacora o JOIN sede so ON so.id = o.sede_id
-                           WHERE o.id = b.anula_a AND so.zona_id = CAST(:z AS smallint))))
+                          SELECT 1 FROM bitacora o WHERE o.id = b.anula_a
+                             AND o.sede_id IS NOT NULL)))
              ORDER BY b.id DESC LIMIT 500
             """)
         .param("d", dia)
-        .param("z", zona, Types.SMALLINT)
+        .param("soloSedes", soloSedes)
         .query(
             (rs, n) -> {
               long anula = rs.getLong("anula_a");

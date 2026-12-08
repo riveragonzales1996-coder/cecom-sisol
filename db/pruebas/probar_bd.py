@@ -82,7 +82,9 @@ PRUEBAS = [
   ("catalogo: dotación 70 diurno / 70 nocturno", "cecom_app",
    "SELECT sum(dot_diurno_con_arma+dot_diurno_sin_arma)||'/'||sum(dot_nocturno_con_arma+dot_nocturno_sin_arma) FROM sede", ("valor", "70/70")),
   # --- Matriz de permisos ---
-  ("matriz: ADMIN tiene los 35 permisos", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=1", ("valor", "35")),
+  ("matriz: ADMIN tiene los 36 permisos", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=1", ("valor", "36")),
+  ("matriz: ver la programación sin cambiarla, solo ADMIN y SUPERVISOR (D136)", "cecom_app",
+   "SELECT string_agg(r.codigo, ',' ORDER BY r.id) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id JOIN rol r ON r.id=rp.rol_id WHERE p.codigo='PROGRAMACION_VER'", ("valor", "ADMIN,SUPERVISOR")),
   ("matriz: PANTALLA solo TV_VER", "cecom_app",
    "SELECT string_agg(p.codigo, ',') FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=4", ("valor", "TV_VER")),
   ("matriz: PANTALLA sin DATOS_PERSONALES_VER ni EXPORTAR", "cecom_app",

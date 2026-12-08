@@ -173,6 +173,14 @@ Un cambio de geocerca vale desde ese momento: los relevos ya validados no cambia
 - **Dar de baja esta sede…**: pide un motivo. La sede deja de verse en el mapa y en el tablero, pero **no se borra**: conserva su historia. Sus turnos futuros salen de la programación (el sistema te dice cuántos antes de confirmar). No se puede mientras tenga un turno en curso o por empezar.
 - Las sedes dadas de baja aparecen en el panel (cuando no hay ninguna sede elegida) con el botón **Reactivar…**.
 
+**Importar sedes desde Excel (solo el administrador).** Debajo del mapa, abre «Importar sedes desde Excel»:
+
+1. **Descargar plantilla.** Una fila por sede: Nombre, Zona (Norte, Sur, Este o Centro), Dirección (opcional), Latitud, Longitud y Radio (opcional; si lo dejas vacío, 80 m). La latitud y la longitud son el punto de la sede: en Lima la latitud empieza con -11 o -12 y la longitud con -76 o -77.
+2. **Revisar archivo.** Verás una vista previa fila por fila. **Nada se guarda todavía.** «Se cargará» son las sedes nuevas; «Ya registrado» son las que ya existen con ese nombre (no se tocan); «Repetido» es un nombre que está dos veces en el archivo; «Con error» dice qué falta (zona desconocida, punto fuera de Lima, radio fuera de 40 a 300 m…).
+3. **Crear N sedes nuevas.** Solo se crean las marcadas «Se cargará». Cada una recibe el código que sigue (S33, S34…) y queda en la bitácora.
+
+Después revisa cada punto en el mapa (puedes afinarlo con «Mover el punto») y define en Programación → Agentes por sede cuántos agentes pide cada sede nueva. El máximo es de 100 filas por archivo.
+
 Los cuadritos del mapa los trae el servidor desde OpenStreetMap; si un día no hay internet, las sedes y sus círculos se ven igual sobre fondo gris. La vista satelital (Esri) se agregará cuando exista la cuenta de ArcGIS de SISOL.
 
 ## 7.2 Programación: personal, agentes por sede, supervisores y feriados (solo el administrador)
@@ -197,7 +205,9 @@ Todo cambio queda en la bitácora con quién lo hizo. En la bitácora el DNI apa
 
 ### Qué ve y qué hace el supervisor
 
-El supervisor **mira todo y no edita**: ve todas las sedes (las cuatro zonas) en el Mapa con los agentes, en Sedes y relevos (el personal programado del turno), en Solicitudes y en el Tareo, y puede filtrar por zona. No cambia geocercas, programación, personal ni tareo, y no descarga el Excel. Lo único que hace es **autorizar o rechazar** dobles turnos, cambios de sede y coberturas de **su zona** (y pedir un cambio de sede en su zona).
+El supervisor **mira todo y no edita**: ve todas las sedes (las cuatro zonas) en el Mapa con los agentes, en Sedes y relevos (el personal programado del turno), en la Programación (Semana y Descanseros), en Solicitudes, en la Bitácora y en el Tareo, y puede filtrar por zona. No cambia geocercas, programación, personal ni tareo, y no descarga el Excel. Lo único que hace es **autorizar o rechazar** dobles turnos, cambios de sede y coberturas de **su zona** (y pedir un cambio de sede en su zona).
+
+En **Programación** el supervisor ve solo dos partes, **Semana** y **Descanseros**, sin botones para cambiar nada. No ve el DNI ni el celular de nadie, y un permiso y un descanso médico le aparecen juntos como «P/M» (no se le dice cuál fue, ni el motivo).
 
 ### 7.2.0 Importar agentes desde Excel (solo el administrador)
 
@@ -299,7 +309,7 @@ El archivo tiene **datos personales** (el DNI de todos): guárdalo en un lugar s
 
 **Urgencia:** si una solicitud lleva **10 minutos** sin respuesta, un supervisor de **otra zona** la ve en «Urgentes de otras zonas» y puede autorizarla escribiendo por qué. Solo ve esa solicitud, no el resto de la otra zona. La urgencia no sirve para rechazar.
 
-**Bitácora:** todo lo que pasa, por día, lo más reciente primero. El operador escribe notas; el supervisor ve solo las sedes de su zona. Un registro equivocado no se borra: el **administrador** lo anula con un motivo y queda un registro nuevo que apunta al original. **Verificar integridad** comprueba que nadie alteró ni borró registros.
+**Bitácora:** todo lo que pasa, por día, lo más reciente primero. El operador escribe notas; el supervisor ve los registros de las sedes de todas las zonas, pero no los de administración (usuarios, personal, importaciones). Un registro equivocado no se borra: el **administrador** lo anula con un motivo y queda un registro nuevo que apunta al original. **Verificar integridad** comprueba que nadie alteró ni borró registros.
 
 **Simulador (solo PC de pruebas):** mientras no existe la app del celular, crea un turno con agentes ficticios y envía ubicaciones ficticias («dentro», «cerca pero fuera», «lejos», «mala precisión»). No existe en el sistema real.
 
