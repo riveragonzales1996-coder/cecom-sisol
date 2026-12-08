@@ -10,9 +10,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import pe.sisol.cecom.asistencia.ServicioAsistencia;
 
 /**
- * Revisor automático: cada medio minuto busca los reportes que no llegaron a tiempo y a los
- * agentes que no confirmaron su asistencia, y guarda sus alarmas. En las pruebas automáticas está apagado (las pruebas llaman al servicio con una hora
- * fija).
+ * Revisor automático: cada medio minuto busca los reportes que no llegaron a tiempo y a los agentes
+ * que no confirmaron su asistencia, y guarda sus alarmas. En las pruebas automáticas está apagado
+ * (las pruebas llaman al servicio con una hora fija).
  */
 @Configuration
 @EnableScheduling
@@ -29,8 +29,7 @@ public class RevisorDeReportes {
   private final ServicioAsistencia asistencia;
   private final Clock reloj;
 
-  public RevisorDeReportes(
-      ServicioReportes reportes, ServicioAsistencia asistencia, Clock reloj) {
+  public RevisorDeReportes(ServicioReportes reportes, ServicioAsistencia asistencia, Clock reloj) {
     this.reportes = reportes;
     this.asistencia = asistencia;
     this.reloj = reloj;

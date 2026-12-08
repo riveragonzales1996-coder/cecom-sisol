@@ -253,7 +253,10 @@ public class AsistenciaRepositorio {
         .single();
   }
 
-  /** Las alertas de un turno que ya empezó dejan de estar activas: de ahí en adelante manda el relevo. */
+  /**
+   * Las alertas de un turno que ya empezó dejan de estar activas: de ahí en adelante manda el
+   * relevo.
+   */
   public int cerrarDeOtrosTurnos(LocalDate fecha, String turno, Instant ahora) {
     return jdbc.sql(
             "UPDATE alerta SET fin = :h WHERE tipo IN "

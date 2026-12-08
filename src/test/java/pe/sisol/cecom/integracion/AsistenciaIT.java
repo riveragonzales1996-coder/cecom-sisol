@@ -34,12 +34,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
 import pe.sisol.cecom.acceso.UsuarioActual;
-import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.asistencia.ServicioAsistencia;
+import pe.sisol.cecom.dominio.Turnos;
 
 /**
- * Fase F1.7 (segunda parte): confirmación de asistencia y sus alertas, con el sistema completo y
- * un PostgreSQL REAL. La hora se fija en cada llamada: el turno que se confirma es el de noche del
+ * Fase F1.7 (segunda parte): confirmación de asistencia y sus alertas, con el sistema completo y un
+ * PostgreSQL REAL. La hora se fija en cada llamada: el turno que se confirma es el de noche del
  * 07/04/2031 (empieza a las 19:00), que ninguna otra prueba usa.
  */
 @SpringBootTest
@@ -241,10 +241,18 @@ class AsistenciaIT extends ConBaseDeDatos {
         .param("a", ajeno)
         .param("f", DIA)
         .update();
-    String norte = jdbc.sql("SELECT z.codigo FROM sede s JOIN zona z ON z.id = s.zona_id"
-            + " WHERE s.codigo = 'S26'").query(String.class).single();
-    String sur = jdbc.sql("SELECT z.codigo FROM sede s JOIN zona z ON z.id = s.zona_id"
-            + " WHERE s.codigo = 'S31'").query(String.class).single();
+    String norte =
+        jdbc.sql(
+                "SELECT z.codigo FROM sede s JOIN zona z ON z.id = s.zona_id"
+                    + " WHERE s.codigo = 'S26'")
+            .query(String.class)
+            .single();
+    String sur =
+        jdbc.sql(
+                "SELECT z.codigo FROM sede s JOIN zona z ON z.id = s.zona_id"
+                    + " WHERE s.codigo = 'S31'")
+            .query(String.class)
+            .single();
     assertThat(norte).isEqualTo("NORTE");
     assertThat(sur).isEqualTo("SUR");
 
@@ -401,8 +409,7 @@ class AsistenciaIT extends ConBaseDeDatos {
     assertThat(p.<Integer>json("$.confirmarAntes")).isEqualTo(120);
     assertThat(p.<Integer>json("$.alertaAntes")).isEqualTo(50);
     assertThat(p.<Boolean>json("$.puedoConfigurar")).isTrue();
-    assertThat(leer(supervisor, "/api/v1/asistencia").<Boolean>json("$.puedoConfigurar"))
-        .isFalse();
+    assertThat(leer(supervisor, "/api/v1/asistencia").<Boolean>json("$.puedoConfigurar")).isFalse();
 
     String ruta = "/api/v1/asistencia/configuracion";
     String nuevos = "{\"confirmar\":180,\"alerta\":60}";

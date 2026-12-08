@@ -16,7 +16,8 @@ import pe.sisol.cecom.dominio.Turnos;
 /**
  * Simulador de la confirmación de asistencia (SOLO en la PC de pruebas, mientras no existe la app):
  * envía la respuesta de un agente ficticio del próximo turno, confirma a todos los que faltan menos
- * a algunos (para ver la alerta), o hace que uno avise que no irá. Pasa por las mismas reglas que pasará la app.
+ * a algunos (para ver la alerta), o hace que uno avise que no irá. Pasa por las mismas reglas que
+ * pasará la app.
  */
 @RestController
 @ConditionalOnProperty(prefix = "cecom.simulador", name = "habilitado", havingValue = "true")
@@ -64,7 +65,13 @@ public class SimuladorDeAsistenciaController {
               : p.motivo();
       ServicioAsistencia.Resultado r =
           asistencia.responder(
-              faltan.get(0).agenteId(), UUID.randomUUID(), false, motivo, ahora, "SIMULADOR", ahora);
+              faltan.get(0).agenteId(),
+              UUID.randomUUID(),
+              false,
+              motivo,
+              ahora,
+              "SIMULADOR",
+              ahora);
       return Map.of("mensaje", faltan.get(0).agente() + ": " + r.mensaje());
     }
     int dejar = p.dejarSinResponder() == null ? 0 : Math.max(0, p.dejarSinResponder());

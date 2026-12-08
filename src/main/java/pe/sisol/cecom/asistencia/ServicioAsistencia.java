@@ -257,16 +257,26 @@ public class ServicioAsistencia {
       return new Resultado(true, "La asistencia ya estaba confirmada.");
     }
     repo.guardar(
-        uuid, p, t.fechaOperativa(), t.turno().name(), asistira, motivo, horaCelular, ahora, origen);
+        uuid,
+        p,
+        t.fechaOperativa(),
+        t.turno().name(),
+        asistira,
+        motivo,
+        horaCelular,
+        ahora,
+        origen);
     if (asistira) {
       repo.cerrarAlerta(SIN_CONFIRMAR, p.asignacionId(), ahora);
       repo.cerrarAlerta(NO_ASISTIRA, p.asignacionId(), ahora);
-      return new Resultado(true, "Asistencia confirmada para el turno de las " + hora(inicio) + ".");
+      return new Resultado(
+          true, "Asistencia confirmada para el turno de las " + hora(inicio) + ".");
     }
     repo.cerrarAlerta(SIN_CONFIRMAR, p.asignacionId(), ahora);
     repo.abrirAlerta(NO_ASISTIRA, p, t.fechaOperativa(), t.turno().name(), ahora, motivo);
     return new Resultado(
-        true, "Aviso registrado: no asistirá. El centro de control ya lo ve. No reemplaza el permiso formal.");
+        true,
+        "Aviso registrado: no asistirá. El centro de control ya lo ve. No reemplaza el permiso formal.");
   }
 
   // ------------------------------------------------------------------ alertas
@@ -286,7 +296,8 @@ public class ServicioAsistencia {
     int nuevas = 0;
     for (Programado p : repo.programados(t.fechaOperativa(), t.turno().name())) {
       if (p.asistira() == null) {
-        nuevas += repo.abrirAlerta(SIN_CONFIRMAR, p, t.fechaOperativa(), t.turno().name(), limite, null);
+        nuevas +=
+            repo.abrirAlerta(SIN_CONFIRMAR, p, t.fechaOperativa(), t.turno().name(), limite, null);
       }
     }
     return nuevas;
