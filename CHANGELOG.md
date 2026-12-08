@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [0.7.0-F1.7c] · 2026-12-08 (el supervisor atiende alertas y alarmas)
+### Cambiado
+- El supervisor atiende las alertas de asistencia de **cualquier zona** (antes, solo las de la suya) y también las **alarmas por reporte omitido** (antes, solo operador y administrador).
+### Base de datos
+- V21: el supervisor recibe el permiso de atender alarmas de reportes.
+
 ## [0.7.0-F1.7b] · 2026-12-08 (F1.7, segunda parte: confirmación de asistencia)
 ### Añadido
 - **Confirmación de asistencia** (pestaña «Reportes y alertas»): 2 horas antes del turno los agentes programados confirman si asistirán. Quien avisa que no irá escribe el motivo y aparece de inmediato. A los 50 minutos antes del turno salta la alerta de quien no respondió.

@@ -323,9 +323,8 @@ class AsistenciaIT extends ConBaseDeDatos {
     assertThat(delNorte.alertas())
         .filteredOn(ServicioAsistencia.Alerta::puedoAtender)
         .extracting(ServicioAsistencia.Alerta::agente)
-        .as("el supervisor ve todas, pero solo atiende las de su zona")
-        .allMatch(x -> x.startsWith("Confirma Dos"))
-        .hasSize(1);
+        .as("el supervisor ve todas y atiende las de cualquier zona (D149)")
+        .hasSize(3);
     assertThatThrownBy(
             () -> asistencia.panel(persona("PANTALLA", null, Set.of("TV_VER")), a("18:15")))
         .isInstanceOf(ErrorDeNegocio.class);
@@ -352,13 +351,14 @@ class AsistenciaIT extends ConBaseDeDatos {
     String delReten = "/api/v1/asistencia/alertas/" + alerta("SIN_CONFIRMAR", reten) + "/atender";
     String nota = "{\"nota\":\"Se pidió un retén para cubrir el puesto\"}";
     assertThat(enviar(sesion("PANTALLA", null), deDos, nota).estado()).isEqualTo(403);
-    assertThat(enviar(supNorte, delReten, nota).estado()).as("otra zona").isEqualTo(403);
     assertThat(enviar(supNorte, deDos, "{\"nota\":\"ok\"}").estado()).isEqualTo(400);
     Respuesta r = enviar(supNorte, deDos, nota);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     assertThat(enviar(operador, deDos, nota).estado()).as("ya atendida").isEqualTo(409);
-    r = enviar(operador, delReten, nota);
+    // El supervisor del Norte también atiende la de un retén de la zona Sur (D149).
+    r = enviar(supNorte, delReten, nota);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(enviar(operador, delReten, nota).estado()).as("ya atendida").isEqualTo(409);
     assertThat(
             enviar(
                     operador,

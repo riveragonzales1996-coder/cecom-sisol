@@ -12,7 +12,7 @@ import pe.sisol.cecom.acceso.UsuarioActual;
 
 /**
  * Confirmación de asistencia (F1.7). Ver exige PULSO_VER; atender una alerta, ASISTENCIA_ATENDER
- * (supervisor en su zona, operador y administrador); cambiar los tiempos, CONFIG_EDITAR.
+ * (supervisor de cualquier zona, operador y administrador: D149); cambiar los tiempos, CONFIG_EDITAR.
  */
 @RestController
 public class AsistenciaController {

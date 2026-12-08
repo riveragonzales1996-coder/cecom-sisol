@@ -134,7 +134,7 @@ const REPORTES = (function () {
           if (atendiendoAsis === a.id) { accion.appendChild(formularioAtenderAsis(a)); }
           else { accion.appendChild(boton('Atender…', function () { atendiendoAsis = a.id; pintar(); }, 'boton')); }
         } else {
-          accion.appendChild(N('span', { clase: 'nota', texto: 'La atiende el supervisor de esa zona, el operador o el administrador.' }));
+          accion.appendChild(N('span', { clase: 'nota', texto: 'No tienes permiso para atenderla.' }));
         }
         cuerpo.appendChild(N('tr', {}, [
           N('td', {}, [N('span', { clase: 'chip ' + e[1], texto: e[0] })]),
@@ -200,7 +200,7 @@ const REPORTES = (function () {
         if (atendiendo === a.id) { accion.appendChild(formularioAtender(a)); }
         else { accion.appendChild(boton('Atender…', function () { atendiendo = a.id; pintar(); }, 'boton')); }
       } else {
-        accion.appendChild(N('span', { clase: 'nota', texto: 'La atiende el operador.' }));
+        accion.appendChild(N('span', { clase: 'nota', texto: 'No tienes permiso para atenderla.' }));
       }
       cuerpo.appendChild(N('tr', {}, [
         N('td', {}, [N('span', { clase: 'chip ' + (a.atendida ? 'chip-baja' : 'chip-bloqueado'), texto: a.atendida ? 'Atendida' : 'Sin atender' })]),

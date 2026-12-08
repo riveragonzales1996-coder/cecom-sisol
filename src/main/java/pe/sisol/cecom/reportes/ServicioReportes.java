@@ -356,7 +356,7 @@ public class ServicioReportes {
   @Transactional
   public String atender(UsuarioActual quien, long id, String texto) {
     if (!quien.puede("ALERTA_SILENCIAR")) {
-      throw new ErrorDeNegocio(403, "Solo el operador o el administrador atienden una alarma.");
+      throw new ErrorDeNegocio(403, "No tienes permiso para atender alarmas.");
     }
     String nota = TextoSeguro.limpiar(texto == null ? "" : texto, 300);
     if (nota.codePointCount(0, nota.length()) < 5) {

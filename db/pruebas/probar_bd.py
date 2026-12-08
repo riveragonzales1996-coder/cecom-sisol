@@ -83,6 +83,8 @@ PRUEBAS = [
    "SELECT sum(dot_diurno_con_arma+dot_diurno_sin_arma)||'/'||sum(dot_nocturno_con_arma+dot_nocturno_sin_arma) FROM sede", ("valor", "70/70")),
   # --- Matriz de permisos ---
   ("matriz: ADMIN tiene los 37 permisos", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=1", ("valor", "37")),
+  ("matriz: las alarmas de reportes también las atiende el SUPERVISOR (D149)", "cecom_app",
+   "SELECT string_agg(r.codigo, ',' ORDER BY r.id) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id JOIN rol r ON r.id=rp.rol_id WHERE p.codigo='ALERTA_SILENCIAR'", ("valor", "ADMIN,OPERADOR,SUPERVISOR")),
   ("matriz: las alertas de asistencia las atienden ADMIN, OPERADOR y SUPERVISOR (D146)", "cecom_app",
    "SELECT string_agg(r.codigo, ',' ORDER BY r.id) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id JOIN rol r ON r.id=rp.rol_id WHERE p.codigo='ASISTENCIA_ATENDER'", ("valor", "ADMIN,OPERADOR,SUPERVISOR")),
   ("matriz: ver la programación sin cambiarla, solo ADMIN y SUPERVISOR (D136)", "cecom_app",
@@ -94,7 +96,7 @@ PRUEBAS = [
   ("matriz: SUPERVISOR sin permisos de escritura (ni geocercas, D134)", "cecom_app",
    "SELECT count(*) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=3 AND p.codigo IN "
    "('BITACORA_ESCRIBIR','BITACORA_ANULAR','RELEVO_VALIDAR','RELEVO_EXCEPCION','CONTINGENCIA_REGISTRAR','HORAS_EXTRA_REGISTRAR',"
-   "'RETEN_DESPACHAR','ALERTA_SILENCIAR','USUARIOS_GESTIONAR','ASIGNACIONES_EDITAR','CONFIG_EDITAR','IMPORTAR','PING_GLOBAL')", ("valor", "0")),
+   "'RETEN_DESPACHAR','USUARIOS_GESTIONAR','ASIGNACIONES_EDITAR','CONFIG_EDITAR','IMPORTAR','PING_GLOBAL')", ("valor", "0")),
   ("matriz: SUPERVISOR ya no edita geocercas (D134)", "cecom_app",
    "SELECT count(*) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=3 AND p.codigo='GEOCERCA_EDITAR'", ("valor", "0")),
   ("matriz: SUPERVISOR todo con alcance ZONA", "cecom_app",

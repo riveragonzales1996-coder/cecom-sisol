@@ -348,7 +348,7 @@ class ReportesIT extends ConBaseDeDatos {
     // Ronda de las 16:00: nadie se reporta; tres alarmas nuevas.
     assertThat(reportes.revisarOmitidos(a("16:10"))).isEqualTo(3);
 
-    // Atender una alarma (por la consola): solo operador o administrador, con una nota.
+    // Atender una alarma (por la consola): supervisor, operador o administrador, con una nota.
     long alarma =
         jdbc.sql(
                 "SELECT id FROM alerta WHERE tipo = 'PULSO_OMITIDO' AND agente_id = :a"
@@ -361,12 +361,12 @@ class ReportesIT extends ConBaseDeDatos {
     Cookie supervisor = sesion("SUPERVISOR", "NORTE");
     String ruta = "/api/v1/reportes/alarmas/" + alarma + "/atender";
     String nota = "{\"nota\":\"<b>Se le llamó</b> y contestó: está en su puesto\"}";
-    assertThat(enviar(supervisor, ruta, nota).estado()).isEqualTo(403);
     assertThat(enviar(sesion("PANTALLA", null), ruta, nota).estado()).isEqualTo(403);
     assertThat(enviar(operador, ruta, "{\"nota\":\"ok\"}").estado()).isEqualTo(400);
     assertThat(enviar(operador, "/api/v1/reportes/alarmas/999999999/atender", nota).estado())
         .isEqualTo(404);
-    Respuesta r = enviar(operador, ruta, nota);
+    // La atiende el supervisor (D149); después ya no se puede atender otra vez.
+    Respuesta r = enviar(supervisor, ruta, nota);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     assertThat(enviar(operador, ruta, nota).estado()).as("ya atendida").isEqualTo(409);
     assertThat(
@@ -419,7 +419,7 @@ class ReportesIT extends ConBaseDeDatos {
     assertThat(p.<Integer>json("$.intervaloNoche")).isEqualTo(150);
     assertThat(p.<Integer>json("$.tolerancia")).isEqualTo(10);
     assertThat(p.<Boolean>json("$.puedoConfigurar")).isTrue();
-    assertThat(leer(supervisor, "/api/v1/reportes").<Boolean>json("$.puedoAtender")).isFalse();
+    assertThat(leer(supervisor, "/api/v1/reportes").<Boolean>json("$.puedoAtender")).isTrue();
     assertThat(leer(supervisor, "/api/v1/reportes").cuerpo()).doesNotContain("\"dni\"", "latitud");
 
     String ruta = "/api/v1/reportes/configuracion";

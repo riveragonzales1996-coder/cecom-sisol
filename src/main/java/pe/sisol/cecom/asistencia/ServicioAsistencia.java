@@ -119,14 +119,6 @@ public class ServicioAsistencia {
     }
   }
 
-  /** El supervisor atiende solo las alertas de su zona; operador y administrador, todas. */
-  private static boolean puedeAtender(UsuarioActual quien, Short zonaId) {
-    if (!quien.puede("ASISTENCIA_ATENDER")) {
-      return false;
-    }
-    Short z = quien.zonaLimitada();
-    return z == null || z.equals(zonaId);
-  }
 
   // ------------------------------------------------------------------ panel
 
@@ -192,7 +184,7 @@ public class ServicioAsistencia {
               a.atendidaPor(),
               a.atendidaEn() == null ? null : hora(a.atendidaEn()),
               a.nota(),
-              "SIN_ATENDER".equals(estado) && puedeAtender(quien, a.zonaId())));
+              "SIN_ATENDER".equals(estado) && quien.puede("ASISTENCIA_ATENDER")));
     }
     return new Panel(
         t.fechaOperativa().toString(),
@@ -317,9 +309,6 @@ public class ServicioAsistencia {
     }
     AlertaFila a =
         repo.alerta(id).orElseThrow(() -> ErrorDeNegocio.noExiste("Esa alerta no existe."));
-    if (!puedeAtender(quien, a.zonaId())) {
-      throw new ErrorDeNegocio(403, "Esa alerta no es de tu zona.");
-    }
     if (a.fin() != null || repo.atender(id, quien.id(), nota, reloj.instant()) == 0) {
       throw ErrorDeNegocio.conflicto(
           "Esa alerta ya no está activa: alguien la atendió o el agente ya respondió.");

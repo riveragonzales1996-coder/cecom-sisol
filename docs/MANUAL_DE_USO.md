@@ -310,8 +310,8 @@ La pestaña **Reportes y alertas** muestra el reporte periódico que todos los a
 - **Horas de las rondas.** Se cuentan desde el inicio del turno: de día cada 180 minutos (10:00, 13:00 y 16:00) y de noche cada 150 (21:30, 00:00, 02:30 y 05:00). El **administrador** puede cambiar esos minutos con «Cambiar los minutos…» (de 30 a 360).
 - **Cuándo vale un reporte.** Tiene que llegar dentro de los **10 minutos** siguientes a la hora de la ronda, y el celular del agente tiene que estar dentro de la geocerca de su sede, con una ubicación reciente (3 minutos o menos) y confiable. La hora que cuenta es la del servidor.
 - **Quién debe reportarse.** Quien está en servicio: el agente con el relevo validado, el retén cuya llegada se confirmó y quien hace doble turno. Las rondas anteriores a su llegada no le tocan (aparecen con «—»).
-- **Alarmas.** Si pasan los 10 minutos sin el reporte, aparece una **alarma** y la pestaña se pone roja con el número de alarmas sin atender. El operador llama al agente o a la sede, pulsa **Atender…** y escribe qué pasó. La alarma no se borra: queda como atendida, con quién y a qué hora, y pasa a la bitácora.
-- **Quién ve y quién hace.** Administrador, operador y supervisor ven la pantalla (de todas las zonas). Atienden alarmas el operador y el administrador. Solo el administrador cambia los minutos.
+- **Alarmas.** Si pasan los 10 minutos sin el reporte, aparece una **alarma** y la pestaña se pone roja con el número de alarmas sin atender. El supervisor, el operador o el administrador llaman al agente o a la sede, pulsan **Atender…** y escriben qué pasó. La alarma no se borra: queda como atendida, con quién y a qué hora, y pasa a la bitácora.
+- **Quién ve y quién hace.** Administrador, operador y supervisor ven la pantalla (de todas las zonas). Atienden alarmas el supervisor, el operador y el administrador. Solo el administrador cambia los minutos.
 - La pantalla se actualiza sola cada medio minuto.
 
 **Mientras no exista la app del celular**, en la PC de pruebas los reportes se envían desde el **Simulador**: primero «Todos dentro de su geocerca» y después «Enviar el reporte de todos». Solo funciona cuando hay una ronda abierta.
@@ -323,7 +323,7 @@ En la misma pestaña (que ahora se llama **Reportes y alertas**), abajo, está l
 - **Dos horas antes** de su turno, cada agente programado (titular o retén) confirma desde su celular si asistirá.
 - Si **avisa que no irá**, escribe el motivo y aparece aquí de inmediato como alerta «Avisó que no irá». Ese aviso no reemplaza el permiso formal.
 - Si faltan **50 minutos** para el turno y no respondió, aparece la alerta «No confirmó», con su nombre y su sede.
-- **Quién atiende:** el supervisor (las alertas de su zona), el operador y el administrador. Pulsan **Atender…** y escriben qué se hizo: «Se le llamó: confirma que viene», «Se pidió un retén»… El sistema **no cambia la programación** por su cuenta.
+- **Quién atiende:** el supervisor (de cualquier zona), el operador y el administrador. Pulsan **Atender…** y escriben qué se hizo: «Se le llamó: confirma que viene», «Se pidió un retén»… El sistema **no cambia la programación** por su cuenta.
 - Si el agente confirma después de la alerta, la alerta se cierra sola («Ya no aplica»). Cuando el turno empieza, estas alertas dejan de estar activas: desde ahí manda el relevo.
 - El **administrador** cambia los dos tiempos con «Cambiar los tiempos…».
 - No se guarda la ubicación del agente: todavía no está en su turno.
