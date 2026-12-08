@@ -68,6 +68,15 @@ Turno de prueba del 08/12 con dos relevos validados en S01; turno nocturno sigui
 
 Fable 5.2 en esfuerzo Alto; Extra alto en ubicación en segundo plano, envío sin señal, ingreso, emergencia y revisión de seguridad. Si se agota, Opus 5.5 en Extra alto. Probar en celulares reales desde la primera semana.
 
+**Pedido del usuario (2026-12-08): avisarle cuándo conviene subir la potencia**, para que él cambie el modelo o el esfuerzo antes de empezar esa parte. Al iniciar cada parte, decirle en una línea qué modelo y qué esfuerzo conviene y por qué. Guía:
+
+| Cuándo | Modelo y esfuerzo |
+|---|---|
+| Textos, manual, ajustes pequeños de pantalla | Opus 5.5, Medio |
+| Pantallas y funciones normales de la app o la consola | Fable 5.2, Alto |
+| Ubicación en segundo plano, envío sin señal, ingreso y sesiones, emergencia, revisión de seguridad de cada fase | Fable 5.2, Extra alto |
+| Una falla que sigue sin resolverse después de dos intentos; la revisión final antes de datos reales; el diseño inicial de la app | Fable 5.2, Máximo (solo para esa parte, luego volver a bajar) |
+
 ## 10. Notas técnicas para quien continúe
 
 **Entorno.** Java 21, Spring Boot 4.2.0, JdbcClient, Flyway, PostgreSQL 16 con candados por disparadores. Consola en JavaScript sin librerías: todo texto se pinta con `textContent` mediante `CECOM.nodo`; las llamadas van por `CECOM.api`.
