@@ -2,9 +2,9 @@
 
 Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abrir una conversación nueva para la app Android (F2).
 
-Actualizado el 2026-12-08, 14:35: hecha la tarea de los 90 días; sigue la F2.
+Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
-Leer primero, en este orden: este archivo, `DECISIONES.md` (decisiones D1 a D161 y la sección «Estado»), `docs/INFORME_PRUEBAS_F1.8.md`, `docs/INFORME_PRUEBAS_F1.7.md` y `docs/PLAN_CONSTRUCCION.md`.
+Leer primero, en este orden: este archivo, **`docs/DISENO_F2.md`** (el plano de la app), `DECISIONES.md` (decisiones D1 a D174 y la sección «Estado»), `docs/INFORME_PRUEBAS_F1.8.md`, `docs/INFORME_PRUEBAS_F1.7.md` y `docs/PLAN_CONSTRUCCION.md`.
 
 ## 1. Dónde está todo
 
@@ -12,7 +12,8 @@ Leer primero, en este orden: este archivo, `DECISIONES.md` (decisiones D1 a D161
 |---|---|---|
 | Código | GitHub, repositorio privado `riveragonzales1996-coder/cecom-sisol`, rama `main` | versión 0.8.0-F1.8e (borrado de ubicaciones a los 90 días), seis filtros en verde |
 | Instalación de pruebas | PC del usuario, `C:\cecom-sisol` (Docker), http://localhost:8080 | versión 0.8.0-F1.8e funcionando (instalada el 08/12, 14:17) |
-| Decisiones | `DECISIONES.md` | al día hasta D162 |
+| Decisiones | `DECISIONES.md` | al día hasta D174 |
+| Diseño de la app | `docs/DISENO_F2.md` | hecho el 08/12; rama `f2-diseno` hasta que el usuario apruebe pasarlo a `main` |
 | Pruebas y hallazgos | `docs/INFORME_PRUEBAS_F1.1.md` a `F1.8.md` | hallazgos 1 a 56 |
 | Manual | `docs/MANUAL_DE_USO.md` | al día hasta §7.8 |
 
@@ -29,7 +30,7 @@ Todo lo que hará el celular hoy se prueba con la pestaña **Simulador** de la c
 ## 3. Qué sigue, en orden recomendado
 
 1. ~~Tarea que borra las ubicaciones de más de 90 días~~ (hallazgo 49): **hecha** el 08/12 (D162, V24, informe F1.8 §5). Quedan para el despliegue la rotación de respaldos (56) y, para el abogado, el plazo del registro de consultas (55).
-2. **F2: app Android (Kotlin) y las rutas del servidor para el celular:** ingreso del agente, lecturas de ubicación solo durante el turno, relevo, reportes, confirmación de asistencia, ocurrencias con una foto por envío, emergencia con límite de frecuencia. Antes de programar: resumir lo entendido y hacer como máximo 3 preguntas (regla del proyecto).
+2. **F2: app Android.** El diseño está hecho y las tres preguntas respondidas (D163 a D165). **Sigue la F2.1 (ingreso), en este orden:** (a) servidor y consola: migración V25, activación con código, celular registrado, segunda cadena de seguridad para `/api/app/**`, aviso de ubicación, «Generar código» y «Bloquear la app» en Programación → Personal; (b) proyecto Android en `app-android/`, séptimo filtro y entrega del archivo instalable; (c) modo de pruebas por Wi-Fi en la PC (D165). Después F2.2 a F2.5 (`docs/DISENO_F2.md` §6). Antes de programar cada parte: resumir y hacer como máximo 3 preguntas; las previstas están en `docs/DISENO_F2.md` §15.
 3. **Pendientes de la consola (cerca de un día):** supervisor con varias zonas y por turno (D88, D99); agrupar o atender varias alarmas a la vez (hallazgo 32); conectar los cinco valores de configuración que el sistema todavía no lee (48); reloj fijo en dos pruebas de `RelevosIT` (24).
 4. **F1.9: despliegue:** servidor y dominio contratados por el usuario, HTTPS, respaldos probados, avisos por n8n (emergencia y parte diario).
 5. **Cierre:** prueba en campo, auditoría externa y revisión legal (Ley 29733).
@@ -42,6 +43,8 @@ Todo lo que hará el celular hoy se prueba con la pestaña **Simulador** de la c
 - **Respondida (08/12, 13:53):** nada pasa a `main` sin su visto bueno expreso, parte por parte (también en la F2).
 - Nunca pedir ni aceptar el archivo `.env`. El usuario no escribe su contraseña en el chat y Claude no escribe contraseñas en ninguna pantalla.
 - En la PC de pruebas, solo datos ficticios (sin DNI ni celulares reales) hasta el despliegue.
+- **Wi-Fi (D165, 08/12):** autorizó abrir el sistema de su PC de pruebas a los equipos de su misma red, para probar la app en un celular. Debe ser una opción aparte; la instalación normal sigue cerrada.
+- El acceso de Claude a la carpeta `C:\cecom-sisol` y al Explorador de archivos se pide de nuevo en cada conversación.
 - El repositorio se mantiene privado. Los ajustes de seguridad de GitHub los cambia el usuario.
 
 ## 5. Preguntas abiertas al usuario
@@ -50,6 +53,7 @@ Todo lo que hará el celular hoy se prueba con la pestaña **Simulador** de la c
 - ¿Al parte diario le falta algo de lo que él reporta a SISOL?
 - D141, D154; D155 (¿el supervisor ve y atiende todas las ocurrencias o solo su zona, D58?); D160 (¿tabla de permisos editable?); D149 (¿atiende alertas de cualquier zona o solo la suya?).
 - Anteriores: D118, D120, D115, D116, D100, D102; revisar las 32 abreviaturas de sedes; si el supervisor conserva `CAMBIO_SEDE_SOLICITAR`.
+- De la app: las de `docs/DISENO_F2.md` §15 (se preguntan al empezar cada parte); D167 (cada 2 minutos), D172 (código de 24 horas), D174 (identificador de la app); el teléfono del centro de control.
 
 ## 6. Lo que le toca al usuario
 
@@ -68,7 +72,7 @@ Turno de prueba del 08/12 con dos relevos validados en S01; turno nocturno sigui
 
 ## 9. Modelo recomendado al usuario para la app
 
-Fable 5.2 en esfuerzo Alto; Extra alto en ubicación en segundo plano, envío sin señal, ingreso, emergencia y revisión de seguridad. Si se agota, Opus 5.5 en Extra alto. Probar en celulares reales desde la primera semana.
+Por parte de la F2: **F2.1 Extra alto · F2.2 Extra alto · F2.3 Alto · F2.4 Extra alto la emergencia y Alto lo demás · F2.5 Alto y Extra alto la revisión de seguridad** (siempre Fable 5.2; `docs/DISENO_F2.md` §6). Si se agota, Opus 5.5 en Extra alto. Probar en celulares reales desde la F2.1. El diseño inicial ya se hizo en Máximo (08/12).
 
 **Pedido del usuario (2026-12-08): avisarle cuándo conviene subir la potencia**, para que él cambie el modelo o el esfuerzo antes de empezar esa parte. Al iniciar cada parte, decirle en una línea qué modelo y qué esfuerzo conviene y por qué. Guía:
 
@@ -92,8 +96,12 @@ Fable 5.2 en esfuerzo Alto; Extra alto en ubicación en segundo plano, envío si
 - La prueba `ProhibicionesTest.sinSecretos` rechaza cualquier línea donde una palabra como contraseña, secreto o token (en español o inglés) vaya seguida de dos puntos o del signo igual y de seis o más letras o números. Elegir otros nombres de variable.
 - A `main` se pasa por avance rápido: comprobar que `origin/main` es ancestro del commit y empujar ese commit a `main`; después esperar los filtros de `main`.
 
-**Base de datos local.** `bash /home/claude/pg_reset.sh` y luego `python3 -I db/pruebas/probar_bd.py --host /tmp/pgsock --port 55432`. Maven no está disponible fuera de GitHub.
+**Base de datos local.** `bash herramientas/bd_local.sh` (desde la raíz del repositorio) y luego `python3 -I db/pruebas/probar_bd.py --host /tmp/pgsock --port 55432`. Maven y Gradle no están disponibles fuera de GitHub: Java y la app Android se compilan solo en los filtros.
 
-**Instalar en la PC del usuario.** Copiar los archivos cambiados a `C:\cecom-sisol` (misma estructura) y ejecutar `instalar.bat` desde el Explorador de archivos. El servidor tarda cerca de 160 segundos en volver. Recargar la página antes de comprobar. La sesión del administrador se mantiene entre instalaciones.
+**Lo que la conexión de Claude con GitHub no permite** (comprobado el 08/12): descargar los archivos que guarda GitHub Actions (`gh run download`), crear o leer secretos de Actions, y las órdenes de `gh` que usan GraphQL (por ejemplo `gh release list`; usar `gh api repos/...`). Sí permite: `git` (traer y subir ramas), `gh run list`, `gh run view` y leer registros con `gh api .../actions/jobs/ID/logs`. Por eso el archivo instalable de la app se entregará por una rama aparte (`docs/DISENO_F2.md` §13).
+
+**Instalar en la PC del usuario.** Copiar los archivos cambiados a `C:\cecom-sisol` (misma estructura; un archivo que ya existe hay que leerlo antes con `device_stage_files` para poder reemplazarlo) y ejecutar `instalar.bat` desde el Explorador de archivos. El servidor tarda cerca de 160 segundos en volver. Recargar la página antes de comprobar. La sesión del administrador se mantiene entre instalaciones.
+
+**Cuidado al usar el Explorador (incidente del 08/12):** al pedir el Explorador puede abrirse una ventana nueva en «Inicio», y un doble clic a ciegas cae sobre un archivo reciente del usuario (se abrió un Excel suyo; no se modificó). Antes de cada doble clic: tomar una captura, comprobar que la barra dice `cecom-sisol` y ampliar la fila de `instalar` («Archivo por lotes»). Si el antivirus del usuario (Qhsafetray) queda al frente, bloquea los clics: volver a traer el Explorador al frente.
 
 **Reglas de negocio que no se rompen:** ver la skill `cecom-reglas-proyecto` y el inicio de `DECISIONES.md`.
