@@ -198,3 +198,10 @@ th.tar-feriado-col { color: #7a0d2a; }
 #menu button.con-alarma { background: #b00020; color: #fff; border-color: #7a0016; }
 .cuenta-alarma { background: #fde2e8; border-color: #b00020; color: #7a0d2a; }
 tr.fila-sede td { background: #eef2f7; }
+
+/* Emergencias (F1.8): barra roja arriba de todas las pantallas */
+.emergencia-barra { background: #b00020; color: #fff; border: 3px solid #7a0016; border-radius: 10px; padding: 12px 16px; margin-bottom: 12px; }
+.emergencia-titulo { display: block; font-size: 1.3rem; letter-spacing: 0.05em; margin-bottom: 6px; }
+.emergencia-caso { background: #fff; color: #1b1b1b; border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
+.emergencia-texto { margin: 4px 0 8px; }
+.emergencia-nota { margin: 0 0 6px; font-weight: 700; }

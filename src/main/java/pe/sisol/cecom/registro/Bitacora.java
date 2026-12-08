@@ -41,6 +41,11 @@ public class Bitacora {
     insertar(null, "sistema", "SISTEMA", null, accion, detalle, "SISTEMA", null, null);
   }
 
+  /** Algo que registró el propio sistema sobre una sede (por ejemplo, una emergencia). */
+  public long delSistema(Short sedeId, String accion, Map<String, String> detalle) {
+    return insertar(null, "sistema", "SISTEMA", sedeId, accion, detalle, "SISTEMA", null, null);
+  }
+
   /**
    * Anula un registro: crea uno NUEVO que lo referencia, con el motivo. El original no cambia.
    *

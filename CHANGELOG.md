@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [0.8.0-F1.8a] · 2026-12-08 (F1.8, primera parte: emergencia)
+### Añadido
+- **Emergencia:** cuando un agente la envía, aparece una barra roja arriba de todas las pantallas del administrador, el operador y los supervisores, con sonido, hasta que alguien la atiende escribiendo qué se hizo.
+- En «Reportes y alertas» quedan las emergencias de las últimas 24 horas.
+- **Simulador:** «Enviar una emergencia de prueba» (solo en la PC de pruebas).
+### Base de datos
+- V22: permiso `EMERGENCIA_ATENDER` (administrador, operador y supervisor).
+
 ## [0.7.0-F1.7c] · 2026-12-08 (el supervisor atiende alertas y alarmas)
 ### Cambiado
 - El supervisor atiende las alertas de asistencia de **cualquier zona** (antes, solo las de la suya) y también las **alarmas por reporte omitido** (antes, solo operador y administrador).

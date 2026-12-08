@@ -504,6 +504,7 @@ const OPERACION = (function () {
     porId('sim-reportes').addEventListener('click', function () { simular('/api/v1/simulador/reportes', {}); });
     porId('sim-asis-todos').addEventListener('click', function () { simular('/api/v1/simulador/asistencia', { dejarSinResponder: 2 }); });
     porId('sim-asis-no').addEventListener('click', function () { simular('/api/v1/simulador/asistencia', { asistira: false }); });
+    porId('sim-emergencia').addEventListener('click', async function () { await simular('/api/v1/simulador/emergencia', {}); EMERGENCIA.cargar().catch(function () { /* sin sesión */ }); });
     for (const b of document.querySelectorAll('#vista-simulador [data-modo]')) {
       b.addEventListener('click', function () { simular('/api/v1/simulador/lecturas', { modo: b.dataset.modo }); });
     }

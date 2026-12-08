@@ -214,6 +214,7 @@
     }
     armarMenu();
     REPORTES.contar().catch(function () { /* sin sesión */ });
+    EMERGENCIA.cargar().catch(function () { /* sin sesión */ });
     const inicial = yo.permisos.indexOf('SEDES_VER') >= 0 ? 'relevos' : 'inicio';
     mostrar(!vistaActual || vistaActual === 'clave' ? inicial : vistaActual);
   }
@@ -227,6 +228,7 @@
   TAREO.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   COBERTURA.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   REPORTES.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
+  EMERGENCIA.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   porId('form-clave').addEventListener('submit', guardarClave);
   porId('form-usuario').addEventListener('submit', crearUsuario);
   porId('nuevo-rol').addEventListener('change', function () { porId('nuevo-zona-campo').hidden = porId('nuevo-rol').value !== 'SUPERVISOR'; });

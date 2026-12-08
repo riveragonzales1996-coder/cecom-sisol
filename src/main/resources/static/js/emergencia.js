@@ -1,0 +1,135 @@
+'use strict';
+/* Emergencias (fase F1.8, D150 a D153): una barra roja arriba de TODAS las pantallas, con sonido,
+   hasta que alguien la atiende. La consola solo muestra lo que decide el servidor. Todo texto
+   entra con textContent (CECOM.nodo). El sonido se genera en el navegador: no hay archivos de
+   audio ni nada externo. */
+const EMERGENCIA = (function () {
+  const N = CECOM.nodo;
+  const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
+
+  let ctx = null;
+  let datos = null;        // { activas, atendidas, puedoAtender }
+  let atendiendo = null;   // id de la emergencia cuyo formulario está abierto
+  let pintadas = '';       // ids de las activas ya pintadas (para no repintar sin motivo)
+  let audio = null;
+  let reloj = null;
+  let tono = null;
+
+  function porId(id) { return document.getElementById(id); }
+  function puede(p) { const yo = ctx.yo(); return !!yo && yo.permisos.indexOf(p) >= 0; }
+  function mensaje(r, porDefecto) { return (r.datos && r.datos.mensaje) || porDefecto; }
+  function boton(texto, alClic, clase) { return N('button', { type: 'button', clase: clase || 'boton-2', texto: texto, alClic: alClic }); }
+
+  /* ---------- sonido ---------- */
+  function contexto() {
+    const Clase = window.AudioContext || window.webkitAudioContext;
+    if (!Clase) { return null; }
+    if (!audio) { try { audio = new Clase(); } catch (e) { audio = null; } }
+    return audio;
+  }
+  function pitido() {
+    const a = contexto();
+    if (!a || a.state !== 'running') { return; }
+    for (const p of [[880, 0], [660, 0.28], [880, 0.56]]) {
+      const o = a.createOscillator();
+      const g = a.createGain();
+      o.type = 'square';
+      o.frequency.value = p[0];
+      g.gain.value = 0.18;
+      o.connect(g);
+      g.connect(a.destination);
+      o.start(a.currentTime + p[1]);
+      o.stop(a.currentTime + p[1] + 0.22);
+    }
+  }
+  function sonar(si) {
+    if (si && tono === null) { pitido(); tono = window.setInterval(pitido, 2500); }
+    if (!si && tono !== null) { window.clearInterval(tono); tono = null; }
+  }
+  function sonidoBloqueado() { const a = contexto(); return !a || a.state !== 'running'; }
+  /* Los navegadores solo dejan sonar después de que la persona toca la página. */
+  function despertarSonido() { const a = contexto(); if (a && a.state === 'suspended') { a.resume().then(function () { pintadas = ''; pintar(); }).catch(function () { /* sigue en silencio */ }); } }
+
+  /* ---------- barra ---------- */
+  function formulario(e) {
+    const nota = N('textarea', { rows: '2', maxlength: '300', 'aria-label': 'Qué se hizo' });
+    const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
+    const f = N('form', { clase: 'formulario', novalidate: '' }, [
+      N('label', { clase: 'campo campo-ancho' }, ['Qué se hizo (por ejemplo: «Se llamó a la policía y al supervisor; el agente está bien»)', nota]),
+      N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Marcar como atendida' }), boton('Cancelar', function () { atendiendo = null; pintadas = ''; pintar(); })]),
+      error
+    ]);
+    f.addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      const r = await ctx.pedir('POST', '/api/v1/emergencias/' + e.id + '/atender', { nota: nota.value });
+      if (!r.bien) { error.textContent = mensaje(r, 'No se pudo atender la emergencia.'); error.hidden = false; return; }
+      atendiendo = null;
+      pintadas = '';
+      await cargar();
+    });
+    return f;
+  }
+
+  function pintar() {
+    const barra = porId('emergencia-barra');
+    const activas = datos ? datos.activas : [];
+    sonar(activas.length > 0);
+    document.title = (activas.length ? '(' + activas.length + ') EMERGENCIA · ' : '') + 'Centro de Control CECOM SISOL';
+    const clave = activas.map(function (e) { return e.id; }).join(',') + '|' + atendiendo + '|' + sonidoBloqueado();
+    if (atendiendo !== null && activas.some(function (e) { return e.id === atendiendo; }) && clave === pintadas) { return; }
+    if (clave === pintadas && activas.length) { for (const s of barra.querySelectorAll('[data-min]')) { const e = activas.find(function (x) { return String(x.id) === s.dataset.min; }); if (e) { s.textContent = 'hace ' + e.minutos + ' min'; } } return; }
+    pintadas = clave;
+    CECOM.vaciar(barra);
+    barra.hidden = activas.length === 0;
+    if (!activas.length) { return; }
+    barra.appendChild(N('strong', { clase: 'emergencia-titulo', texto: activas.length === 1 ? 'EMERGENCIA' : activas.length + ' EMERGENCIAS' }));
+    if (sonidoBloqueado()) { barra.appendChild(N('p', { clase: 'emergencia-nota', texto: 'El sonido está apagado en este navegador: pulsa en cualquier parte de la pantalla para activarlo.' })); }
+    for (const e of activas) {
+      const caja = N('div', { clase: 'emergencia-caso' }, [
+        N('div', {}, [N('strong', { texto: e.agente }), ' · ' + e.sede + (e.zona ? ' (' + (ZONAS[e.zona] || e.zona) + ')' : '') + ' · ' + e.hora + ' · ', N('span', { 'data-min': String(e.id), texto: 'hace ' + e.minutos + ' min' })]),
+        N('div', { clase: 'emergencia-texto', texto: e.texto || '' })
+      ]);
+      if (datos.puedoAtender) {
+        if (atendiendo === e.id) { caja.appendChild(formulario(e)); }
+        else { caja.appendChild(boton('Atender…', function () { atendiendo = e.id; pintadas = ''; pintar(); }, 'boton')); }
+      }
+      barra.appendChild(caja);
+    }
+  }
+
+  async function cargar() {
+    if (!ctx || !ctx.yo() || !puede('PULSO_VER')) { return; }
+    const r = await ctx.pedir('GET', '/api/v1/emergencias');
+    if (!r.bien) { return; }
+    datos = r.datos;
+    pintar();
+  }
+
+  /* Dentro de «Reportes y alertas»: las emergencias de las últimas 24 horas. */
+  function historia(c) {
+    c.appendChild(N('h3', { texto: 'Emergencias' }));
+    if (!datos) { c.appendChild(N('p', { clase: 'nota', texto: 'Cargando…' })); return; }
+    const todas = datos.activas.concat(datos.atendidas);
+    if (!todas.length) { c.appendChild(N('p', { clase: 'nota', texto: 'No hay emergencias sin atender ni atendidas en las últimas 24 horas.' })); return; }
+    const cuerpo = N('tbody', {});
+    for (const e of todas) {
+      cuerpo.appendChild(N('tr', {}, [
+        N('td', {}, [N('span', { clase: 'chip ' + (e.atendida ? 'chip-baja' : 'chip-bloqueado'), texto: e.atendida ? 'Atendida' : 'SIN ATENDER' })]),
+        N('td', { texto: e.hora }), N('td', {}, [N('strong', { texto: e.agente })]), N('td', { texto: e.sede + (e.zona ? ' (' + (ZONAS[e.zona] || e.zona) + ')' : '') }),
+        N('td', { texto: e.texto || '' }),
+        N('td', {}, e.atendida ? [N('div', { texto: 'Atendida por ' + (e.atendidaPor || '—') + ' el ' + e.atendidaHora }), N('div', { clase: 'nota', texto: e.nota || '' })] : [N('span', { clase: 'nota', texto: 'Se atiende en la barra roja de arriba.' })])
+      ]));
+    }
+    c.appendChild(N('div', { clase: 'rollo' }, [N('table', {}, [
+      N('thead', {}, [N('tr', {}, ['Estado', 'Hora', 'Agente', 'Sede', 'Qué avisó', 'Qué se hizo'].map(function (t) { return N('th', { texto: t }); }))]), cuerpo])]));
+  }
+
+  function iniciar(contexto) {
+    ctx = contexto;
+    document.addEventListener('click', despertarSonido);
+    document.addEventListener('keydown', despertarSonido);
+    if (reloj === null) { reloj = window.setInterval(function () { cargar().catch(function () { /* sin sesión */ }); }, 10000); }
+  }
+
+  return { iniciar: iniciar, cargar: cargar, historia: historia };
+})();

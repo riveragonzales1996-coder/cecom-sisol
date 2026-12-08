@@ -18,6 +18,7 @@
 </header>
 
 <div class="contenido">
+  <div id="emergencia-barra" class="emergencia-barra" role="alert" aria-live="assertive" hidden></div>
   <nav class="menu" id="menu" aria-label="Secciones"></nav>
   <div id="aviso-general" role="status" class="aviso" hidden></div>
 
@@ -178,6 +179,7 @@
         <li>Un agente aparece aquí cuando se valida su relevo (o se confirma su llegada como retén, o se autoriza su doble turno). Las rondas anteriores a su llegada no le tocan.</li>
         <li>Solo el administrador cambia los minutos entre reportes y la espera antes de la alarma.</li>
         <li><strong>Confirmación de asistencia</strong> (abajo): antes de su turno, cada agente programado confirma desde su celular si asistirá. Si avisa que no irá, escribe el motivo y aparece aquí de inmediato. Si falta poco para el turno y no respondió, aparece la alerta «No confirmó». Estas alertas las atienden el supervisor (de cualquier zona), el operador y el administrador, escribiendo qué se hizo. El sistema no cambia la programación por su cuenta: tú decides si envías un retén, pides un doble turno o una cobertura.</li>
+        <li><strong>Emergencias:</strong> cuando un agente pulsa «emergencia» en su celular, aparece una barra roja arriba de todas las pantallas, con sonido, para el administrador, los supervisores y el operador a la vez. Suena hasta que alguien pulsa «Atender…» y escribe qué se hizo. Aquí abajo quedan las emergencias de las últimas 24 horas.</li>
         <li>La pantalla se actualiza sola cada medio minuto.</li>
       </ol>
     </details>
@@ -271,6 +273,7 @@
     <div class="fila">
       <button type="button" class="boton-2" id="sim-asis-todos">Próximo turno: confirman todos menos dos</button>
       <button type="button" class="boton-2" id="sim-asis-no">Próximo turno: uno avisa que no irá</button>
+      <button type="button" class="boton-2 boton-peligro" id="sim-emergencia">Enviar una emergencia de prueba</button>
     </div>
     <p class="nota">Los dos botones de «Próximo turno» simulan la confirmación de asistencia (pestaña Reportes y alertas). Solo funcionan cuando la confirmación ya está abierta.</p>
     <p class="nota">«Enviar el reporte de todos» envía el reporte periódico de los agentes en servicio (pestaña Reportes). Solo vale si hay una ronda abierta y antes enviaste «Todos dentro de su geocerca».</p>
@@ -357,6 +360,7 @@
 <script src="/js/semana.js"></script>
 <script src="/js/importar.js"></script>
 <script src="/js/programacion.js"></script>
+<script src="/js/emergencia.js"></script>
 <script src="/js/reportes.js"></script>
 <script src="/js/consola.js"></script>
 </body>

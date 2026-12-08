@@ -82,7 +82,10 @@ PRUEBAS = [
   ("catalogo: dotación 70 diurno / 70 nocturno", "cecom_app",
    "SELECT sum(dot_diurno_con_arma+dot_diurno_sin_arma)||'/'||sum(dot_nocturno_con_arma+dot_nocturno_sin_arma) FROM sede", ("valor", "70/70")),
   # --- Matriz de permisos ---
-  ("matriz: ADMIN tiene los 37 permisos", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=1", ("valor", "37")),
+  ("matriz: ADMIN tiene los 38 permisos", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=1", ("valor", "38")),
+  ("matriz: la emergencia la atienden ADMIN, OPERADOR y SUPERVISOR (D151)", "cecom_app",
+   "SELECT string_agg(r.codigo, ',' ORDER BY r.id) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id JOIN rol r ON r.id=rp.rol_id WHERE p.codigo='EMERGENCIA_ATENDER'", ("valor", "ADMIN,OPERADOR,SUPERVISOR")),
+  ("emergencia: la app no borra los avisos de los agentes", "cecom_app", "DELETE FROM novedad", ("error", "permission denied")),
   ("matriz: las alarmas de reportes también las atiende el SUPERVISOR (D149)", "cecom_app",
    "SELECT string_agg(r.codigo, ',' ORDER BY r.id) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id JOIN rol r ON r.id=rp.rol_id WHERE p.codigo='ALERTA_SILENCIAR'", ("valor", "ADMIN,OPERADOR,SUPERVISOR")),
   ("matriz: las alertas de asistencia las atienden ADMIN, OPERADOR y SUPERVISOR (D146)", "cecom_app",

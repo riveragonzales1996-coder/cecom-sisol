@@ -330,6 +330,18 @@ En la misma pestaña (que ahora se llama **Reportes y alertas**), abajo, está l
 
 En la PC de pruebas, el Simulador tiene «Próximo turno: confirman todos menos dos» y «Próximo turno: uno avisa que no irá» (antes hay que pulsar «Crear turno de prueba», que también programa el turno que viene).
 
+## 7.5 Emergencias
+
+Cuando un agente pulsa **emergencia** en su celular, el aviso le llega **a todos a la vez**: administrador, operador y supervisores de cualquier zona.
+
+- Aparece una **barra roja** arriba de todas las pantallas, con el nombre del agente, su sede, la hora y lo que escribió. **Suena** cada pocos segundos, y la pestaña del navegador muestra «(1) EMERGENCIA».
+- Suena **hasta que alguien la atiende**: cualquiera de los tres pulsa **Atender…** y escribe qué se hizo («Se llamó a la policía y al supervisor; el agente está bien»). La emergencia no se borra: queda con quién la atendió y a qué hora, y pasa a la bitácora.
+- Las emergencias de las últimas 24 horas quedan en la pestaña **Reportes y alertas**.
+- Una emergencia nunca se rechaza, aunque el agente esté fuera de su turno.
+- **Sobre el sonido:** los navegadores solo dejan sonar una página después de que la persona la tocó. Si la barra dice «El sonido está apagado en este navegador», pulsa en cualquier parte. Deja la consola abierta en una pestaña a la vista, con el volumen de la PC encendido.
+
+En la PC de pruebas: Simulador → «Enviar una emergencia de prueba».
+
 ## 8. Solicitudes y bitácora
 
 **Solicitudes:** los dobles turnos, los cambios de sede y las coberturas de puestos sin asignar (7.2.5), pendientes y resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.

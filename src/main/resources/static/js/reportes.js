@@ -45,6 +45,7 @@ const REPORTES = (function () {
     const r = await ctx.pedir('GET', '/api/v1/reportes');
     if (!r.bien) { avisar(mensaje(r, 'No se pudieron leer los reportes.'), 'aviso-error'); return false; }
     datos = r.datos;
+    await EMERGENCIA.cargar();
     const a = await ctx.pedir('GET', '/api/v1/asistencia');
     if (!a.bien) { avisar(mensaje(a, 'No se pudo leer la confirmación de asistencia.'), 'aviso-error'); return false; }
     asis = a.datos;
@@ -291,6 +292,7 @@ const REPORTES = (function () {
       if (configurando) { c.appendChild(formularioConfig()); }
       else { c.appendChild(N('div', { clase: 'fila' }, [boton('Cambiar los minutos…', function () { configurando = true; atendiendo = null; pintar(); })])); }
     }
+    EMERGENCIA.historia(c);
     pintarAlarmas(c);
     pintarTabla(c);
     if (asis) { pintarAsistencia(c); }
