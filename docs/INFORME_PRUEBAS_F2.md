@@ -56,6 +56,28 @@ Este informe se llena por partes. El diseño está en `docs/DISENO_F2.md`. **Est
 | 11 | Dependencias | OK. Sin dependencias nuevas. |
 | 12 | Exportaciones | NO APLICA. |
 
+**Resultado de los filtros en GitHub (rama `f2.1-ingreso`).** Primera corrida: cinco filtros en verde y el de Java en rojo, por el hallazgo 63. Segunda corrida (después de corregirlo): **los seis en verde**. Base de datos: 496 de 496. Java: 86 pruebas unitarias y 68 de integración, sin fallos; formato y análisis de errores sin observaciones.
+
+**Prueba en la PC del usuario (versión 0.9.0-F2.1a, 08/12/2026, con un agente ficticio).** Hecha por Claude en el navegador de la aplicación de escritorio; la «app» fueron peticiones directas a las rutas del celular.
+
+| Paso | Resultado |
+|---|---|
+| Programación → Personal | 148 agentes con la columna «App» en «Sin activar» y el botón «App…». |
+| «Generar código para la app» | Código con la forma esperada, en un recuadro, una sola vez; la fila pasa a «Código pendiente» con su vencimiento (24 horas). |
+| Activar con un código equivocado y con un DNI que no existe | 401 las dos veces, con el mismo mensaje. |
+| Activar con el código correcto (en minúsculas y con espacio) | 200: nombre del agente y un secreto de 43 letras. Usar el código otra vez: 401. |
+| Inicio de la app | Sin secreto, 401. Con secreto: nombre, aviso versión 0.1 marcado como borrador y pendiente, y su turno real en curso (sede, inicio, fin, relevo). No trae el DNI. |
+| Separación | La sesión de la consola no abre las rutas del celular (401) y el secreto del celular no abre la consola (401). |
+| Aviso de ubicación | Versión que no existe: 409. Sin respuesta: 400. «No acepta» y luego «Acepta»: quedan las dos; vale la última. |
+| Consola después | El servidor lo da como «Activa», con el modelo del celular y «aceptó». **La pantalla seguía diciendo «Código pendiente»** (hallazgo 65). |
+| «Bloquear la app…» con motivo | Mensaje de confirmación; la fila pasa a «Sin celular registrado · Bloqueada por el administrador»; la siguiente petición del celular recibe 401 «Este celular ya no está registrado». |
+| Bitácora | `APP_CODIGO_GENERADO`, `APP_ACTIVADA`, `APP_AVISO_UBICACION` (dos), `APP_BLOQUEADA`, sin el código ni el secreto. La comprobación de integridad dice «íntegra». |
+| Configuración | Grupo «App del agente» con sus dos valores (1440 minutos y 60 días). |
+
+**Qué no se pudo probar todavía.** Nada de esto se probó desde un celular: falta la app (segunda parte). El vencimiento del código y la inactividad de 60 días solo se probaron en las pruebas automáticas (adelantando la hora), no en la PC.
+
+**Hallazgos.**
+
 | # | Hallazgo | Severidad | Dónde | Corrección | Estado |
 |---|---|---|---|---|---|
 | 31 | No existía la ruta por la que el celular se identifica (F1.7). | — | F2 | Construida en esta parte. | **Corregido** |
@@ -65,3 +87,7 @@ Este informe se llena por partes. El diseño está en `docs/DISENO_F2.md`. **Est
 | 60 | El secreto del celular basta por sí solo para identificarlo: quien lograra copiarlo de un celular podría usarlo desde otro equipo. | Media | Diseño | Ya hay: solo viaja por HTTPS, se guarda cifrado en el celular (lo hará la app), revocable al instante. Refuerzo posible: que cada petición vaya firmada con una llave que no sale del celular. | Para la auditoría |
 | 61 | El texto del aviso de ubicación es un borrador (versión 0.1) y ya es el que la app muestra. | **Alta (legal)** | Aviso | La app lo indica como borrador. **No usar con agentes reales** hasta tener el texto del abogado; al cargarlo como versión nueva, la app lo vuelve a pedir a todos. | Abierto (legal) |
 | 62 | El tope de intentos por conexión usa la dirección de red. Con datos móviles, muchos celulares comparten una misma dirección: 30 fallos en 10 minutos harían esperar a todos los de esa dirección. | Baja | Activación | El tope por código (5 intentos) es el que protege; el de conexión solo frena abusos. | Aceptado |
+| 63 | Al generar el código para un agente **sin sede asignada**, el servidor leía mal ese dato vacío (lo tomaba como «sede 0») y la bitácora rechazaba la operación: el código no se generaba. | Media | `AppRepositorio` | El dato vacío se pregunta justo después de leerlo. Lo detectó `AppIngresoIT` en la primera corrida de los filtros, antes de llegar a ninguna PC. | **Corregido** |
+| 64 | Cuando la base rechazaba algo que no era uno de los candados previstos, la persona veía el mensaje general y en el registro del servidor no quedaba nada para diagnosticarlo. | Baja | `ManejoDeErrores` | Ahora queda una nota en el registro del servidor: el código del error y, solo si es una regla de integridad, la tabla y la regla. Nunca los datos de la fila. Prueba en `ManejoDeErroresTest`. | **Corregido** |
+| 65 | La consola mostraba «Código pendiente» aunque el agente ya había activado la app: el estado solo se leía al entrar a Programación, y la activación ocurre en el celular, sin que nadie toque la consola. | Baja | Consola (Personal) | El estado se vuelve a leer al abrir «App…»; el panel dice el estado de ese momento y tiene el botón «Actualizar estado», que no borra el código recién generado. Encontrado en la prueba en la PC. | **Corregido** |
+| 66 | Al ejecutar el instalador en la PC del usuario, el primer doble clic de Claude cayó otra vez en otra ventana del Explorador y dejó **seleccionado** un archivo reciente del usuario (un Excel de su carpeta Descargas). Por lo que Claude pudo ver, no llegó a abrirse; no se modificó. | Media | Método de trabajo | Método nuevo, anotado en `docs/TRASPASO.md`: navegar desde «Disco local (C:)», un clic simple sobre `instalar`, captura para confirmar y recién entonces el doble clic. | **Corregido** (método) |

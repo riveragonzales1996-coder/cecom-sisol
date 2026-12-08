@@ -49,9 +49,17 @@ const PROGRAMACION = (function () {
     const r = await ctx.pedir('GET', '/api/v1/personal');
     if (!r.bien) { avisar(mensaje(r, 'No se pudieron cargar los datos del personal.'), 'aviso-error'); return false; }
     datos = r.datos;
+    if (!(await cargarApp())) { app = {}; }
+    return true;
+  }
+
+  /* El estado de la app cambia desde el celular del agente (activa, responde el aviso, sale), sin
+     que nadie toque la consola: por eso se vuelve a leer al abrir el panel «App…» de un agente. */
+  async function cargarApp() {
     const a = await ctx.pedir('GET', '/api/v1/personal/app');
+    if (!a.bien) { return false; }
     app = {};
-    if (a.bien) { for (const e of a.datos) { app[e.agenteId] = e; } }
+    for (const e of a.datos) { app[e.agenteId] = e; }
     return true;
   }
 
@@ -138,6 +146,28 @@ const PROGRAMACION = (function () {
   /* ---- App del agente (fase F2.1): estado, código de activación y bloqueo ---- */
   const AVISOS_APP = { ACEPTO: 'aceptó el aviso de ubicación', NO_ACEPTO: 'NO aceptó el aviso de ubicación', PENDIENTE: 'aún no responde el aviso de ubicación' };
   function estadoApp(a) { return app[a.id] || { estado: 'SIN_ACTIVAR' }; }
+  function textoEstadoApp(e) {
+    if (e.estado === 'ACTIVA') {
+      return 'Activa en ' + e.celular + ' (último contacto ' + e.ultimoContacto + '). El agente ' + (AVISOS_APP[e.aviso] || AVISOS_APP.PENDIENTE) + '.'
+        + (e.codigoVence ? ' Hay un código pendiente para otro celular (vence el ' + e.codigoVence + ').' : '');
+    }
+    if (e.estado === 'CODIGO') { return 'Código pendiente: el agente todavía no lo usa. Vence el ' + e.codigoVence + '.'; }
+    if (e.estado === 'BLOQUEADA') { return 'Sin celular registrado. ' + (e.bloqueo || ''); }
+    return 'Sin activar: todavía no tiene un código.';
+  }
+  async function abrirApp(id) {
+    abrir('appAgente', id);
+    if (await cargarApp() && abierto && abierto.tipo === 'appAgente' && abierto.id === id) { pintar(); }
+  }
+  /* Vuelve a leer el estado sin cerrar el panel: el código recién generado sigue a la vista. */
+  async function actualizarApp(parrafo) {
+    if (ocupado) { return; }
+    ocupado = true;
+    try {
+      if (await cargarApp()) { pintar(); avisar('Estado de la app actualizado.', 'aviso-bien'); }
+      else { parrafo.textContent = 'No se pudo leer el estado de la app. Inténtalo de nuevo.'; parrafo.hidden = false; }
+    } finally { ocupado = false; }
+  }
   function celdaApp(a) {
     if (!a.activo) { return N('td', { texto: '—' }); }
     const e = estadoApp(a);
@@ -175,6 +205,7 @@ const PROGRAMACION = (function () {
     const e = estadoApp(a);
     const c = N('div', { clase: 'formulario' });
     c.appendChild(N('h3', { texto: 'App de ' + persona(a) }));
+    c.appendChild(N('p', { texto: 'Estado: ' + textoEstadoApp(e) }));
     if (codigoApp && codigoApp.agenteId === a.id) {
       c.appendChild(N('div', { clase: 'caja-codigo', role: 'status' }, [
         N('strong', { texto: 'Código de activación (se muestra solo esta vez):' }),
@@ -187,9 +218,10 @@ const PROGRAMACION = (function () {
     c.appendChild(N('div', { clase: 'acciones' }, [
       boton(e.estado === 'ACTIVA' ? 'Generar código para otro celular' : 'Generar código para la app', function () { generarCodigo(a, error); }, 'boton'),
       e.estado === 'ACTIVA' || e.estado === 'CODIGO' ? boton('Bloquear la app…', function () { abrir('bloquearApp', a.id); }, 'boton-2 boton-peligro') : null,
+      boton('Actualizar estado', function () { actualizarApp(error); }),
       boton('Cerrar', cerrarFormulario)
     ]));
-    c.appendChild(linea('El agente no tiene contraseña: entra a la app con su DNI y este código, una sola vez, y su celular queda registrado a su nombre. Para usar otro celular necesita un código nuevo. Si pierde el celular, bloquea la app aquí.'));
+    c.appendChild(linea('El agente no tiene contraseña: entra a la app con su DNI y este código, una sola vez, y su celular queda registrado a su nombre. Para usar otro celular necesita un código nuevo. Si pierde el celular, bloquea la app aquí. Cuando el agente termine en su celular, pulsa «Actualizar estado» para verlo como «Activa».'));
     return c;
   }
 
@@ -197,7 +229,7 @@ const PROGRAMACION = (function () {
     const acciones = N('div', { clase: 'acciones' });
     if (a.activo) {
       acciones.appendChild(boton('Editar', function () { abrir('agente', a.id); }));
-      acciones.appendChild(boton('App…', function () { abrir('appAgente', a.id); }));
+      acciones.appendChild(boton('App…', function () { abrirApp(a.id); }));
       acciones.appendChild(boton('Dar de baja…', function () { abrir('bajaAgente', a.id); }, 'boton-2 boton-peligro'));
     } else {
       acciones.appendChild(boton('Reactivar', function () {

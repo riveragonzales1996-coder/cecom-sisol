@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [0.9.0-F2.1b] · 2026-12-08 (F2.1, primera parte: correcciones de las pruebas)
+### Corregido
+- Generar el código para un agente **sin sede asignada** fallaba (lo detectaron las pruebas automáticas antes de instalar).
+- La columna «App» no se enteraba de que el agente ya había activado la app. Ahora el estado se vuelve a leer al abrir «App…», el panel dice el estado de ese momento y tiene el botón **«Actualizar estado»**.
+### Añadido
+- Cuando la base rechaza algo que no es uno de los candados previstos, queda una nota en el registro del servidor para diagnosticarlo (sin datos de personas).
+
 ## [0.9.0-F2.1a] · 2026-12-08 (F2.1, primera parte: ingreso del agente — servidor y consola)
 ### Añadido
 - **Código de activación de la app:** en Programación → Personal, botón «App…» → «Generar código para la app». El código se muestra una sola vez, vale 24 horas y sirve una vez. El agente no tiene contraseña.

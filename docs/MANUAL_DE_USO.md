@@ -387,6 +387,7 @@ En **Programación → Personal**, cada agente tiene la columna **App** y el bot
 1. Pulsa **«App…»** en la fila del agente y luego **«Generar código para la app»**.
 2. La consola muestra el código **una sola vez** (por ejemplo `K7PM-4XQ9`). Anótalo o díctaselo en ese momento.
 3. El agente lo escribe en la app junto con su DNI. Puede escribirlo en minúsculas y sin el guion.
+4. Cuando el agente termine en su celular, pulsa **«Actualizar estado»**: la consola no se entera sola. El panel dice el estado de ese momento (por ejemplo «Activa en Redmi Note 12 · Android 13»).
 
 - El código vale **24 horas** y sirve **una sola vez**. Ese plazo se cambia en Configuración («App del agente»).
 - A los **5 intentos fallidos** el código se anula: genera otro.
