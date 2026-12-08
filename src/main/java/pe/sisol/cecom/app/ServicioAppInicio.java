@@ -51,7 +51,11 @@ public class ServicioAppInicio {
   public record Parametros(int versionMinima) {}
 
   public record Inicio(
-      String ahora, AgenteVista agente, AvisoVista aviso, TurnoVista turno, Parametros parametros) {}
+      String ahora,
+      AgenteVista agente,
+      AvisoVista aviso,
+      TurnoVista turno,
+      Parametros parametros) {}
 
   private final AppRepositorio repo;
   private final Bitacora bitacora;
@@ -117,9 +121,7 @@ public class ServicioAppInicio {
             .orElseThrow(() -> ErrorDeNegocio.conflicto("No hay un aviso vigente."));
     if (!vigente.version().equals(version)) {
       throw new ErrorDeApp(
-          409,
-          "AVISO_DESACTUALIZADO",
-          "El aviso cambió. Vuelve a leerlo y responde de nuevo.");
+          409, "AVISO_DESACTUALIZADO", "El aviso cambió. Vuelve a leerlo y responde de nuevo.");
     }
     repo.guardarRespuesta(quien.agenteId(), version, aceptado);
     Map<String, String> d = new LinkedHashMap<>();

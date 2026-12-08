@@ -2,6 +2,7 @@ package pe.sisol.cecom.acceso;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.SQLException;
@@ -38,6 +39,44 @@ class ManejoDeErroresTest {
     assertFalse(m.contains("relevo"));
     assertFalse(m.contains("agente_id"));
     assertTrue(m.startsWith("La operación no se guardó"));
+  }
+
+  @Test
+  @DisplayName("Un rechazo imprevisto se anota para diagnosticarlo, sin los datos de la fila")
+  void notaDeRegistro() {
+    var regla =
+        new DataIntegrityViolationException(
+            "x",
+            new SQLException(
+                "ERROR: insert or update on table \"bitacora\" violates foreign key constraint"
+                    + " \"bitacora_sede_id_fkey\"\n"
+                    + "  Detail: Key (sede_id)=(0) is not present in table \"sede\".",
+                "23503"));
+    String nota = ManejoDeErrores.notaParaElRegistro(regla);
+    assertTrue(nota.contains("23503"));
+    assertTrue(nota.contains("bitacora_sede_id_fkey"));
+    assertFalse(nota.contains("Detail"));
+    assertFalse(nota.contains("(0)"));
+
+    // Fuera de las reglas de integridad el mensaje puede citar el dato recibido: solo el código.
+    var otro =
+        new DataIntegrityViolationException(
+            "x",
+            new SQLException(
+                "ERROR: invalid input syntax for type integer: \"45678912\"", "22P02"));
+    String corta = ManejoDeErrores.notaParaElRegistro(otro);
+    assertTrue(corta.contains("22P02"));
+    assertFalse(corta.contains("45678912"));
+  }
+
+  @Test
+  @DisplayName("Un candado previsto o un duplicado no se anotan")
+  void sinNota() {
+    var candado =
+        new DataIntegrityViolationException(
+            "x", new SQLException("ERROR: ORIGEN_SIN_AGENTES: la sede se quedaría sin agentes"));
+    assertNull(ManejoDeErrores.notaParaElRegistro(candado));
+    assertNull(ManejoDeErrores.notaParaElRegistro(new DuplicateKeyException("dup")));
   }
 
   @Test

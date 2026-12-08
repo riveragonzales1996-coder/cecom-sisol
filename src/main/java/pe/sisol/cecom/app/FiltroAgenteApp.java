@@ -91,8 +91,6 @@ public class FiltroAgenteApp extends OncePerRequestFilter {
     respuesta.setStatus(estado);
     respuesta.setContentType("application/json");
     respuesta.setCharacterEncoding(StandardCharsets.UTF_8.name());
-    respuesta
-        .getWriter()
-        .write("{\"codigo\":\"" + codigo + "\",\"mensaje\":\"" + mensaje + "\"}");
+    respuesta.getWriter().write("{\"codigo\":\"" + codigo + "\",\"mensaje\":\"" + mensaje + "\"}");
   }
 }

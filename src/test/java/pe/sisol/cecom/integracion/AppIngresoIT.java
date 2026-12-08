@@ -197,7 +197,8 @@ class AppIngresoIT extends ConBaseDeDatos {
 
     // Solo el administrador (permiso de personal).
     for (Cookie otro :
-        List.of(sesion("OPERADOR", null), sesion("SUPERVISOR", "NORTE"), sesion("PANTALLA", null))) {
+        List.of(
+            sesion("OPERADOR", null), sesion("SUPERVISOR", "NORTE"), sesion("PANTALLA", null))) {
       assertThat(leer(otro, "/api/v1/personal/app").estado()).isEqualTo(403);
       assertThat(enviar(otro, rutaCodigo, null).estado()).isEqualTo(403);
       assertThat(enviar(otro, rutaBloqueo, motivo).estado()).isEqualTo(403);
@@ -361,7 +362,8 @@ class AppIngresoIT extends ConBaseDeDatos {
     assertThat(si.<String>json("$.respuesta")).isEqualTo("ACEPTO");
     assertThat(si.<String>json("$.respondido")).isNotBlank();
     assertThat(
-            contar("SELECT count(*) FROM consentimiento WHERE agente_id = :a AND canal = 'APP'", id))
+            contar(
+                "SELECT count(*) FROM consentimiento WHERE agente_id = :a AND canal = 'APP'", id))
         .isEqualTo(2);
     assertThat(enBitacora("APP_AVISO_UBICACION", "Celular Dos")).isEqualTo(2);
     assertThat(app("GET", rutaInicio, secreto, null, ip).<String>json("$.aviso.respuesta"))

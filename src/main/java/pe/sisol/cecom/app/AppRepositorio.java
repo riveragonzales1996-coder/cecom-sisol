@@ -83,13 +83,15 @@ public class AppRepositorio {
   }
 
   private static Agente leerAgente(ResultSet rs, int n) throws SQLException {
+    // wasNull() habla de la ÚLTIMA columna leída: se pregunta justo después de leer la sede.
     short sede = rs.getShort("sede_id");
+    Short sedeId = rs.wasNull() ? null : sede;
     return new Agente(
         rs.getLong("id"),
         rs.getString("dni"),
         rs.getString("nombres"),
         rs.getString("apellidos"),
-        rs.wasNull() ? null : sede);
+        sedeId);
   }
 
   public int entero(String clave, int porDefecto) {

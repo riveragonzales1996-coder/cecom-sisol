@@ -32,7 +32,9 @@ public class AppAdminController {
     return ingreso.estados(quien);
   }
 
-  /** El código viaja una sola vez, en esta respuesta. No se puede volver a pedir: se genera otro. */
+  /**
+   * El código viaja una sola vez, en esta respuesta. No se puede volver a pedir: se genera otro.
+   */
   @PostMapping("/api/v1/personal/agentes/{id}/app/codigo")
   public ServicioAppIngreso.CodigoEntregado generarCodigo(
       @AuthenticationPrincipal UsuarioActual quien, @PathVariable long id) {
