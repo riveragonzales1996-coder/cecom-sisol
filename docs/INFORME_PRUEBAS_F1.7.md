@@ -61,3 +61,63 @@ Este informe se llena por partes, igual que el de la F1.6. **Esta revisión no r
 **Lo que quedó en la PC de pruebas:** el turno de prueba de hoy con dos relevos validados en S01, un reporte aceptado y uno rechazado de las 10:30, una alarma atendida y tres registros en la bitácora. Como esos dos agentes ficticios siguen «en servicio» y nadie enviará sus reportes, **a las 13:10 y a las 16:10 aparecerán dos alarmas nuevas**: sirven para que el usuario pruebe «Atender…».
 
 **No probado en la PC:** entrar como operador o supervisor (Claude no escribe contraseñas); el turno de noche; el envío desde un celular real (no existe la app).
+
+## 2. Segunda parte: confirmación de asistencia y sus alertas (D145 a D148) · 2026-12-08
+
+**Qué se construyó.**
+
+- Antes de su turno, cada agente programado (titular o retén) confirma si asistirá. La confirmación se abre 120 minutos antes del turno.
+- Quien avisa que **no irá** escribe el motivo: alerta inmediata «Avisó que no irá». El sistema no cambia la programación por su cuenta.
+- Si faltan 50 minutos y no respondió: alerta «No confirmó». Lo comprueba el mismo revisor automático, cada medio minuto.
+- Atienden el supervisor (las de su zona), el operador y el administrador, escribiendo qué se hizo. Permiso nuevo `ASISTENCIA_ATENDER`.
+- El administrador cambia los dos tiempos (30 a 720 y 10 a 690 minutos).
+- No se guarda la ubicación del agente: está fuera de su turno (regla 8).
+- Va en la pestaña «Reportes y alertas», debajo de los reportes. El número de la pestaña suma las dos clases de alertas sin atender.
+- Simulador (solo PC de pruebas): «Próximo turno: confirman todos menos dos» y «Próximo turno: uno avisa que no irá»; «Crear turno de prueba» también programa el turno que viene.
+
+**Pruebas automáticas (filtro 1).** Los seis filtros en verde en la rama `f1.7-asistencia` (commit `b5ce4e4`). Base de datos: 436 de 436.
+
+| Prueba | Qué comprueba |
+|---|---|
+| `AsistenciaIT.confirmacionYAlertas` | Con la hora fijada (turno de noche del 07/04/2031): antes de las 17:00 no se puede confirmar; quien no está programado no confirma; confirmar dos veces no duplica; «no iré» sin motivo se rechaza y con motivo crea la alerta al instante. A las 18:10 exactas el revisor crea la alerta de los que no respondieron (titular y retén) y no la duplica. El panel muestra bien las cuentas y las horas. El supervisor del Norte ve las tres alertas pero solo puede atender la de su zona. Si el agente confirma tarde, su alerta se cierra sola. Si cambia de opinión, vale la última respuesta y la alerta se reabre con el motivo nuevo. Atender: televisor 403; supervisor de otra zona 403; nota corta 400; no se atiende dos veces (409); una alerta ya cerrada no se atiende (409). Queda en la bitácora. Una respuesta no se puede cambiar en la base. Una alerta atendida no se reabre. Al empezar el turno, sus alertas dejan de estar activas. |
+| `AsistenciaIT.pantallaYConfiguracion` | Ven la pantalla administrador, operador y supervisor; televisor 403; sin sesión 401. La respuesta no trae DNI, celulares ni coordenadas. Solo el administrador cambia los tiempos; se rechazan valores fuera de límites, la alerta antes de abrirse la confirmación y guardar lo mismo. Queda en la bitácora. |
+| `probar_bd.py` | Tiempos por defecto 120 y 50; la tabla de respuestas no tiene columnas de ubicación; «no iré» exige motivo; la aplicación no puede cambiar ni borrar respuestas; el respaldo solo lee; un tipo de alerta desconocido se rechaza; el permiso de atender lo tienen administrador, operador y supervisor. |
+
+**Revisión de seguridad (filtro 2).**
+
+| # | Punto | Resultado |
+|---|---|---|
+| 1 | Permisos en servidor | OK. Ver: `PULSO_VER`. Atender: `ASISTENCIA_ATENDER`, y el servicio comprueba además la zona del supervisor. Cambiar tiempos: `CONFIG_EDITAR`. |
+| 2 | Autenticación | NO APLICA. Sigue abierto el hallazgo 31 (la ruta del celular llega con la app). |
+| 3 | Inyección | OK. Consultas con parámetros; motivo y nota pasan por `TextoSeguro` y se muestran con `textContent`. |
+| 4 | Geocerca | NO APLICA: aquí no hay ubicación. |
+| 5 | Bitácora | OK. Atender y cambiar tiempos quedan en la bitácora. Las respuestas son de solo agregar. |
+| 6 | Excepciones | NO APLICA. |
+| 7 | Secretos | OK. |
+| 8 | Datos personales | OK con observación. No se guarda ubicación fuera del turno. El motivo de «no iré» es texto libre del agente y podría incluir datos de salud: ver hallazgo 36. |
+| 9 | Transporte y respaldo | NO APLICA (F1.9). |
+| 10 | Casos límite | OK los probados: cambio de respuesta, respuesta tardía, turno quitado de la programación, retén sin sede, inicio del turno. |
+| 11 | Dependencias | OK (sin dependencias nuevas). |
+| 12 | Exportaciones | NO APLICA. |
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 36 | El motivo de «no iré» lo escribe el agente y puede contener datos de salud («estoy enfermo de…»). Lo ven administrador, operador y supervisores de todas las zonas. | Media (legal) | Pestaña Reportes y alertas | **Para la revisión legal.** Opciones: avisar en la app «no escribas diagnósticos», o mostrar el motivo solo a quien puede atender la alerta. **Decisión del usuario.** | Abierto |
+| 37 | Antes de que exista la app nadie confirma: en un sistema real sin app, a los 50 minutos habría una alerta por cada agente del turno. | Media | Operación | No aplica a la PC de pruebas (se usa el simulador). Al desplegar (F1.9): no encender esta alerta hasta que los agentes tengan la app. | Para el despliegue |
+| 38 | El supervisor atiende solo las alertas de su zona (regla por defecto, D146). | — | Servicio | **Por confirmar con el usuario.** | Pregunta |
+| 39 | Las alarmas de reportes omitidos (primera parte) las atienden solo operador y administrador (D143). | — | Servicio | **Por confirmar** si el supervisor también debe atenderlas, como las de asistencia. | Pregunta |
+
+**Prueba en la PC (11:20 a 11:26).** Instalada la versión 0.7.0-F1.7b con `instalar.bat`, con la sesión de administrador y agentes ficticios:
+
+1. Simulador: «Crear turno de prueba» programó también el turno de noche de hoy (74 personas ficticias).
+2. Para no esperar hasta las 17:00, el administrador abrió la confirmación 720 minutos antes y puso la alerta a las 11:24. Quedó en la bitácora.
+3. «Uno avisa que no irá»: apareció al instante la alerta «Avisó que no irá» con su motivo. «Confirman todos menos dos»: 71 confirmaron.
+4. A las 11:24 aparecieron solas las dos alertas «No confirmó». La pestaña pasó a «Reportes y alertas (3)» en rojo.
+5. Se atendió desde la pantalla la alerta de «Avisó que no irá»: quedó «Atendida por Administrador inicial» y la pestaña bajó a (2).
+6. Se devolvieron los tiempos a 120 y 50 minutos.
+
+**Lo que quedó en la PC de pruebas:** el turno de noche de hoy programado con agentes ficticios, 71 confirmaciones, un aviso de «no iré» atendido y **dos alertas «No confirmó» sin atender** (sede S01), para que el usuario pruebe «Atender…».
+
+**No probado en la PC:** entrar como supervisor u operador (Claude no escribe contraseñas); la respuesta desde un celular real (no existe la app).
+
+Esta revisión no reemplaza una auditoría independiente. El sistema **no está listo para datos reales** de personal.
