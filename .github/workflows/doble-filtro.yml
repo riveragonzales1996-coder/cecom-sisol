@@ -361,6 +361,24 @@ jobs:
       - name: Compilar, pruebas de lógica, análisis de Android (lint) y archivo instalable
         working-directory: app-android
         run: gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:lintPruebas :app:assemblePruebas
+      # Los informes completos quedan como archivo de GitHub; aquí se ven sin descargarlos.
+      - name: Resumen del análisis de Android (avisos)
+        if: always()
+        run: |
+          F=app-android/app/build/reports/lint-results-pruebas.sarif
+          test -f "$F" || { echo "Sin informe del análisis"; exit 0; }
+          python3 - "$F" <<'PY'
+          import json, sys
+          datos = json.load(open(sys.argv[1], encoding="utf-8"))
+          avisos = [r for run in datos.get("runs", []) for r in run.get("results", [])]
+          print(f"Avisos del análisis de Android: {len(avisos)}")
+          for r in avisos:
+              lugar = (r.get("locations") or [{}])[0].get("physicalLocation", {})
+              archivo = lugar.get("artifactLocation", {}).get("uri", "?")
+              linea = lugar.get("region", {}).get("startLine", "?")
+              texto = r.get("message", {}).get("text", "").replace("\n", " ")[:220]
+              print(f"- [{r.get('level', '?')}] {r.get('ruleId')} {archivo}:{linea} {texto}")
+          PY
       - name: Huella del archivo instalable
         run: |
           mkdir -p entrega

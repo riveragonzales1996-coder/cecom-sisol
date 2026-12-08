@@ -94,3 +94,63 @@ Este informe se llena por partes. El diseño está en `docs/DISENO_F2.md`. **Est
 | 65 | La consola mostraba «Código pendiente» aunque el agente ya había activado la app: el estado solo se leía al entrar a Programación, y la activación ocurre en el celular, sin que nadie toque la consola. | Baja | Consola (Personal) | El estado se vuelve a leer al abrir «App…»; el panel dice el estado de ese momento y tiene el botón «Actualizar estado», que no borra el código recién generado. Encontrado en la prueba en la PC. | **Corregido** |
 | 66 | Al ejecutar el instalador en la PC del usuario, el primer doble clic de Claude cayó otra vez en otra ventana del Explorador y dejó **seleccionado** un archivo reciente del usuario (un Excel de su carpeta Descargas). Por lo que Claude pudo ver, no llegó a abrirse; no se modificó. | Media | Método de trabajo | Método nuevo, anotado en `docs/TRASPASO.md`: navegar desde «Disco local (C:)», un clic simple sobre `instalar`, captura para confirmar y recién entonces el doble clic. | **Corregido** (método) |
 | 67 | Después de que el agente activa la app, si el administrador pulsa «Actualizar estado» con el panel abierto, el código recién generado sigue a la vista aunque ya no sirve. No es peligroso (el código ya se usó), pero confunde. | Baja | Consola (Personal) | Ocultar el código cuando el servidor dice que ya no está pendiente. Va con la segunda parte de la F2.1. | Planificado |
+
+## 2. F2.1, segunda parte: la app Android y el modo Wi-Fi · 2026-12-08
+
+**Qué se construyó** (D165, D169, D170, D173, D175, D176).
+
+- **App «CECOM Agente (pruebas)», versión 0.1.0** (`pe.cecom.agente.pruebas`, Android 8 o superior). Pantallas: dirección del servidor (solo en la versión de pruebas), activar con DNI y código, aviso de uso de la ubicación (con la casilla «He leído», como el prototipo), revisión del celular e inicio (hora del servidor, turno en curso o próximo, respuesta al aviso, «Quitar mi cuenta de este celular»).
+- **Revisión del celular:** notificaciones, ubicación precisa «mientras se usa la app», ubicación encendida, batería sin restricciones, alarmas y recordatorios, fecha y hora automáticas, y los pasos a mano de cada marca (Xiaomi, Samsung, Huawei, Honor, OPPO, vivo). Cada punto dice si está listo y lleva al ajuste. **Si el agente no aceptó el aviso, la app no pide la ubicación.**
+- **Secreto del celular:** cifrado con una llave del Android Keystore que no sale del equipo; sin copias en la nube ni traspaso a otro celular. Se borra si el agente quita su cuenta o si el servidor responde que el celular ya no está registrado.
+- **Hora:** la app muestra la hora del servidor contada con el reloj interno del celular; si la hora del celular está cambiada en 2 minutos o más, lo avisa.
+- **Modo Wi-Fi** (`modo-wifi.bat`, D175) y **entrega del archivo instalable** por la rama `apk-pruebas` (D176).
+- **Séptimo filtro, «App Android».**
+- Consola: el código ya usado deja de mostrarse al actualizar el estado (hallazgo 67).
+
+**Lo que NO está todavía.** Reportar la llegada, enviar la ubicación, envío sin señal y relevo de equipos (F2.2); reportes con sonido y asistencia (F2.3); ocurrencias y emergencia (F2.4); semana y horas (F2.5).
+
+**Versiones fijadas** (comprobadas el 2026-12-08 en las páginas oficiales): Android Gradle Plugin 9.5.3; Gradle 9.6.1 (con huella); Kotlin 2.4.21; Compose BOM 2026.11.01 (Compose 1.13); activity-compose 1.13.0; core 1.19.1; corrutinas 1.10.2. Se compila con Android **37.1** (Compose 1.13 lo exige: la primera corrida del filtro falló por eso) y apunta a 36 (`targetSdk`).
+
+**Pruebas automáticas.**
+
+| Prueba | Qué comprueba |
+|---|---|
+| `ValidacionTest` (7) | DNI y código como los acepta el servidor (sin I, L, O, 0, 1); dirección del servidor: http solo a la red local (10.x, 172.16 a 172.31, 192.168.x) y solo en la versión de pruebas; https a cualquiera; direcciones mal escritas. |
+| `HorasTest` (4) | Hora de Lima sin importar la zona del celular; días en palabras; aviso de hora cambiada; hora del servidor con el reloj interno. |
+| `MarcasYTextosTest` (3) | Marca del celular; pasos de Xiaomi; códigos del servidor en palabras. |
+| `DatosTest` (6) | Lectura de la respuesta real de `/inicio` (un nulo no se convierte en el texto «null»); sin turno ni aviso; datos incompletos o fechas inválidas; respuestas de error, sin cuerpo o que no son JSON (por ejemplo, la página de un Wi-Fi con registro); respuesta de más de 512 KB. |
+| Análisis de Android (lint, versión de pruebas) | Sin errores. |
+| Archivo instalable (revisado por Claude) | Firmado (esquema v2) con el certificado de pruebas `DA:CB:A0:3E:…:87:77`; paquete `pe.cecom.agente.pruebas`, versión `0.1.0-pruebas`; 9,2 MB. Permisos: internet, ubicación precisa y aproximada, notificaciones, batería, alarmas exactas (más dos internos de AndroidX). **Sin** ubicación «todo el tiempo», cámara, almacenamiento ni contactos. |
+| Filtro instalación: modo Wi-Fi | Por el puerto 8081 pasan las rutas del celular (versión 200; inicio y activar sin registro, 401) y **nada de la consola** (`/api/v1/...`, ingreso, archivos de la consola y salud: 404). La página de descarga muestra la dirección. La puerta no corre como administrador, tiene el disco de solo lectura, sin permisos especiales y sin reinicio automático. La consola sigue publicada solo en `127.0.0.1`. Se apaga con el mismo script y también con `instalar.ps1`. |
+| Filtro instalador (Windows) | `instalar.ps1` y `modo-wifi.ps1` se leen sin errores en Windows PowerShell 5.1 y conservan la marca BOM. |
+
+Los 14 de lógica también corren sin internet: `bash herramientas/probar_logica_app.sh`.
+
+**Resultado de los filtros (rama `f2.1-app`).** Primera corrida: seis filtros en verde y el de la app en rojo (faltaba compilar con Android 37.1). Segunda corrida: **los siete en verde**, y el archivo instalable quedó en la rama `apk-pruebas`.
+
+**Revisión de seguridad (filtro 2).**
+
+| # | Punto | Resultado |
+|---|---|---|
+| 1 | Permisos en servidor | OK. El servidor no cambió. La app no decide nada: solo muestra lo que responde el servidor. La puerta del modo Wi-Fi deja pasar únicamente `/api/app/` (probado en el filtro). |
+| 2 | Autenticación | OK con observación (hallazgo 68). Sin contraseñas. El secreto viaja solo en la cabecera `Authorization`, se guarda cifrado (AES-GCM, llave del Keystore que no se puede sacar del equipo) y se borra con su llave al quitar la cuenta o ante un 401. `allowBackup` apagado y reglas que excluyen todo de la nube y del traspaso. |
+| 3 | Inyección | OK. La app no arma consultas; el JSON lo arma `org.json`. Los textos del servidor se muestran como texto, nunca como HTML. La página de descarga no tiene JavaScript y lleva una política de contenido que bloquea todo lo demás. |
+| 4 | Geocerca | NO APLICA en esta parte. La app no calcula distancias ni decide llegadas (regla 1). |
+| 5 | Bitácora | Sin cambios: el servidor ya registra la activación, el aviso, el bloqueo y la salida (§1). |
+| 6 | Excepciones | NO APLICA. |
+| 7 | Secretos | OK. La llave de firma de pruebas está en el repositorio a propósito: no es secreta y no sirve para la app real; `gitleaks` la exceptúa por su nombre exacto (`.gitleaks.toml`) y sigue revisando todo lo demás. El secreto del celular no se muestra ni se registra. |
+| 8 | Datos personales | OK con observación (hallazgo 72). En el celular solo quedan el nombre del agente, la dirección del servidor y el secreto cifrado. La ubicación se pide «mientras se usa la app» y **solo si el agente aceptó el aviso**. Permisos del archivo instalable revisados (fila de arriba). |
+| 9 | Transporte y respaldo | OK con observaciones (68, 69). La app real solo acepta https (configuración de red del sistema); la de pruebas, http solo hacia la red local. La consola sigue sin publicarse en la red. |
+| 10 | Casos límite | OK los probados: sin conexión; respuesta que no es del sistema; respuesta enorme; celular bloqueado mientras se usa (borra el registro); aviso cambiado mientras se responde (409: lo vuelve a leer); versión mínima; hora del celular cambiada; girar el celular; falla del Keystore (pide activar de nuevo); permiso negado dos veces (lleva a los ajustes). |
+| 11 | Dependencias | OK con observaciones (70, 71). Solo AndroidX, Compose y corrutinas de Kotlin; para pruebas, JUnit y `org.json`. Sin servicios de Google ni librerías de terceros. Gradle con huella fija; de los repositorios de Google solo se aceptan paquetes de Android, AndroidX y Google. |
+| 12 | Exportaciones | NO APLICA. |
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 68 | En el modo Wi-Fi, lo que envía la app (incluido el secreto del celular) viaja **sin cifrar** por la red local: alguien conectado a esa misma red podría verlo. | Media | Modo Wi-Fi (D165) | Solo en red privada, solo datos ficticios, apagar el modo al terminar y bloquear en la consola la app del agente de prueba. Desaparece con HTTPS en el servidor (F1.9): la app real solo acepta https. | Aceptado (pruebas) |
+| 69 | La versión de pruebas deja usar http con cualquier dirección a nivel del sistema; la regla «solo la red local» la aplica la propia app. | Baja | App de pruebas | La app real no trae esa excepción. | Aceptado |
+| 70 | La puerta del modo Wi-Fi descarga la imagen oficial `nginx:stable-alpine` por su etiqueta, no por su huella (igual que `postgres:16`). | Baja | Modo Wi-Fi | Fijar las imágenes por huella antes del despliegue (F1.9). | Planificado |
+| 71 | Las dependencias de la app no tienen bloqueo de versiones ni lista de huellas, y OSV-Scanner todavía no las revisa. | Baja | App | Generarlas en GitHub y revisarlas en la F2.5 (`docs/DISENO_F2.md` §13). | Planificado |
+| 72 | Para que el administrador reconozca el celular, la app envía el nombre que el agente le puso a su teléfono (puede incluir su nombre). | Baja | App → consola | Se recorta a 80 letras y el servidor lo limpia; el administrador ya conoce al agente. | Aceptado |
+| 73 | La regla del cortafuegos de Windows (puerto 8081, solo redes privadas) queda creada al apagar el modo Wi-Fi. | Baja | PC de pruebas | Sin la puerta encendida nadie responde en ese puerto. Se puede borrar a mano en el cortafuegos. | Aceptado |
+| 74 | Claude no puede instalar ni probar la app en un celular (riesgo 7 del diseño). | — | F2.1 | Prueba del usuario en su Xiaomi Redmi Note 15 Pro (manual §7.10). | Pendiente (usuario) |

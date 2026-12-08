@@ -36,9 +36,10 @@ class DatosTest {
         inicio!!
         assertEquals(Instant.parse("2026-12-08T20:43:20.932971028Z"), inicio.ahora)
         assertEquals("Iván", inicio.nombres)
-        assertEquals("PENDIENTE", inicio.aviso!!.respuesta)
-        assertNull(inicio.aviso!!.respondido)
-        assertTrue(inicio.aviso!!.borrador)
+        val aviso = inicio.aviso!!
+        assertEquals("PENDIENTE", aviso.respuesta)
+        assertNull(aviso.respondido)
+        assertTrue(aviso.borrador)
         val turno = inicio.turno!!
         assertEquals(LocalDate.parse("2026-12-08"), turno.fecha)
         assertEquals("PUNTA HERMOSA", turno.sede)

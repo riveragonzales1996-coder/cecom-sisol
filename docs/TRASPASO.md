@@ -4,20 +4,24 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
-Leer primero, en este orden: este archivo, **`docs/DISENO_F2.md`** (el plano de la app), `DECISIONES.md` (decisiones D1 a D174 y la sección «Estado»), `docs/INFORME_PRUEBAS_F1.8.md`, `docs/INFORME_PRUEBAS_F1.7.md` y `docs/PLAN_CONSTRUCCION.md`.
+Actualizado el 2026-12-08, 16:50: **F2.1 casi completa.** La primera parte (servidor y consola) está en `main`. La segunda (app Android, séptimo filtro y modo Wi-Fi) está en la rama `f2.1-app`, con los siete filtros en verde: falta que el usuario la pruebe en su celular (Xiaomi Redmi Note 15 Pro) y dé su visto bueno.
+
+Leer primero, en este orden: este archivo, **`docs/DISENO_F2.md`** (el plano de la app), **`docs/INFORME_PRUEBAS_F2.md`** (lo hecho en la F2 y el contrato de las rutas del celular), `DECISIONES.md` (decisiones D1 a D176 y la sección «Estado»), `docs/INFORME_PRUEBAS_F1.8.md`, `docs/INFORME_PRUEBAS_F1.7.md` y `docs/PLAN_CONSTRUCCION.md`.
 
 ## 1. Dónde está todo
 
 | Qué | Dónde | Estado |
 |---|---|---|
-| Código | GitHub, repositorio privado `riveragonzales1996-coder/cecom-sisol`, rama `main` | versión 0.8.0-F1.8e (borrado de ubicaciones a los 90 días), seis filtros en verde |
-| Instalación de pruebas | PC del usuario, `C:\cecom-sisol` (Docker), http://localhost:8080 | versión 0.8.0-F1.8e funcionando (instalada el 08/12, 14:17) |
-| Decisiones | `DECISIONES.md` | al día hasta D174 |
-| Diseño de la app | `docs/DISENO_F2.md` | hecho el 08/12; rama `f2-diseno` hasta que el usuario apruebe pasarlo a `main` |
-| Pruebas y hallazgos | `docs/INFORME_PRUEBAS_F1.1.md` a `F1.8.md` | hallazgos 1 a 56 |
-| Manual | `docs/MANUAL_DE_USO.md` | al día hasta §7.8 |
+| Código | GitHub, repositorio privado `riveragonzales1996-coder/cecom-sisol`, rama `main` | versión 0.9.0-F2.1b (F2.1, primera parte: servidor y consola), en `main` desde el 08/12 |
+| App Android y modo Wi-Fi | rama `f2.1-app` (`app-android/`, `modo-wifi.bat`) | versión 0.9.0-F2.1c, siete filtros en verde; **esperando la prueba del usuario y su visto bueno** |
+| Archivo instalable de la app | rama `apk-pruebas` (la deja el séptimo filtro) y `C:\cecom-sisol\app-pruebas` | versión 0.1.0-pruebas |
+| Instalación de pruebas | PC del usuario, `C:\cecom-sisol` (Docker), http://localhost:8080 | ver §8 |
+| Decisiones | `DECISIONES.md` | al día hasta D176 |
+| Diseño de la app | `docs/DISENO_F2.md` | en `main` |
+| Pruebas y hallazgos | `docs/INFORME_PRUEBAS_F1.1.md` a `F1.8.md` y `F2.md` | hallazgos 1 a 74 |
+| Manual | `docs/MANUAL_DE_USO.md` | al día hasta §7.10 (modo Wi-Fi) |
 
-Base de datos: migraciones V1 a V24. Pruebas: 459 de base de datos y las de Java (unidad e integración), todas en verde en GitHub.
+Base de datos: migraciones V1 a V25. Pruebas: 496 de base de datos, las de Java (unidad e integración) y las de la app, todas en verde en GitHub.
 
 ## 2. Qué está construido (consola, F1.1 a F1.8)
 
@@ -30,7 +34,7 @@ Todo lo que hará el celular hoy se prueba con la pestaña **Simulador** de la c
 ## 3. Qué sigue, en orden recomendado
 
 1. ~~Tarea que borra las ubicaciones de más de 90 días~~ (hallazgo 49): **hecha** el 08/12 (D162, V24, informe F1.8 §5). Quedan para el despliegue la rotación de respaldos (56) y, para el abogado, el plazo del registro de consultas (55).
-2. **F2: app Android.** El diseño está hecho y las tres preguntas respondidas (D163 a D165). **Sigue la F2.1 (ingreso), en este orden:** (a) servidor y consola: migración V25, activación con código, celular registrado, segunda cadena de seguridad para `/api/app/**`, aviso de ubicación, «Generar código» y «Bloquear la app» en Programación → Personal; (b) proyecto Android en `app-android/`, séptimo filtro y entrega del archivo instalable; (c) modo de pruebas por Wi-Fi en la PC (D165). Después F2.2 a F2.5 (`docs/DISENO_F2.md` §6). Antes de programar cada parte: resumir y hacer como máximo 3 preguntas; las previstas están en `docs/DISENO_F2.md` §15.
+2. **F2: app Android.** F2.1 (ingreso): (a) servidor y consola, **hecho y en `main`**; (b) app Android, séptimo filtro y entrega del archivo instalable, y (c) modo Wi-Fi, **hechos en la rama `f2.1-app`**. Falta: que el usuario pruebe en su celular (manual §7.10) y, con su visto bueno, pasar `f2.1-app` a `main`. **Después, F2.2 (llegada y ubicación, Extra alto)**, que empieza con sus tres preguntas de `docs/DISENO_F2.md` §15. Luego F2.3 a F2.5 (`docs/DISENO_F2.md` §6). Antes de programar cada parte: resumir y hacer como máximo 3 preguntas.
 3. **Pendientes de la consola (cerca de un día):** supervisor con varias zonas y por turno (D88, D99); agrupar o atender varias alarmas a la vez (hallazgo 32); conectar los cinco valores de configuración que el sistema todavía no lee (48); reloj fijo en dos pruebas de `RelevosIT` (24).
 4. **F1.9: despliegue:** servidor y dominio contratados por el usuario, HTTPS, respaldos probados, avisos por n8n (emergencia y parte diario).
 5. **Cierre:** prueba en campo, auditoría externa y revisión legal (Ley 29733).
@@ -43,7 +47,7 @@ Todo lo que hará el celular hoy se prueba con la pestaña **Simulador** de la c
 - **Respondida (08/12, 13:53):** nada pasa a `main` sin su visto bueno expreso, parte por parte (también en la F2).
 - Nunca pedir ni aceptar el archivo `.env`. El usuario no escribe su contraseña en el chat y Claude no escribe contraseñas en ninguna pantalla.
 - En la PC de pruebas, solo datos ficticios (sin DNI ni celulares reales) hasta el despliegue.
-- **Wi-Fi (D165, 08/12):** autorizó abrir el sistema de su PC de pruebas a los equipos de su misma red, para probar la app en un celular. Debe ser una opción aparte; la instalación normal sigue cerrada.
+- **Wi-Fi (D165, 08/12):** autorizó abrir el sistema de su PC de pruebas a los equipos de su misma red, para probar la app en un celular. Debe ser una opción aparte; la instalación normal sigue cerrada. Construido así (D175): `modo-wifi.bat` abre **solo** las rutas del celular. La primera vez, Windows pide permiso de administrador para el cortafuegos: **ese «Sí» lo pulsa el usuario**, no Claude.
 - El acceso de Claude a la carpeta `C:\cecom-sisol` y al Explorador de archivos se pide de nuevo en cada conversación.
 - El repositorio se mantiene privado. Los ajustes de seguridad de GitHub los cambia el usuario.
 
@@ -57,6 +61,7 @@ Todo lo que hará el celular hoy se prueba con la pestaña **Simulador** de la c
 
 ## 6. Lo que le toca al usuario
 
+- **Probar la app de pruebas en su celular** (Xiaomi Redmi Note 15 Pro), siguiendo el manual §7.10, y contar qué vio.
 - Contratar el servidor y el dominio (referencia dada: US$ 30 a 90 al mes).
 - Elegir las sedes y los agentes de la primera prueba en campo.
 - Conseguir al abogado para el texto de consentimiento y la revisión legal.
@@ -89,7 +94,9 @@ Por parte de la F2: **F2.1 Extra alto · F2.2 Extra alto · F2.3 Alto · F2.4 Ex
 
 **Pruebas con hora controlada.** Los servicios tienen métodos públicos que reciben la hora (`Instant ahora`). Las pruebas de integración insertan sus filas en fechas que ninguna otra usa (2031-03-10 reportes, 2031-04-07 asistencia, 2021-03-15 parte diario). El revisor automático (`RevisorDeReportes`) está apagado en el perfil de pruebas.
 
-**Los seis filtros (GitHub Actions, `doble-filtro.yml`).**
+**App Android (`app-android/`).** Se compila solo en el séptimo filtro. La lógica sin Android se prueba aquí: `bash herramientas/probar_logica_app.sh` (usa el Kotlin y el JUnit que trae `/opt/gradle/lib`). El archivo instalable se trae con `git fetch origin apk-pruebas:refs/remotes/origin/apk-pruebas` y `git archive refs/remotes/origin/apk-pruebas | tar -x -C /tmp/apk`; antes de entregarlo, comprobar su huella (`sha256sum -c`) y que la firma sea la de la llave de pruebas (huella en `app-android/firma-pruebas/LEEME.md`). Se deja en `C:\cecom-sisol\app-pruebas\cecom-agente-pruebas.apk`, desde donde el celular la descarga con el modo Wi-Fi. Compose 1.13 exige compilar con Android 37.1 (`compileSdk { version = release(37) { minorApiLevel = 1 } }`).
+
+**Los siete filtros (GitHub Actions, `doble-filtro.yml`).**
 - Estado: `gh run list -R riveragonzales1996-coder/cecom-sisol --branch RAMA --limit 1 --json databaseId,headSha,status,conclusion`.
 - Si `gh run view --log-failed` sale vacío: `gh api repos/riveragonzales1996-coder/cecom-sisol/actions/jobs/ID/logs`.
 - Casi todo commit nuevo de Java falla una vez por formato. El registro trae el parche entre las marcas `FORMATO-INICIO` y `FORMATO-FIN` (base64 de un gzip): quitar las marcas de hora, decodificar, descomprimir y aplicar con `git apply`.
