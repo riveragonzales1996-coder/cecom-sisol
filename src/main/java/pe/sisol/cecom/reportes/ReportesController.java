@@ -13,7 +13,8 @@ import pe.sisol.cecom.asistencia.ServicioAsistencia;
 
 /**
  * Reportes periódicos de los agentes y sus alarmas (F1.7). Ver exige PULSO_VER; atender una alarma,
- * ALERTA_SILENCIAR (supervisor, operador y administrador: D149); cambiar los minutos, CONFIG_EDITAR (administrador).
+ * ALERTA_SILENCIAR (supervisor, operador y administrador: D149); cambiar los minutos, CONFIG_EDITAR
+ * (administrador).
  */
 @RestController
 public class ReportesController {

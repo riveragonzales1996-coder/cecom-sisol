@@ -119,7 +119,6 @@ public class ServicioAsistencia {
     }
   }
 
-
   // ------------------------------------------------------------------ panel
 
   @Transactional(readOnly = true)
