@@ -501,6 +501,7 @@ const OPERACION = (function () {
     porId('bit-integridad').addEventListener('click', verificarIntegridad);
     porId('bit-nota').addEventListener('submit', guardarNota);
     porId('sim-turno').addEventListener('click', function () { simular('/api/v1/simulador/turno'); });
+    porId('sim-reportes').addEventListener('click', function () { simular('/api/v1/simulador/reportes', {}); });
     for (const b of document.querySelectorAll('#vista-simulador [data-modo]')) {
       b.addEventListener('click', function () { simular('/api/v1/simulador/lecturas', { modo: b.dataset.modo }); });
     }

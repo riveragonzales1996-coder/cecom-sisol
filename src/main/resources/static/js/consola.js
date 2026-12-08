@@ -3,7 +3,7 @@
   const N = CECOM.nodo;
   const ROLES = { ADMIN: 'Administrador', OPERADOR: 'Operador', SUPERVISOR: 'Supervisor', PANTALLA: 'Pantalla (televisor)' };
   const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
-  const VISTAS = ['inicio', 'relevos', 'mapa', 'programacion', 'tareo', 'solicitudes', 'bitacora', 'simulador', 'usuarios', 'clave'];
+  const VISTAS = ['inicio', 'relevos', 'reportes', 'mapa', 'programacion', 'tareo', 'solicitudes', 'bitacora', 'simulador', 'usuarios', 'clave'];
   let yo = null;
   let vistaActual = null;
   let conSimulador = false;
@@ -44,13 +44,14 @@
     MAPA.mostrar(vista);
     PROGRAMACION.mostrar(vista).catch(function () { /* sin sesión: ya se redirigió */ });
     TAREO.mostrar(vista);
+    REPORTES.mostrar(vista).catch(function () { /* sin sesión: ya se redirigió */ });
   }
 
   function armarMenu() {
     const menu = porId('menu');
     CECOM.vaciar(menu);
     const p = function (x) { return yo.permisos.indexOf(x) >= 0; };
-    const opciones = [['inicio', 'Inicio', true], ['relevos', 'Sedes y relevos', p('SEDES_VER')], ['mapa', 'Mapa', p('MAPA_VER')], ['programacion', 'Programación', p('PERSONAL_GESTIONAR') || p('PROGRAMACION_VER')], ['tareo', 'Tareo', p('TAREO_VER')], ['solicitudes', 'Solicitudes', p('SEDES_VER')],
+    const opciones = [['inicio', 'Inicio', true], ['relevos', 'Sedes y relevos', p('SEDES_VER')], ['reportes', 'Reportes', p('PULSO_VER')], ['mapa', 'Mapa', p('MAPA_VER')], ['programacion', 'Programación', p('PERSONAL_GESTIONAR') || p('PROGRAMACION_VER')], ['tareo', 'Tareo', p('TAREO_VER')], ['solicitudes', 'Solicitudes', p('SEDES_VER')],
       ['bitacora', 'Bitácora', p('BITACORA_VER')], ['simulador', 'Simulador', conSimulador], ['usuarios', 'Usuarios', p('USUARIOS_GESTIONAR')], ['clave', 'Mi clave', true]];
     for (const o of opciones) {
       if (!o[2]) { continue; }
@@ -212,6 +213,7 @@
       conSimulador = s.bien;
     }
     armarMenu();
+    REPORTES.contar().catch(function () { /* sin sesión */ });
     const inicial = yo.permisos.indexOf('SEDES_VER') >= 0 ? 'relevos' : 'inicio';
     mostrar(!vistaActual || vistaActual === 'clave' ? inicial : vistaActual);
   }
@@ -224,6 +226,7 @@
   PROGRAMACION.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   TAREO.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   COBERTURA.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
+  REPORTES.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   porId('form-clave').addEventListener('submit', guardarClave);
   porId('form-usuario').addEventListener('submit', crearUsuario);
   porId('nuevo-rol').addEventListener('change', function () { porId('nuevo-zona-campo').hidden = porId('nuevo-rol').value !== 'SUPERVISOR'; });

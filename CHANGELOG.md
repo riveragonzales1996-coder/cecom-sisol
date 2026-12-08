@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [0.7.0-F1.7a] · 2026-12-08 (F1.7, primera parte: reportes de los agentes)
+### Añadido
+- **Pestaña «Reportes»:** todos los agentes en servicio se reportan cada 180 minutos de día y cada 150 de noche. La pantalla muestra las rondas del turno, quién cumplió y quién no.
+- **Alarma por reporte omitido:** a los 10 minutos sin reporte aparece una alarma y la pestaña se pone roja con el número de alarmas sin atender. El operador la atiende escribiendo qué pasó.
+- **El administrador cambia los minutos** entre reportes y la espera antes de la alarma.
+- **Simulador:** «Enviar el reporte de todos» (solo en la PC de pruebas).
+### Base de datos
+- V19: la ronda del reporte ya no se limita a tres horas fijas; el reporte guarda turno y origen; intervalos de reporte en la configuración; nota y ronda en las alarmas.
+
 ## [0.6.0-F1.6i] · 2026-12-08 (cierre de la F1.6)
 ### Añadido
 - **Importar sedes desde Excel** (pestaña Mapa, solo el administrador): plantilla, vista previa que no guarda nada y creación de las sedes nuevas. Cada fila lleva su punto (latitud y longitud).

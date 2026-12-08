@@ -1,0 +1,419 @@
+package pe.sisol.cecom.reportes;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pe.sisol.cecom.acceso.ErrorDeNegocio;
+import pe.sisol.cecom.acceso.UsuarioActual;
+import pe.sisol.cecom.dominio.ReglasPulso;
+import pe.sisol.cecom.dominio.TextoSeguro;
+import pe.sisol.cecom.dominio.Turnos;
+import pe.sisol.cecom.registro.Bitacora;
+import pe.sisol.cecom.reportes.ReporteRepositorio.AlarmaFila;
+import pe.sisol.cecom.reportes.ReporteRepositorio.EnServicio;
+import pe.sisol.cecom.reportes.ReporteRepositorio.Hecho;
+import pe.sisol.cecom.reportes.ReporteRepositorio.UltimaLectura;
+
+/**
+ * Reportes periódicos de los agentes (F1.7, D61): todos los agentes en servicio, de día y de noche,
+ * se reportan cada cierto tiempo. El SERVIDOR calcula las rondas con su propia hora, decide si un
+ * reporte vale (lectura reciente, confiable y dentro de la geocerca) y guarda una alarma cuando un
+ * reporte no llega a tiempo. Nunca se mueve ni se corrige una ubicación.
+ */
+@Service
+public class ServicioReportes {
+
+  static final String CLAVE_DIA = "reporte.intervalo_dia_min";
+  static final String CLAVE_NOCHE = "reporte.intervalo_noche_min";
+  static final String CLAVE_TOLERANCIA = "pulso.tolerancia_min";
+  static final String CLAVE_EDAD = "pulso.lectura_max_edad_min";
+  private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
+
+  /** Una ronda del turno. estado: PASADA, EN_CURSO o FUTURA. */
+  public record RondaVista(String hora, String estado) {}
+
+  /** El reporte de un agente en una ronda: CUMPLIDA, EN_CURSO, OMITIDA, NO_INICIADA o NO_TOCA. */
+  public record Celda(String estado, String hora) {}
+
+  public record AgenteVista(long agenteId, String agente, List<Celda> rondas) {}
+
+  public record SedeVista(String codigo, String nombre, String zona, List<AgenteVista> agentes) {}
+
+  public record Alarma(
+      long id,
+      String agente,
+      String sede,
+      String zona,
+      String ronda,
+      long minutos,
+      boolean atendida,
+      String atendidaPor,
+      String atendidaHora,
+      String nota) {}
+
+  public record Resumen(
+      int enServicio, int cumplidos, int enCurso, int omitidos, int alarmasSinAtender) {}
+
+  public record Panel(
+      String fecha,
+      String turno,
+      int intervaloDia,
+      int intervaloNoche,
+      int tolerancia,
+      String proxima,
+      List<RondaVista> rondas,
+      List<SedeVista> sedes,
+      List<Alarma> alarmas,
+      Resumen resumen,
+      boolean puedoAtender,
+      boolean puedoConfigurar) {}
+
+  /** Lo que se le responde a quien envía un reporte. */
+  public record Resultado(boolean aceptado, String mensaje) {}
+
+  private final ReporteRepositorio repo;
+  private final Bitacora bitacora;
+  private final Turnos turnos;
+  private final Clock reloj;
+
+  public ServicioReportes(ReporteRepositorio repo, Bitacora bitacora, Turnos turnos, Clock reloj) {
+    this.repo = repo;
+    this.bitacora = bitacora;
+    this.turnos = turnos;
+    this.reloj = reloj;
+  }
+
+  private static String hora(Instant i) {
+    return HORA.format(i.atZone(Turnos.LIMA));
+  }
+
+  private static LocalTime local(Instant i) {
+    return i.atZone(Turnos.LIMA).toLocalTime().withSecond(0).withNano(0);
+  }
+
+  private int intervalo(Turnos.Turno turno) {
+    return turno == Turnos.Turno.DIURNO
+        ? repo.configEntero(CLAVE_DIA, 180)
+        : repo.configEntero(CLAVE_NOCHE, 150);
+  }
+
+  private ReglasPulso reglas() {
+    return new ReglasPulso(repo.configEntero(CLAVE_TOLERANCIA, 10), repo.configEntero(CLAVE_EDAD, 3));
+  }
+
+  /** ¿Le toca esa ronda a ese agente? Solo si ya estaba en servicio y su servicio no terminó. */
+  private static boolean leToca(EnServicio e, Instant ronda) {
+    return !ronda.isBefore(e.desde()) && ronda.isBefore(e.hasta());
+  }
+
+  // ------------------------------------------------------------------ panel
+
+  @Transactional(readOnly = true)
+  public Panel panel(UsuarioActual quien) {
+    return panel(quien, reloj.instant());
+  }
+
+  /** El panel a una hora dada (las pruebas automáticas fijan la hora). */
+  @Transactional(readOnly = true)
+  public Panel panel(UsuarioActual quien, Instant ahora) {
+    if (!quien.puede("PULSO_VER")) {
+      throw new ErrorDeNegocio(403, "No tienes permiso para ver los reportes.");
+    }
+    Turnos.TurnoOperativo t = turnos.de(ahora);
+    Instant inicio = turnos.inicio(t);
+    Instant fin = turnos.fin(t);
+    ReglasPulso reglas = reglas();
+    int tolerancia = repo.configEntero(CLAVE_TOLERANCIA, 10);
+    List<Instant> rondas = ReglasPulso.rondas(inicio, fin, intervalo(t.turno()));
+    Map<String, Instant> hecho = new HashMap<>();
+    for (Hecho h : repo.hechos(t.fechaOperativa(), t.turno().name())) {
+      hecho.put(h.agenteId() + "|" + h.ronda(), h.hora());
+    }
+    List<RondaVista> vistaRondas = new ArrayList<>();
+    String proxima = null;
+    for (Instant r : rondas) {
+      String estado =
+          ahora.isBefore(r)
+              ? "FUTURA"
+              : ahora.isBefore(r.plus(Duration.ofMinutes(tolerancia))) ? "EN_CURSO" : "PASADA";
+      if (proxima == null && "FUTURA".equals(estado)) {
+        proxima = hora(r);
+      }
+      vistaRondas.add(new RondaVista(hora(r), estado));
+    }
+    int cumplidos = 0;
+    int enCurso = 0;
+    int omitidos = 0;
+    Map<String, SedeVista> sedes = new LinkedHashMap<>();
+    List<EnServicio> personas = new ArrayList<>(repo.enServicio(t.fechaOperativa(), t.turno().name(), inicio, fin));
+    personas.sort(
+        java.util.Comparator.comparing(EnServicio::sedeCodigo).thenComparing(EnServicio::agente));
+    for (EnServicio e : personas) {
+      List<Celda> celdas = new ArrayList<>();
+      for (Instant r : rondas) {
+        if (!leToca(e, r)) {
+          celdas.add(new Celda("NO_TOCA", null));
+          continue;
+        }
+        Instant h = hecho.get(e.agenteId() + "|" + local(r));
+        ReglasPulso.EstadoRonda estado = reglas.estado(r, ahora, h != null);
+        switch (estado) {
+          case CUMPLIDA -> cumplidos++;
+          case EN_CURSO -> enCurso++;
+          case OMITIDA -> omitidos++;
+          default -> {}
+        }
+        celdas.add(new Celda(estado.name(), h == null ? null : hora(h)));
+      }
+      sedes
+          .computeIfAbsent(
+              e.sedeCodigo(),
+              k -> new SedeVista(e.sedeCodigo(), e.sedeNombre(), e.zona(), new ArrayList<>()))
+          .agentes()
+          .add(new AgenteVista(e.agenteId(), e.agente(), celdas));
+    }
+    List<Alarma> alarmas = new ArrayList<>();
+    int sinAtender = 0;
+    for (AlarmaFila a : repo.alarmas(t.fechaOperativa(), t.turno().name())) {
+      boolean atendida = a.atendidaEn() != null;
+      if (!atendida) {
+        sinAtender++;
+      }
+      alarmas.add(
+          new Alarma(
+              a.id(),
+              a.agente(),
+              a.sede(),
+              a.zona(),
+              a.ronda().toString(),
+              Math.max(0, Duration.between(a.inicio(), ahora).toMinutes()),
+              atendida,
+              a.atendidaPor(),
+              atendida ? hora(a.atendidaEn()) : null,
+              a.nota()));
+    }
+    return new Panel(
+        t.fechaOperativa().toString(),
+        t.turno().name(),
+        repo.configEntero(CLAVE_DIA, 180),
+        repo.configEntero(CLAVE_NOCHE, 150),
+        tolerancia,
+        proxima,
+        vistaRondas,
+        new ArrayList<>(sedes.values()),
+        alarmas,
+        new Resumen(personas.size(), cumplidos, enCurso, omitidos, sinAtender),
+        quien.puede("ALERTA_SILENCIAR"),
+        quien.puede("CONFIG_EDITAR"));
+  }
+
+  @Transactional(readOnly = true)
+  public int alarmasSinAtender(UsuarioActual quien) {
+    if (!quien.puede("PULSO_VER")) {
+      throw new ErrorDeNegocio(403, "No tienes permiso para ver los reportes.");
+    }
+    return repo.sinAtender();
+  }
+
+  // ------------------------------------------------------------------ recibir un reporte
+
+  /**
+   * Registra el reporte de un agente. La hora que decide es la del SERVIDOR (ahora); la del celular
+   * solo se guarda. El reporte vale si hay una ronda abierta que le toca y su última lectura es
+   * reciente, confiable y dentro de la geocerca.
+   */
+  @Transactional
+  public Resultado registrar(
+      long agenteId, UUID uuid, Instant horaCelular, String origen, Instant ahora) {
+    Turnos.TurnoOperativo t = turnos.de(ahora);
+    Instant inicio = turnos.inicio(t);
+    Instant fin = turnos.fin(t);
+    EnServicio e =
+        repo.enServicio(t.fechaOperativa(), t.turno().name(), inicio, fin).stream()
+            .filter(x -> x.agenteId() == agenteId)
+            .findFirst()
+            .orElseThrow(
+                () ->
+                    ErrorDeNegocio.conflicto(
+                        "Ese agente no está en servicio en este turno: no le toca reportarse."));
+    int tolerancia = repo.configEntero(CLAVE_TOLERANCIA, 10);
+    Instant abierta = null;
+    Instant siguiente = null;
+    for (Instant r : ReglasPulso.rondas(inicio, fin, intervalo(t.turno()))) {
+      if (!ahora.isBefore(r) && ahora.isBefore(r.plus(Duration.ofMinutes(tolerancia)))) {
+        abierta = r;
+      } else if (siguiente == null && ahora.isBefore(r)) {
+        siguiente = r;
+      }
+    }
+    if (abierta == null || !leToca(e, abierta)) {
+      throw ErrorDeNegocio.conflicto(
+          siguiente == null
+              ? "No hay ninguna ronda abierta y ya no quedan rondas en este turno."
+              : "Todavía no toca reportarse: la próxima ronda es a las " + hora(siguiente) + ".");
+    }
+    LocalTime ronda = local(abierta);
+    if (repo.yaAceptado(agenteId, t.fechaOperativa(), ronda)) {
+      return new Resultado(true, "El reporte de las " + ronda + " ya estaba registrado.");
+    }
+    UltimaLectura l = repo.ultimaLectura(agenteId).orElse(null);
+    ReglasPulso.Motivo motivo =
+        reglas()
+            .evaluar(
+                abierta,
+                ahora,
+                l == null ? null : l.hora(),
+                l != null && l.confiable(),
+                l != null && l.enPuesto());
+    repo.guardar(
+        uuid,
+        agenteId,
+        e.sedeId(),
+        t.fechaOperativa(),
+        t.turno().name(),
+        ronda,
+        horaCelular,
+        ahora,
+        l == null ? null : l.id(),
+        motivo == null ? null : motivo.name(),
+        origen);
+    if (motivo == null) {
+      return new Resultado(true, "Reporte de las " + ronda + " registrado.");
+    }
+    return new Resultado(
+        false,
+        "El reporte de las "
+            + ronda
+            + " no se aceptó: "
+            + switch (motivo) {
+              case FUERA_GEOCERCA -> "la ubicación del celular está fuera de la geocerca.";
+              case LECTURA_ANTIGUA -> "la última ubicación del celular es de hace varios minutos.";
+              case BAJA_PRECISION -> "la ubicación del celular no es confiable (mala precisión).";
+              case SIN_LECTURA -> "el celular no ha enviado ninguna ubicación.";
+              case FUERA_DE_VENTANA -> "llegó fuera de la hora de la ronda.";
+            });
+  }
+
+  // ------------------------------------------------------------------ alarmas
+
+  /**
+   * Revisa las rondas vencidas del turno en curso y guarda una alarma por cada reporte que no
+   * llegó. Lo llama el revisor automático cada medio minuto. Devuelve cuántas alarmas nuevas hubo.
+   */
+  @Transactional
+  public int revisarOmitidos(Instant ahora) {
+    Turnos.TurnoOperativo t = turnos.de(ahora);
+    Instant inicio = turnos.inicio(t);
+    Instant fin = turnos.fin(t);
+    repo.cerrarDeTurnosAnteriores(inicio, ahora);
+    int tolerancia = repo.configEntero(CLAVE_TOLERANCIA, 10);
+    List<Instant> vencidas = new ArrayList<>();
+    for (Instant r : ReglasPulso.rondas(inicio, fin, intervalo(t.turno()))) {
+      if (!ahora.isBefore(r.plus(Duration.ofMinutes(tolerancia)))) {
+        vencidas.add(r);
+      }
+    }
+    if (vencidas.isEmpty()) {
+      return 0;
+    }
+    java.util.Set<String> hecho = new java.util.HashSet<>();
+    for (Hecho h : repo.hechos(t.fechaOperativa(), t.turno().name())) {
+      hecho.add(h.agenteId() + "|" + h.ronda());
+    }
+    int nuevas = 0;
+    for (EnServicio e : repo.enServicio(t.fechaOperativa(), t.turno().name(), inicio, fin)) {
+      for (Instant r : vencidas) {
+        LocalTime ronda = local(r);
+        if (leToca(e, r) && !hecho.contains(e.agenteId() + "|" + ronda)) {
+          nuevas +=
+              repo.crearAlarma(
+                  "PULSO_OMITIDO:" + e.agenteId() + ":" + t.fechaOperativa() + ":" + ronda,
+                  e.sedeId(),
+                  e.agenteId(),
+                  t.fechaOperativa(),
+                  t.turno().name(),
+                  ronda,
+                  r.plus(Duration.ofMinutes(tolerancia)));
+        }
+      }
+    }
+    return nuevas;
+  }
+
+  /** Quien atiende una alarma escribe qué pasó. La alarma no se borra: queda como atendida. */
+  @Transactional
+  public String atender(UsuarioActual quien, long id, String texto) {
+    if (!quien.puede("ALERTA_SILENCIAR")) {
+      throw new ErrorDeNegocio(403, "Solo el operador o el administrador atienden una alarma.");
+    }
+    String nota = TextoSeguro.limpiar(texto == null ? "" : texto, 300);
+    if (nota.codePointCount(0, nota.length()) < 5) {
+      throw ErrorDeNegocio.invalido(
+          "Escribe qué pasó con el agente (al menos 5 letras): por ejemplo, «Se le llamó y"
+              + " contestó, está en su puesto».");
+    }
+    AlarmaFila a =
+        repo.alarma(id).orElseThrow(() -> ErrorDeNegocio.noExiste("Esa alarma no existe."));
+    if (a.atendidaEn() != null || repo.atender(id, quien.id(), nota, reloj.instant()) == 0) {
+      throw ErrorDeNegocio.conflicto("Esa alarma ya fue atendida.");
+    }
+    Map<String, String> d = new LinkedHashMap<>();
+    d.put("agente", a.agente());
+    d.put("ronda", a.ronda().toString());
+    d.put("nota", nota);
+    bitacora.deUsuario(quien, a.sedeId(), "ALARMA_REPORTE_ATENDIDA", d);
+    return "Alarma atendida. Quedó anotado en la bitácora.";
+  }
+
+  // ------------------------------------------------------------------ configuración
+
+  /** Cada cuántos minutos se reportan y cuánto se espera antes de la alarma (solo el ADMIN). */
+  @Transactional
+  public String configurar(UsuarioActual quien, Integer dia, Integer noche, Integer tolerancia) {
+    if (!quien.puede("CONFIG_EDITAR")) {
+      throw new ErrorDeNegocio(403, "Solo el administrador cambia los minutos de los reportes.");
+    }
+    if (dia == null || dia < 30 || dia > 360 || noche == null || noche < 30 || noche > 360) {
+      throw ErrorDeNegocio.invalido(
+          "Los minutos entre reportes deben ser un número entero entre 30 y 360.");
+    }
+    if (tolerancia == null || tolerancia < 1 || tolerancia > 60) {
+      throw ErrorDeNegocio.invalido("La espera antes de la alarma debe estar entre 1 y 60 minutos.");
+    }
+    if (tolerancia >= dia || tolerancia >= noche) {
+      throw ErrorDeNegocio.invalido(
+          "La espera antes de la alarma debe ser menor que los minutos entre reportes.");
+    }
+    int antesDia = repo.configEntero(CLAVE_DIA, 180);
+    int antesNoche = repo.configEntero(CLAVE_NOCHE, 150);
+    int antesTol = repo.configEntero(CLAVE_TOLERANCIA, 10);
+    if (antesDia == dia && antesNoche == noche && antesTol == tolerancia) {
+      throw ErrorDeNegocio.invalido("Esos son los valores que ya están guardados.");
+    }
+    repo.guardarConfig(CLAVE_DIA, dia, quien.id());
+    repo.guardarConfig(CLAVE_NOCHE, noche, quien.id());
+    repo.guardarConfig(CLAVE_TOLERANCIA, tolerancia, quien.id());
+    Map<String, String> d = new LinkedHashMap<>();
+    d.put("de_dia", antesDia + " > " + dia + " min");
+    d.put("de_noche", antesNoche + " > " + noche + " min");
+    d.put("espera", antesTol + " > " + tolerancia + " min");
+    bitacora.deUsuario(quien, "REPORTES_CONFIGURADOS", d);
+    return "Guardado: reportes cada "
+        + dia
+        + " minutos de día y cada "
+        + noche
+        + " de noche; la alarma salta a los "
+        + tolerancia
+        + " minutos sin reporte. Vale desde ahora.";
+  }
+}

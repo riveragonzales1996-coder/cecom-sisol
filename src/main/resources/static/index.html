@@ -167,6 +167,23 @@
     <div id="tar-cuerpo"></div>
   </section>
 
+  <section class="caja" id="vista-reportes" hidden>
+    <h2>Reportes de los agentes</h2>
+    <details class="ayuda">
+      <summary>¿Cómo se usa esta pantalla?</summary>
+      <ol>
+        <li>Todos los agentes en servicio, de día y de noche, deben reportarse cada cierto tiempo desde su celular. Las horas de cada ronda las calcula el servidor, contando desde el inicio del turno.</li>
+        <li>Un reporte vale si llega dentro de los minutos de espera de su ronda y el celular del agente está dentro de la geocerca de su sede, con una ubicación reciente y confiable.</li>
+        <li>Si un agente no se reporta a tiempo, aparece una <strong>alarma</strong>, y la pestaña muestra cuántas hay sin atender. El operador llama al agente o a la sede, pulsa «Atender…» y escribe qué pasó. La alarma no se borra: queda como atendida, con quién y a qué hora, y pasa a la bitácora.</li>
+        <li>Un agente aparece aquí cuando se valida su relevo (o se confirma su llegada como retén, o se autoriza su doble turno). Las rondas anteriores a su llegada no le tocan.</li>
+        <li>El supervisor ve esta pantalla, pero no atiende alarmas. Solo el administrador cambia los minutos entre reportes y la espera antes de la alarma.</li>
+        <li>La pantalla se actualiza sola cada medio minuto.</li>
+      </ol>
+    </details>
+    <div id="rep-aviso" role="alert" hidden></div>
+    <div id="rep-cuerpo"></div>
+  </section>
+
   <section class="caja" id="vista-solicitudes" hidden>
     <h2>Solicitudes</h2>
     <details class="ayuda">
@@ -248,7 +265,9 @@
       <button type="button" class="boton-2" data-modo="DENTRO">Todos dentro de su geocerca</button>
       <button type="button" class="boton-2" data-modo="FUERA">Todos cerca pero fuera</button>
       <button type="button" class="boton-2" data-modo="LEJOS">Todos lejos (3 km)</button>
+      <button type="button" class="boton-2" id="sim-reportes">Enviar el reporte de todos</button>
     </div>
+    <p class="nota">«Enviar el reporte de todos» envía el reporte periódico de los agentes en servicio (pestaña Reportes). Solo vale si hay una ronda abierta y antes enviaste «Todos dentro de su geocerca».</p>
     <form id="sim-uno" class="fila" novalidate>
       <label class="campo campo-ancho">Agente
         <select id="sim-agente"></select>
@@ -332,6 +351,7 @@
 <script src="/js/semana.js"></script>
 <script src="/js/importar.js"></script>
 <script src="/js/programacion.js"></script>
+<script src="/js/reportes.js"></script>
 <script src="/js/consola.js"></script>
 </body>
 </html>

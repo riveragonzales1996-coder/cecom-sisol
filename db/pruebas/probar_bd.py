@@ -101,6 +101,26 @@ PRUEBAS = [
    "SELECT count(*) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=2 AND p.codigo IN ('GEOCERCA_EDITAR','USUARIOS_GESTIONAR','EXPORTAR_USUARIOS')", ("valor", "0")),
   ("matriz: AGENTE sin permisos de consola", "cecom_app", "SELECT count(*) FROM rol_permiso WHERE rol_id=5", ("valor", "0")),
   # --- Privilegios mínimos ---
+  # --- Reportes de todos los agentes (F1.7, V19) ---
+  ("reportes: de día cada 180 minutos y de noche cada 150 (D139)", "cecom_app",
+   "SELECT string_agg(valor, '/' ORDER BY clave) FROM configuracion WHERE clave LIKE 'reporte.intervalo%'", ("valor", "180/150")),
+  ("reportes: la alarma espera 10 minutos (D140)", "cecom_app",
+   "SELECT valor FROM configuracion WHERE clave='pulso.tolerancia_min'", ("valor", "10")),
+  ("reportes: un intervalo menor de 30 minutos se rechaza", "cecom_app",
+   "UPDATE configuracion SET valor='20' WHERE clave='reporte.intervalo_dia_min'", ("error", "CONFIG_INVALIDA")),
+  ("reportes: un intervalo mayor de 360 minutos se rechaza", "cecom_app",
+   "UPDATE configuracion SET valor='400' WHERE clave='reporte.intervalo_noche_min'", ("error", "CONFIG_INVALIDA")),
+  ("reportes: la ronda ya no se limita a tres horas fijas", "cecom_app",
+   "SELECT count(*) FROM pg_constraint WHERE conname='pulso_ronda_check'", ("valor", "0")),
+  ("reportes: el reporte guarda turno y origen", "cecom_app",
+   "SELECT count(*) FROM information_schema.columns WHERE table_name='pulso' AND column_name IN ('turno','origen')", ("valor", "2")),
+  ("reportes: un reporte con turno desconocido se rechaza", "cecom_app",
+   "INSERT INTO pulso (uuid, agente_id, sede_id, fecha_operativa, turno, ronda, hora_celular, aceptado, motivo_rechazo) "
+   "SELECT gen_random_uuid(), (SELECT min(id) FROM agente), 1, current_date, 'TARDE', '10:00', now(), false, 'SIN_LECTURA'", ("error", "pulso_turno_check")),
+  ("reportes: la app no borra reportes", "cecom_app", "DELETE FROM pulso", ("error", "permission denied")),
+  ("reportes: la app no borra alarmas", "cecom_app", "DELETE FROM alerta", ("error", "permission denied")),
+  ("reportes: la nota de una alarma atendida tiene al menos 5 letras", "cecom_app",
+   "INSERT INTO alerta (tipo, clave_unica, nota) VALUES ('PULSO_OMITIDO', 'PRUEBA:nota', 'no')", ("error", "alerta_nota_check")),
   ("priv: app no puede crear tablas", "cecom_app", "CREATE TABLE x (id int)", ("error", "permission denied")),
   ("priv: app no puede borrar tablas", "cecom_app", "DROP TABLE sede", ("error", "must be owner")),
   ("priv: app no puede borrar usuarios", "cecom_app", f"DELETE FROM usuario", ("error", "permission denied")),
@@ -249,17 +269,17 @@ PRUEBAS += [
   ("horas extras: la app no puede modificarlas", "cecom_app", "UPDATE hora_extra SET horas=1", ("error", "permission denied")),
   ("horas extras: ni el dueño puede modificarlas", "cecom_owner", "UPDATE hora_extra SET horas=1", ("error", "SOLO_AGREGAR")),
   ("pulso: aceptado", "cecom_app",
-   f"INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,ronda,hora_celular,lectura_id,aceptado) VALUES "
-   f"('22222222-2222-2222-2222-222222222222',{AG1},{S01},'2026-12-03','00:00',now(),(SELECT id FROM lectura_ubicacion WHERE uuid='11111111-1111-1111-1111-111111111111'),true)", ("ok", None)),
+   f"INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,turno,ronda,hora_celular,lectura_id,aceptado) VALUES "
+   f"('22222222-2222-2222-2222-222222222222',{AG1},{S01},'2026-12-03','NOCTURNO','00:00',now(),(SELECT id FROM lectura_ubicacion WHERE uuid='11111111-1111-1111-1111-111111111111'),true)", ("ok", None)),
   ("pulso: segundo aceptado de la misma ronda rechazado", "cecom_app",
-   f"INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,ronda,hora_celular,aceptado) VALUES "
-   f"('22222222-2222-2222-2222-222222222223',{AG1},{S01},'2026-12-03','00:00',now(),true)", ("error", "duplicate key")),
+   f"INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,turno,ronda,hora_celular,aceptado) VALUES "
+   f"('22222222-2222-2222-2222-222222222223',{AG1},{S01},'2026-12-03','NOCTURNO','00:00',now(),true)", ("error", "duplicate key")),
   ("pulso: rechazado sin motivo no se permite", "cecom_app",
-   f"INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,ronda,hora_celular,aceptado) VALUES "
-   f"('22222222-2222-2222-2222-222222222224',{AG1},{S01},'2026-12-03','02:30',now(),false)", ("error", "pulso_motivo_coherente")),
-  ("pulso: ronda inexistente (03:00) rechazada", "cecom_app",
+   f"INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,turno,ronda,hora_celular,aceptado) VALUES "
+   f"('22222222-2222-2222-2222-222222222224',{AG1},{S01},'2026-12-03','NOCTURNO','02:30',now(),false)", ("error", "pulso_motivo_coherente")),
+  ("pulso: sin turno no se guarda (V19)", "cecom_app",
    f"INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,ronda,hora_celular,aceptado,motivo_rechazo) VALUES "
-   f"('22222222-2222-2222-2222-222222222225',{AG1},{S01},'2026-12-03','03:00',now(),false,'FUERA_GEOCERCA')", ("error", "pulso_ronda_check")),
+   f"('22222222-2222-2222-2222-222222222225',{AG1},{S01},'2026-12-03','03:00',now(),false,'FUERA_GEOCERCA')", ("error", "null value")),
   # --- Regla 6: excepción con motivo antes de validar fuera de geocerca (V5) ---
   ("relevo: 'validado con excepción' SIN excepción registrada rechazado", "cecom_app",
    f"UPDATE relevo SET estado='VALIDADO_CON_EXCEPCION', validado_por={U}, validado_en=now() WHERE id={REL2}",

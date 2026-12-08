@@ -303,6 +303,19 @@ En el Tareo, elige el mes y pulsa **Descargar Excel del mes**. Baja el archivo `
 
 El archivo tiene **datos personales** (el DNI de todos): guárdalo en un lugar seguro y no lo reenvíes sin necesidad. Cada descarga queda en la bitácora con tu usuario.
 
+## 7.4 Reportes de los agentes
+
+La pestaña **Reportes** muestra el reporte periódico que todos los agentes en servicio envían desde su celular, de día y de noche.
+
+- **Horas de las rondas.** Se cuentan desde el inicio del turno: de día cada 180 minutos (10:00, 13:00 y 16:00) y de noche cada 150 (21:30, 00:00, 02:30 y 05:00). El **administrador** puede cambiar esos minutos con «Cambiar los minutos…» (de 30 a 360).
+- **Cuándo vale un reporte.** Tiene que llegar dentro de los **10 minutos** siguientes a la hora de la ronda, y el celular del agente tiene que estar dentro de la geocerca de su sede, con una ubicación reciente (3 minutos o menos) y confiable. La hora que cuenta es la del servidor.
+- **Quién debe reportarse.** Quien está en servicio: el agente con el relevo validado, el retén cuya llegada se confirmó y quien hace doble turno. Las rondas anteriores a su llegada no le tocan (aparecen con «—»).
+- **Alarmas.** Si pasan los 10 minutos sin el reporte, aparece una **alarma** y la pestaña se pone roja con el número de alarmas sin atender. El operador llama al agente o a la sede, pulsa **Atender…** y escribe qué pasó. La alarma no se borra: queda como atendida, con quién y a qué hora, y pasa a la bitácora.
+- **Quién ve y quién hace.** Administrador, operador y supervisor ven la pantalla (de todas las zonas). Atienden alarmas el operador y el administrador. Solo el administrador cambia los minutos.
+- La pantalla se actualiza sola cada medio minuto.
+
+**Mientras no exista la app del celular**, en la PC de pruebas los reportes se envían desde el **Simulador**: primero «Todos dentro de su geocerca» y después «Enviar el reporte de todos». Solo funciona cuando hay una ronda abierta.
+
 ## 8. Solicitudes y bitácora
 
 **Solicitudes:** los dobles turnos, los cambios de sede y las coberturas de puestos sin asignar (7.2.5), pendientes y resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.

@@ -7,8 +7,11 @@ import java.time.LocalTime;
 import java.util.List;
 
 /**
- * Pulso nocturno: rondas 00:00, 02:30 y 05:00 (hora de Lima) del turno nocturno. Un pulso solo se
- * acepta con una lectura reciente, confiable y dentro de la geocerca.
+ * Reporte periódico de los agentes (antes «pulso nocturno»). Desde la F1.7 lo envían TODOS, de día
+ * y de noche (D61): las rondas se cuentan desde el inicio del turno, cada tantos minutos (D139).
+ * Con los valores por defecto, de noche coinciden con las rondas de siempre (00:00, 02:30 y 05:00)
+ * más la de las 21:30. Un reporte solo se acepta con una lectura reciente, confiable y dentro de
+ * la geocerca.
  */
 public final class ReglasPulso {
 
@@ -40,6 +43,52 @@ public final class ReglasPulso {
 
   public static ReglasPulso porDefecto() {
     return new ReglasPulso(10, 3);
+  }
+
+  /**
+   * Horas de las rondas de un turno: inicio + intervalo, + 2 intervalos... mientras caigan antes
+   * del fin del turno. Turno de día (07:00 a 19:00) cada 180 minutos: 10:00, 13:00 y 16:00.
+   */
+  public static List<Instant> rondas(Instant inicioTurno, Instant finTurno, int intervaloMin) {
+    if (intervaloMin < 1) {
+      throw new IllegalArgumentException("El intervalo debe ser de al menos 1 minuto");
+    }
+    List<Instant> r = new java.util.ArrayList<>();
+    Instant hora = inicioTurno.plus(Duration.ofMinutes(intervaloMin));
+    while (hora.isBefore(finTurno)) {
+      r.add(hora);
+      hora = hora.plus(Duration.ofMinutes(intervaloMin));
+    }
+    return List.copyOf(r);
+  }
+
+  /**
+   * Decide si un reporte se acepta a partir de los datos de la última lectura del agente. Devuelve
+   * null si se acepta, o el motivo de rechazo.
+   */
+  public Motivo evaluar(
+      Instant horaRonda,
+      Instant horaReporte,
+      Instant horaLectura,
+      boolean lecturaConfiable,
+      boolean lecturaEnPuesto) {
+    if (horaReporte.isBefore(horaRonda)
+        || !horaReporte.isBefore(horaRonda.plus(Duration.ofMinutes(toleranciaMin)))) {
+      return Motivo.FUERA_DE_VENTANA;
+    }
+    if (horaLectura == null) {
+      return Motivo.SIN_LECTURA;
+    }
+    if (Duration.between(horaLectura, horaReporte)
+            .abs()
+            .compareTo(Duration.ofMinutes(lecturaMaxEdadMin))
+        > 0) {
+      return Motivo.LECTURA_ANTIGUA;
+    }
+    if (!lecturaConfiable) {
+      return Motivo.BAJA_PRECISION;
+    }
+    return lecturaEnPuesto ? null : Motivo.FUERA_GEOCERCA;
   }
 
   /**

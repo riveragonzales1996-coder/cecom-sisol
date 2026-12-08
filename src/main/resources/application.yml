@@ -122,6 +122,10 @@ spring:
 cecom:
   simulador:
     habilitado: true
+  reportes:
+    # En las pruebas automáticas el revisor de reportes omitidos no corre solo: cada prueba
+    # llama al servicio con una hora fija.
+    revisor: false
 ---
 spring:
   config:

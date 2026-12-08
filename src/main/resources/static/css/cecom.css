@@ -193,3 +193,8 @@ tr.fila-pie td { background: #f6f8fb; font-weight: 600; font-size: 0.82rem; }
 th.tar-feriado-col { color: #7a0d2a; }
 .tar-total { text-align: center; font-weight: 600; min-width: 48px; background: #fbfcfe; }
 .tar-total-dias { background: #e8f0fe; font-weight: 700; }
+
+/* Reportes de los agentes (F1.7) */
+#menu button.con-alarma { background: #b00020; color: #fff; border-color: #7a0016; }
+.cuenta-alarma { background: #fde2e8; border-color: #b00020; color: #7a0d2a; }
+tr.fila-sede td { background: #eef2f7; }
