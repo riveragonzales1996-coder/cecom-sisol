@@ -166,3 +166,49 @@ Este informe se llena por partes. **Esta revisión no reemplaza una auditoría i
 | 53 | El parte no se envía solo por correo. | — | F1.9 | Va con n8n en el despliegue. | Planificado |
 
 **Prueba en la PC (13:13).** Instalada la versión 0.8.0-F1.8d, con la sesión de administrador. El parte de hoy mostró lo hecho durante el día con los agentes ficticios: 71 puestos de día, 2 relevos validados, 1 reporte aceptado y 1 rechazado, 3 alarmas por reporte omitido (1 atendida), 71 confirmaciones para la noche, 1 aviso de «no iré», 2 alertas por no confirmar, 1 ocurrencia atendida y 2 emergencias atendidas. El parte de ayer también se armó. Una fecha futura fue rechazada con su mensaje. **No probado en la PC:** la impresión en papel (Claude no imprime) ni la vista de un operador o un supervisor.
+
+## 5. Quinta parte: borrado de las ubicaciones vencidas (hallazgo 49, D162) · 2026-12-08
+
+**Qué se construyó.**
+
+- **Una vez por hora** (y a los 2 minutos de encender el servidor) el sistema borra las ubicaciones de los celulares recibidas hace más de 90 días. Si el servidor o la PC estuvieron apagados, se pone al día en la siguiente pasada.
+- Borra **por grupos** de 5.000, hasta 200.000 por pasada, para no ocupar la base mucho rato; lo que falte sigue en la próxima hora.
+- **Lo que se conserva:** relevos, reportes (pulsos), excepciones, envíos de retén, cambios de sede, avisos de los agentes y el estado de cada agente. Conservan su resultado y su distancia; solo pierden el enlace a la ubicación borrada (D24).
+- En la bitácora queda **una sola anotación por pasada** («UBICACIONES_BORRADAS_POR_RETENCION») con cuántas se borraron, los días aplicados y la fecha límite. No lleva nombres ni coordenadas. Si no había nada vencido, no se anota nada.
+- **Margen de una hora:** se borra lo que tiene 90 días y una hora, para que una pequeña diferencia entre el reloj del servidor y el de la base no haga rechazar un grupo.
+
+**Hallazgo de esta revisión, corregido en la base (V24).** El candado que impide borrar una ubicación reciente (V6) tomaba los días de la configuración, y la aplicación puede cambiar ese valor (el mínimo era 1). Con bajarlo a 1 se podía borrar la ubicación de ayer y enviar otra en su lugar: en la práctica, «corregir» dónde estuvo un agente (regla 2). Ahora la base usa **un piso fijo de 90 días** y el valor de la configuración no acepta menos de 90. Se puede guardar más tiempo, nunca menos. En la pantalla de Configuración el valor sigue sin poder cambiarse y explica por qué.
+
+**Pruebas automáticas (filtro 1).**
+
+| Prueba | Qué comprueba |
+|---|---|
+| `RetencionIT.borradoPorRetencion` | Una ubicación de hace 100 días se borra y las de 89 días y de hoy se quedan. Nadie puede borrar a mano una de hoy (RETENCION_VIGENTE). El aviso del agente que apuntaba a la ubicación sigue con su texto, sin el enlace; el estado del agente también. Una sola anotación en la bitácora, sin coordenadas ni nombres. Una segunda pasada sin nada vencido no borra ni anota. |
+| `RetencionIT.plazoMinimo` | La aplicación no puede bajar el plazo a 30 días (CONFIG_INVALIDA). Con el plazo en 120 días, una ubicación de 100 días no se borra (ni con la tarea ni a mano); al volver a 90, sí. |
+| `probar_bd.py` (14 nuevas) | Una ubicación de 100 días enlazada desde las **siete** tablas que pueden apuntar a una ubicación (relevo, pulso, excepción, aviso, estado del agente, cambio de sede y envío de retén) se borra sin que ningún candado lo impida; cada registro conserva su estado, su distancia y su llegada, sin el enlace. La aplicación no baja el plazo de 90; sí lo alarga. Aunque un superusuario fuerce el plazo a 1 día, la base no deja borrar una ubicación de 30 días. |
+
+Base de datos: 459 de 459 (local). Los seis filtros en GitHub: ver el estado al final de esta sección.
+
+**Revisión de seguridad (filtro 2).**
+
+| # | Punto | Resultado |
+|---|---|---|
+| 1 | Permisos en servidor | NO APLICA: no hay ruta nueva; la tarea la corre el propio servidor. |
+| 2 | Autenticación | NO APLICA. |
+| 3 | Inyección | OK. Una sola consulta, con parámetros. |
+| 4 | Geocerca | OK. No se mueve ni se corrige ninguna ubicación: solo se borran las vencidas. La base lo vuelve a comprobar fila por fila. |
+| 5 | Bitácora | OK. Una anotación del sistema por pasada. Relevos, reportes y excepciones siguen siendo de solo agregar: la base solo permite poner en blanco el enlace. |
+| 6 | Excepciones | OK. La excepción conserva su motivo y su distancia. |
+| 7 | Secretos | OK. |
+| 8 | Datos personales | OK. Se cumple el plazo de la regla 8. La anotación no lleva datos personales. Ver hallazgo 55. |
+| 9 | Transporte y respaldo | Ver hallazgo 56. |
+| 10 | Casos límite | OK: nada que borrar, mucho que borrar (por grupos), reloj del servidor adelantado (margen de una hora), plazo alargado, intento de acortarlo. |
+| 11 | Dependencias | OK. Sin dependencias nuevas. |
+| 12 | Exportaciones | NO APLICA. |
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 49 | No existía la tarea que borra las ubicaciones de más de 90 días. | **Alta (legal)** | Retención | Construida en esta parte. | **Corregido** |
+| 54 | El plazo de retención se podía bajar desde la aplicación (mínimo 1) y así borrar ubicaciones recientes, saltándose la regla 2. | **Alta** | Base de datos | V24: piso fijo de 90 días en el candado y mínimo 90 en la configuración. Pruebas de base y de Java. | **Corregido** |
+| 55 | El registro de consultas de ubicación (`acceso_ubicacion_log`) no tiene todavía un plazo de retención propio: guarda quién vio distancias y cuándo, sin coordenadas. | Baja | Retención | Definir el plazo en la revisión legal (es registro de auditoría: puede convenir guardarlo más tiempo). | Abierto (legal) |
+| 56 | Los respaldos guardan las ubicaciones del día en que se hicieron; una ubicación borrada sigue en los respaldos viejos hasta que estos se eliminen. | Media | Despliegue | En la F1.9: rotar los respaldos para que ninguno pase de 90 días (o el plazo que fije el abogado). | Para el despliegue |

@@ -100,7 +100,7 @@ class RetencionIT extends ConBaseDeDatos {
                 jdbc.sql("DELETE FROM lectura_ubicacion WHERE id = :i")
                     .param("i", reciente)
                     .update())
-        .hasMessageContaining("RETENCION_VIGENTE");
+        .hasStackTraceContaining("RETENCION_VIGENTE");
 
     ServicioRetencion.Resultado r = retencion.borrarVencidas(Instant.now());
     assertThat(r.dias()).isEqualTo(90);
@@ -112,8 +112,9 @@ class RetencionIT extends ConBaseDeDatos {
 
     // El aviso sigue, con su texto; solo pierde el enlace a la lectura.
     assertThat(
-            jdbc.sql("SELECT texto || '/' || coalesce(lectura_id::text, 'sin') FROM novedad"
-                    + " WHERE id = :i")
+            jdbc.sql(
+                    "SELECT texto || '/' || coalesce(lectura_id::text, 'sin') FROM novedad"
+                        + " WHERE id = :i")
                 .param("i", aviso)
                 .query(String.class)
                 .single())
@@ -151,7 +152,7 @@ class RetencionIT extends ConBaseDeDatos {
                         "UPDATE configuracion SET valor = '30'"
                             + " WHERE clave = 'datos.retencion_ubicacion_dias'")
                     .update())
-        .hasMessageContaining("CONFIG_INVALIDA");
+        .hasStackTraceContaining("CONFIG_INVALIDA");
     assertThat(retencion.diasDeRetencion()).isEqualTo(90);
 
     // Con 120 días, una lectura de 100 días ya no se borra (ni la tarea ni a mano).
@@ -167,10 +168,8 @@ class RetencionIT extends ConBaseDeDatos {
       assertThat(existe(cien)).isTrue();
       assertThatThrownBy(
               () ->
-                  jdbc.sql("DELETE FROM lectura_ubicacion WHERE id = :i")
-                      .param("i", cien)
-                      .update())
-          .hasMessageContaining("RETENCION_VIGENTE");
+                  jdbc.sql("DELETE FROM lectura_ubicacion WHERE id = :i").param("i", cien).update())
+          .hasStackTraceContaining("RETENCION_VIGENTE");
     } finally {
       jdbc.sql(
               "UPDATE configuracion SET valor = '90'"

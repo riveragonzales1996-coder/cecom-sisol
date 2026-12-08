@@ -13,9 +13,9 @@ import pe.sisol.cecom.retencion.ServicioRetencion;
 
 /**
  * Revisor automático: cada medio minuto busca los reportes que no llegaron a tiempo y a los agentes
- * que no confirmaron su asistencia, y guarda sus alarmas. Una vez por hora borra las ubicaciones que
- * cumplieron su tiempo de retención (regla 8). En las pruebas automáticas está apagado (las pruebas
- * llaman a los servicios con una hora fija).
+ * que no confirmaron su asistencia, y guarda sus alarmas. Una vez por hora borra las ubicaciones
+ * que cumplieron su tiempo de retención (regla 8). En las pruebas automáticas está apagado (las
+ * pruebas llaman a los servicios con una hora fija).
  */
 @Configuration
 @EnableScheduling
@@ -77,8 +77,8 @@ public class RevisorDeReportes {
   }
 
   /**
-   * Borra las ubicaciones vencidas (más de 90 días). Corre a los 2 minutos de encender el servidor y
-   * después cada hora: si la PC o el servidor estuvieron apagados, se pone al día sola.
+   * Borra las ubicaciones vencidas (más de 90 días). Corre a los 2 minutos de encender el servidor
+   * y después cada hora: si la PC o el servidor estuvieron apagados, se pone al día sola.
    */
   @Scheduled(initialDelay = 120_000, fixedDelay = 3_600_000)
   public void borrarUbicacionesVencidas() {
