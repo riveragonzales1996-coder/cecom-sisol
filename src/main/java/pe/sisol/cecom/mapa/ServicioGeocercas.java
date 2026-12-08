@@ -571,8 +571,8 @@ public class ServicioGeocercas {
   }
 
   /**
-   * Revisa los datos de una sede nueva SIN guardarla (importar desde Excel, D138). Devuelve null
-   * si están bien, o el motivo por el que no se aceptarían. No mira si el nombre ya existe.
+   * Revisa los datos de una sede nueva SIN guardarla (importar desde Excel, D138). Devuelve null si
+   * están bien, o el motivo por el que no se aceptarían. No mira si el nombre ya existe.
    */
   @Transactional(readOnly = true)
   public String revisarSede(
@@ -611,8 +611,7 @@ public class ServicioGeocercas {
     int r = s.radioM();
     String codigo = repo.siguienteCodigo();
     short id =
-        repo.crearSede(
-            codigo, n, s.zonaId(), dir.isEmpty() ? null : dir, lat, lon, r, quien.id());
+        repo.crearSede(codigo, n, s.zonaId(), dir.isEmpty() ? null : dir, lat, lon, r, quien.id());
     Map<String, String> d = new java.util.LinkedHashMap<>();
     d.put("sede", codigo + " · " + n);
     d.put("zona", zona);

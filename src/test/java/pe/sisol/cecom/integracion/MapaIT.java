@@ -577,8 +577,7 @@ class MapaIT extends ConBaseDeDatos {
 
       // Cargar: tiene que ser el mismo archivo y la misma cuenta que se revisó.
       for (Cookie otro : List.of(supervisor, operador)) {
-        assertThat(enviar(otro, base + "/cargar", subida(xlsx, huella, 2)).estado())
-            .isEqualTo(403);
+        assertThat(enviar(otro, base + "/cargar", subida(xlsx, huella, 2)).estado()).isEqualTo(403);
       }
       assertThat(enviar(admin, base + "/cargar", subida(xlsx, "0".repeat(64), 2)).estado())
           .isEqualTo(409);

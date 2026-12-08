@@ -24,10 +24,10 @@ import pe.sisol.cecom.excel.LibroExcel;
 import pe.sisol.cecom.registro.Bitacora;
 
 /**
- * Importar sedes desde Excel (D138). Igual que con los agentes (D131): primero una VISTA PREVIA
- * que no guarda nada y dice, fila por fila, qué se cargaría; después la carga, que vuelve a revisar
- * el mismo archivo y crea solo las sedes nuevas y sin observaciones. Una sede que ya existe nunca
- * se modifica desde el Excel. Cada sede necesita su punto (latitud y longitud): sin punto no hay
+ * Importar sedes desde Excel (D138). Igual que con los agentes (D131): primero una VISTA PREVIA que
+ * no guarda nada y dice, fila por fila, qué se cargaría; después la carga, que vuelve a revisar el
+ * mismo archivo y crea solo las sedes nuevas y sin observaciones. Una sede que ya existe nunca se
+ * modifica desde el Excel. Cada sede necesita su punto (latitud y longitud): sin punto no hay
  * geocerca. El punto se puede afinar después en la pestaña Mapa.
  */
 @Service
@@ -333,7 +333,8 @@ public class ServicioImportacionSedes {
       String punto =
           l.latitud() == null || l.longitud() == null
               ? ""
-              : String.format(Locale.ROOT, "%.6f, %.6f · %d m", l.latitud(), l.longitud(), l.radio());
+              : String.format(
+                  Locale.ROOT, "%.6f, %.6f · %d m", l.latitud(), l.longitud(), l.radio());
       vista.add(
           new FilaVista(
               l.fila(),
