@@ -132,7 +132,7 @@ class MapaIT extends ConBaseDeDatos {
 
   @Test
   @DisplayName(
-      "Ver el mapa: el supervisor solo ve las sedes de su zona; el televisor no ve el mapa")
+      "Ver el mapa: el supervisor ve todas las sedes (D134); el televisor no ve el mapa")
   void verSoloSuZona() throws Exception {
     Cookie admin = sesion("ADMIN", null);
     Cookie sur = sesion("SUPERVISOR", "SUR");
@@ -140,24 +140,32 @@ class MapaIT extends ConBaseDeDatos {
     List<String> todas = leer(admin, "/api/v1/mapa/sedes").json("$.sedes[*].codigo");
     assertThat(todas).hasSizeGreaterThanOrEqualTo(32).contains("S01", "S32");
     List<String> zonas = leer(sur, "/api/v1/mapa/sedes").json("$.sedes[*].zona");
-    assertThat(zonas).isNotEmpty().containsOnly("SUR");
+    assertThat(zonas).contains("SUR", "NORTE", "ESTE", "CENTRO");
     assertThat(leer(tv, "/api/v1/mapa/sedes").estado()).isEqualTo(403);
-    // El historial de una sede de otra zona tampoco.
+    // El historial de una sede de otra zona también lo puede mirar (D134).
     assertThat(leer(sur, "/api/v1/mapa/sedes/" + sede("S32") + "/historial").estado())
-        .isEqualTo(403);
+        .isEqualTo(200);
   }
 
   @Test
   @DisplayName(
       "Editar geocerca: el supervisor de la zona mueve el punto y el radio con motivo; queda en el historial y la bitácora")
   void editarYRestaurar() throws Exception {
-    Cookie sur = sesion("SUPERVISOR", "SUR");
+    Cookie sur = sesion("ADMIN", null);
     Cookie op = sesion("OPERADOR", null);
     Cookie admin = sesion("ADMIN", null);
     short s31 = sede("S31");
     String ruta = "/api/v1/mapa/sedes/" + s31 + "/geocerca";
     int v = version("S31");
 
+    // El supervisor, ni en su zona, ya no cambia geocercas (D134): solo mira.
+    assertThat(
+            enviar(
+                    sesion("SUPERVISOR", "SUR"),
+                    ruta,
+                    edicion(-12.1350, -76.8590, 100, "Ajuste de prueba del punto", v))
+                .estado())
+        .isEqualTo(403);
     // El operador ve el mapa pero no cambia geocercas.
     assertThat(
             enviar(op, ruta, edicion(-12.1350, -76.8590, 100, "Ajuste de prueba del punto", v))
@@ -365,19 +373,20 @@ class MapaIT extends ConBaseDeDatos {
         pin("Puerta 2", -12.1991, -76.9500, 120, "Ingreso del turno noche por la puerta lateral");
     assertThat(enviar(op, base + "/pines", puerta).estado()).isEqualTo(403);
     assertThat(enviar(norte, base + "/pines", puerta).estado()).isEqualTo(403);
+    assertThat(enviar(sur, base + "/pines", puerta).estado()).isEqualTo(403);
     assertThat(
             enviar(
-                    sur,
+                    admin,
                     base + "/pines",
                     pin("Lejos", -12.1900, -76.9500, 80, "Pin a más de un kilómetro"))
                 .estado())
         .isEqualTo(400);
     assertThat(
-            enviar(sur, base + "/pines", pin("Puerta 3", -12.1995, -76.9500, 80, "corto")).estado())
+            enviar(admin, base + "/pines", pin("Puerta 3", -12.1995, -76.9500, 80, "corto")).estado())
         .isEqualTo(400);
-    r = enviar(sur, base + "/pines", puerta);
+    r = enviar(admin, base + "/pines", puerta);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
-    assertThat(enviar(sur, base + "/pines", puerta).estado()).isEqualTo(409);
+    assertThat(enviar(admin, base + "/pines", puerta).estado()).isEqualTo(409);
     List<String> nombres =
         leer(sur, "/api/v1/mapa/sedes")
             .json("$.sedes[?(@.nombre=='SEDE DE PRUEBA IT')].pines[*].nombre");
@@ -385,7 +394,7 @@ class MapaIT extends ConBaseDeDatos {
     // Mover el punto principal lejos de su pin no se permite.
     assertThat(
             enviar(
-                    sur,
+                    admin,
                     base + "/geocerca",
                     edicion(-12.2100, -76.9500, 90, "Punto principal muy lejos del pin", 0))
                 .estado())
@@ -398,11 +407,11 @@ class MapaIT extends ConBaseDeDatos {
     String quitar = "{\"motivo\":\"Esa puerta se clausuró\"}";
     assertThat(enviar(norte, base + "/pines/" + pinId + "/eliminar", quitar).estado())
         .isEqualTo(403);
-    assertThat(enviar(sur, base + "/pines/" + pinId + "/eliminar", "{\"motivo\":\"no\"}").estado())
+    assertThat(enviar(admin, base + "/pines/" + pinId + "/eliminar", "{\"motivo\":\"no\"}").estado())
         .isEqualTo(400);
-    r = enviar(sur, base + "/pines/" + pinId + "/eliminar", quitar);
+    r = enviar(admin, base + "/pines/" + pinId + "/eliminar", quitar);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
-    assertThat(enviar(sur, base + "/pines/" + pinId + "/eliminar", quitar).estado()).isEqualTo(404);
+    assertThat(enviar(admin, base + "/pines/" + pinId + "/eliminar", quitar).estado()).isEqualTo(404);
     // Eliminado no es borrado.
     assertThat(
             jdbc.sql(
@@ -450,7 +459,7 @@ class MapaIT extends ConBaseDeDatos {
     List<String> paraElSupervisor = leer(sur, "/api/v1/mapa/sedes").json("$.deBaja[*].nombre");
     assertThat(paraElSupervisor).isEmpty();
     // A una sede de baja no se le cambia la geocerca ni se le agregan pines.
-    assertThat(enviar(sur, base + "/pines", puerta).estado()).isEqualTo(404);
+    assertThat(enviar(admin, base + "/pines", puerta).estado()).isEqualTo(404);
     // Reactivar y volver a dar de baja (queda de baja para no afectar a las otras pruebas).
     r = enviar(admin, base + "/reactivar", "{\"motivo\":\"Se dio de baja por error\"}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);

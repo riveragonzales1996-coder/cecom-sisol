@@ -112,7 +112,7 @@ public class ServicioGeocercas {
   @Transactional(readOnly = true)
   public Mapa mapa(UsuarioActual quien) {
     Map<Short, List<GeocercaRepositorio.Pin>> pines = new java.util.HashMap<>();
-    for (GeocercaRepositorio.Pin p : repo.pines(quien.zonaLimitada())) {
+    for (GeocercaRepositorio.Pin p : repo.pines(null)) {
       pines.computeIfAbsent(p.sedeId(), k -> new ArrayList<>()).add(p);
     }
     boolean gestiona = quien.puede("SEDES_GESTIONAR");
@@ -121,7 +121,7 @@ public class ServicioGeocercas {
     java.util.Set<Short> ocupadas = gestiona ? repo.sedesConPuestosVigentes() : java.util.Set.of();
     Map<Short, Integer> futuros = gestiona ? repo.turnosFuturosPorSede() : Map.of();
     List<SedeMapa> sedes = new ArrayList<>();
-    for (GeocercaRepositorio.Sede s : repo.sedes(quien.zonaLimitada())) {
+    for (GeocercaRepositorio.Sede s : repo.sedes(null)) {
       sedes.add(
           vista(
               quien,
@@ -193,12 +193,15 @@ public class ServicioGeocercas {
         turnosFuturos);
   }
 
-  /** La sede, si existe y es de la zona de quien la pide (el supervisor solo ve la suya). */
+  /**
+   * La sede, si existe. Para MIRAR (historial) vale cualquier sede (D134); para CAMBIARLA, además
+   * tiene que ser de la zona de quien lo pide.
+   */
   private GeocercaRepositorio.Sede cargar(UsuarioActual quien, short sedeId, boolean bloquear) {
     GeocercaRepositorio.Sede s =
         (bloquear ? repo.sedeParaCambiar(sedeId) : repo.sede(sedeId))
             .orElseThrow(() -> ErrorDeNegocio.noExiste("Esa sede no existe."));
-    if (!esDeSuZona(quien, s.zonaId())) {
+    if (bloquear && !esDeSuZona(quien, s.zonaId())) {
       throw new ErrorDeNegocio(403, "Esa sede no es de tu zona.");
     }
     return s;

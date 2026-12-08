@@ -314,14 +314,16 @@ class RelevosIT extends ConBaseDeDatos {
   }
 
   @Test
-  @DisplayName("El supervisor solo ve su zona y no valida relevos; la pantalla no ve el tablero")
+  @DisplayName(
+      "El supervisor ve todas las sedes (D134) pero no valida relevos ni actúa en otra zona; la"
+          + " pantalla no ve el tablero")
   void permisosYZona() throws Exception {
     Puesto norte = puesto("S26");
     Cookie sur = sesion("SUPERVISOR", "SUR");
     Respuesta t = leer(sur, "/api/v1/tablero");
     assertThat(t.estado()).isEqualTo(200);
     List<String> zonas = t.json("$.sedes[*].zona");
-    assertThat(zonas).isNotEmpty().containsOnly("SUR");
+    assertThat(zonas).contains("SUR", "NORTE", "ESTE", "CENTRO");
     assertThat(enviar(sur, "/api/v1/relevos/" + norte.relevo() + "/validar", null).estado())
         .isEqualTo(403);
     assertThat(leer(sur, "/api/v1/relevos/" + norte.relevo() + "/opciones").estado())

@@ -596,7 +596,7 @@ const MAPA = (function () {
   function mostrar(vista) {
     if (vista !== 'mapa') { return; }
     const yo = ctx.yo();
-    porId('map-zona-campo').hidden = !!(yo && yo.zona);
+    porId('map-zona-campo').hidden = false; /* D134: todos ven todas las zonas y pueden filtrar */
     crearMapa();
     if (mapa) {
       // El mapa se creó con la pestaña oculta: hay que avisarle su tamaño real.

@@ -133,7 +133,7 @@ public class ServicioTablero {
     Turnos.Fase fase = turnos.fase(t, ahora);
     boolean conUbicacion = quien.puede("TELEMETRIA_VER");
     if (conUbicacion) {
-      repo.registrarAccesoUbicacion(quien.id(), "TABLERO_TELEMETRIA", quien.zonaLimitada());
+      repo.registrarAccesoUbicacion(quien.id(), "TABLERO_TELEMETRIA", null);
     }
     ReglasGps.Parametros parametros = repo.parametrosGps();
     ReglasGps reglas = new ReglasGps(parametros);
@@ -142,7 +142,7 @@ public class ServicioTablero {
 
     Map<Short, List<PuestoVista>> porSede = new LinkedHashMap<>();
     for (OperacionRepositorio.FilaPuesto f :
-        repo.puestos(t.fechaOperativa(), turno, quien.zonaLimitada())) {
+        repo.puestos(t.fechaOperativa(), turno, null)) {
       porSede
           .computeIfAbsent(f.sedeId(), k -> new ArrayList<>())
           .add(vista(quien, f, conUbicacion, reglas, factor, ahora, pines.get(f.sedeId())));
@@ -159,7 +159,7 @@ public class ServicioTablero {
     int requeridos = 0;
     int puestosSinAsignar = 0;
     int sobran = 0;
-    for (OperacionRepositorio.SedeFila s : repo.sedes(quien.zonaLimitada())) {
+    for (OperacionRepositorio.SedeFila s : repo.sedes(null)) {
       List<PuestoVista> ps = porSede.getOrDefault(s.id(), List.of());
       int listos = (int) ps.stream().filter(p -> EstadoSede.listo(p.estado())).count();
       // Un agente que salió por cambio de sede ya no está en su puesto.

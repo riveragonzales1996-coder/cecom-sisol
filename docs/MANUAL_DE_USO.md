@@ -143,11 +143,11 @@ Si no hay ubicación reciente del celular, no se puede validar: usa doble turno,
 
 ## 7.1 Mapa y geocercas
 
-La pestaña **Mapa** muestra las sedes sobre el mapa de calles de Lima. Cada marcador es una sede y el círculo es su **geocerca**: el área donde el celular del agente cuenta como «en su puesto». El color indica la zona (azul Norte, verde Sur, naranja Este, morado Centro). El supervisor solo ve las sedes de su zona.
+La pestaña **Mapa** muestra las sedes sobre el mapa de calles de Lima. Cada marcador es una sede y el círculo es su **geocerca**: el área donde el celular del agente cuenta como «en su puesto». El color indica la zona (azul Norte, verde Sur, naranja Este, morado Centro). El supervisor ve todas las sedes y a los agentes, pero solo mira: no edita geocercas.
 
 Pulsa un marcador o elige la sede en la lista para ver su punto, su radio y el **historial de cambios**.
 
-**Mover el punto o cambiar el radio** (administrador en todas las sedes; supervisor solo en las de su zona):
+**Mover el punto o cambiar el radio** (solo el administrador):
 
 1. Pulsa **Mover punto o cambiar radio…**.
 2. Arrastra el marcador hasta la puerta de la sede, o pulsa en el mapa donde está. También puedes pegar las coordenadas copiadas de Google Maps (clic derecho sobre la puerta → clic en los números).
@@ -165,7 +165,7 @@ Un cambio de geocerca vale desde ese momento: los relevos ya validados no cambia
 - Un pin adicional debe quedar a **500 m o menos** del punto principal: es otra puerta de la misma sede, no otro local.
 - Máximo **5** por sede. Se ven en el mapa con un círculo punteado.
 - Un pin no se edita: si hay que moverlo, pulsa **Eliminar pin…** (con motivo) y agrégalo de nuevo. Eliminado no es borrado: queda en la historia.
-- Los agrega y elimina el administrador, o el supervisor en las sedes de su zona.
+- Los agrega y elimina solo el administrador.
 
 **Sedes nuevas y bajas (solo el administrador).**
 
@@ -194,6 +194,10 @@ La pestaña **Programación** guarda los datos con los que después se arma la p
 **Feriados.** Vienen cargados los feriados nacionales. **Agregar feriado** suma uno (por ejemplo, un día no laborable que declare el Gobierno); se puede cambiar el nombre o **Quitar**. Para cambiar la fecha, quítalo y agrégalo de nuevo.
 
 Todo cambio queda en la bitácora con quién lo hizo. En la bitácora el DNI aparece solo por sus tres últimos números y el celular no aparece.
+
+### Qué ve y qué hace el supervisor
+
+El supervisor **mira todo y no edita**: ve todas las sedes (las cuatro zonas) en el Mapa con los agentes, en Sedes y relevos (el personal programado del turno), en Solicitudes y en el Tareo, y puede filtrar por zona. No cambia geocercas, programación, personal ni tareo, y no descarga el Excel. Lo único que hace es **autorizar o rechazar** dobles turnos, cambios de sede y coberturas de **su zona** (y pedir un cambio de sede en su zona).
 
 ### 7.2.0 Importar agentes desde Excel (solo el administrador)
 

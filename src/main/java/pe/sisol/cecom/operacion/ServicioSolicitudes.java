@@ -365,7 +365,7 @@ public class ServicioSolicitudes {
   @Transactional(readOnly = true)
   public Bandeja bandeja(UsuarioActual quien) {
     List<Item> lista = new ArrayList<>();
-    for (OperacionRepositorio.Solicitud s : repo.solicitudesRecientes(quien.zonaLimitada())) {
+    for (OperacionRepositorio.Solicitud s : repo.solicitudesRecientes(null)) {
       boolean pendiente = "PENDIENTE".equals(s.estado());
       lista.add(
           new Item(

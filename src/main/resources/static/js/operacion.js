@@ -125,6 +125,13 @@ const OPERACION = (function () {
     ]));
   }
 
+  /* El supervisor ve todas las sedes (D134), pero solo actúa en las de su zona. */
+  function fueraDeMiZona() {
+    const yo = ctx.yo();
+    const s = tablero && tablero.sedes.find(function (x) { return x.id === sedeAbierta; });
+    return !!(yo && yo.zona && s && String(s.zona).toUpperCase() !== String(yo.zona).toUpperCase());
+  }
+
   function sedesVisibles() {
     const z = porId('rel-zona').value;
     return tablero.sedes.filter(function (s) { return !z || s.zona === z; });
@@ -238,7 +245,7 @@ const OPERACION = (function () {
     if (!pendiente && !enCamino && !retenEnCamino && puede('CONTINGENCIA_REGISTRAR')) { fila.appendChild(boton('Pedir doble turno…', function () { abrir(p, 'doble'); })); }
     if (!enCamino && !retenEnCamino && puede('RETEN_DESPACHAR')) { fila.appendChild(boton('Enviar retén…', function () { abrir(p, 'reten'); })); }
     if (retenEnCamino && puede('RETEN_DESPACHAR')) { fila.appendChild(boton('Cancelar envío del retén…', function () { abrir(p, 'cancelar'); }, 'boton-2 boton-peligro')); }
-    if (!pendiente && !enCamino && !retenEnCamino && puede('CAMBIO_SEDE_SOLICITAR')) { fila.appendChild(boton('Pedir cambio de sede…', function () { abrir(p, 'cambio'); })); }
+    if (!pendiente && !enCamino && !retenEnCamino && puede('CAMBIO_SEDE_SOLICITAR') && !fueraDeMiZona()) { fila.appendChild(boton('Pedir cambio de sede…', function () { abrir(p, 'cambio'); })); }
     if (pendiente && sol.puedoDecidir) {
       fila.appendChild(boton('Autorizar', function () { decidir(sol.id, 'autorizar', null, 'rel-aviso', cargarRelevos); }, 'boton'));
       fila.appendChild(boton('Rechazar', function () { decidir(sol.id, 'rechazar', null, 'rel-aviso', cargarRelevos); }, 'boton-2 boton-peligro'));
@@ -510,7 +517,7 @@ const OPERACION = (function () {
     if (temporizador) { window.clearInterval(temporizador); temporizador = null; }
     const yo = ctx.yo();
     if (vista === 'relevos') {
-      porId('rel-zona-campo').hidden = !!(yo && yo.zona);
+      porId('rel-zona-campo').hidden = false; /* D134: todos ven todas las zonas y pueden filtrar */
       cargarRelevos();
       temporizador = window.setInterval(function () { if (!formAbierto && !COBERTURA.ocupado()) { cargarRelevos(); } }, 20000);
     } else if (vista === 'solicitudes') {

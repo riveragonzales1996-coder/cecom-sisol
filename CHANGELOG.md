@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [0.6.0-F1.6h] · 2026-12-08 (el supervisor mira todo y no edita)
+### Cambiado
+- **El supervisor ve todas las sedes** en el Mapa (con los agentes), en Sedes y relevos y en Solicitudes, además del Tareo. Tiene el filtro por zona para ordenarse.
+- **El supervisor ya no edita geocercas**, ni de su zona: solo el administrador.
+- **Sigue autorizando** dobles turnos, cambios de sede y coberturas, solo en su zona.
+### Base de datos
+- V17: se quita al supervisor el permiso de editar geocercas.
+
 ## [0.6.0-F1.6g] · 2026-12-07 (fase F1.6, cuarta parte: importar agentes desde Excel)
 ### Nuevo
 - **Programación → Personal → «Importar agentes desde Excel»** (solo el administrador): descarga la plantilla, súbela llena y mira la **vista previa** fila por fila; nada se guarda hasta pulsar «Cargar».

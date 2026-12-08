@@ -371,7 +371,7 @@ public class ServicioCoberturas {
   public Bandeja bandeja(UsuarioActual quien) {
     Instant ahora = reloj.instant();
     List<Item> lista = new ArrayList<>();
-    for (Solicitud s : repo.recientes(quien.zonaLimitada())) {
+    for (Solicitud s : repo.recientes(null)) {
       boolean pendiente = "PENDIENTE".equals(s.estado());
       boolean seguido =
           pendiente

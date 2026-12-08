@@ -87,12 +87,12 @@ PRUEBAS = [
    "SELECT string_agg(p.codigo, ',') FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=4", ("valor", "TV_VER")),
   ("matriz: PANTALLA sin DATOS_PERSONALES_VER ni EXPORTAR", "cecom_app",
    "SELECT count(*) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=4 AND p.codigo IN ('DATOS_PERSONALES_VER','EXPORTAR')", ("valor", "0")),
-  ("matriz: SUPERVISOR sin permisos de escritura (salvo geocercas de su zona, D83)", "cecom_app",
+  ("matriz: SUPERVISOR sin permisos de escritura (ni geocercas, D134)", "cecom_app",
    "SELECT count(*) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=3 AND p.codigo IN "
    "('BITACORA_ESCRIBIR','BITACORA_ANULAR','RELEVO_VALIDAR','RELEVO_EXCEPCION','CONTINGENCIA_REGISTRAR','HORAS_EXTRA_REGISTRAR',"
    "'RETEN_DESPACHAR','ALERTA_SILENCIAR','USUARIOS_GESTIONAR','ASIGNACIONES_EDITAR','CONFIG_EDITAR','IMPORTAR','PING_GLOBAL')", ("valor", "0")),
-  ("matriz: SUPERVISOR edita geocercas (D83)", "cecom_app",
-   "SELECT count(*) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=3 AND p.codigo='GEOCERCA_EDITAR'", ("valor", "1")),
+  ("matriz: SUPERVISOR ya no edita geocercas (D134)", "cecom_app",
+   "SELECT count(*) FROM rol_permiso rp JOIN permiso p ON p.id=rp.permiso_id WHERE rol_id=3 AND p.codigo='GEOCERCA_EDITAR'", ("valor", "0")),
   ("matriz: SUPERVISOR todo con alcance ZONA", "cecom_app",
    "SELECT count(*) FROM rol_permiso WHERE rol_id=3 AND alcance<>'ZONA'", ("valor", "0")),
   ("matriz: OPERADOR no edita geocercas ni usuarios", "cecom_app",
@@ -590,14 +590,17 @@ def mover(c, lat, lon, radio):
 S05P = "(SELECT latitud FROM sede WHERE codigo='S05')"
 
 PRUEBAS += [
-  ("geocerca: el supervisor de la zona mueve el punto y el radio", "cecom_app",
-   hist('S05', '-11.932100', '-77.047300', 120, usr('sup.norte')) + "; " + mover('S05', '-11.932100', '-77.047300', 120), ("ok", None)),
+  ("geocerca: el administrador mueve el punto y el radio", "cecom_app",
+   hist('S05', '-11.932100', '-77.047300', 120, U) + "; " + mover('S05', '-11.932100', '-77.047300', 120), ("ok", None)),
   ("geocerca: queda en el historial con quién, motivo y hora de la base", "cecom_app",
    "SELECT u.usuario || '/' || h.radio_antes || '>' || h.radio_nuevo || '/' || (h.hora > now() - interval '1 minute')::text "
    "FROM sede_geocerca_historial h JOIN usuario u ON u.id=h.usuario_id WHERE h.sede_id=(SELECT id FROM sede WHERE codigo='S05') "
-   "ORDER BY h.id DESC LIMIT 1", ("valor", "sup.norte/80>120/true")),
-  ("geocerca: el supervisor NO edita sedes de otra zona", "cecom_app",
+   "ORDER BY h.id DESC LIMIT 1", ("valor", "admin.prueba/80>120/true")),
+  ("geocerca: el supervisor ya NO edita geocercas, ni de otra zona", "cecom_app",
    hist('S01', '-12.026500', '-76.918200', 150, usr('sup.norte')) + "; " + mover('S01', '-12.026500', '-76.918200', 150),
+   ("error", "GEOCERCA_SIN_PERMISO")),
+  ("geocerca: el supervisor ya NO edita geocercas, ni de su zona (D134)", "cecom_app",
+   hist('S05', '-11.932100', '-77.047300', 95, usr('sup.norte')) + "; " + mover('S05', '-11.932100', '-77.047300', 95),
    ("error", "GEOCERCA_SIN_PERMISO")),
   ("geocerca: el operador NO edita geocercas", "cecom_app",
    hist('S05', '-11.932100', '-77.047300', 90, usr('op.prueba')) + "; " + mover('S05', '-11.932100', '-77.047300', 90),
@@ -707,7 +710,7 @@ PRUEBAS += [
   ("pin: el administrador agrega un pin a 100 m del punto principal", "cecom_app", pin('S16', '0.0009', 'Puerta 2', U, radio=120), ("ok", None)),
   ("pin: la hora la pone la base", "cecom_app",
    f"SELECT (creado_en > now() - interval '1 minute' AND activo)::text FROM sede_punto WHERE id={PIN16}", ("valor", "true")),
-  ("pin: el supervisor de la zona agrega uno en su sede", "cecom_app", pin('S05', '0.0005', 'Emergencia', usr('sup.norte')), ("ok", None)),
+  ("pin: el administrador agrega uno", "cecom_app", pin('S05', '0.0005', 'Emergencia', U), ("ok", None)),
   ("pin: el supervisor NO agrega pines en sedes de otra zona", "cecom_app", pin('S16', '0.0005', 'Puerta 3', usr('sup.norte')), ("error", "GEOCERCA_SIN_PERMISO")),
   ("pin: el operador NO agrega pines", "cecom_app", pin('S16', '0.0005', 'Puerta 3', usr('op.prueba')), ("error", "GEOCERCA_SIN_PERMISO")),
   ("pin: a 1 km del punto principal rechazado", "cecom_app", pin('S16', '0.0100', 'Puerta lejana', U), ("error", "PIN_LEJOS")),
