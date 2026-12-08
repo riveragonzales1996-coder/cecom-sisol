@@ -230,6 +230,13 @@ Las rutas llaman a los **mismos servicios** que hoy usa el Simulador (`ServicioU
 - **Firma:** las apps de prueba se firman con una llave **solo de pruebas** guardada en el repositorio (no es un secreto: no sirve para la app real). La llave de la app real la crea y la guarda el responsable, fuera del repositorio.
 - **Entrega del archivo al usuario:** desde aquí no se pueden descargar los archivos que guarda GitHub Actions ni crear secretos en GitHub (lo impide la conexión de Claude). Solución prevista: un segundo trabajo, que no ejecuta código del proyecto, copia el archivo instalable a una rama aparte (`apk-pruebas`); Claude lo trae de ahí y se lo entrega al usuario por el chat o en `C:\cecom-sisol`. Decidirlo en la F2.1.
 - Bloqueo de versiones de dependencias y lista de huellas: generarlas en GitHub y revisarlas en la F2.5.
+
+**Datos para armar el proyecto, comprobados el 2026-12-08** (volver a comprobarlos si pasan semanas):
+
+- Android Gradle Plugin 9.5 (parches hasta 9.5.3): pide Gradle 9.6.0 o superior, JDK 17 o superior y Build Tools 36.0.0; admite hasta la API 37. Fuente: <https://developer.android.com/build/releases/gradle-plugin>.
+- Desde el plugin 9.0, **Kotlin viene integrado**: ya no se aplica `org.jetbrains.kotlin.android`, y las opciones del compilador van en `kotlin { compilerOptions { } }`. Para Compose se aplica `org.jetbrains.kotlin.plugin.compose`, con la misma versión que Kotlin. Fuente: <https://developer.android.com/build/migrate-to-built-in-kotlin>.
+- Lista de versiones de Compose (BOM): `2026.09.00` o posterior. Fuente: <https://developer.android.com/develop/ui/compose/bom>.
+- La máquina `ubuntu-latest` de GitHub (Ubuntu 24.04) ya trae el SDK de Android (plataformas 34 a 37) y Java 17 y 21.
 - Cada parte tiene su informe en `docs/INFORME_PRUEBAS_F2.md`, con los doce puntos de la revisión de seguridad.
 
 ## 14. Reglas de Android que condicionan el diseño
