@@ -22,8 +22,8 @@ import pe.sisol.cecom.operacion.ServicioUbicacion;
 import pe.sisol.cecom.registro.Bitacora;
 
 /**
- * Emergencias (F1.8, D150 a D153). Cuando un agente pulsa «emergencia», el aviso le llega a todos
- * a la vez (administrador, supervisores y operador) y suena en la consola hasta que alguien lo
+ * Emergencias (F1.8, D150 a D153). Cuando un agente pulsa «emergencia», el aviso le llega a todos a
+ * la vez (administrador, supervisores y operador) y suena en la consola hasta que alguien lo
  * atiende escribiendo qué se hizo. Una emergencia nunca se rechaza por estar fuera de turno. No se
  * pide ni se mueve ninguna ubicación: solo se enlaza la última lectura que el celular ya había
  * enviado en su turno, si la hay.

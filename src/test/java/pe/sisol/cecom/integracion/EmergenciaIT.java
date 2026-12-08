@@ -175,8 +175,7 @@ class EmergenciaIT extends ConBaseDeDatos {
     assertThat(siguenActivas).isEmpty();
     List<String> notas =
         despues.json("$.atendidas[?(@.agente == 'Emergencia Uno, De Prueba')].nota");
-    assertThat(notas)
-        .containsExactly("Se llamó a la policía y al supervisor; el agente está bien");
+    assertThat(notas).containsExactly("Se llamó a la policía y al supervisor; el agente está bien");
     List<String> quien =
         despues.json("$.atendidas[?(@.agente == 'Emergencia Uno, De Prueba')].atendidaPor");
     assertThat(quien).containsExactly("Persona de Prueba");
