@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [0.8.0-F1.8b] · 2026-12-08 (F1.8, segunda parte: ocurrencias con foto)
+### Añadido
+- **Pestaña «Ocurrencias»:** lo que los agentes reportan, con texto y hasta 3 fotos. Se atienden escribiendo una respuesta. La pestaña muestra cuántas faltan atender.
+- **Fotos protegidas:** el servidor reescribe cada foto (sin los datos ocultos de la cámara), cada apertura queda en la bitácora y a los 90 días la imagen se vacía sola.
+- **Simulador:** «Enviar una ocurrencia de prueba (con 2 fotos)».
+### Base de datos
+- V23: tablas `ocurrencia_foto` y `ocurrencia_atencion`; permiso `OCURRENCIA_ATENDER`; número de fotos y días de retención en la configuración.
+
 ## [0.8.0-F1.8a] · 2026-12-08 (F1.8, primera parte: emergencia)
 ### Añadido
 - **Emergencia:** cuando un agente la envía, aparece una barra roja arriba de todas las pantallas del administrador, el operador y los supervisores, con sonido, hasta que alguien la atiende escribiendo qué se hizo.

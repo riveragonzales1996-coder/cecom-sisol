@@ -205,3 +205,9 @@ tr.fila-sede td { background: #eef2f7; }
 .emergencia-caso { background: #fff; color: #1b1b1b; border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
 .emergencia-texto { margin: 4px 0 8px; }
 .emergencia-nota { margin: 0 0 6px; font-weight: 700; }
+
+/* Ocurrencias con foto (F1.8) */
+.ocu-caso { border: 1px solid #d5dbe5; border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
+.ocu-texto { margin: 6px 0; white-space: pre-wrap; }
+.ocu-fotos { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 6px 0; }
+.ocu-foto { max-width: 320px; max-height: 240px; border: 1px solid #d5dbe5; border-radius: 6px; }

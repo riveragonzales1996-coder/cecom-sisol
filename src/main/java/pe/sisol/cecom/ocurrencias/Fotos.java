@@ -1,0 +1,138 @@
+package pe.sisol.cecom.ocurrencias;
+
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.Iterator;
+import javax.imageio.IIOImage;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.ImageOutputStream;
+
+/**
+ * Fotos de las ocurrencias. El servidor nunca guarda el archivo tal como llega: lo abre, comprueba
+ * que de verdad es una imagen y la vuelve a escribir como JPEG. Así se descartan los datos ocultos
+ * de la cámara (ubicación, modelo del celular) y cualquier cosa que no sea la imagen.
+ */
+public final class Fotos {
+
+  /** Tamaño máximo del archivo que llega. */
+  public static final int MAXIMO_ENTRADA = 700_000;
+
+  static final int LADO_MAXIMO_ENTRADA = 4096;
+  static final int LADO_MAXIMO_GUARDADO = 1600;
+  private static final float CALIDAD = 0.8f;
+
+  /** Una imagen ya reescrita, lista para guardar. */
+  public record Imagen(byte[] jpeg, int ancho, int alto) {
+    public Imagen {
+      jpeg = jpeg.clone();
+    }
+
+    @Override
+    public byte[] jpeg() {
+      return jpeg.clone();
+    }
+  }
+
+  /** La foto no se puede aceptar; el mensaje se le muestra a la persona. */
+  public static final class FotoInvalida extends Exception {
+    private static final long serialVersionUID = 1L;
+
+    FotoInvalida(String mensaje) {
+      super(mensaje);
+    }
+  }
+
+  private Fotos() {}
+
+  /** Comprueba y reescribe la foto. Lanza FotoInvalida si no es una imagen aceptable. */
+  public static Imagen normalizar(byte[] original) throws FotoInvalida {
+    if (original == null || original.length == 0) {
+      throw new FotoInvalida("La foto llegó vacía.");
+    }
+    if (original.length > MAXIMO_ENTRADA) {
+      throw new FotoInvalida("La foto es demasiado grande (máximo 700 KB).");
+    }
+    BufferedImage imagen = leer(original);
+    int ancho = imagen.getWidth();
+    int alto = imagen.getHeight();
+    double escala = Math.min(1.0, (double) LADO_MAXIMO_GUARDADO / Math.max(ancho, alto));
+    int w = Math.max(1, (int) Math.round(ancho * escala));
+    int h = Math.max(1, (int) Math.round(alto * escala));
+    // Se dibuja sobre un lienzo nuevo, sin transparencia: lo único que pasa es la imagen.
+    BufferedImage limpia = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = limpia.createGraphics();
+    try {
+      g.setRenderingHint(
+          RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+      g.setColor(java.awt.Color.WHITE);
+      g.fillRect(0, 0, w, h);
+      g.drawImage(imagen, 0, 0, w, h, null);
+    } finally {
+      g.dispose();
+    }
+    return new Imagen(escribir(limpia), w, h);
+  }
+
+  private static BufferedImage leer(byte[] original) throws FotoInvalida {
+    try (ImageInputStream entrada =
+        ImageIO.createImageInputStream(new ByteArrayInputStream(original))) {
+      Iterator<ImageReader> lectores = ImageIO.getImageReaders(entrada);
+      if (!lectores.hasNext()) {
+        throw new FotoInvalida("El archivo no es una foto (se aceptan JPG y PNG).");
+      }
+      ImageReader lector = lectores.next();
+      try {
+        String formato = lector.getFormatName().toLowerCase(java.util.Locale.ROOT);
+        if (!formato.contains("jpeg") && !formato.contains("jpg") && !formato.contains("png")) {
+          throw new FotoInvalida("El archivo no es una foto (se aceptan JPG y PNG).");
+        }
+        lector.setInput(entrada, true, true);
+        // Las medidas se miran ANTES de abrir la imagen entera (una imagen enorme no se abre).
+        int ancho = lector.getWidth(0);
+        int alto = lector.getHeight(0);
+        if (ancho < 1 || alto < 1 || ancho > LADO_MAXIMO_ENTRADA || alto > LADO_MAXIMO_ENTRADA) {
+          throw new FotoInvalida("La foto tiene unas medidas que no se aceptan.");
+        }
+        BufferedImage imagen = lector.read(0);
+        if (imagen == null) {
+          throw new FotoInvalida("No se pudo abrir la foto.");
+        }
+        return imagen;
+      } finally {
+        lector.dispose();
+      }
+    } catch (IOException | RuntimeException e) {
+      throw new FotoInvalida("No se pudo abrir la foto: el archivo está dañado.");
+    }
+  }
+
+  private static byte[] escribir(BufferedImage imagen) throws FotoInvalida {
+    Iterator<ImageWriter> escritores = ImageIO.getImageWritersByFormatName("jpeg");
+    if (!escritores.hasNext()) {
+      throw new FotoInvalida("El servidor no puede guardar fotos en este momento.");
+    }
+    ImageWriter escritor = escritores.next();
+    ByteArrayOutputStream salida = new ByteArrayOutputStream();
+    try (ImageOutputStream destino = ImageIO.createImageOutputStream(salida)) {
+      ImageWriteParam parametros = escritor.getDefaultWriteParam();
+      parametros.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+      parametros.setCompressionQuality(CALIDAD);
+      escritor.setOutput(destino);
+      // Sin metadatos: solo los píxeles.
+      escritor.write(null, new IIOImage(imagen, null, null), parametros);
+    } catch (IOException e) {
+      throw new FotoInvalida("No se pudo guardar la foto.");
+    } finally {
+      escritor.dispose();
+    }
+    return salida.toByteArray();
+  }
+}

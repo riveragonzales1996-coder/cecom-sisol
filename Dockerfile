@@ -15,4 +15,4 @@ EXPOSE 8080
 ENV SPRING_PROFILES_ACTIVE=prod TZ=UTC
 # Si se queda sin memoria, el sistema se detiene (y Docker o la nube lo reinician) en vez de quedar
 # funcionando a medias. Los archivos temporales van a /tmp, el único lugar donde puede escribir.
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-XX:+ExitOnOutOfMemoryError", "-Djava.io.tmpdir=/tmp", "-jar", "/app/cecom.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-XX:+ExitOnOutOfMemoryError", "-Djava.io.tmpdir=/tmp", "-Djava.awt.headless=true", "-jar", "/app/cecom.jar"]

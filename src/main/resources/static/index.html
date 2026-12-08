@@ -187,6 +187,23 @@
     <div id="rep-cuerpo"></div>
   </section>
 
+  <section class="caja" id="vista-ocurrencias" hidden>
+    <h2>Ocurrencias</h2>
+    <details class="ayuda">
+      <summary>¿Cómo se usa esta pantalla?</summary>
+      <ol>
+        <li>Una ocurrencia es algo que el agente reporta desde su celular: qué pasó, con un texto y hasta 3 fotos tomadas en el momento.</li>
+        <li>Aquí están las que nadie ha atendido y las atendidas en los últimos 7 días. La pestaña muestra cuántas hay sin atender.</li>
+        <li>«Ver fotos» las abre en esta pantalla. <strong>Cada vez que alguien abre las fotos queda anotado en la bitácora</strong>, con su nombre. Las fotos pueden mostrar a otras personas: ábrelas solo si hace falta y no las copies ni las compartas.</li>
+        <li>«Atender…»: escribe la respuesta o qué se hizo. La ocurrencia no se borra: queda con quién la atendió y a qué hora.</li>
+        <li>Ven las fotos y atienden el administrador, el operador y los supervisores.</li>
+        <li>Las fotos se guardan un tiempo (90 días); después se vacían solas y queda el texto.</li>
+      </ol>
+    </details>
+    <div id="ocu-aviso" role="alert" hidden></div>
+    <div id="ocu-cuerpo"></div>
+  </section>
+
   <section class="caja" id="vista-solicitudes" hidden>
     <h2>Solicitudes</h2>
     <details class="ayuda">
@@ -273,6 +290,7 @@
     <div class="fila">
       <button type="button" class="boton-2" id="sim-asis-todos">Próximo turno: confirman todos menos dos</button>
       <button type="button" class="boton-2" id="sim-asis-no">Próximo turno: uno avisa que no irá</button>
+      <button type="button" class="boton-2" id="sim-ocurrencia">Enviar una ocurrencia de prueba (con 2 fotos)</button>
       <button type="button" class="boton-2 boton-peligro" id="sim-emergencia">Enviar una emergencia de prueba</button>
     </div>
     <p class="nota">Los dos botones de «Próximo turno» simulan la confirmación de asistencia (pestaña Reportes y alertas). Solo funcionan cuando la confirmación ya está abierta.</p>
@@ -361,6 +379,7 @@
 <script src="/js/importar.js"></script>
 <script src="/js/programacion.js"></script>
 <script src="/js/emergencia.js"></script>
+<script src="/js/ocurrencias.js"></script>
 <script src="/js/reportes.js"></script>
 <script src="/js/consola.js"></script>
 </body>

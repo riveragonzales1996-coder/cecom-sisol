@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import pe.sisol.cecom.asistencia.ServicioAsistencia;
+import pe.sisol.cecom.ocurrencias.ServicioOcurrencias;
 
 /**
  * Revisor automático: cada medio minuto busca los reportes que no llegaron a tiempo y a los agentes
@@ -27,11 +28,17 @@ public class RevisorDeReportes {
 
   private final ServicioReportes reportes;
   private final ServicioAsistencia asistencia;
+  private final ServicioOcurrencias ocurrencias;
   private final Clock reloj;
 
-  public RevisorDeReportes(ServicioReportes reportes, ServicioAsistencia asistencia, Clock reloj) {
+  public RevisorDeReportes(
+      ServicioReportes reportes,
+      ServicioAsistencia asistencia,
+      ServicioOcurrencias ocurrencias,
+      Clock reloj) {
     this.reportes = reportes;
     this.asistencia = asistencia;
+    this.ocurrencias = ocurrencias;
     this.reloj = reloj;
   }
 
@@ -53,6 +60,14 @@ public class RevisorDeReportes {
       }
     } catch (RuntimeException e) {
       LOG.warn("No se pudo revisar la asistencia: {}", e.getClass().getSimpleName());
+    }
+    try {
+      int vaciadas = ocurrencias.vaciarFotosVencidas(reloj.instant());
+      if (vaciadas > 0) {
+        LOG.info("Fotos de ocurrencias vaciadas por retención: {}", vaciadas);
+      }
+    } catch (RuntimeException e) {
+      LOG.warn("No se pudo revisar la retención de fotos: {}", e.getClass().getSimpleName());
     }
   }
 }

@@ -342,6 +342,18 @@ Cuando un agente pulsa **emergencia** en su celular, el aviso le llega **a todos
 
 En la PC de pruebas: Simulador → «Enviar una emergencia de prueba».
 
+## 7.6 Ocurrencias
+
+Una **ocurrencia** es algo que el agente reporta desde su celular: qué pasó, con un texto y hasta 3 fotos tomadas en el momento.
+
+- La pestaña **Ocurrencias** muestra las que nadie ha atendido y las atendidas de los últimos 7 días. El número de la pestaña son las que faltan atender.
+- **Ver fotos:** las abre en la pantalla. **Cada vez que alguien abre las fotos queda en la bitácora**, con su nombre. Las fotos pueden mostrar a otras personas: ábrelas solo si hace falta y no las copies ni las compartas.
+- **Atender…:** escribe la respuesta o qué se hizo. La ocurrencia no se borra: queda con quién la atendió y a qué hora.
+- Ven la lista, abren las fotos y atienden: el administrador, el operador y los supervisores.
+- El sistema guarda cada foto sin los datos ocultos de la cámara (por ejemplo, la ubicación). A los **90 días** la imagen se vacía sola; queda el texto y la constancia de que hubo foto.
+
+En la PC de pruebas: Simulador → «Enviar una ocurrencia de prueba (con 2 fotos)». Las fotos de prueba son franjas de colores.
+
 ## 8. Solicitudes y bitácora
 
 **Solicitudes:** los dobles turnos, los cambios de sede y las coberturas de puestos sin asignar (7.2.5), pendientes y resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.
