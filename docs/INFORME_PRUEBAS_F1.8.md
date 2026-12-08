@@ -112,3 +112,37 @@ Este informe se llena por partes. **Esta revisión no reemplaza una auditoría i
 6. Al cambiar de pestaña, las fotos dejaron de estar en la pantalla.
 
 **No probado en la PC:** entrar como operador o supervisor (Claude no escribe contraseñas); fotos reales de una cámara (no existe la app); el vaciado a los 90 días (lo cubre la prueba automática).
+
+## 3. Tercera parte: pantalla de configuración y tabla de permisos (D158 a D160) · 2026-12-08
+
+**Qué se construyó.**
+
+- Pestaña **Configuración** (solo el administrador): todos los valores del sistema en un lugar. 16 se cambian ahí, de a uno, con el motivo escrito; cada cambio queda en la bitácora con el valor de antes.
+- Los valores que van en pareja se siguen cambiando en su propia pantalla; aquí solo se ven, con la indicación de dónde se cambian. Cinco son fijos por ahora.
+- **«Qué puede hacer cada rol»:** tabla de los 39 permisos por rol, solo para mirar.
+- El modo televisor no se construye (D158).
+
+**Pruebas automáticas (filtro 1).** Los seis filtros en verde en la rama `f1.8-configuracion` (commit `b9ffb30`). Sin migración.
+
+| Prueba | Qué comprueba |
+|---|---|
+| `ConfiguracionIT.configuracion` | Operador, supervisor y televisor no ven ni cambian nada (403); sin sesión 401. La pantalla trae los cuatro grupos y 16 valores editables; no trae contraseñas ni datos de personas. La tabla de permisos coincide con la base (geocercas: solo administrador; emergencias: los tres). Se rechazan: motivo corto, valor fuera de límites, letras, decimales en un valor entero, el mismo valor, un valor que no existe, un valor en pareja (con la indicación de dónde se cambia) y un valor fijo. Un cambio válido sube la versión y queda en la bitácora; con la versión vieja ya no se puede (409). Un valor con decimales se acepta escrito con coma. |
+
+**Revisión de seguridad (filtro 2).**
+
+| # | Punto | Resultado |
+|---|---|---|
+| 1 | Permisos en servidor | OK. Todo exige `CONFIG_EDITAR`, en la ruta y en el servicio. La tabla de permisos no se puede editar desde la consola. |
+| 3 | Inyección | OK. El valor solo acepta dígitos (y un punto decimal); el motivo pasa por `TextoSeguro`; consultas con parámetros. |
+| 5 | Bitácora | OK. Cada cambio queda con el valor anterior, el nuevo, el motivo y quién lo hizo. |
+| 7 | Secretos | OK. La pantalla no muestra claves ni el contenido del archivo de claves del servidor. |
+| 10 | Casos límite | OK: dos personas cambiando el mismo valor (la segunda recibe «actualiza la pantalla»); la base vuelve a comprobar los límites. |
+| 2, 4, 6, 8, 9, 11, 12 | — | NO APLICA en esta parte. |
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 48 | Cinco valores de la tabla de configuración no los lee el sistema todavía: el inicio de los dos turnos, el radio por defecto de la geocerca, el cierre de sesión por inactividad y los días de retención de las ubicaciones. | Media | Configuración | La pantalla los muestra como «fijo por ahora» para no engañar. Pendiente: conectarlos. | Abierto |
+| 49 | **No existe todavía la tarea que borra las ubicaciones con más de 90 días** (la regla 8 la pide). La base ya impide borrar antes de tiempo, pero nadie borra después. | **Alta (legal)** | Retención | Pendiente: construirla antes de usar datos reales (va con el cierre de la consola o el despliegue). | Abierto |
+| 50 | Los valores de «Ubicación del celular» cambian cuándo una ubicación se considera confiable; un valor mal puesto puede dar relevos por válidos o por inválidos sin razón. | Media | Configuración | Límites en la base, motivo obligatorio, aviso en pantalla y registro en la bitácora. Recomendación: no tocarlos sin una prueba de campo. | Aceptado |
+
+**Prueba en la PC (12:58).** Instalada la versión 0.8.0-F1.8c, con la sesión de administrador: la pestaña muestra los cuatro grupos, los valores de otras pantallas y la tabla de 39 permisos por rol. «Fotos que puede llevar una ocurrencia»: 9 fue rechazado («entre 0 y 5»); de 3 a 2 se guardó y quedó en la bitácora; se devolvió a 3 (también en la bitácora). **No probado en la PC:** que un operador o un supervisor no vean la pestaña (Claude no escribe contraseñas; lo cubre la prueba automática).
