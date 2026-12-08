@@ -119,14 +119,18 @@ Este informe se llena por partes. El diseño está en `docs/DISENO_F2.md`. **Est
 | `HorasTest` (4) | Hora de Lima sin importar la zona del celular; días en palabras; aviso de hora cambiada; hora del servidor con el reloj interno. |
 | `MarcasYTextosTest` (3) | Marca del celular; pasos de Xiaomi; códigos del servidor en palabras. |
 | `DatosTest` (6) | Lectura de la respuesta real de `/inicio` (un nulo no se convierte en el texto «null»); sin turno ni aviso; datos incompletos o fechas inválidas; respuestas de error, sin cuerpo o que no son JSON (por ejemplo, la página de un Wi-Fi con registro); respuesta de más de 512 KB. |
-| Análisis de Android (lint, versión de pruebas) | Sin errores. |
+| Análisis de Android (lint, versión de pruebas) | Sin errores. 12 avisos, todos previstos: apuntar a Android 36 y no a 37 (a propósito, ver §9 del diseño); el uso del permiso de batería (riesgo 2 del diseño; Google Play lo restringe); http permitido en la versión de pruebas (hallazgo 69); tres dependencias con versión más nueva (se revisan en la F2.5); seis sugerencias de estilo. El filtro imprime este resumen en su registro. |
 | Archivo instalable (revisado por Claude) | Firmado (esquema v2) con el certificado de pruebas `DA:CB:A0:3E:…:87:77`; paquete `pe.cecom.agente.pruebas`, versión `0.1.0-pruebas`; 9,2 MB. Permisos: internet, ubicación precisa y aproximada, notificaciones, batería, alarmas exactas (más dos internos de AndroidX). **Sin** ubicación «todo el tiempo», cámara, almacenamiento ni contactos. |
 | Filtro instalación: modo Wi-Fi | Por el puerto 8081 pasan las rutas del celular (versión 200; inicio y activar sin registro, 401) y **nada de la consola** (`/api/v1/...`, ingreso, archivos de la consola y salud: 404). La página de descarga muestra la dirección. La puerta no corre como administrador, tiene el disco de solo lectura, sin permisos especiales y sin reinicio automático. La consola sigue publicada solo en `127.0.0.1`. Se apaga con el mismo script y también con `instalar.ps1`. |
 | Filtro instalador (Windows) | `instalar.ps1` y `modo-wifi.ps1` se leen sin errores en Windows PowerShell 5.1 y conservan la marca BOM. |
 
 Los 14 de lógica también corren sin internet: `bash herramientas/probar_logica_app.sh`.
 
-**Resultado de los filtros (rama `f2.1-app`).** Primera corrida: seis filtros en verde y el de la app en rojo (faltaba compilar con Android 37.1). Segunda corrida: **los siete en verde**, y el archivo instalable quedó en la rama `apk-pruebas`.
+**Resultado de los filtros (rama `f2.1-app`).** Primera corrida: seis filtros en verde y el de la app en rojo (faltaba compilar con Android 37.1). Segunda corrida y siguientes: **los siete en verde**, y el archivo instalable quedó en la rama `apk-pruebas`.
+
+**Archivo entregado al usuario:** `C:\cecom-sisol\app-pruebas\cecom-agente-pruebas.apk`, compilado del commit `8ea7fe2`, 9.201.438 bytes, SHA-256 `274953e25c5b8f1c4a9338103a0d88b6f5ee8dc1855023f8ec3d9e9c2568a020` (también en el archivo `.sha256` de al lado). Cada subida a GitHub vuelve a compilar la app y reemplaza la de la rama `apk-pruebas`: si solo cambiaron documentos o pruebas, la app es la misma aunque la huella cambie.
+
+**Instalación en la PC del usuario (versión 0.9.0-F2.1c, 08/12, hacia las 16:40).** Claude copió los archivos y la app a `C:\cecom-sisol` y ejecutó `instalar.bat` con el método nuevo del Explorador (sin incidentes). Comprobado en el navegador: el sistema responde; el puerto 8081 está cerrado (el modo Wi-Fi solo se enciende a propósito); el código recién generado se ve mientras está pendiente y **desaparece** al pulsar «Actualizar estado» después de que el agente lo usa (hallazgo 67 corregido). Al final se bloqueó la app del agente ficticio. **El modo Wi-Fi no lo encendió Claude:** la primera vez pide un permiso de administrador de Windows que corresponde darlo al usuario.
 
 **Revisión de seguridad (filtro 2).**
 
