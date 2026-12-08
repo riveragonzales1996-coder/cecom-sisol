@@ -145,6 +145,38 @@ class ParteIT extends ConBaseDeDatos {
           .param("f", dia)
           .update();
     }
+    // Un cuarto puesto que después se quitó de la programación: no debe contarse.
+    long quitado =
+        jdbc.sql(
+                "INSERT INTO agente (dni, nombres, apellidos, zona_id, tipo) VALUES ('48970009',"
+                    + " 'De Prueba', 'Parte Quitado', 1, 'DESCANSERO') RETURNING id")
+            .query(Long.class)
+            .single();
+    jdbc.sql(
+            """
+            INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa, turno,
+                                    inicio, fin, creado_por)
+            SELECT :a, 'TITULAR', s.id, s.zona_id, CAST(:f AS date), 'DIURNO',
+                   (CAST(:f AS date) + time '07:00') AT TIME ZONE 'America/Lima',
+                   (CAST(:f AS date) + time '19:00') AT TIME ZONE 'America/Lima', :u
+              FROM sede s WHERE s.codigo = 'S27'
+            """)
+        .param("a", quitado)
+        .param("f", dia)
+        .param("u", usuario)
+        .update();
+    jdbc.sql(
+            """
+            INSERT INTO relevo (asignacion_id, sede_id, fecha_operativa, turno)
+            SELECT x.id, x.sede_id, x.fecha_operativa, x.turno FROM asignacion x
+             WHERE x.agente_id = :a AND x.fecha_operativa = CAST(:f AS date)
+            """)
+        .param("a", quitado)
+        .param("f", dia)
+        .update();
+    jdbc.sql("UPDATE asignacion SET estado = 'CANCELADA' WHERE agente_id = :a")
+        .param("a", quitado)
+        .update();
     // Dos relevos validados; el tercero queda sin relevo.
     jdbc.sql(
             """

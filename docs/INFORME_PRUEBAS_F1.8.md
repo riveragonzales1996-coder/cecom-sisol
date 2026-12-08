@@ -146,3 +146,23 @@ Este informe se llena por partes. **Esta revisión no reemplaza una auditoría i
 | 50 | Los valores de «Ubicación del celular» cambian cuándo una ubicación se considera confiable; un valor mal puesto puede dar relevos por válidos o por inválidos sin razón. | Media | Configuración | Límites en la base, motivo obligatorio, aviso en pantalla y registro en la bitácora. Recomendación: no tocarlos sin una prueba de campo. | Aceptado |
 
 **Prueba en la PC (12:58).** Instalada la versión 0.8.0-F1.8c, con la sesión de administrador: la pestaña muestra los cuatro grupos, los valores de otras pantallas y la tabla de 39 permisos por rol. «Fotos que puede llevar una ocurrencia»: 9 fue rechazado («entre 0 y 5»); de 3 a 2 se guardó y quedó en la bitácora; se devolvió a 3 (también en la bitácora). **No probado en la PC:** que un operador o un supervisor no vean la pestaña (Claude no escribe contraseñas; lo cubre la prueba automática).
+
+## 4. Cuarta parte: parte diario (D161) · 2026-12-08
+
+**Qué se construyó.** La pestaña **Parte diario**: el resumen de un día de operación (turno de día y turno de noche), armado con lo que ya está guardado. Números por turno (puestos, relevos, coberturas, reportes y alarmas, asistencia), ocurrencias, emergencias con lo que se hizo, puestos sin relevo y relevos validados con excepción. Se imprime desde el navegador. Lo ven administrador, operador y supervisores. No cambia ningún dato.
+
+**Pruebas automáticas (filtro 1).** Los seis filtros en verde en la rama `f1.8-parte`. Sin migración.
+
+| Prueba | Qué comprueba |
+|---|---|
+| `ParteIT.parteDiario` | En un día armado a propósito (15/03/2021): 3 puestos, 2 validados, 1 sin relevo, 1 reporte aceptado, 1 alarma por reporte omitido sin atender y 1 emergencia a las 15:20; un cuarto puesto quitado de la programación no se cuenta. El turno de noche sale en cero. La lista de puestos sin relevo trae al agente correcto. Una fecha mal escrita da 400; el televisor 403; sin sesión 401. Un supervisor de otra zona lo ve entero. La respuesta no trae DNI, celulares ni coordenadas. El parte de hoy se arma sin error para los tres roles. |
+
+**Revisión de seguridad (filtro 2).** Permisos: `PARTE_VER` en la ruta y en el servicio (OK). Inyección: la fecha se convierte a fecha antes de usarse; consultas con parámetros; textos con `textContent` (OK). Datos personales: nombres de agentes y motivos escritos por el personal; sin DNI, celulares ni ubicaciones (OK). El parte solo lee: no escribe en la bitácora. Los demás puntos no aplican.
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 51 | En la primera versión, el número de «sin relevo» contaba un puesto quitado de la programación y la lista no: 69 contra 68 en la PC. | Baja | Parte diario | Corregido: los puestos cancelados no se cuentan. Prueba automática agregada. | Corregido |
+| 52 | El parte impreso o en PDF sale del sistema: ya no queda registro de quién lo ve. | Media | Operación | Aviso en pantalla y en el manual. Regla de conducta para el personal. | Aceptado |
+| 53 | El parte no se envía solo por correo. | — | F1.9 | Va con n8n en el despliegue. | Planificado |
+
+**Prueba en la PC (13:13).** Instalada la versión 0.8.0-F1.8d, con la sesión de administrador. El parte de hoy mostró lo hecho durante el día con los agentes ficticios: 71 puestos de día, 2 relevos validados, 1 reporte aceptado y 1 rechazado, 3 alarmas por reporte omitido (1 atendida), 71 confirmaciones para la noche, 1 aviso de «no iré», 2 alertas por no confirmar, 1 ocurrencia atendida y 2 emergencias atendidas. El parte de ayer también se armó. Una fecha futura fue rechazada con su mensaje. **No probado en la PC:** la impresión en papel (Claude no imprime) ni la vista de un operador o un supervisor.

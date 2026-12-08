@@ -112,7 +112,10 @@ public class ServicioParte {
     }
     Map<String, Integer> relevos =
         cuenta(
-            "SELECT turno, estado, count(*) FROM relevo WHERE fecha_operativa = :f GROUP BY 1, 2",
+            // Un puesto quitado de la programación (turno cancelado) no cuenta.
+            "SELECT r.turno, r.estado, count(*) FROM relevo r"
+                + " JOIN asignacion a ON a.id = r.asignacion_id"
+                + " WHERE r.fecha_operativa = :f AND a.estado <> 'CANCELADA' GROUP BY 1, 2",
             fecha);
     Map<String, Integer> solicitudes =
         cuenta(
