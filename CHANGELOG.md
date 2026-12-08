@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [0.8.0-F1.8c] · 2026-12-08 (F1.8, tercera parte: configuración)
+### Añadido
+- **Pestaña «Configuración»** (solo el administrador): todos los valores del sistema en un lugar. Se cambian de a uno, con el motivo escrito; cada cambio queda en la bitácora.
+- **«Qué puede hacer cada rol»:** tabla de permisos, solo para mirar.
+### Decidido
+- El modo televisor no se construye (D158).
+
 ## [0.8.0-F1.8b] · 2026-12-08 (F1.8, segunda parte: ocurrencias con foto)
 ### Añadido
 - **Pestaña «Ocurrencias»:** lo que los agentes reportan, con texto y hasta 3 fotos. Se atienden escribiendo una respuesta. La pestaña muestra cuántas faltan atender.

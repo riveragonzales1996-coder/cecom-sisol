@@ -211,3 +211,7 @@ tr.fila-sede td { background: #eef2f7; }
 .ocu-texto { margin: 6px 0; white-space: pre-wrap; }
 .ocu-fotos { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 6px 0; }
 .ocu-foto { max-width: 320px; max-height: 240px; border: 1px solid #d5dbe5; border-radius: 6px; }
+
+/* Configuración (F1.8) */
+td.permiso-si { font-weight: 700; color: #0b5d2a; }
+td.permiso-no { color: #94a3b8; }

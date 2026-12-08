@@ -354,6 +354,17 @@ Una **ocurrencia** es algo que el agente reporta desde su celular: qué pasó, c
 
 En la PC de pruebas: Simulador → «Enviar una ocurrencia de prueba (con 2 fotos)». Las fotos de prueba son franjas de colores.
 
+## 7.7 Configuración (solo el administrador)
+
+La pestaña **Configuración** reúne los valores con los que trabaja el sistema: tiempos, límites y cantidades.
+
+- **Cambiar…** abre el valor: escribe el número nuevo y **el motivo**. El cambio vale desde ese momento y queda en la bitácora con el valor de antes.
+- Cada valor tiene límites y el sistema no acepta un número fuera de ellos.
+- Los de **«Ubicación del celular»** deciden cuándo una ubicación es confiable: cámbialos solo por indicación de una persona técnica y después de probar en campo.
+- Algunos valores se cambian en su propia pantalla (los minutos de los reportes y los tiempos de la asistencia, en «Reportes y alertas»; los supervisores requeridos, en «Programación»). Aquí aparecen abajo, solo para verlos.
+- Unos pocos son fijos por ahora (por ejemplo, la hora de inicio de los turnos).
+- Al final, **«Qué puede hacer cada rol»** muestra los permisos de cada rol. Es solo para mirar.
+
 ## 8. Solicitudes y bitácora
 
 **Solicitudes:** los dobles turnos, los cambios de sede y las coberturas de puestos sin asignar (7.2.5), pendientes y resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.

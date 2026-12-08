@@ -313,6 +313,23 @@
     <div id="sim-aviso" role="alert" hidden></div>
   </section>
 
+  <section class="caja" id="vista-configuracion" hidden>
+    <h2>Configuración</h2>
+    <details class="ayuda">
+      <summary>¿Cómo se usa esta pantalla?</summary>
+      <ol>
+        <li>Aquí están los valores con los que trabaja el sistema: tiempos, límites y cantidades. Solo el administrador los ve y los cambia.</li>
+        <li>«Cambiar…» abre el valor: escribe el número nuevo y el motivo. El cambio vale desde ese momento y queda en la bitácora con el valor de antes.</li>
+        <li>Cada valor tiene límites; el sistema no acepta un número fuera de ellos.</li>
+        <li>Los valores de «Ubicación del celular» deciden cuándo una ubicación es confiable: cámbialos solo si una persona técnica te lo indica y después de probar en campo.</li>
+        <li>Algunos valores se cambian en su propia pantalla (por ejemplo, los minutos de los reportes), porque van en pareja con otro. Aquí se muestran para que los veas todos juntos.</li>
+        <li>Abajo, «Qué puede hacer cada rol» muestra los permisos de cada rol. Es solo para mirar.</li>
+      </ol>
+    </details>
+    <div id="cfg-aviso" role="alert" hidden></div>
+    <div id="cfg-cuerpo"></div>
+  </section>
+
   <section class="caja" id="vista-clave" hidden>
     <h2>Cambiar mi clave</h2>
     <p class="nota" id="clave-motivo">Usa al menos 12 caracteres. Una frase larga que recuerdes es mejor que una clave corta y complicada. No la compartas con nadie.</p>
@@ -380,6 +397,7 @@
 <script src="/js/programacion.js"></script>
 <script src="/js/emergencia.js"></script>
 <script src="/js/ocurrencias.js"></script>
+<script src="/js/configuracion.js"></script>
 <script src="/js/reportes.js"></script>
 <script src="/js/consola.js"></script>
 </body>
