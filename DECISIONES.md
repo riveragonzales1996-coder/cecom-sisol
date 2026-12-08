@@ -213,6 +213,12 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 - **F1.6f instalada en la PC del usuario el 2026-12-07, 18:35** (informe §10). Seis filtros en verde (ejecución 47941864598): BD 416, Java 70 + 53. Pasada a `main` (con las partes 3 y 4a) por pedido expreso del usuario («luego de corregir lo que te pedí, pásalo a GitHub»).
 - **F1.6 (cuarta parte, segunda mitad), 2026-12-07:** importar agentes desde Excel (D131 a D133). Rama `f1.6-importar`. Sin migración (usa la tabla `importacion` que ya existía). Versión 0.6.0-F1.6g. Ver `docs/INFORME_PRUEBAS_F1.6.md` §11.
 - **F1.6g instalada y probada en la PC del usuario el 2026-12-07, hacia las 18:45** (informe §11). Seis filtros en verde (ejecución 47946857061): BD 416, Java 74 + 54. **Aún no está en `main`:** espera la aprobación expresa del usuario.
+- **Doble turno de apoyo probado en la PC del usuario el 2026-12-07, 19:05** (informe §12): pedir, aviso de turno propio seguido, autorizar, llegar, validar y ver las 8 h en el tareo. Todo bien.
+- **PARA RETOMAR (guardado el 2026-12-07, 19:15, a pedido del usuario):**
+  - En la PC del usuario está **instalada y funcionando la versión 0.6.0-F1.6g** (todo lo de abajo incluido).
+  - En GitHub, la rama principal `main` tiene hasta la 0.6.0-F1.6f (tareo, coberturas, doble turno de apoyo, correcciones, Excel del tareo). La **importación de agentes** (0.6.0-F1.6g) está en la rama `f1.6-importar`, con los seis filtros en verde, **esperando que el usuario diga «pásalo a GitHub»** para entrar a `main`.
+  - Preguntas abiertas al usuario: (1) ¿importar sedes por Excel? (D133); (2) ¿el supervisor ve todas las sedes también en Sedes y relevos, Mapa y Bitácora? (D128); (3) ¿el operador o el supervisor descargan el Excel del tareo? (D130); (4) revisar la lista de abreviaturas de sedes (informe §7); (5) D118 y D120 (cobertura), D115 y D116 (tareo), D100 y D102 (programación).
+  - Lo que sigue: cerrar la F1.6 con esas respuestas; después la parte 4 de la F1.5 (acceso de los supervisores por zonas y turno, D88 y D99) y la F1.7 (reportes y alertas).
 - **Pendiente técnico:** dos pruebas de `RelevosIT` fallan si corren justo a las 06:50 o 18:50 de Lima (informe §11, hallazgo 24); arreglarlas con un reloj fijo.
 - **Falta de la F1.6:** nada construible sin decidir: importar sedes (D133) y la programación desde Excel, si el usuario las quiere.
 - **Preguntas abiertas al usuario:** D118 y D120 (cobertura); la lista de abreviaturas de D122; D115 y D116 (tareo); D100 y D102 (programación).

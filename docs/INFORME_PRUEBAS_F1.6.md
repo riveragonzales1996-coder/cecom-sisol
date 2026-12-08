@@ -304,3 +304,23 @@ Sin hallazgos críticos ni altos. **Esta revisión no reemplaza una auditoría i
 Sin hallazgos críticos ni altos. **Esta revisión no reemplaza una auditoría independiente; el sistema sigue sin estar listo para datos reales.**
 
 **Prueba en la PC del usuario (hacia las 18:45).** Instalada. Por la pantalla, con un Excel ficticio de 5 filas: la vista previa mostró 2 «Se cargará», 2 «Repetido» (mismo DNI en dos filas) y 1 «Con error» (sede S99), y antes de cargar no había nada guardado. «Cargar 2 agentes nuevos» pidió confirmación y registró a los dos (uno titular de S03 de día con descanso el domingo, otro descansero del Centro). La bitácora tiene la importación y las dos altas. Al terminar, Claude dio de baja a los dos agentes ficticios. No se probó en la PC el botón «Descargar plantilla» (Claude no descarga archivos a tu disco sin permiso): lo cubre la prueba automática.
+
+## 12. Prueba del doble turno de apoyo en la PC del usuario (2026-12-07, 19:05)
+
+Quedó pendiente en la sección 7 porque a media tarde nadie tenía validado el turno anterior. Con el turno de noche ya empezado, Claude la hizo por la pantalla, con la sesión del administrador y datos ficticios:
+
+| Prueba | Resultado |
+|---|---|
+| S03 de noche: pide 2 agentes y no tiene a nadie programado → «Sin asignar», con el botón «Pedir cobertura…» | Bien |
+| La lista trae dos grupos: «Cubren el turno completo» (73) y «En doble turno (salen del turno anterior)» (2: los que tenían validado su turno de día, cada uno con la sede de donde sale) | Bien |
+| Al elegir a alguien de doble turno aparece el campo de horas extras | Bien |
+| 13 horas | Rechazado («entre 1 y 12»); el formulario conserva lo escrito |
+| 8 horas con motivo → «Doble turno por autorizar (8 h)» | Bien |
+| **Aviso (D125):** a la agente se le programó antes un turno propio para la mañana siguiente; la lista dice «ojo: luego le toca su turno propio» y la tarjeta por autorizar avisa «Serían más de 24 horas seguidas» | Bien |
+| Autorizar → la agente aparece pendiente en S03 de noche; a la sede le queda 1 puesto por asignar | Bien |
+| Antes de llegar: el tareo **no** le cuenta horas extras | Bien |
+| Lectura ficticia dentro de la geocerca y «Validar relevo» (a 46.9 m del punto) | Bien |
+| Tareo del día 7: ingreso 16:24, salida 03:00 (fin de su turno + 8 h), «+8 h» con la sede de apoyo; totales: Dobles 1, Total días 2 | Bien |
+| Bitácora: «Cobertura de puesto autorizada» con las horas, quién pidió y la nota «Autorizado con su turno propio a continuación» | Bien |
+
+Al terminar, Claude quitó el turno del día siguiente que había programado solo para ver el aviso. Queda en tu PC el doble turno de prueba de esa agente ficticia en S03 (noche del 7).
