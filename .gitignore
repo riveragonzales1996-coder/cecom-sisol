@@ -6,6 +6,8 @@
 *.key
 *.p12
 *.jks
+# Excepción: la llave SOLO de pruebas de la app Android (no es un secreto, ver su LEEME.md).
+!app-android/firma-pruebas/cecom-pruebas.p12
 .pgpass
 
 # Respaldos y datos reales de personas
@@ -23,3 +25,9 @@ target/
 *.iml
 .DS_Store
 node_modules/
+
+# App Android: compilación local y la app de pruebas que se copia a la PC
+app-android/.gradle/
+app-android/**/build/
+app-android/local.properties
+app-pruebas/

@@ -1,0 +1,9 @@
+# Configuración de gitleaks (filtro de seguridad). Usa TODAS las reglas de fábrica y solo excluye
+# la llave de firma SOLO de pruebas de la app Android: está en el repositorio a propósito, no es un
+# secreto y no sirve para la app real (ver app-android/firma-pruebas/LEEME.md).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Llave de firma solo de pruebas de la app Android"
+paths = ['''^app-android/firma-pruebas/cecom-pruebas\.p12$''']

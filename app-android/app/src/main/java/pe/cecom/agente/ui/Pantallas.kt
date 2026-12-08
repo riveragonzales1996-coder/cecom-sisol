@@ -1,0 +1,449 @@
+package pe.cecom.agente.ui
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import java.time.Instant
+import kotlinx.coroutines.delay
+import pe.cecom.agente.EstadoApp
+import pe.cecom.agente.Pantalla
+import pe.cecom.agente.celular.Accion
+import pe.cecom.agente.celular.EstadoPunto
+import pe.cecom.agente.celular.Punto
+import pe.cecom.agente.celular.Revision
+import pe.cecom.agente.datos.Aviso
+import pe.cecom.agente.datos.Turno
+import pe.cecom.agente.logica.Horas
+import pe.cecom.agente.logica.Textos
+import pe.cecom.agente.logica.Validacion
+
+/** Toda la app: encabezado, mensaje de la última acción y la pantalla que toca. */
+@Composable
+fun AppAgente(estado: EstadoApp) {
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { relleno ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(relleno)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Encabezado(estado.modoPruebas)
+            estado.mensaje?.let { MensajeTarjeta(it, estado::cerrarMensaje) }
+            when (val p = estado.pantalla) {
+                Pantalla.Cargando -> Cargando()
+                Pantalla.Servidor -> PantallaServidor(estado)
+                is Pantalla.SinConexion -> PantallaSinConexion(estado, p.mensaje)
+                is Pantalla.Actualizar -> PantallaActualizar(estado, p.minima)
+                Pantalla.Activar -> PantallaActivar(estado)
+                Pantalla.Aviso -> PantallaAviso(estado)
+                Pantalla.Revision -> PantallaRevision(estado)
+                Pantalla.Inicio -> PantallaInicio(estado)
+            }
+            Spacer(Modifier.heightIn(min = 24.dp))
+        }
+    }
+}
+
+@Composable
+private fun Encabezado(modoPruebas: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            "CECOM SISOL · Agente",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        if (modoPruebas) {
+            Etiqueta("VERSIÓN DE PRUEBAS · solo datos ficticios", Colores.revisarFondo, Colores.revisarTexto)
+        }
+    }
+}
+
+@Composable
+private fun Cargando() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+        Spacer(Modifier.width(14.dp))
+        Parrafo("Conectando con el servidor…")
+    }
+}
+
+// ---------------------------------------------------------------------- servidor (solo pruebas)
+
+@Composable
+private fun PantallaServidor(estado: EstadoApp) {
+    var direccion by rememberSaveable { mutableStateOf(estado.servidor ?: "http://") }
+    Titulo("Servidor de pruebas")
+    Parrafo(
+        "En la PC, haz doble clic en modo-wifi.bat. Al terminar te muestra una dirección como " +
+            "http://192.168.1.50:8081. Escríbela aquí, igual.",
+    )
+    OutlinedTextField(
+        value = direccion,
+        onValueChange = { direccion = it.trim().take(100) },
+        label = { Text("Dirección del servidor") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            autoCorrectEnabled = false,
+            keyboardType = KeyboardType.Uri,
+            imeAction = ImeAction.Done,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    BotonPrincipal(
+        if (estado.ocupado) "Probando…" else "Probar y guardar",
+        { estado.guardarServidor(direccion) },
+        habilitado = !estado.ocupado,
+    )
+    if (estado.servidor != null) {
+        BotonTexto("Volver sin cambiar", estado::arrancar)
+    }
+    Nota("Esta pantalla solo existe en la versión de pruebas. La app real se conecta sola al servidor seguro (https).")
+}
+
+@Composable
+private fun PantallaSinConexion(estado: EstadoApp, mensaje: String) {
+    Titulo("Sin conexión")
+    Parrafo(mensaje)
+    BotonPrincipal("Reintentar", estado::arrancar)
+    if (estado.modoPruebas) {
+        BotonTexto("Cambiar la dirección del servidor", estado::cambiarServidor)
+    }
+}
+
+@Composable
+private fun PantallaActualizar(estado: EstadoApp, minima: Int) {
+    Titulo("Hace falta otra versión de la app")
+    Parrafo(
+        "El servidor ya no acepta esta versión de la app (versión ${pe.cecom.agente.BuildConfig.VERSION_CODE}; " +
+            "pide la $minima o superior). Pide la versión nueva al administrador.",
+    )
+    BotonPrincipal("Reintentar", estado::arrancar)
+}
+
+// ---------------------------------------------------------------------- activar
+
+@Composable
+private fun PantallaActivar(estado: EstadoApp) {
+    var dni by rememberSaveable { mutableStateOf("") }
+    var codigo by rememberSaveable { mutableStateOf("") }
+    val listo = Validacion.dni(dni) != null && Validacion.codigo(codigo) != null
+
+    Titulo("Activar este celular")
+    Parrafo("Escribe tu DNI y el código que te dio el administrador. El código sirve una sola vez y vence.")
+    OutlinedTextField(
+        value = dni,
+        onValueChange = { dni = Validacion.filtrarDni(it) },
+        label = { Text("DNI") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedTextField(
+        value = codigo,
+        onValueChange = { codigo = Validacion.filtrarCodigo(it) },
+        label = { Text("Código (8 letras y números)") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Characters,
+            autoCorrectEnabled = false,
+            keyboardType = KeyboardType.Ascii,
+            imeAction = ImeAction.Done,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    BotonPrincipal(
+        if (estado.ocupado) "Activando…" else "Activar este celular",
+        { estado.activar(dni, codigo) },
+        habilitado = listo && !estado.ocupado,
+    )
+    Nota("No compartas tu código. Si te equivocas 5 veces, se anula y tendrás que pedir otro.")
+    Nota("Este celular quedará registrado a tu nombre. No tienes contraseña: no la necesitas.")
+    if (estado.modoPruebas) {
+        Nota("Servidor de pruebas: ${estado.servidor ?: "sin dirección"}")
+        BotonTexto("Cambiar la dirección del servidor", estado::cambiarServidor)
+    }
+}
+
+// ---------------------------------------------------------------------- aviso de ubicación
+
+@Composable
+private fun PantallaAviso(estado: EstadoApp) {
+    val aviso = estado.inicio?.aviso
+    if (aviso == null) {
+        Titulo("Uso de tu ubicación")
+        Parrafo("No hay un aviso vigente en el servidor.")
+        BotonPrincipal("Volver al inicio", estado::irAlInicio)
+        return
+    }
+    var leido by rememberSaveable { mutableStateOf(false) }
+
+    Titulo("Uso de tu ubicación")
+    if (aviso.borrador) {
+        Etiqueta(
+            "Borrador pendiente de revisión legal · versión ${aviso.version}",
+            Colores.revisarFondo,
+            Colores.revisarTexto,
+        )
+    }
+    Tarjeta { Parrafo(aviso.texto) }
+    RespuestaActual(aviso)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .toggleable(value = leido, onValueChange = { leido = it }, role = Role.Checkbox),
+    ) {
+        Checkbox(checked = leido, onCheckedChange = null)
+        Spacer(Modifier.width(10.dp))
+        Parrafo("He leído y entiendo este aviso")
+    }
+    BotonPrincipal("Acepto", { estado.responderAviso(true) }, habilitado = leido && !estado.ocupado)
+    BotonSecundario("No acepto", { estado.responderAviso(false) }, habilitado = leido && !estado.ocupado)
+    Nota(
+        "Si no aceptas, la app no usará tu ubicación: no podrás reportar tu llegada ni enviar tus " +
+            "reportes desde el celular. La emergencia y la confirmación de asistencia sí funcionan. " +
+            "Puedes cambiar tu respuesta cuando quieras desde el inicio.",
+    )
+    if (aviso.respuesta != "PENDIENTE") {
+        BotonTexto("Volver al inicio sin cambiar", estado::irAlInicio)
+    }
+}
+
+@Composable
+private fun RespuestaActual(aviso: Aviso) {
+    val cuando = aviso.respondido?.let { " (" + Horas.fechaYHora(it) + ")" } ?: ""
+    when (aviso.respuesta) {
+        "ACEPTO" -> Etiqueta("Tu respuesta actual: aceptas$cuando", Colores.bienFondo, Colores.bienTexto)
+        "NO_ACEPTO" -> Etiqueta("Tu respuesta actual: no aceptas$cuando", Colores.faltaFondo, Colores.faltaTexto)
+        else -> Etiqueta("Todavía no respondes", Colores.neutroFondo, Colores.neutroTexto)
+    }
+}
+
+// ---------------------------------------------------------------------- revisión del celular
+
+@Composable
+private fun PantallaRevision(estado: EstadoApp) {
+    val contexto = LocalContext.current
+    val actividad = remember(contexto) { contexto.buscarActividad() }
+    val lanzador = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        estado.alVolver()
+    }
+    val usaUbicacion = estado.inicio?.aviso?.respuesta == "ACEPTO"
+    val vueltas = estado.vueltas
+    val puntos = remember(vueltas, usaUbicacion, actividad) {
+        if (actividad == null) emptyList() else Revision.puntos(actividad, estado.almacen, usaUbicacion, estado.nombreApp)
+    }
+
+    Titulo("Revisión del celular")
+    Parrafo("Para que la app funcione durante tu turno, este celular necesita estos ajustes. Toca cada botón y vuelve a la app.")
+    for (punto in puntos) {
+        TarjetaPunto(punto) { accion ->
+            when (accion) {
+                is Accion.PedirPermisos -> {
+                    estado.almacen.anotarPedido(accion.clave)
+                    lanzador.launch(accion.permisos)
+                }
+                is Accion.AbrirAjustes ->
+                    if (!Revision.abrir(contexto, accion.intentos)) {
+                        estado.mostrarError("No se pudo abrir ese ajuste en este celular. Búscalo a mano en Ajustes.")
+                    }
+            }
+        }
+    }
+    val faltan = puntos.count { it.estado == EstadoPunto.FALTA }
+    Nota(
+        if (faltan == 0) {
+            "Todo lo que la app puede comprobar está listo."
+        } else {
+            "Faltan $faltan ajustes. Puedes continuar y completarlos después desde el inicio."
+        },
+    )
+    BotonPrincipal("Continuar", estado::terminarRevision)
+}
+
+@Composable
+private fun TarjetaPunto(punto: Punto, alPulsar: (Accion) -> Unit) {
+    Tarjeta {
+        Subtitulo(punto.titulo)
+        when (punto.estado) {
+            EstadoPunto.BIEN -> Etiqueta("Listo", Colores.bienFondo, Colores.bienTexto)
+            EstadoPunto.FALTA -> Etiqueta("Falta", Colores.faltaFondo, Colores.faltaTexto)
+            EstadoPunto.REVISAR -> Etiqueta("Revisar a mano", Colores.revisarFondo, Colores.revisarTexto)
+            EstadoPunto.NO_APLICA -> Etiqueta("No aplica", Colores.neutroFondo, Colores.neutroTexto)
+        }
+        Parrafo(punto.explicacion)
+        val accion = punto.accion
+        val boton = punto.boton
+        if (accion != null && boton != null && punto.estado != EstadoPunto.BIEN) {
+            BotonSecundario(boton, { alPulsar(accion) })
+        }
+    }
+}
+
+private fun Context.buscarActividad(): Activity? {
+    var actual: Context? = this
+    while (actual is ContextWrapper) {
+        if (actual is Activity) return actual
+        actual = actual.baseContext
+    }
+    return null
+}
+
+// ---------------------------------------------------------------------- inicio
+
+@Composable
+private fun PantallaInicio(estado: EstadoApp) {
+    val datos = estado.inicio
+    if (datos == null) {
+        Cargando()
+        return
+    }
+    var horaServidor by remember { mutableStateOf(estado.horaServidor()) }
+    LaunchedEffect(datos) {
+        while (true) {
+            horaServidor = estado.horaServidor()
+            delay(10_000)
+        }
+    }
+    var confirmarSalida by remember { mutableStateOf(false) }
+
+    Titulo("Hola, ${datos.nombres}")
+    Tarjeta {
+        Nota("Hora del servidor")
+        Text(
+            horaServidor?.let { Horas.hora(it) } ?: "--:--",
+            style = MaterialTheme.typography.displaySmall,
+            fontWeight = FontWeight.Bold,
+        )
+        val desfase = horaServidor?.let { Horas.textoDesfase(Horas.desfaseMinutos(it, Instant.now())) }
+        if (desfase != null) {
+            Text(
+                "$desfase Activa «Fecha y hora automáticas» (Revisión del celular). El sistema usa siempre la hora del servidor.",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+    TarjetaTurno(datos.turno)
+    TarjetaAviso(datos.aviso, estado::verAviso)
+    Tarjeta {
+        Subtitulo("Lo que viene")
+        Parrafo(
+            "En esta versión de prueba la app todavía no reporta tu llegada ni envía tu ubicación. " +
+                "Eso llega en la siguiente versión.",
+        )
+    }
+    BotonSecundario(if (estado.ocupado) "Actualizando…" else "Actualizar", estado::recargar, habilitado = !estado.ocupado)
+    BotonSecundario("Revisión del celular", estado::abrirRevision)
+    BotonTexto("Quitar mi cuenta de este celular") { confirmarSalida = true }
+    if (estado.modoPruebas) {
+        Nota("Servidor de pruebas: ${estado.servidor ?: "sin dirección"}")
+        BotonTexto("Cambiar la dirección del servidor", estado::cambiarServidor)
+    }
+
+    if (confirmarSalida) {
+        AlertDialog(
+            onDismissRequest = { confirmarSalida = false },
+            title = { Text("¿Quitar tu cuenta de este celular?") },
+            text = { Text("Para volver a entrar necesitarás un código nuevo del administrador.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmarSalida = false
+                    estado.salir()
+                }) { Text("Sí, quitarla") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmarSalida = false }) { Text("Cancelar") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TarjetaTurno(turno: Turno?) {
+    Tarjeta {
+        if (turno == null) {
+            Subtitulo("Tu turno")
+            Parrafo("No tienes turnos programados por ahora. Si crees que es un error, consulta con la base.")
+        } else {
+            Subtitulo(if (turno.estado == "EN_CURSO") "Tu turno de ahora" else "Tu próximo turno")
+            Parrafo(Horas.dia(turno.fecha) + " · " + Textos.turno(turno.turno))
+            Text(
+                Horas.hora(turno.inicio) + " a " + Horas.hora(turno.fin),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            turno.sede?.let { Text("Sede: $it", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) }
+            turno.direccion?.let { Nota(it) }
+            turno.zona?.let { Nota("Zona " + Textos.zona(it)) }
+            Nota(Textos.tipo(turno.tipo))
+            Textos.relevo(turno.relevo)?.let { Nota(it) }
+        }
+    }
+}
+
+@Composable
+private fun TarjetaAviso(aviso: Aviso?, alVer: () -> Unit) {
+    Tarjeta {
+        Subtitulo("Aviso de uso de la ubicación")
+        if (aviso == null) {
+            Nota("No hay un aviso vigente.")
+        } else {
+            RespuestaActual(aviso)
+            Nota(
+                when (aviso.respuesta) {
+                    "ACEPTO" -> "La app usará tu ubicación solo durante tu turno (versión ${aviso.version} del aviso)."
+                    "NO_ACEPTO" -> "La app no usará tu ubicación (versión ${aviso.version} del aviso)."
+                    else -> "Lee el aviso y responde."
+                },
+            )
+            BotonSecundario("Ver o cambiar mi respuesta", alVer)
+        }
+    }
+}

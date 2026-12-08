@@ -164,7 +164,13 @@ const PROGRAMACION = (function () {
     if (ocupado) { return; }
     ocupado = true;
     try {
-      if (await cargarApp()) { pintar(); avisar('Estado de la app actualizado.', 'aviso-bien'); }
+      if (await cargarApp()) {
+        // Si el código recién generado ya no está pendiente (el agente lo usó, o se anuló), deja de
+        // mostrarse: ya no sirve y solo confundiría.
+        if (codigoApp && !estadoApp({ id: codigoApp.agenteId }).codigoVence) { codigoApp = null; }
+        pintar();
+        avisar('Estado de la app actualizado.', 'aviso-bien');
+      }
       else { parrafo.textContent = 'No se pudo leer el estado de la app. Inténtalo de nuevo.'; parrafo.hidden = false; }
     } finally { ocupado = false; }
   }

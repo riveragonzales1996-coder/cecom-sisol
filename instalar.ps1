@@ -168,7 +168,9 @@ if ((Correr-Callado 'docker' @('info')) -ne 0) {
 # ---------------------------------------------------------------- 3. Encender
 Decir '3/4  Descargando, compilando y encendiendo. La primera vez tarda de 5 a 15 minutos...'
 $ErrorActionPreference = 'Continue'
-& docker compose up -d --build
+# --remove-orphans: si el modo de pruebas por Wi-Fi estaba encendido, se apaga (la instalación
+# normal responde solo en esta PC).
+& docker compose up -d --build --remove-orphans
 $codigo = $LASTEXITCODE
 $ErrorActionPreference = 'Stop'
 if ($codigo -ne 0) {
@@ -203,5 +205,6 @@ Decir '    (solo sirve la primera vez: el sistema te pedirá elegir tu propia cl
 Decir '     Si ya la cambiaste, entra con la tuya.)'
 Decir '  - Sin sesión el sistema responde 401: está cerrado por defecto, como debe ser.'
 Decir '  - Para apagar: doble clic en apagar.bat. Los datos de prueba se conservan.'
+Decir '  - Para probar la app en un celular por el Wi-Fi: doble clic en modo-wifi.bat.'
 Decir '  - No pongas datos reales de agentes en esta instalación de prueba.' 'Yellow'
 exit 0

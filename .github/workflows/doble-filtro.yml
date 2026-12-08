@@ -219,9 +219,43 @@ jobs:
           pwsh -NoProfile -File ./instalar.ps1
           esperar
           echo "Instalación verificada"
+      # Modo de pruebas por Wi-Fi (D165): una puerta aparte, en el puerto 8081, que deja pasar SOLO
+      # las rutas de la app del celular. La consola sigue publicada solo en esta PC (127.0.0.1).
+      - name: Modo Wi-Fi (abre solo las rutas del celular y se cierra con la instalación normal)
+        run: |
+          set -x
+          B=http://127.0.0.1:8081
+          CECOM_WIFI_ACCION=encender pwsh -NoProfile -File ./modo-wifi.ps1
+          # Pasan las rutas del celular: sin registro, rechazo (401); la versión, abierta (200).
+          test "$(curl -s -o /dev/null -w '%{http_code}' $B/api/app/v1/version)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' $B/api/app/v1/inicio)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' $B/api/app/v1/activar)" = "401"
+          # Nada de la consola pasa por la puerta.
+          for r in /api/v1/hora /api/v1/sesion/csrf /api/v1/personal/app /ingreso.html /js/consola.js /actuator/health /favicon.ico; do
+            test "$(curl -s -o /dev/null -w '%{http_code}' $B$r)" = "404"
+          done
+          # La página de descarga muestra la dirección con la que se abrió.
+          curl -fsS $B/ | grep -q 'http://127.0.0.1:8081'
+          # La puerta no corre como administrador, no escribe en su disco ni tiene permisos especiales.
+          P=$(docker compose -f docker-compose.yml -f docker-compose.wifi.yml ps -q puerta-wifi)
+          test "$(docker inspect -f '{{.Config.User}}' "$P")" = "101:101"
+          test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$P")" = "true"
+          docker inspect -f '{{.HostConfig.CapDrop}}' "$P" | grep -q ALL
+          test "$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$P")" = "no"
+          # La consola sigue publicada solo en 127.0.0.1.
+          test "$(docker inspect -f '{{json .HostConfig.PortBindings}}' "$(docker compose ps -q app)")" = '{"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"8080"}]}'
+          # Apagar con el mismo script: el puerto 8081 deja de responder.
+          CECOM_WIFI_ACCION=apagar pwsh -NoProfile -File ./modo-wifi.ps1
+          test "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 $B/ || true)" = "000"
+          # Encendido otra vez, la instalación normal (instalar.ps1) lo apaga.
+          CECOM_WIFI_ACCION=encender pwsh -NoProfile -File ./modo-wifi.ps1
+          pwsh -NoProfile -File ./instalar.ps1
+          test "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 $B/ || true)" = "000"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/hora)" = "401"
+          echo "Modo Wi-Fi verificado"
       - name: Registros si algo falló
         if: failure()
-        run: docker compose logs --tail 120
+        run: docker compose -f docker-compose.yml -f docker-compose.wifi.yml logs --tail 120
 
   mockup:
     name: Filtro mockup (prototipo de consola y app)
@@ -275,6 +309,18 @@ jobs:
           $s = [System.IO.File]::ReadAllBytes("$PWD\instalar.ps1")
           if ($s[0] -ne 0xEF) { throw 'instalar.ps1 perdio la marca BOM (PowerShell 5.1 leeria mal las tildes)' }
           Write-Host 'Instalador de Windows verificado'
+      - name: Los scripts se leen bien en Windows PowerShell 5.1 (sintaxis y marca BOM)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($f in 'instalar.ps1', 'modo-wifi.ps1') {
+            $tokens = $null; $errores = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\$f", [ref]$tokens, [ref]$errores)
+            if ($errores.Count -gt 0) { $errores | ForEach-Object { Write-Host $_ }; throw "$f tiene errores de sintaxis para PowerShell 5.1" }
+            $b = [System.IO.File]::ReadAllBytes("$PWD\$f")
+            if ($b[0] -ne 0xEF) { throw "$f no tiene la marca BOM (PowerShell 5.1 leeria mal las tildes)" }
+          }
+          Write-Host 'Scripts de PowerShell verificados'
       - name: Un .env con claves débiles se rechaza
         shell: powershell
         env:
@@ -287,3 +333,84 @@ jobs:
           Write-Host 'Claves debiles rechazadas, como debe ser'
           exit 0   # el codigo 1 del instalador era lo esperado: este paso termina bien
 
+  app-android:
+    name: Filtro App Android (compila, pruebas, análisis)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            app-android/*.gradle.kts
+            app-android/app/*.gradle.kts
+      # Gradle con versión fija y huella comprobada (en el repositorio no hay gradle-wrapper.jar).
+      - name: Instalar Gradle 9.6.1 (huella comprobada)
+        run: |
+          V=9.6.1
+          curl -sSfL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-$V-bin.zip"
+          echo "9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14  /tmp/gradle.zip" | sha256sum -c - \
+            || { echo "Huella publicada: $(curl -sSfL "https://services.gradle.org/distributions/gradle-$V-bin.zip.sha256")"; exit 1; }
+          unzip -q /tmp/gradle.zip -d /tmp
+          echo "/tmp/gradle-$V/bin" >> "$GITHUB_PATH"
+      - name: Compilar, pruebas de lógica, análisis de Android (lint) y archivo instalable
+        working-directory: app-android
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:lintPruebas :app:assemblePruebas
+      - name: Huella del archivo instalable
+        run: |
+          mkdir -p entrega
+          cp app-android/app/build/outputs/apk/pruebas/app-pruebas.apk entrega/cecom-agente-pruebas.apk
+          cd entrega
+          sha256sum cecom-agente-pruebas.apk | tee cecom-agente-pruebas.apk.sha256
+          printf 'Rama: %s\nCommit: %s\nCompilada (UTC): %s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" "$(date -u +%FT%TZ)" > ORIGEN.txt
+          ls -l
+      - name: Guardar el archivo instalable
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: app-pruebas
+          path: entrega/
+          retention-days: 14
+      - name: Guardar los informes (pruebas y análisis)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: app-android-informes
+          path: |
+            app-android/app/build/reports/
+            app-android/app/build/test-results/
+          if-no-files-found: ignore
+
+  # Deja el archivo instalable en la rama apk-pruebas para poder entregárselo al usuario (desde el
+  # entorno de Claude no se pueden descargar los archivos de GitHub Actions). Este trabajo NO
+  # ejecuta código del proyecto: solo copia el archivo que dejó el filtro anterior.
+  entregar-app:
+    name: Entrega de la app de pruebas (rama apk-pruebas)
+    needs: [app-android]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: app-pruebas
+          path: entrega
+      - name: Publicar en la rama apk-pruebas (un solo commit, reemplaza al anterior)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd entrega
+          sha256sum -c cecom-agente-pruebas.apk.sha256
+          git init -q -b apk-pruebas
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "App de pruebas de $GITHUB_REF_NAME ($GITHUB_SHA)"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" apk-pruebas
+          echo "Publicada en la rama apk-pruebas"

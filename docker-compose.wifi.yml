@@ -1,0 +1,26 @@
+# Modo de pruebas por Wi-Fi (D165). NO lo uses a mano: se enciende y se apaga con modo-wifi.bat.
+#
+# Abre a la red local (Wi-Fi) SOLO las rutas de la app del celular, por el puerto 8081, a través de
+# una «puerta» aparte. La consola sigue respondiendo únicamente en esta PC (http://localhost:8080).
+# Se apaga sola al reiniciar la PC y también al ejecutar instalar.bat o apagar.bat.
+services:
+  puerta-wifi:
+    image: nginx:stable-alpine
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    user: "101:101"   # sin permisos de administrador dentro del contenedor
+    ports:
+      - "0.0.0.0:8081:8081"   # abierto a la red local: solo mientras el modo Wi-Fi esté encendido
+    volumes:
+      - ./herramientas/wifi/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./herramientas/wifi/pagina:/srv/pagina:ro
+      - ./app-pruebas:/srv/descargas:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 64m
+    restart: "no"   # al reiniciar la PC queda apagado: hay que encenderlo a propósito
