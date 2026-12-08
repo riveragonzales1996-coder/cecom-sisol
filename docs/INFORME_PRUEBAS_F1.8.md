@@ -55,3 +55,60 @@ Este informe se llena por partes. **Esta revisión no reemplaza una auditoría i
 4. En «Reportes y alertas» quedó en «Emergencias» como atendida por «Administrador inicial», con la nota. En la bitácora de la sede quedaron «EMERGENCIA_RECIBIDA» y «EMERGENCIA_ATENDIDA».
 
 **No probado en la PC:** que el pitido se oiga (Claude no escucha el audio de la PC); entrar como operador o supervisor; el botón del celular (no existe la app).
+
+## 2. Segunda parte: ocurrencias con foto (D58, D155 a D157) · 2026-12-08
+
+**Qué se construyó.**
+
+- El agente reporta una ocurrencia con un texto y hasta 3 fotos. En la consola, la pestaña **Ocurrencias** muestra las que nadie atendió y las atendidas de los últimos 7 días; su número son las que faltan.
+- **Fotos protegidas:** el servidor no guarda el archivo tal como llega; lo abre, comprueba que es una foto y lo vuelve a escribir (sin los datos ocultos de la cámara, como la ubicación). Máximo 700 KB por foto; las grandes se reducen a 1600 de lado.
+- **Abrir las fotos queda en la bitácora**, con quién las abrió. No se guardan en el navegador y se sueltan al salir de la pestaña.
+- **Atender** es escribir la respuesta, una sola vez.
+- **Retención:** a los 90 días la imagen se vacía sola; queda el texto y la constancia. La base no deja vaciarla antes ni borrar la fila.
+- Ven, abren fotos y atienden: administrador, operador y supervisores.
+- Simulador (solo PC de pruebas): «Enviar una ocurrencia de prueba (con 2 fotos)».
+
+**Lo que NO está todavía.** El envío desde el celular y la cámara (app, F2). Editar desde la consola el número de fotos y los días de retención (pantalla de configuración, siguiente parte de la F1.8).
+
+**Pruebas automáticas (filtro 1).** Los seis filtros en verde en la rama `f1.8-ocurrencias` (commit `9bc80f6`). Base de datos: 445 de 445.
+
+| Prueba | Qué comprueba |
+|---|---|
+| `FotosTest` | Una foto JPG o PNG sale reescrita como JPEG, se puede abrir y no lleva el bloque de datos de la cámara. Una foto grande se reduce a 1600 de lado. Se rechazan: texto, vacío, GIF, archivo de más de 700 KB y foto dañada. |
+| `OcurrenciaIT.ocurrencias` | La lista la ven administrador, operador y supervisor; el televisor no (403); sin sesión 401; la lista no trae fotos, DNI ni coordenadas. Abrir fotos: televisor 403; devuelve las dos fotos como JPEG; cada apertura queda en la bitácora. Lo guardado es un JPEG reescrito (el simulador envió PNG). Atender: nota corta 400; una sola vez (409). Foto inválida, cuatro fotos o texto corto: se rechaza y no se guarda nada. El mismo aviso reenviado no se duplica. Retención: la base no deja vaciar ni borrar una foto reciente (ni aunque el servicio se equivocara de fecha); una foto de hace 100 días se vacía sola, la lista lo refleja y queda en la bitácora. |
+| `probar_bd.py` | 3 fotos y 90 días por defecto; la aplicación no puede borrar fotos, ni cambiarles la fecha, ni cambiar una atención; el respaldo solo lee; el permiso lo tienen administrador, operador y supervisor. |
+
+**Revisión de seguridad (filtro 2).**
+
+| # | Punto | Resultado |
+|---|---|---|
+| 1 | Permisos en servidor | OK. Lista: `PULSO_VER`. Fotos y atender: `OCURRENCIA_ATENDER`, en la ruta y en el servicio. |
+| 2 | Autenticación | Sigue abierto el hallazgo 31 (ruta del celular, con la app). |
+| 3 | Inyección | OK. Consultas con parámetros; textos por `TextoSeguro` y `textContent`. La consola solo acepta como imagen un JPEG que empiece con el prefijo que escribe el servidor. |
+| 4 | Geocerca | NO APLICA. La foto pierde la ubicación que la cámara guarda dentro del archivo. |
+| 5 | Bitácora | OK. Recibir, abrir fotos, atender y vaciar por retención quedan en la bitácora. Texto y atención son de solo agregar. |
+| 6 | Excepciones | NO APLICA. |
+| 7 | Secretos | OK. |
+| 8 | Datos personales | OK con observación: ver hallazgos 44 y 45. |
+| 9 | Transporte y respaldo | Las fotos van en la base y entran en el respaldo. HTTPS: F1.9. |
+| 10 | Casos límite | OK los probados: archivo que no es foto, foto dañada, foto enorme (se miran las medidas antes de abrirla), demasiadas fotos, reenvío repetido. |
+| 11 | Dependencias | OK. Sin librerías nuevas: se usa el lector de imágenes de Java. |
+| 12 | Exportaciones | NO APLICA. |
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 44 | Las fotos pueden mostrar a pacientes, visitantes o menores de edad en las sedes. | **Alta (legal)** | Ocurrencias | Ya hay: permiso, registro de cada apertura y vaciado a los 90 días. **Falta la revisión legal** (Ley 29733): quién puede verlas, por cuánto tiempo y qué se le avisa al agente. | Abierto (legal) |
+| 45 | Quien abre una foto en la consola puede copiarla con una captura de pantalla; el sistema no lo puede impedir. | Media | Consola | El aviso en pantalla y en el manual; la bitácora dice quién las abrió. Es una regla de conducta para el personal. | Aceptado |
+| 46 | Las fotos se guardan en la base de datos: muchas fotos hacen crecer el respaldo. Con 3 fotos de unos 300 KB y 50 ocurrencias al día serían unos 4 GB en 90 días. | Baja | Despliegue | Tenerlo en cuenta al contratar el servidor (F1.9). | Para el despliegue |
+| 47 | Cuando exista la app, cada foto viajará en un envío aparte (el servidor no acepta envíos de más de 1 MB). | — | F2 | Se construye con la ruta del celular. | Planificado |
+
+**Prueba en la PC (12:38).** Instalada la versión 0.8.0-F1.8b con `instalar.bat`, con la sesión de administrador y una agente ficticia:
+
+1. Simulador → «Enviar una ocurrencia de prueba (con 2 fotos)»: la pestaña pasó a «Ocurrencias (1)».
+2. En la pestaña apareció «Sin atender · Campos Díaz, Lucía · S31 · MANCHAY II (Sur)» con su texto y el botón «Ver las 2 fotos».
+3. «Ver las 2 fotos»: se mostraron las dos imágenes (640 × 480, de 26 y 42 KB, franjas de colores).
+4. «Atender…» con una respuesta: quedó «Atendida por Administrador inicial» y la pestaña volvió a «Ocurrencias».
+5. En la bitácora de la sede quedaron «OCURRENCIA_RECIBIDA» (sistema), «OCURRENCIA_FOTOS_VISTAS» y «OCURRENCIA_ATENDIDA» (con el usuario).
+6. Al cambiar de pestaña, las fotos dejaron de estar en la pantalla.
+
+**No probado en la PC:** entrar como operador o supervisor (Claude no escribe contraseñas); fotos reales de una cámara (no existe la app); el vaciado a los 90 días (lo cubre la prueba automática).
