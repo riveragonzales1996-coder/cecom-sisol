@@ -243,7 +243,12 @@ class CoberturaIT extends ConBaseDeDatos {
     assertThat(enviar(supSur, ruta + "/autorizar", "{}").estado()).isEqualTo(403);
     assertThat(enviar(supSur, ruta + "/rechazar", "{}").estado()).isEqualTo(403);
     List<Integer> delSur = leer(supSur, "/api/v1/coberturas").json("$.solicitudes[*].solicitud.id");
-    assertThat(delSur).doesNotContain((int) solicitud);
+    // La ve (D134: el supervisor mira todas las sedes), pero no la puede decidir.
+    assertThat(delSur).contains((int) solicitud);
+    List<Boolean> decideSur =
+        leer(supSur, "/api/v1/coberturas")
+            .json("$.solicitudes[?(@.solicitud.id==" + solicitud + ")].puedoDecidir");
+    assertThat(decideSur).containsExactly(false);
     Respuesta b = leer(supNorte, "/api/v1/coberturas");
     assertThat(b.estado()).as(b.cuerpo()).isEqualTo(200);
     String filtro = "$.solicitudes[?(@.solicitud.id == " + solicitud + ")]";

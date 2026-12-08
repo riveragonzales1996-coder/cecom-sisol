@@ -141,8 +141,7 @@ public class ServicioTablero {
     Map<Short, List<Geo.Punto>> pines = conUbicacion ? repo.pinesAdicionalesPorSede() : Map.of();
 
     Map<Short, List<PuestoVista>> porSede = new LinkedHashMap<>();
-    for (OperacionRepositorio.FilaPuesto f :
-        repo.puestos(t.fechaOperativa(), turno, null)) {
+    for (OperacionRepositorio.FilaPuesto f : repo.puestos(t.fechaOperativa(), turno, null)) {
       porSede
           .computeIfAbsent(f.sedeId(), k -> new ArrayList<>())
           .add(vista(quien, f, conUbicacion, reglas, factor, ahora, pines.get(f.sedeId())));

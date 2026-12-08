@@ -131,8 +131,7 @@ class MapaIT extends ConBaseDeDatos {
   }
 
   @Test
-  @DisplayName(
-      "Ver el mapa: el supervisor ve todas las sedes (D134); el televisor no ve el mapa")
+  @DisplayName("Ver el mapa: el supervisor ve todas las sedes (D134); el televisor no ve el mapa")
   void verSoloSuZona() throws Exception {
     Cookie admin = sesion("ADMIN", null);
     Cookie sur = sesion("SUPERVISOR", "SUR");
@@ -215,7 +214,7 @@ class MapaIT extends ConBaseDeDatos {
     List<Integer> radios = h.json("$[*].radioNuevo");
     assertThat(radios).containsExactly(120);
     List<String> quienes = h.json("$[*].usuario");
-    assertThat(quienes.get(0)).startsWith("supervisor.m");
+    assertThat(quienes.get(0)).startsWith("admin.m");
     long cambioId = ((Number) h.json("$[0].id")).longValue();
     assertThat(
             jdbc.sql(
@@ -382,7 +381,8 @@ class MapaIT extends ConBaseDeDatos {
                 .estado())
         .isEqualTo(400);
     assertThat(
-            enviar(admin, base + "/pines", pin("Puerta 3", -12.1995, -76.9500, 80, "corto")).estado())
+            enviar(admin, base + "/pines", pin("Puerta 3", -12.1995, -76.9500, 80, "corto"))
+                .estado())
         .isEqualTo(400);
     r = enviar(admin, base + "/pines", puerta);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
@@ -407,11 +407,13 @@ class MapaIT extends ConBaseDeDatos {
     String quitar = "{\"motivo\":\"Esa puerta se clausuró\"}";
     assertThat(enviar(norte, base + "/pines/" + pinId + "/eliminar", quitar).estado())
         .isEqualTo(403);
-    assertThat(enviar(admin, base + "/pines/" + pinId + "/eliminar", "{\"motivo\":\"no\"}").estado())
+    assertThat(
+            enviar(admin, base + "/pines/" + pinId + "/eliminar", "{\"motivo\":\"no\"}").estado())
         .isEqualTo(400);
     r = enviar(admin, base + "/pines/" + pinId + "/eliminar", quitar);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
-    assertThat(enviar(admin, base + "/pines/" + pinId + "/eliminar", quitar).estado()).isEqualTo(404);
+    assertThat(enviar(admin, base + "/pines/" + pinId + "/eliminar", quitar).estado())
+        .isEqualTo(404);
     // Eliminado no es borrado.
     assertThat(
             jdbc.sql(
