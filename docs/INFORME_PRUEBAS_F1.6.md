@@ -347,7 +347,7 @@ Al terminar, Claude quitó el turno del día siguiente que había programado sol
 | 26 | Las acciones (autorizar, rechazar, pedir cambio de sede) siguen comprobando la zona en el servidor; la consola solo oculta los botones. | — | `Puestos.verificarZona`, servicios de solicitudes y coberturas | Sin cambio; probado con 403. | OK |
 | 27 | La Bitácora sigue limitada a la zona del supervisor. | Baja | `RelevosIT` (bitácora por zona) | Decisión pendiente del usuario: ¿también debe ver la bitácora de todas las zonas? | Pregunta |
 
-**Prueba en la PC (09:40 aprox.).** Instalada la versión 0.6.0-F1.6h con `instalar.bat`. Con la sesión de administrador: Mapa 32 sedes de las cuatro zonas y el administrador sigue pudiendo editar; Sedes y relevos 32 sedes; Solicitudes y coberturas responden bien; historial de geocerca responde bien. **No probado en la PC:** entrar como supervisor (Claude no escribe contraseñas); lo cubren las pruebas automáticas y lo puede comprobar el usuario entrando con un usuario supervisor.
+**Prueba en la PC (09:15 aprox.).** Instalada la versión 0.6.0-F1.6h con `instalar.bat`. Con la sesión de administrador: Mapa 32 sedes de las cuatro zonas y el administrador sigue pudiendo editar; Sedes y relevos 32 sedes; Solicitudes y coberturas responden bien; historial de geocerca responde bien. **No probado en la PC:** entrar como supervisor (Claude no escribe contraseñas); lo cubren las pruebas automáticas y lo puede comprobar el usuario entrando con un usuario supervisor.
 
 **Lo que falta.** La pestaña Programación (la semana) sigue siendo solo para administrador y operador: el supervisor ve al personal programado en Sedes y relevos (turno de hoy) y en el Tareo (mes completo).
 
