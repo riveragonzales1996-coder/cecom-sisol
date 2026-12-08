@@ -2,19 +2,21 @@
 
 Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abrir una conversación nueva para la app Android (F2).
 
+Actualizado el 2026-12-08, 14:35: hecha la tarea de los 90 días; sigue la F2.
+
 Leer primero, en este orden: este archivo, `DECISIONES.md` (decisiones D1 a D161 y la sección «Estado»), `docs/INFORME_PRUEBAS_F1.8.md`, `docs/INFORME_PRUEBAS_F1.7.md` y `docs/PLAN_CONSTRUCCION.md`.
 
 ## 1. Dónde está todo
 
 | Qué | Dónde | Estado |
 |---|---|---|
-| Código | GitHub, repositorio privado `riveragonzales1996-coder/cecom-sisol`, rama `main` | commit `2371d1f`, versión 0.8.0-F1.8d, seis filtros en verde |
-| Instalación de pruebas | PC del usuario, `C:\cecom-sisol` (Docker), http://localhost:8080 | versión 0.8.0-F1.8d funcionando |
-| Decisiones | `DECISIONES.md` | al día hasta D161 |
-| Pruebas y hallazgos | `docs/INFORME_PRUEBAS_F1.1.md` a `F1.8.md` | hallazgos 1 a 53 |
+| Código | GitHub, repositorio privado `riveragonzales1996-coder/cecom-sisol`, rama `main` | versión 0.8.0-F1.8e (borrado de ubicaciones a los 90 días), seis filtros en verde |
+| Instalación de pruebas | PC del usuario, `C:\cecom-sisol` (Docker), http://localhost:8080 | versión 0.8.0-F1.8e funcionando (instalada el 08/12, 14:17) |
+| Decisiones | `DECISIONES.md` | al día hasta D162 |
+| Pruebas y hallazgos | `docs/INFORME_PRUEBAS_F1.1.md` a `F1.8.md` | hallazgos 1 a 56 |
 | Manual | `docs/MANUAL_DE_USO.md` | al día hasta §7.8 |
 
-Base de datos: migraciones V1 a V23. Pruebas: 445 de base de datos y las de Java (unidad e integración), todas en verde en GitHub.
+Base de datos: migraciones V1 a V24. Pruebas: 459 de base de datos y las de Java (unidad e integración), todas en verde en GitHub.
 
 ## 2. Qué está construido (consola, F1.1 a F1.8)
 
@@ -26,7 +28,7 @@ Todo lo que hará el celular hoy se prueba con la pestaña **Simulador** de la c
 
 ## 3. Qué sigue, en orden recomendado
 
-1. **Tarea que borra las ubicaciones de más de 90 días** (hallazgo 49, alto, legal). Hacerla antes de cualquier dato real.
+1. ~~Tarea que borra las ubicaciones de más de 90 días~~ (hallazgo 49): **hecha** el 08/12 (D162, V24, informe F1.8 §5). Quedan para el despliegue la rotación de respaldos (56) y, para el abogado, el plazo del registro de consultas (55).
 2. **F2: app Android (Kotlin) y las rutas del servidor para el celular:** ingreso del agente, lecturas de ubicación solo durante el turno, relevo, reportes, confirmación de asistencia, ocurrencias con una foto por envío, emergencia con límite de frecuencia. Antes de programar: resumir lo entendido y hacer como máximo 3 preguntas (regla del proyecto).
 3. **Pendientes de la consola (cerca de un día):** supervisor con varias zonas y por turno (D88, D99); agrupar o atender varias alarmas a la vez (hallazgo 32); conectar los cinco valores de configuración que el sistema todavía no lee (48); reloj fijo en dos pruebas de `RelevosIT` (24).
 4. **F1.9: despliegue:** servidor y dominio contratados por el usuario, HTTPS, respaldos probados, avisos por n8n (emergencia y parte diario).
@@ -37,7 +39,7 @@ Todo lo que hará el celular hoy se prueba con la pestaña **Simulador** de la c
 ## 4. Autorizaciones del usuario
 
 - A `main` solo se pasa con su visto bueno expreso. La autorización «continúa con la F1.8 y súbelo a GitHub» valía solo para la F1.8, que ya terminó.
-- **Pregunta sin responder:** ¿empezar la F2 y pasar a `main` cada parte que termine con los seis filtros en verde?
+- **Respondida (08/12, 13:53):** nada pasa a `main` sin su visto bueno expreso, parte por parte (también en la F2).
 - Nunca pedir ni aceptar el archivo `.env`. El usuario no escribe su contraseña en el chat y Claude no escribe contraseñas en ninguna pantalla.
 - En la PC de pruebas, solo datos ficticios (sin DNI ni celulares reales) hasta el despliegue.
 - El repositorio se mantiene privado. Los ajustes de seguridad de GitHub los cambia el usuario.
