@@ -4,6 +4,12 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+**Guardado el 2026-12-08, 16:50, a pedido del usuario, para continuar al día siguiente.** Todo está subido a GitHub (rama `f2.1-app`, commit `6c16d70`, siete filtros en verde) y copiado en `C:\cecom-sisol`.
+
+> **Para retomar:** este archivo está al día **en la rama `f2.1-app`** (en `main` todavía está la versión anterior, porque nada pasa a `main` sin el visto bueno del usuario). Mensaje sugerido para abrir la conversación: «Continúo el proyecto CECOM SISOL. Conecta el repositorio riveragonzales1996-coder/cecom-sisol, cambia a la rama f2.1-app y lee docs/TRASPASO.md, docs/INFORME_PRUEBAS_F2.md y DECISIONES.md. Te cuento cómo me fue con la app en mi Xiaomi: … No pases nada a main sin mi visto bueno.»
+>
+> **Lo primero que sigue:** (1) el resultado de la prueba del usuario en su Xiaomi Redmi Note 15 Pro (manual §7.10); si algo falló, corregirlo con la skill `cecom-reporte-fallas`; (2) con su visto bueno, pasar `f2.1-app` a `main` por avance rápido; (3) empezar la F2.2 (llegada y ubicación) con sus tres preguntas de `docs/DISENO_F2.md` §15, avisando antes el modelo: Fable 5.2 en Extra alto (u Opus 5.5 en Extra alto).
+
 Actualizado el 2026-12-08, 16:30: **F2.1 casi completa.** La primera parte (servidor y consola) está en `main`. La segunda (app Android, séptimo filtro y modo Wi-Fi) está en la rama `f2.1-app`, con los siete filtros en verde: falta que el usuario la pruebe en su celular (Xiaomi Redmi Note 15 Pro) y dé su visto bueno.
 
 Leer primero, en este orden: este archivo, **`docs/DISENO_F2.md`** (el plano de la app), **`docs/INFORME_PRUEBAS_F2.md`** (lo hecho en la F2 y el contrato de las rutas del celular), `DECISIONES.md` (decisiones D1 a D176 y la sección «Estado»), `docs/INFORME_PRUEBAS_F1.8.md`, `docs/INFORME_PRUEBAS_F1.7.md` y `docs/PLAN_CONSTRUCCION.md`.
@@ -69,11 +75,11 @@ Todo lo que hará el celular hoy se prueba con la pestaña **Simulador** de la c
 
 ## 7. Lo que Claude no pudo comprobar
 
-El sonido de la emergencia; las sesiones de supervisor y de operador en la PC (solo se probó con la del administrador); la impresión del parte diario.
+El sonido de la emergencia; las sesiones de supervisor y de operador en la PC (solo se probó con la del administrador); la impresión del parte diario. **La app en un celular real** (Claude no puede instalarla; riesgo 7 del diseño) y **el modo Wi-Fi en Windows**: el cortafuegos, la red «privada» y la conexión desde el celular solo los puede probar el usuario (en el filtro de GitHub se probó en Linux, sin cortafuegos).
 
 ## 8. Datos de prueba que quedaron en la PC (todos ficticios)
 
-Turno de prueba del 08/12 con dos relevos validados en S01; turno nocturno siguiente programado con 71 confirmaciones, un «no iré» atendido y dos alertas «No confirmó» sin atender (para que el usuario pruebe); alarmas de reporte de las 13:10 y 16:10 de dos agentes; emergencias atendidas; una ocurrencia atendida con 2 fotos. La configuración quedó en sus valores por defecto (180/150/10; 120/50; 3 fotos).
+Turno de prueba del 08/12 con dos relevos validados en S01; turno nocturno siguiente programado con 71 confirmaciones, un «no iré» atendido y dos alertas «No confirmó» sin atender (para que el usuario pruebe); alarmas de reporte de las 13:10 y 16:10 de dos agentes; emergencias atendidas; una ocurrencia atendida con 2 fotos. La configuración quedó en sus valores por defecto (180/150/10; 120/50; 3 fotos). **App del agente (08/12, versión 0.9.0-F2.1c instalada hacia las 16:40):** el agente ficticio «Aguilar Huamán, Iván» se activó y se bloqueó varias veces en las pruebas de Claude (queda «Sin celular registrado» y con el aviso 0.1 aceptado); los otros 147 agentes, «Sin activar». El modo Wi-Fi quedó **apagado**. La app de pruebas está en `C:\cecom-sisol\app-pruebas` (compilada del commit `8ea7fe2`, SHA-256 `274953e2…a020`).
 
 ## 9. Modelo recomendado al usuario para la app
 
