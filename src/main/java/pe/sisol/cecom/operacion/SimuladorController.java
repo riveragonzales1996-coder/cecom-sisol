@@ -86,7 +86,16 @@ public class SimuladorController {
   @Transactional
   public Map<String, String> generarTurno(@AuthenticationPrincipal UsuarioActual quien) {
     Turnos.TurnoOperativo t = actual();
-    int creados = programar(t, quien.id(), true) + programar(Turnos.anterior(t), quien.id(), false);
+    // El turno en curso, el anterior (para los dobles turnos) y el que viene (para poder probar la
+    // confirmación de asistencia, F1.7).
+    Turnos.TurnoOperativo siguiente =
+        t.turno() == Turnos.Turno.DIURNO
+            ? new Turnos.TurnoOperativo(t.fechaOperativa(), Turnos.Turno.NOCTURNO)
+            : new Turnos.TurnoOperativo(t.fechaOperativa().plusDays(1), Turnos.Turno.DIURNO);
+    int creados =
+        programar(t, quien.id(), true)
+            + programar(Turnos.anterior(t), quien.id(), false)
+            + programar(siguiente, quien.id(), true);
     jdbc.sql(
             """
             INSERT INTO relevo (asignacion_id, sede_id, fecha_operativa, turno)

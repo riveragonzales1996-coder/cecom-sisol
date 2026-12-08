@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import pe.sisol.cecom.acceso.UsuarioActual;
+import pe.sisol.cecom.asistencia.ServicioAsistencia;
 
 /**
  * Reportes periódicos de los agentes y sus alarmas (F1.7). Ver exige PULSO_VER; atender una alarma,
@@ -22,9 +23,11 @@ public class ReportesController {
   public record Minutos(Integer dia, Integer noche, Integer tolerancia) {}
 
   private final ServicioReportes reportes;
+  private final ServicioAsistencia asistencia;
 
-  public ReportesController(ServicioReportes reportes) {
+  public ReportesController(ServicioReportes reportes, ServicioAsistencia asistencia) {
     this.reportes = reportes;
+    this.asistencia = asistencia;
   }
 
   @GetMapping("/api/v1/reportes")
@@ -36,7 +39,9 @@ public class ReportesController {
   @GetMapping("/api/v1/reportes/alarmas/cuenta")
   @PreAuthorize("hasAuthority('PULSO_VER')")
   public Map<String, Integer> cuenta(@AuthenticationPrincipal UsuarioActual quien) {
-    return Map.of("sinAtender", reportes.alarmasSinAtender(quien));
+    // La pestaña muestra un solo número: reportes omitidos más alertas de asistencia.
+    return Map.of(
+        "sinAtender", reportes.alarmasSinAtender(quien) + asistencia.alertasSinAtender(quien));
   }
 
   @PostMapping("/api/v1/reportes/alarmas/{id}/atender")

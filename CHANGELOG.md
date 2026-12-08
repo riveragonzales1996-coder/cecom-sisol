@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## [0.7.0-F1.7b] · 2026-12-08 (F1.7, segunda parte: confirmación de asistencia)
+### Añadido
+- **Confirmación de asistencia** (pestaña «Reportes y alertas»): 2 horas antes del turno los agentes programados confirman si asistirán. Quien avisa que no irá escribe el motivo y aparece de inmediato. A los 50 minutos antes del turno salta la alerta de quien no respondió.
+- **Atender alertas de asistencia:** supervisor (las de su zona), operador y administrador, escribiendo qué se hizo.
+- **El administrador cambia los dos tiempos.**
+- **Simulador:** «Próximo turno: confirman todos menos dos» y «Próximo turno: uno avisa que no irá». «Crear turno de prueba» ahora también programa el turno que viene.
+### Cambiado
+- La pestaña «Reportes» pasa a llamarse «Reportes y alertas»; su número suma las alarmas de reportes y las alertas de asistencia sin atender.
+### Base de datos
+- V20: tabla `confirmacion_asistencia` (solo agregar, sin ubicación); tipos de alerta `SIN_CONFIRMAR` y `NO_ASISTIRA`; permiso `ASISTENCIA_ATENDER`; dos tiempos en la configuración.
+
 ## [0.7.0-F1.7a] · 2026-12-08 (F1.7, primera parte: reportes de los agentes)
 ### Añadido
 - **Pestaña «Reportes»:** todos los agentes en servicio se reportan cada 180 minutos de día y cada 150 de noche. La pantalla muestra las rondas del turno, quién cumplió y quién no.

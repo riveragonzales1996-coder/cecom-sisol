@@ -305,7 +305,7 @@ El archivo tiene **datos personales** (el DNI de todos): guárdalo en un lugar s
 
 ## 7.4 Reportes de los agentes
 
-La pestaña **Reportes** muestra el reporte periódico que todos los agentes en servicio envían desde su celular, de día y de noche.
+La pestaña **Reportes y alertas** muestra el reporte periódico que todos los agentes en servicio envían desde su celular, de día y de noche.
 
 - **Horas de las rondas.** Se cuentan desde el inicio del turno: de día cada 180 minutos (10:00, 13:00 y 16:00) y de noche cada 150 (21:30, 00:00, 02:30 y 05:00). El **administrador** puede cambiar esos minutos con «Cambiar los minutos…» (de 30 a 360).
 - **Cuándo vale un reporte.** Tiene que llegar dentro de los **10 minutos** siguientes a la hora de la ronda, y el celular del agente tiene que estar dentro de la geocerca de su sede, con una ubicación reciente (3 minutos o menos) y confiable. La hora que cuenta es la del servidor.
@@ -315,6 +315,20 @@ La pestaña **Reportes** muestra el reporte periódico que todos los agentes en 
 - La pantalla se actualiza sola cada medio minuto.
 
 **Mientras no exista la app del celular**, en la PC de pruebas los reportes se envían desde el **Simulador**: primero «Todos dentro de su geocerca» y después «Enviar el reporte de todos». Solo funciona cuando hay una ronda abierta.
+
+### 7.4.1 Confirmación de asistencia
+
+En la misma pestaña (que ahora se llama **Reportes y alertas**), abajo, está la confirmación de asistencia del **próximo turno**.
+
+- **Dos horas antes** de su turno, cada agente programado (titular o retén) confirma desde su celular si asistirá.
+- Si **avisa que no irá**, escribe el motivo y aparece aquí de inmediato como alerta «Avisó que no irá». Ese aviso no reemplaza el permiso formal.
+- Si faltan **50 minutos** para el turno y no respondió, aparece la alerta «No confirmó», con su nombre y su sede.
+- **Quién atiende:** el supervisor (las alertas de su zona), el operador y el administrador. Pulsan **Atender…** y escriben qué se hizo: «Se le llamó: confirma que viene», «Se pidió un retén»… El sistema **no cambia la programación** por su cuenta.
+- Si el agente confirma después de la alerta, la alerta se cierra sola («Ya no aplica»). Cuando el turno empieza, estas alertas dejan de estar activas: desde ahí manda el relevo.
+- El **administrador** cambia los dos tiempos con «Cambiar los tiempos…».
+- No se guarda la ubicación del agente: todavía no está en su turno.
+
+En la PC de pruebas, el Simulador tiene «Próximo turno: confirman todos menos dos» y «Próximo turno: uno avisa que no irá» (antes hay que pulsar «Crear turno de prueba», que también programa el turno que viene).
 
 ## 8. Solicitudes y bitácora
 

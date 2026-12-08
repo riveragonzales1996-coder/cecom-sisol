@@ -7,10 +7,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
+import pe.sisol.cecom.asistencia.ServicioAsistencia;
 
 /**
- * Revisor automático: cada medio minuto busca los reportes que no llegaron a tiempo y guarda su
- * alarma. En las pruebas automáticas está apagado (las pruebas llaman al servicio con una hora
+ * Revisor automático: cada medio minuto busca los reportes que no llegaron a tiempo y a los
+ * agentes que no confirmaron su asistencia, y guarda sus alarmas. En las pruebas automáticas está apagado (las pruebas llaman al servicio con una hora
  * fija).
  */
 @Configuration
@@ -25,10 +26,13 @@ public class RevisorDeReportes {
   private static final Logger LOG = LoggerFactory.getLogger(RevisorDeReportes.class);
 
   private final ServicioReportes reportes;
+  private final ServicioAsistencia asistencia;
   private final Clock reloj;
 
-  public RevisorDeReportes(ServicioReportes reportes, Clock reloj) {
+  public RevisorDeReportes(
+      ServicioReportes reportes, ServicioAsistencia asistencia, Clock reloj) {
     this.reportes = reportes;
+    this.asistencia = asistencia;
     this.reloj = reloj;
   }
 
@@ -42,6 +46,14 @@ public class RevisorDeReportes {
     } catch (RuntimeException e) {
       // Un fallo pasajero (por ejemplo, la base reiniciándose) no debe detener al revisor.
       LOG.warn("No se pudo revisar los reportes omitidos: {}", e.getClass().getSimpleName());
+    }
+    try {
+      int nuevas = asistencia.revisar(reloj.instant());
+      if (nuevas > 0) {
+        LOG.info("Asistencia sin confirmar: {} alertas nuevas", nuevas);
+      }
+    } catch (RuntimeException e) {
+      LOG.warn("No se pudo revisar la asistencia: {}", e.getClass().getSimpleName());
     }
   }
 }

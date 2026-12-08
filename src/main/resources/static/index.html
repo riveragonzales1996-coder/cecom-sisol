@@ -168,7 +168,7 @@
   </section>
 
   <section class="caja" id="vista-reportes" hidden>
-    <h2>Reportes de los agentes</h2>
+    <h2>Reportes y alertas</h2>
     <details class="ayuda">
       <summary>¿Cómo se usa esta pantalla?</summary>
       <ol>
@@ -177,6 +177,7 @@
         <li>Si un agente no se reporta a tiempo, aparece una <strong>alarma</strong>, y la pestaña muestra cuántas hay sin atender. El operador llama al agente o a la sede, pulsa «Atender…» y escribe qué pasó. La alarma no se borra: queda como atendida, con quién y a qué hora, y pasa a la bitácora.</li>
         <li>Un agente aparece aquí cuando se valida su relevo (o se confirma su llegada como retén, o se autoriza su doble turno). Las rondas anteriores a su llegada no le tocan.</li>
         <li>El supervisor ve esta pantalla, pero no atiende alarmas. Solo el administrador cambia los minutos entre reportes y la espera antes de la alarma.</li>
+        <li><strong>Confirmación de asistencia</strong> (abajo): antes de su turno, cada agente programado confirma desde su celular si asistirá. Si avisa que no irá, escribe el motivo y aparece aquí de inmediato. Si falta poco para el turno y no respondió, aparece la alerta «No confirmó». Estas alertas las atienden el supervisor (las de su zona), el operador y el administrador, escribiendo qué se hizo. El sistema no cambia la programación por su cuenta: tú decides si envías un retén, pides un doble turno o una cobertura.</li>
         <li>La pantalla se actualiza sola cada medio minuto.</li>
       </ol>
     </details>
@@ -267,6 +268,11 @@
       <button type="button" class="boton-2" data-modo="LEJOS">Todos lejos (3 km)</button>
       <button type="button" class="boton-2" id="sim-reportes">Enviar el reporte de todos</button>
     </div>
+    <div class="fila">
+      <button type="button" class="boton-2" id="sim-asis-todos">Próximo turno: confirman todos menos dos</button>
+      <button type="button" class="boton-2" id="sim-asis-no">Próximo turno: uno avisa que no irá</button>
+    </div>
+    <p class="nota">Los dos botones de «Próximo turno» simulan la confirmación de asistencia (pestaña Reportes y alertas). Solo funcionan cuando la confirmación ya está abierta.</p>
     <p class="nota">«Enviar el reporte de todos» envía el reporte periódico de los agentes en servicio (pestaña Reportes). Solo vale si hay una ronda abierta y antes enviaste «Todos dentro de su geocerca».</p>
     <form id="sim-uno" class="fila" novalidate>
       <label class="campo campo-ancho">Agente

@@ -11,6 +11,10 @@ const REPORTES = (function () {
 
   let ctx = null;
   let datos = null;
+  let asis = null;         // confirmación de asistencia del próximo turno
+  let atendiendoAsis = null;
+  let verTodos = false;     // la lista completa del próximo turno está desplegada
+  let configurandoAsis = false;
   let visible = false;
   let atendiendo = null;   // id de la alarma cuyo formulario está abierto
   let configurando = false;
@@ -27,7 +31,7 @@ const REPORTES = (function () {
   function marcarPestana(n) {
     const b = document.querySelector('#menu button[data-vista="reportes"]');
     if (!b) { return; }
-    b.textContent = n > 0 ? 'Reportes (' + n + ')' : 'Reportes';
+    b.textContent = n > 0 ? 'Reportes y alertas (' + n + ')' : 'Reportes y alertas';
     b.classList.toggle('con-alarma', n > 0);
   }
 
@@ -41,8 +45,122 @@ const REPORTES = (function () {
     const r = await ctx.pedir('GET', '/api/v1/reportes');
     if (!r.bien) { avisar(mensaje(r, 'No se pudieron leer los reportes.'), 'aviso-error'); return false; }
     datos = r.datos;
-    marcarPestana(datos.resumen.alarmasSinAtender);
+    const a = await ctx.pedir('GET', '/api/v1/asistencia');
+    if (!a.bien) { avisar(mensaje(a, 'No se pudo leer la confirmación de asistencia.'), 'aviso-error'); return false; }
+    asis = a.datos;
+    marcarPestana(datos.resumen.alarmasSinAtender + asis.resumen.alertasSinAtender);
     return true;
+  }
+
+  /* ---------- Confirmación de asistencia del próximo turno (D62, D63) ---------- */
+  const TIPOS_ALERTA = { SIN_CONFIRMAR: 'No confirmó', NO_ASISTIRA: 'Avisó que no irá' };
+  const ESTADOS_ALERTA = { SIN_ATENDER: ['Sin atender', 'chip-bloqueado'], ATENDIDA: ['Atendida', 'chip-baja'], RESUELTA: ['Ya no aplica', 'chip-baja'] };
+  const PERSONAS = { CONFIRMO: ['Confirmó', 'chip-activo'], NO_IRA: ['No irá', 'chip-bloqueado'], SIN_RESPONDER: ['Sin responder', 'chip-pendiente'] };
+
+  function formularioAtenderAsis(a) {
+    const nota = N('textarea', { rows: '2', maxlength: '300', 'aria-label': 'Qué se hizo' });
+    const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
+    const f = N('form', { clase: 'formulario', novalidate: '' }, [
+      N('label', { clase: 'campo campo-ancho' }, ['Qué se hizo (por ejemplo: «Se le llamó: confirma que viene» o «Se pidió un retén»)', nota]),
+      N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Marcar como atendida' }), boton('Cancelar', function () { atendiendoAsis = null; pintar(); })]),
+      error
+    ]);
+    f.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const r = await ctx.pedir('POST', '/api/v1/asistencia/alertas/' + a.id + '/atender', { nota: nota.value });
+      if (!r.bien) { error.textContent = mensaje(r, 'No se pudo atender la alerta.'); error.hidden = false; return; }
+      atendiendoAsis = null;
+      avisar(mensaje(r, 'Alerta atendida.'), 'aviso-bien');
+      if (await cargar()) { pintar(); }
+    });
+    return f;
+  }
+
+  function formularioConfigAsis() {
+    const numero = function (valor, min, max) { return N('input', { type: 'number', min: String(min), max: String(max), step: '1', value: String(valor), required: '' }); };
+    const confirmar = numero(asis.confirmarAntes, 30, 720);
+    const alerta = numero(asis.alertaAntes, 10, 690);
+    const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
+    const f = N('form', { clase: 'formulario', novalidate: '' }, [
+      N('div', { clase: 'fila' }, [
+        N('label', { clase: 'campo campo-corto' }, ['La confirmación se abre (minutos antes del turno)', confirmar]),
+        N('label', { clase: 'campo campo-corto' }, ['La alerta salta (minutos antes del turno)', alerta])
+      ]),
+      N('p', { clase: 'nota', texto: 'Por defecto: 120 minutos (2 horas) y 50 minutos. El cambio vale desde que lo guardas y queda en la bitácora.' }),
+      N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Guardar' }), boton('Cancelar', function () { configurandoAsis = false; pintar(); })]),
+      error
+    ]);
+    f.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const entero = function (x) { return x.value === '' ? null : Number(x.value); };
+      const r = await ctx.pedir('POST', '/api/v1/asistencia/configuracion', { confirmar: entero(confirmar), alerta: entero(alerta) });
+      if (!r.bien) { error.textContent = mensaje(r, 'No se pudo guardar.'); error.hidden = false; return; }
+      configurandoAsis = false;
+      avisar(mensaje(r, 'Guardado.'), 'aviso-bien');
+      if (await cargar()) { pintar(); }
+    });
+    return f;
+  }
+
+  function pintarAsistencia(c) {
+    const r = asis.resumen;
+    c.appendChild(N('h3', { texto: 'Confirmación de asistencia del próximo turno' }));
+    c.appendChild(N('p', {}, [N('strong', { texto: 'Turno de ' + (TURNOS[asis.turno] || asis.turno) + ' del ' + asis.fecha.split('-').reverse().join('/') + ' (empieza a las ' + asis.inicio + '). ' }),
+      asis.abierta ? 'Los agentes ya pueden confirmar. A las ' + asis.alertaA + ' salta la alerta de quien no haya respondido.'
+        : 'Los agentes podrán confirmar desde las ' + asis.abreA + '. A las ' + asis.alertaA + ' salta la alerta de quien no haya respondido.']));
+    c.appendChild(N('div', { clase: 'resumen' }, [
+      N('span', { clase: 'cuenta', texto: 'Programados: ' + r.programados }),
+      N('span', { clase: 'cuenta', texto: 'Confirmaron: ' + r.confirmaron }),
+      N('span', { clase: 'cuenta' + (r.noIran ? ' cuenta-alarma' : ''), texto: 'Avisaron que no irán: ' + r.noIran }),
+      N('span', { clase: 'cuenta', texto: 'Sin responder: ' + r.sinResponder }),
+      N('span', { clase: 'cuenta' + (r.alertasSinAtender ? ' cuenta-alarma' : ''), texto: 'Alertas sin atender: ' + r.alertasSinAtender })
+    ]));
+    if (asis.puedoConfigurar) {
+      if (configurandoAsis) { c.appendChild(formularioConfigAsis()); }
+      else { c.appendChild(N('div', { clase: 'fila' }, [boton('Cambiar los tiempos…', function () { configurandoAsis = true; atendiendoAsis = null; atendiendo = null; configurando = false; pintar(); })])); }
+    }
+    if (!asis.alertas.length) { c.appendChild(N('p', { clase: 'nota', texto: 'No hay alertas de asistencia para el próximo turno.' })); }
+    else {
+      const cuerpo = N('tbody', {});
+      for (const a of asis.alertas) {
+        const e = ESTADOS_ALERTA[a.estado] || [a.estado, 'chip-baja'];
+        const accion = N('td', {});
+        if (a.estado === 'ATENDIDA') {
+          accion.appendChild(N('div', { texto: 'Atendida por ' + (a.atendidaPor || '—') + ' a las ' + a.atendidaHora }));
+          accion.appendChild(N('div', { clase: 'nota', texto: a.nota || '' }));
+        } else if (a.estado === 'RESUELTA') {
+          accion.appendChild(N('span', { clase: 'nota', texto: 'El agente respondió después.' }));
+        } else if (a.puedoAtender) {
+          if (atendiendoAsis === a.id) { accion.appendChild(formularioAtenderAsis(a)); }
+          else { accion.appendChild(boton('Atender…', function () { atendiendoAsis = a.id; pintar(); }, 'boton')); }
+        } else {
+          accion.appendChild(N('span', { clase: 'nota', texto: 'La atiende el supervisor de esa zona, el operador o el administrador.' }));
+        }
+        cuerpo.appendChild(N('tr', {}, [
+          N('td', {}, [N('span', { clase: 'chip ' + e[1], texto: e[0] })]),
+          N('td', { texto: TIPOS_ALERTA[a.tipo] || a.tipo }), N('td', {}, [N('strong', { texto: a.agente })]),
+          N('td', { texto: a.puesto + ' (' + (ZONAS[a.zona] || a.zona || '—') + ')' }),
+          N('td', { texto: a.detalle || '' }), N('td', { texto: a.estado === 'SIN_ATENDER' ? 'hace ' + a.minutos + ' min' : '' }), accion
+        ]));
+      }
+      c.appendChild(N('div', { clase: 'rollo' }, [N('table', {}, [
+        N('thead', {}, [N('tr', {}, ['Estado', 'Alerta', 'Agente', 'Puesto', 'Motivo del agente', 'Desde', 'Qué se hizo'].map(function (t) { return N('th', { texto: t }); }))]), cuerpo])]));
+    }
+    const detalle = N('details', { clase: 'ayuda' }, [N('summary', { texto: 'Ver a todos los programados del próximo turno (' + r.programados + ')' })]);
+    detalle.open = verTodos;
+    detalle.addEventListener('toggle', function () { verTodos = detalle.open; });
+    const cuerpo2 = N('tbody', {});
+    for (const g of asis.grupos) {
+      if (filtroZona && g.zona !== filtroZona) { continue; }
+      cuerpo2.appendChild(N('tr', { clase: 'fila-sede' }, [N('td', { colspan: '3' }, [N('strong', { texto: g.puesto }), ' (' + (ZONAS[g.zona] || g.zona) + ')'])]));
+      for (const x of g.personas) {
+        const d = PERSONAS[x.estado] || [x.estado, 'chip-baja'];
+        cuerpo2.appendChild(N('tr', {}, [N('td', { texto: x.agente }), N('td', {}, [N('span', { clase: 'chip ' + d[1], texto: d[0] + (x.hora ? ' ' + x.hora : '') })]), N('td', { texto: x.motivo || '' })]));
+      }
+    }
+    if (!asis.grupos.length) { cuerpo2.appendChild(N('tr', {}, [N('td', { colspan: '3', texto: 'Todavía no hay nadie programado en el próximo turno.' })])); }
+    detalle.appendChild(N('div', { clase: 'rollo' }, [N('table', {}, [N('thead', {}, [N('tr', {}, ['Agente', 'Respuesta', 'Motivo'].map(function (t) { return N('th', { texto: t }); }))]), cuerpo2])]));
+    c.appendChild(detalle);
   }
 
   function formularioAtender(a) {
@@ -175,12 +293,13 @@ const REPORTES = (function () {
     }
     pintarAlarmas(c);
     pintarTabla(c);
+    if (asis) { pintarAsistencia(c); }
   }
 
   async function refrescar() {
     // Con un formulario abierto no se repinta: se perdería lo que la persona está escribiendo.
     if (!visible) { await contar(); return; }
-    if (atendiendo !== null || configurando) { await contar(); return; }
+    if (atendiendo !== null || configurando || atendiendoAsis !== null || configurandoAsis) { await contar(); return; }
     if (await cargar()) { pintar(); }
   }
 
@@ -189,6 +308,8 @@ const REPORTES = (function () {
     if (!visible) { return; }
     atendiendo = null;
     configurando = false;
+    atendiendoAsis = null;
+    configurandoAsis = false;
     avisar('');
     if (await cargar()) { pintar(); }
   }
