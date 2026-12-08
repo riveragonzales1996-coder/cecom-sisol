@@ -391,7 +391,7 @@ Esta revisión no reemplaza una auditoría independiente. El sistema **no está 
 | # | Hallazgo | Severidad | Dónde | Corrección | Estado |
 |---|---|---|---|---|---|
 | 28 | El supervisor ahora ve los días libres de todo el personal (programación de todas las sedes). | Media (legal) | Programación → Semana | El servidor no le distingue permiso de descanso médico ni le envía motivos. **Debe verlo quien haga la revisión legal** junto con el hallazgo 25. | Abierto (legal) |
-| 29 | D137 se tomó de un «sí a todo» a una pregunta de dos opciones. | Baja | Bitácora | Se construyó «todas las zonas»; si el usuario quería «solo su zona», se devuelve. | Por confirmar |
+| 29 | D137 se tomó de un «sí a todo» a una pregunta de dos opciones. | Baja | Bitácora | Se construyó «todas las zonas». El usuario lo confirmó el 2026-12-08 a las 10:45. | Cerrado |
 | 30 | Una sede importada nace sin agentes pedidos por turno. | Baja | Mapa / Programación | El mensaje de la carga y el manual lo dicen: definirlos en Programación → Agentes por sede. | Aceptado |
 
 **Prueba en la PC (09:55 aprox.).** Instalada la versión 0.6.0-F1.6i con `instalar.bat`, con la sesión de administrador:
