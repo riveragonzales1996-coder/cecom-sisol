@@ -363,6 +363,7 @@ La pestaña **Configuración** reúne los valores con los que trabaja el sistema
 - Los de **«Ubicación del celular»** deciden cuándo una ubicación es confiable: cámbialos solo por indicación de una persona técnica y después de probar en campo.
 - Algunos valores se cambian en su propia pantalla (los minutos de los reportes y los tiempos de la asistencia, en «Reportes y alertas»; los supervisores requeridos, en «Programación»). Aquí aparecen abajo, solo para verlos.
 - Unos pocos son fijos por ahora (por ejemplo, la hora de inicio de los turnos).
+- **Las ubicaciones de los celulares se guardan 90 días** y después el sistema las borra solo, una vez por hora. Ese plazo es fijo: lo pide la ley y lo dice el texto de consentimiento. Lo que pasó (relevos, reportes, excepciones) se conserva con su distancia; solo se pierde el punto exacto en el mapa.
 - Al final, **«Qué puede hacer cada rol»** muestra los permisos de cada rol. Es solo para mirar.
 
 ## 7.8 Parte diario

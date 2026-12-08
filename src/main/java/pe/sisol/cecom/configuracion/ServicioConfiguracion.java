@@ -66,7 +66,10 @@ public class ServicioConfiguracion {
     EN_OTRA_PANTALLA.put("turno.nocturno.inicio", fijo);
     EN_OTRA_PANTALLA.put("geocerca.radio_defecto_m", fijo);
     EN_OTRA_PANTALLA.put("seguridad.inactividad_min", fijo);
-    EN_OTRA_PANTALLA.put("datos.retencion_ubicacion_dias", fijo);
+    EN_OTRA_PANTALLA.put(
+        "datos.retencion_ubicacion_dias",
+        "Fijo en 90 días (Ley 29733 y texto de consentimiento). Una vez por hora el sistema borra"
+            + " solo las ubicaciones que ya los cumplieron; la base no deja bajar de 90.");
   }
 
   public record Valor(

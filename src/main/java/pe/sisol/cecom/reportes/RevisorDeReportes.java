@@ -9,11 +9,13 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import pe.sisol.cecom.asistencia.ServicioAsistencia;
 import pe.sisol.cecom.ocurrencias.ServicioOcurrencias;
+import pe.sisol.cecom.retencion.ServicioRetencion;
 
 /**
  * Revisor automático: cada medio minuto busca los reportes que no llegaron a tiempo y a los agentes
- * que no confirmaron su asistencia, y guarda sus alarmas. En las pruebas automáticas está apagado
- * (las pruebas llaman al servicio con una hora fija).
+ * que no confirmaron su asistencia, y guarda sus alarmas. Una vez por hora borra las ubicaciones que
+ * cumplieron su tiempo de retención (regla 8). En las pruebas automáticas está apagado (las pruebas
+ * llaman a los servicios con una hora fija).
  */
 @Configuration
 @EnableScheduling
@@ -29,16 +31,19 @@ public class RevisorDeReportes {
   private final ServicioReportes reportes;
   private final ServicioAsistencia asistencia;
   private final ServicioOcurrencias ocurrencias;
+  private final ServicioRetencion retencion;
   private final Clock reloj;
 
   public RevisorDeReportes(
       ServicioReportes reportes,
       ServicioAsistencia asistencia,
       ServicioOcurrencias ocurrencias,
+      ServicioRetencion retencion,
       Clock reloj) {
     this.reportes = reportes;
     this.asistencia = asistencia;
     this.ocurrencias = ocurrencias;
+    this.retencion = retencion;
     this.reloj = reloj;
   }
 
@@ -68,6 +73,27 @@ public class RevisorDeReportes {
       }
     } catch (RuntimeException e) {
       LOG.warn("No se pudo revisar la retención de fotos: {}", e.getClass().getSimpleName());
+    }
+  }
+
+  /**
+   * Borra las ubicaciones vencidas (más de 90 días). Corre a los 2 minutos de encender el servidor y
+   * después cada hora: si la PC o el servidor estuvieron apagados, se pone al día sola.
+   */
+  @Scheduled(initialDelay = 120_000, fixedDelay = 3_600_000)
+  public void borrarUbicacionesVencidas() {
+    try {
+      ServicioRetencion.Resultado r = retencion.borrarVencidas(reloj.instant());
+      if (r.borradas() > 0) {
+        LOG.info(
+            "Ubicaciones borradas por retención ({} días): {}{}",
+            r.dias(),
+            r.borradas(),
+            r.quedanPendientes() ? " (quedan más para la próxima hora)" : "");
+      }
+    } catch (RuntimeException e) {
+      // Si la base rechaza un grupo, no se borra nada de ese grupo y se reintenta en una hora.
+      LOG.warn("No se pudo borrar las ubicaciones vencidas: {}", e.getClass().getSimpleName());
     }
   }
 }

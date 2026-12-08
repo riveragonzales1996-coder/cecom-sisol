@@ -1151,6 +1151,72 @@ PRUEBAS += [
    ("valor", "2/ORIGINAL")),
 ]
 
+# --- Borrado de ubicaciones vencidas (V24, regla 8, hallazgo 49) ---
+# Una lectura de hace 100 días enlazada desde las SIETE tablas que pueden apuntar a una lectura.
+# Los enlaces se ponen como superusuario con los disparadores en pausa (solo para armar el caso);
+# el borrado lo hace la aplicación, con todos los candados encendidos.
+LV = "(SELECT id FROM lectura_ubicacion WHERE uuid='99999999-9999-9999-9999-999999999999')"
+SOL_CS = "(SELECT min(id) FROM solicitud WHERE tipo='CAMBIO_SEDE' AND llegada_en IS NOT NULL)"
+ENV_LL = "(SELECT min(id) FROM envio_reten WHERE estado='LLEGO')"
+EXC = "(SELECT min(id) FROM excepcion_relevo)"
+PRUEBAS += [
+  ("vencidas: (preparación) lectura de hace 100 días", "cecom_app",
+   f"INSERT INTO lectura_ubicacion (uuid,agente_id,latitud,longitud,precision_m,hora_celular,hora_recepcion) "
+   f"VALUES ('99999999-9999-9999-9999-999999999999',{AG3},-11.94,-77.06,8,now()-interval '100 days',now()-interval '100 days')", ("ok", None)),
+  ("vencidas: (preparación) aviso del agente enlazado a esa lectura", "cecom_app",
+   f"INSERT INTO novedad (uuid,agente_id,tipo,texto,lectura_id,hora_celular) "
+   f"VALUES ('99999999-0000-0000-0000-000000000001',{AG3},'EMERGENCIA','Aviso de prueba',{LV},now())", ("ok", None)),
+  ("vencidas: (preparación) relevo, pulso, excepción, estado, cambio de sede y retén enlazados", "postgres",
+   f"BEGIN; SET LOCAL session_replication_role = replica; "
+   f"UPDATE relevo SET lectura_id={LV} WHERE id={R05}; "
+   f"INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,turno,ronda,hora_celular,lectura_id,aceptado) "
+   f"VALUES ('99999999-0000-0000-0000-000000000002',{AG3},{S01},'2026-12-10','DIURNO','10:00',now(),{LV},true); "
+   f"UPDATE excepcion_relevo SET lectura_id={LV} WHERE id={EXC}; "
+   f"INSERT INTO estado_agente_actual (agente_id,ultima_lectura_id) VALUES ({AG3},{LV}) "
+   f"  ON CONFLICT (agente_id) DO UPDATE SET ultima_lectura_id=EXCLUDED.ultima_lectura_id; "
+   f"UPDATE solicitud SET llegada_lectura_id={LV} WHERE id={SOL_CS}; "
+   f"UPDATE envio_reten SET llegada_lectura_id={LV} WHERE id={ENV_LL}; COMMIT;", ("ok", None)),
+  ("vencidas: la lectura quedó enlazada desde las 7 tablas", "cecom_app",
+   f"SELECT (SELECT count(*) FROM relevo WHERE lectura_id={LV}) + (SELECT count(*) FROM pulso WHERE lectura_id={LV})"
+   f" + (SELECT count(*) FROM excepcion_relevo WHERE lectura_id={LV}) + (SELECT count(*) FROM novedad WHERE lectura_id={LV})"
+   f" + (SELECT count(*) FROM estado_agente_actual WHERE ultima_lectura_id={LV})"
+   f" + (SELECT count(*) FROM solicitud WHERE llegada_lectura_id={LV}) + (SELECT count(*) FROM envio_reten WHERE llegada_lectura_id={LV})",
+   ("valor", "7")),
+  ("vencidas: la aplicación borra la lectura vencida aunque esté enlazada", "cecom_app",
+   "DELETE FROM lectura_ubicacion WHERE id IN (SELECT id FROM lectura_ubicacion WHERE hora_recepcion < now() - interval '90 days 1 hour')",
+   ("ok", None)),
+  ("vencidas: ya no existe", "cecom_app",
+   "SELECT count(*) FROM lectura_ubicacion WHERE uuid='99999999-9999-9999-9999-999999999999'", ("valor", "0")),
+  ("vencidas: relevo, envío del retén y cambio de sede conservan estado y distancia", "cecom_app",
+   f"SELECT r.estado||'/'||coalesce(r.lectura_id::text,'sin')||'|'||e.estado||'/'||e.llegada_distancia_m||'/'||coalesce(e.llegada_lectura_id::text,'sin')"
+   f"||'|'||s.estado||'/'||(s.llegada_en IS NOT NULL)::text||'/'||coalesce(s.llegada_lectura_id::text,'sin')"
+   f" FROM relevo r, envio_reten e, solicitud s WHERE r.id={R05} AND e.id={ENV_LL} AND s.id={SOL_CS}",
+   ("valor", "CUBIERTO_RETEN/sin|LLEGO/12.5/sin|AUTORIZADA/true/sin")),
+  ("vencidas: pulso, aviso, excepción y estado siguen, sin el enlace", "cecom_app",
+   "SELECT (SELECT count(*) FROM pulso WHERE uuid='99999999-0000-0000-0000-000000000002' AND aceptado AND lectura_id IS NULL)"
+   "||'/'||(SELECT count(*) FROM novedad WHERE uuid='99999999-0000-0000-0000-000000000001' AND texto='Aviso de prueba' AND lectura_id IS NULL)"
+   f"||'/'||(SELECT count(*) FROM excepcion_relevo WHERE id={EXC} AND lectura_id IS NULL AND motivo IS NOT NULL)"
+   f"||'/'||(SELECT count(*) FROM estado_agente_actual WHERE agente_id={AG3} AND ultima_lectura_id IS NULL)",
+   ("valor", "1/1/1/1")),
+  ("vencidas: la aplicación no puede bajar el plazo de 90 días", "cecom_app",
+   "UPDATE configuracion SET valor='30' WHERE clave='datos.retencion_ubicacion_dias'", ("error", "CONFIG_INVALIDA")),
+  ("vencidas: el plazo sí se puede alargar", "cecom_app",
+   "UPDATE configuracion SET valor='120' WHERE clave='datos.retencion_ubicacion_dias'; "
+   "UPDATE configuracion SET valor='90' WHERE clave='datos.retencion_ubicacion_dias'", ("ok", None)),
+  ("vencidas: (preparación) lectura de hace 30 días y plazo forzado a 1 día por un superusuario", "postgres",
+   f"INSERT INTO lectura_ubicacion (uuid,agente_id,latitud,longitud,precision_m,hora_celular,hora_recepcion) "
+   f"VALUES ('99999999-9999-9999-9999-000000000030',{AG3},-11.94,-77.06,8,now()-interval '30 days',now()-interval '30 days'); "
+   f"BEGIN; SET LOCAL session_replication_role = replica; "
+   f"UPDATE configuracion SET valor='1' WHERE clave='datos.retencion_ubicacion_dias'; COMMIT;", ("ok", None)),
+  ("vencidas: aun con el plazo en 1, la base no deja borrar antes de 90 días", "cecom_app",
+   "DELETE FROM lectura_ubicacion WHERE uuid='99999999-9999-9999-9999-000000000030'", ("error", "RETENCION_VIGENTE")),
+  ("vencidas: (limpieza) plazo de vuelta a 90", "postgres",
+   "BEGIN; SET LOCAL session_replication_role = replica; "
+   "UPDATE configuracion SET valor='90' WHERE clave='datos.retencion_ubicacion_dias'; COMMIT;", ("ok", None)),
+  ("vencidas: el mínimo de la configuración es 90", "cecom_app",
+   "SELECT minimo::int||'/'||valor FROM configuracion WHERE clave='datos.retencion_ubicacion_dias'", ("valor", "90/90")),
+]
+
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---
 for ts, esperado, nombre in [
     ("2026-12-03 06:59:59-05", "2026-12-02 NOCTURNO", "06:59:59 pertenece al nocturno del día anterior"),

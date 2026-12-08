@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [0.8.0-F1.8e] · 2026-12-08 (borrado de ubicaciones vencidas)
+### Añadido
+- **Las ubicaciones de los celulares se borran solas a los 90 días** (regla 8, Ley 29733; hallazgo 49). Una vez por hora el servidor borra las que ya cumplieron el plazo, en grupos, y deja una sola anotación en la bitácora con cuántas borró (sin nombres ni coordenadas). Relevos, reportes, excepciones, envíos de retén, cambios de sede y avisos se conservan con su distancia y su resultado; solo pierden el enlace a la ubicación.
+### Seguridad
+- **El plazo de 90 días ya no se puede bajar.** Antes, la aplicación podía cambiar el valor a 1 día y con eso borrar una ubicación reciente y enviar otra en su lugar (saltándose la regla 2). Ahora la base pone un piso de 90 días: se puede guardar más tiempo, nunca menos.
+### Base de datos
+- V24: piso de 90 días en el candado de borrado de ubicaciones; el mínimo del valor `datos.retencion_ubicacion_dias` pasa a 90.
+
 ## [0.8.0-F1.8d] · 2026-12-08 (F1.8, cuarta parte: parte diario)
 ### Añadido
 - **Pestaña «Parte diario»:** el resumen de un día (turno de día y de noche): relevos, coberturas, reportes, alarmas, asistencia, ocurrencias y emergencias, con la lista de puestos sin relevo y de excepciones. Se imprime desde el navegador.
