@@ -10,8 +10,8 @@ import java.util.List;
  * Reporte periódico de los agentes (antes «pulso nocturno»). Desde la F1.7 lo envían TODOS, de día
  * y de noche (D61): las rondas se cuentan desde el inicio del turno, cada tantos minutos (D139).
  * Con los valores por defecto, de noche coinciden con las rondas de siempre (00:00, 02:30 y 05:00)
- * más la de las 21:30. Un reporte solo se acepta con una lectura reciente, confiable y dentro de
- * la geocerca.
+ * más la de las 21:30. Un reporte solo se acepta con una lectura reciente, confiable y dentro de la
+ * geocerca.
  */
 public final class ReglasPulso {
 

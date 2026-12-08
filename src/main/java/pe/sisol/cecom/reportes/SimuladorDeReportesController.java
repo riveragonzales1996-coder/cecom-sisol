@@ -48,8 +48,7 @@ public class SimuladorDeReportesController {
     }
     Turnos.TurnoOperativo t = turnos.de(ahora);
     List<ReporteRepositorio.EnServicio> todos =
-        repo.enServicio(
-            t.fechaOperativa(), t.turno().name(), turnos.inicio(t), turnos.fin(t));
+        repo.enServicio(t.fechaOperativa(), t.turno().name(), turnos.inicio(t), turnos.fin(t));
     if (todos.isEmpty()) {
       throw ErrorDeNegocio.conflicto(
           "No hay ningún agente en servicio: primero valida relevos en «Sedes y relevos».");

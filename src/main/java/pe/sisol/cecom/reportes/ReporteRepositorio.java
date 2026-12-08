@@ -286,8 +286,7 @@ public class ReporteRepositorio {
         .optional();
   }
 
-  private static AlarmaFila leerAlarma(java.sql.ResultSet rs, int n)
-      throws java.sql.SQLException {
+  private static AlarmaFila leerAlarma(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
     return new AlarmaFila(
         rs.getLong("id"),
         rs.getString("agente"),

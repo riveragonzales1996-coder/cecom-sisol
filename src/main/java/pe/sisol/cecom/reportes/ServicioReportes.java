@@ -108,7 +108,8 @@ public class ServicioReportes {
   }
 
   private ReglasPulso reglas() {
-    return new ReglasPulso(repo.configEntero(CLAVE_TOLERANCIA, 10), repo.configEntero(CLAVE_EDAD, 3));
+    return new ReglasPulso(
+        repo.configEntero(CLAVE_TOLERANCIA, 10), repo.configEntero(CLAVE_EDAD, 3));
   }
 
   /** ¿Le toca esa ronda a ese agente? Solo si ya estaba en servicio y su servicio no terminó. */
@@ -155,7 +156,8 @@ public class ServicioReportes {
     int enCurso = 0;
     int omitidos = 0;
     Map<String, SedeVista> sedes = new LinkedHashMap<>();
-    List<EnServicio> personas = new ArrayList<>(repo.enServicio(t.fechaOperativa(), t.turno().name(), inicio, fin));
+    List<EnServicio> personas =
+        new ArrayList<>(repo.enServicio(t.fechaOperativa(), t.turno().name(), inicio, fin));
     personas.sort(
         java.util.Comparator.comparing(EnServicio::sedeCodigo).thenComparing(EnServicio::agente));
     for (EnServicio e : personas) {
@@ -388,7 +390,8 @@ public class ServicioReportes {
           "Los minutos entre reportes deben ser un número entero entre 30 y 360.");
     }
     if (tolerancia == null || tolerancia < 1 || tolerancia > 60) {
-      throw ErrorDeNegocio.invalido("La espera antes de la alarma debe estar entre 1 y 60 minutos.");
+      throw ErrorDeNegocio.invalido(
+          "La espera antes de la alarma debe estar entre 1 y 60 minutos.");
     }
     if (tolerancia >= dia || tolerancia >= noche) {
       throw ErrorDeNegocio.invalido(

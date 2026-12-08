@@ -36,7 +36,8 @@ class RondasDeReporteTest {
   }
 
   @Test
-  @DisplayName("La ronda que cae justo al final del turno no cuenta; un intervalo inválido, tampoco")
+  @DisplayName(
+      "La ronda que cae justo al final del turno no cuenta; un intervalo inválido, tampoco")
   void bordes() {
     assertThat(horas(Turnos.Turno.DIURNO, 360)).containsExactly("13:00");
     assertThat(horas(Turnos.Turno.DIURNO, 120))

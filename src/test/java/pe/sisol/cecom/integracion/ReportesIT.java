@@ -131,8 +131,12 @@ class ReportesIT extends ConBaseDeDatos {
 
   /** Un agente ficticio con turno de día el DIA en esa sede. Devuelve su id. */
   long agente(String dni, String apellido, String sede) {
-    Long ya = jdbc.sql("SELECT id FROM agente WHERE dni = :d").param("d", dni).query(Long.class)
-        .optional().orElse(null);
+    Long ya =
+        jdbc.sql("SELECT id FROM agente WHERE dni = :d")
+            .param("d", dni)
+            .query(Long.class)
+            .optional()
+            .orElse(null);
     long id =
         ya != null
             ? ya
@@ -221,7 +225,8 @@ class ReportesIT extends ConBaseDeDatos {
   }
 
   static UsuarioActual persona(String rol, Set<String> permisos) {
-    return new UsuarioActual(1L, "prueba." + rol, "Persona de Prueba", rol, null, null, false, permisos);
+    return new UsuarioActual(
+        1L, "prueba." + rol, "Persona de Prueba", rol, null, null, false, permisos);
   }
 
   @Test
@@ -301,9 +306,11 @@ class ReportesIT extends ConBaseDeDatos {
         reportes.panel(persona("OPERADOR", Set.of("PULSO_VER", "ALERTA_SILENCIAR")), a("10:30"));
     assertThat(p.turno()).isEqualTo("DIURNO");
     assertThat(p.fecha()).isEqualTo(DIA.toString());
-    assertThat(p.rondas()).extracting(ServicioReportes.RondaVista::hora)
+    assertThat(p.rondas())
+        .extracting(ServicioReportes.RondaVista::hora)
         .containsExactly("10:00", "13:00", "16:00");
-    assertThat(p.rondas()).extracting(ServicioReportes.RondaVista::estado)
+    assertThat(p.rondas())
+        .extracting(ServicioReportes.RondaVista::estado)
         .containsExactly("PASADA", "FUTURA", "FUTURA");
     assertThat(p.proxima()).isEqualTo("13:00");
     assertThat(p.resumen().enServicio()).isEqualTo(3);
@@ -312,7 +319,9 @@ class ReportesIT extends ConBaseDeDatos {
     assertThat(p.resumen().alarmasSinAtender()).isEqualTo(1);
     assertThat(p.puedoAtender()).isTrue();
     assertThat(p.puedoConfigurar()).isFalse();
-    assertThat(p.sedes()).extracting(ServicioReportes.SedeVista::codigo).containsExactly("S28", "S29");
+    assertThat(p.sedes())
+        .extracting(ServicioReportes.SedeVista::codigo)
+        .containsExactly("S28", "S29");
     List<String> deTres =
         p.sedes().get(1).agentes().get(0).rondas().stream()
             .map(ServicioReportes.Celda::estado)
@@ -367,7 +376,8 @@ class ReportesIT extends ConBaseDeDatos {
                 .param("id", alarma)
                 .query(String.class)
                 .single())
-        // El texto se guarda tal como se escribió; la consola lo muestra como texto, nunca como HTML.
+        // El texto se guarda tal como se escribió; la consola lo muestra como texto, nunca como
+        // HTML.
         .isEqualTo("true/true/<b>Se le llamó</b> y contestó: está en su puesto");
     assertThat(
             jdbc.sql(
