@@ -352,3 +352,53 @@ Al terminar, Claude quitó el turno del día siguiente que había programado sol
 **Lo que falta.** La pestaña Programación (la semana) sigue siendo solo para administrador y operador: el supervisor ve al personal programado en Sedes y relevos (turno de hoy) y en el Tareo (mes completo).
 
 Esta revisión no reemplaza una auditoría independiente. El sistema **no está listo para datos reales** de personal.
+
+## 14. Cierre de la F1.6: programación y bitácora del supervisor, importar sedes (D136 a D138) · 2026-12-08
+
+**Qué cambió.**
+
+- **El supervisor ve la programación** (D136): en Programación ve «Semana» y «Descanseros» de todas las sedes, sin poder cambiar nada. No ve Personal (DNI, celulares). El permiso y el descanso médico le llegan juntos («P/M») y sin motivos. Permiso nuevo `PROGRAMACION_VER` (migración V18).
+- **Bitácora del supervisor** (D137): ve los registros de las sedes de todas las zonas; no ve los registros de administración (los que no son de ninguna sede).
+- **Importar sedes desde Excel** (D138): en la pestaña Mapa, solo el administrador. Plantilla, vista previa que no guarda nada y creación de las sedes nuevas.
+
+**Pruebas automáticas (filtro 1).** Los seis filtros en verde en la rama `f1.6-cierre` (commit `0a92470`). Base de datos: 418 de 418.
+
+| Prueba | Qué comprueba |
+|---|---|
+| `ProgramacionIT.soloElAdministrador` | El supervisor puede leer Semana y Descanseros; no puede armar la semana, cambiar un día, repartir descanseros ni ver o cambiar la semana de los supervisores (403). Operador y televisor siguen sin ver nada (403). |
+| `ProgramacionIT.semanaCompleta` | A un agente con descanso médico, el supervisor lo ve como `PERMISO_O_MEDICO`; ningún día le llega como editable; ningún motivo; la respuesta no trae «DESCANSO_MEDICO», DNI ni celular; ve sedes de las cuatro zonas; su intento de cambiar un día se rechaza y el dato no cambia. |
+| `RelevosIT.bitacora` | El supervisor Sur ve una nota de una sede del Norte; no ve una nota sin sede; el operador ve las dos. |
+| `MapaIT.importarSedesDesdeExcel` | Plantilla, vista previa y carga solo para el administrador (supervisor y operador: 403). Diez filas: 2 nuevas, 2 repetidas, 1 ya registrada, 5 con error (zona desconocida, sin punto, punto fuera de Lima, radio fuera de rango, texto en lugar de número). La vista previa no guarda. Cargar exige el mismo archivo y la misma cuenta. Coma decimal aceptada y radio por defecto de 80 m. Queda en `importacion` y en la bitácora. Repetir la carga no duplica. |
+| `probar_bd.py` | El permiso `PROGRAMACION_VER` lo tienen solo ADMIN y SUPERVISOR. |
+
+**Revisión de seguridad (filtro 2).**
+
+| # | Punto | Resultado |
+|---|---|---|
+| 1 | Permisos en servidor | OK. Cada ruta de programación lleva su permiso: leer (`PROGRAMACION_VER` o `ASIGNACIONES_EDITAR`), cambiar (solo `ASIGNACIONES_EDITAR`). Importar sedes exige `SEDES_GESTIONAR` e `IMPORTAR` en la ruta y otra vez en el servicio. |
+| 2 | Autenticación | NO APLICA (sin cambios). |
+| 3 | Inyección | OK. Consultas con parámetros; los textos del Excel pasan por `TextoSeguro` y la consola los muestra con `textContent`. El lector de Excel rechaza fórmulas. |
+| 4 | Geocerca | OK. El punto de una sede importada pasa por las mismas reglas que «Nueva sede» (dentro de Lima, radio de 40 a 300 m). No se toca ninguna ubicación de agentes. |
+| 5 | Bitácora | OK. Solo lectura para el supervisor; cada sede creada deja `SEDE_CREADA` y la carga deja `SEDES_IMPORTADAS`. |
+| 6 | Excepciones | NO APLICA. |
+| 7 | Secretos | OK (filtro de secretos en verde). |
+| 8 | Datos personales | OK con observación (hallazgos 25 y 28). |
+| 9 | Transporte y respaldo | NO APLICA (F1.9). |
+| 10 | Casos límite | OK. Archivo que no es Excel, archivo distinto al revisado, datos que cambiaron entre la vista previa y la carga, nombre repetido con otras mayúsculas o tildes. |
+| 11 | Dependencias | OK (sin dependencias nuevas). |
+| 12 | Exportaciones | OK. La plantilla de sedes no lleva datos de personas. |
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 28 | El supervisor ahora ve los días libres de todo el personal (programación de todas las sedes). | Media (legal) | Programación → Semana | El servidor no le distingue permiso de descanso médico ni le envía motivos. **Debe verlo quien haga la revisión legal** junto con el hallazgo 25. | Abierto (legal) |
+| 29 | D137 se tomó de un «sí a todo» a una pregunta de dos opciones. | Baja | Bitácora | Se construyó «todas las zonas»; si el usuario quería «solo su zona», se devuelve. | Por confirmar |
+| 30 | Una sede importada nace sin agentes pedidos por turno. | Baja | Mapa / Programación | El mensaje de la carga y el manual lo dicen: definirlos en Programación → Agentes por sede. | Aceptado |
+
+**Prueba en la PC (09:55 aprox.).** Instalada la versión 0.6.0-F1.6i con `instalar.bat`, con la sesión de administrador:
+
+- Mapa: aparece «Importar sedes desde Excel». La plantilla se genera bien. Vista previa con un archivo ficticio de 6 filas: 2 «Se cargará», 2 repetidas, 2 con error (zona «Oeste»; latitud y longitud cambiadas), con el botón «Crear 2 sedes nuevas». **No se pulsó «Crear»**: se descartó la vista previa y el mapa sigue con sus 32 sedes (no quedaron sedes de prueba).
+- Programación: el administrador sigue viendo las seis secciones y puede editar la semana (148 personas).
+- Bitácora: el administrador sigue viendo registros con sede y sin sede.
+- **No probado en la PC:** entrar como supervisor (Claude no escribe contraseñas). Lo cubren las pruebas automáticas; el usuario puede comprobarlo entrando con un usuario supervisor.
+
+Esta revisión no reemplaza una auditoría independiente. El sistema **no está listo para datos reales** de personal.
