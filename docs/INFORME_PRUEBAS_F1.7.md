@@ -121,3 +121,17 @@ Este informe se llena por partes, igual que el de la F1.6. **Esta revisión no r
 **No probado en la PC:** entrar como supervisor u operador (Claude no escribe contraseñas); la respuesta desde un celular real (no existe la app).
 
 Esta revisión no reemplaza una auditoría independiente. El sistema **no está listo para datos reales** de personal.
+
+## 3. Ajuste: el supervisor atiende alertas y alarmas (D149) · 2026-12-08
+
+**Qué cambió.** El supervisor atiende las alertas de asistencia de cualquier zona (antes, solo las de la suya) y también las alarmas por reporte omitido (antes, solo operador y administrador). Migración V21. Cierra las preguntas 38 y 39 de la sección 2.
+
+**Pruebas automáticas (filtro 1).** Los seis filtros en verde en la rama `f1.7-supervisor-atiende`. Base de datos: 437 de 437.
+
+| Prueba | Qué comprueba |
+|---|---|
+| `AsistenciaIT.confirmacionYAlertas` | El supervisor del Norte puede atender las tres alertas (dos son de la zona Sur) y atiende de verdad la de un retén del Sur; después nadie puede atenderla otra vez. |
+| `ReportesIT.reportesYAlarmas` | El supervisor atiende una alarma por reporte omitido; el televisor sigue sin poder (403). |
+| `probar_bd.py` | El permiso de atender alarmas de reportes lo tienen administrador, operador y supervisor; el supervisor sigue sin los permisos de escribir en relevos, programación, usuarios o configuración. |
+
+**Seguridad.** Atender es escribir una nota: no valida relevos, no cambia programación ni geocercas. El supervisor sigue sin poder cambiar los minutos ni los tiempos (solo el administrador). Queda quién atendió cada alerta, con su hora, en la alerta y en la bitácora.
