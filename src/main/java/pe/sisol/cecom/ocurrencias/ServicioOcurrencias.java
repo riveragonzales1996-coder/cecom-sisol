@@ -26,8 +26,8 @@ import pe.sisol.cecom.registro.Bitacora;
 /**
  * Ocurrencias con foto (F1.8, D58). El agente reporta algo que pasó, con un texto y hasta 3 fotos.
  * El centro de control las ve y las atiende con una respuesta. Las fotos pueden mostrar a otras
- * personas: solo las abre quien tiene el permiso, cada apertura queda en la bitácora y la imagen
- * se vacía sola al cumplir su tiempo de retención.
+ * personas: solo las abre quien tiene el permiso, cada apertura queda en la bitácora y la imagen se
+ * vacía sola al cumplir su tiempo de retención.
  */
 @Service
 public class ServicioOcurrencias {
@@ -82,7 +82,9 @@ public class ServicioOcurrencias {
     return HORA.format(i.atZone(Turnos.LIMA));
   }
 
-  /** Registra la ocurrencia de un agente. Las fotos se comprueban y se reescriben antes de guardar. */
+  /**
+   * Registra la ocurrencia de un agente. Las fotos se comprueban y se reescriben antes de guardar.
+   */
   @Transactional
   public Resultado registrar(
       long agenteId, UUID uuid, String texto, List<byte[]> fotos, Instant horaCelular) {

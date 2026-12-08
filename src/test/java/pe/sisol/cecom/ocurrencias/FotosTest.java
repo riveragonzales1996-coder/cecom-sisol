@@ -31,7 +31,8 @@ class FotosTest {
   }
 
   @Test
-  @DisplayName("Una foto JPG o PNG se vuelve a escribir como JPEG, sin transparencia ni datos extra")
+  @DisplayName(
+      "Una foto JPG o PNG se vuelve a escribir como JPEG, sin transparencia ni datos extra")
   void reescribe() throws Exception {
     Fotos.Imagen deJpg = Fotos.normalizar(imagen(800, 600, "jpg"));
     assertThat(deJpg.ancho()).isEqualTo(800);
@@ -51,7 +52,10 @@ class FotosTest {
   @Test
   @DisplayName("Una foto muy grande se guarda reducida (1600 de lado como máximo)")
   void reduce() throws Exception {
-    Fotos.Imagen i = Fotos.normalizar(imagen(2400, 1200, "jpg"));
+    // Una imagen lisa (pesa poco como archivo) pero de medidas grandes.
+    ByteArrayOutputStream o = new ByteArrayOutputStream();
+    ImageIO.write(new BufferedImage(2400, 1200, BufferedImage.TYPE_INT_RGB), "jpg", o);
+    Fotos.Imagen i = Fotos.normalizar(o.toByteArray());
     assertThat(i.ancho()).isEqualTo(1600);
     assertThat(i.alto()).isEqualTo(800);
   }
@@ -59,11 +63,11 @@ class FotosTest {
   @Test
   @DisplayName("Lo que no es una foto se rechaza: texto, vacío, GIF, archivo enorme o dañado")
   void rechaza() throws Exception {
-    assertThatThrownBy(() -> Fotos.normalizar("hola, no soy una foto".getBytes(StandardCharsets.UTF_8)))
+    assertThatThrownBy(
+            () -> Fotos.normalizar("hola, no soy una foto".getBytes(StandardCharsets.UTF_8)))
         .isInstanceOf(Fotos.FotoInvalida.class)
         .hasMessageContaining("no es una foto");
-    assertThatThrownBy(() -> Fotos.normalizar(new byte[0]))
-        .isInstanceOf(Fotos.FotoInvalida.class);
+    assertThatThrownBy(() -> Fotos.normalizar(new byte[0])).isInstanceOf(Fotos.FotoInvalida.class);
     assertThatThrownBy(() -> Fotos.normalizar(null)).isInstanceOf(Fotos.FotoInvalida.class);
     assertThatThrownBy(() -> Fotos.normalizar(new byte[Fotos.MAXIMO_ENTRADA + 1]))
         .isInstanceOf(Fotos.FotoInvalida.class)

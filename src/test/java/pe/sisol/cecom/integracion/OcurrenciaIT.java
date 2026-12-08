@@ -154,10 +154,10 @@ class OcurrenciaIT extends ConBaseDeDatos {
     // Abrir las fotos: con permiso, y cada apertura queda en la bitácora con quién las abrió.
     String rutaFotos = "/api/v1/ocurrencias/" + id + "/fotos";
     assertThat(enviar(pantalla, rutaFotos, "{}").estado()).isEqualTo(403);
-    assertThat(enviar(admin, "/api/v1/ocurrencias/999999999/fotos", "{}").estado())
-        .isEqualTo(404);
+    assertThat(enviar(admin, "/api/v1/ocurrencias/999999999/fotos", "{}").estado()).isEqualTo(404);
     Respuesta f = enviar(supervisor, rutaFotos, "{}");
-    assertThat(f.estado()).as(f.cuerpo().substring(0, Math.min(200, f.cuerpo().length())))
+    assertThat(f.estado())
+        .as(f.cuerpo().substring(0, Math.min(200, f.cuerpo().length())))
         .isEqualTo(200);
     List<String> datos = f.json("$[*].datos");
     assertThat(datos).hasSize(2).allMatch(x -> x.startsWith("data:image/jpeg;base64,/9j/"));
@@ -183,7 +183,8 @@ class OcurrenciaIT extends ConBaseDeDatos {
 
     // Atender: con una respuesta; una sola vez.
     String ruta = "/api/v1/ocurrencias/" + id + "/atender";
-    String respuesta = "{\"respuesta\":\"Se avisó a la administración de la sede; retiraron el paquete\"}";
+    String respuesta =
+        "{\"respuesta\":\"Se avisó a la administración de la sede; retiraron el paquete\"}";
     assertThat(enviar(pantalla, ruta, respuesta).estado()).isEqualTo(403);
     assertThat(enviar(supervisor, ruta, "{\"respuesta\":\"ok\"}").estado()).isEqualTo(400);
     r = enviar(supervisor, ruta, respuesta);
@@ -197,8 +198,7 @@ class OcurrenciaIT extends ConBaseDeDatos {
 
     // Lo que no es una foto, o son demasiadas, se rechaza y no se guarda nada.
     int antes = jdbc.sql("SELECT count(*) FROM novedad").query(Integer.class).single();
-    byte[] buena =
-        pe.sisol.cecom.ocurrencias.SimuladorDeOcurrenciaController.fotoDePrueba(1);
+    byte[] buena = pe.sisol.cecom.ocurrencias.SimuladorDeOcurrenciaController.fotoDePrueba(1);
     assertThatThrownBy(
             () ->
                 ocurrencias.registrar(
@@ -235,7 +235,8 @@ class OcurrenciaIT extends ConBaseDeDatos {
                 .mensaje())
         .contains("ya estaba registrada");
 
-    // Retención: una foto reciente no se puede vaciar ni borrar; una de hace 100 días se vacía sola.
+    // Retención: una foto reciente no se puede vaciar ni borrar; una de hace 100 días se vacía
+    // sola.
     assertThatThrownBy(
             () -> jdbc.sql("UPDATE ocurrencia_foto SET imagen = NULL, borrada_en = now()").update())
         .isInstanceOf(Exception.class);
@@ -250,8 +251,7 @@ class OcurrenciaIT extends ConBaseDeDatos {
     // Aunque el servicio se equivocara de fecha, la base no deja vaciar una foto vigente.
     assertThatThrownBy(
             () ->
-                ocurrencias.vaciarFotosVencidas(
-                    Instant.now().plus(java.time.Duration.ofDays(100))))
+                ocurrencias.vaciarFotosVencidas(Instant.now().plus(java.time.Duration.ofDays(100))))
         .isInstanceOf(Exception.class);
     // Una segunda foto de esa ocurrencia, guardada hace 100 días.
     jdbc.sql(
@@ -278,8 +278,7 @@ class OcurrenciaIT extends ConBaseDeDatos {
     List<String> segunda = abiertas.json("$[?(@.orden == 2)].datos");
     assertThat(segunda).containsOnlyNulls();
     assertThat(
-            jdbc.sql(
-                    "SELECT count(*) FROM bitacora WHERE accion = 'FOTOS_VACIADAS_POR_RETENCION'")
+            jdbc.sql("SELECT count(*) FROM bitacora WHERE accion = 'FOTOS_VACIADAS_POR_RETENCION'")
                 .query(Integer.class)
                 .single())
         .isEqualTo(1);

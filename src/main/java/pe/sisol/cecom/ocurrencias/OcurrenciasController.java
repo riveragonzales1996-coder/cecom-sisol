@@ -13,8 +13,8 @@ import org.springframework.web.bind.annotation.RestController;
 import pe.sisol.cecom.acceso.UsuarioActual;
 
 /**
- * Ocurrencias con foto en la consola (F1.8). La lista la ven administrador, operador y
- * supervisores (PULSO_VER). Abrir las fotos y atender exige OCURRENCIA_ATENDER.
+ * Ocurrencias con foto en la consola (F1.8). La lista la ven administrador, operador y supervisores
+ * (PULSO_VER). Abrir las fotos y atender exige OCURRENCIA_ATENDER.
  */
 @RestController
 public class OcurrenciasController {
