@@ -324,3 +324,31 @@ Quedó pendiente en la sección 7 porque a media tarde nadie tenía validado el 
 | Bitácora: «Cobertura de puesto autorizada» con las horas, quién pidió y la nota «Autorizado con su turno propio a continuación» | Bien |
 
 Al terminar, Claude quitó el turno del día siguiente que había programado solo para ver el aviso. Queda en tu PC el doble turno de prueba de esa agente ficticia en S03 (noche del 7).
+
+## 13. El supervisor mira todo y no edita (D134) · 2026-12-08
+
+**Qué cambió.** El supervisor ve las 32 sedes (las cuatro zonas) en el Mapa con los agentes, en Sedes y relevos, en Solicitudes y en el Tareo. Ya no edita geocercas ni puntos de acceso, ni en su zona (migración V17: se le quitó el permiso en la base). Sigue autorizando dobles turnos, cambios de sede y coberturas, solo en su zona.
+
+**Pruebas automáticas (filtro 1).** Los seis filtros en verde en la rama `f1.6-supervisor` (commit `68a3656`). Base de datos: 417 de 417. Pruebas nuevas o cambiadas:
+
+| Prueba | Qué comprueba |
+|---|---|
+| `MapaIT.verSoloSuZona` | El supervisor Sur recibe sedes de las cuatro zonas y puede abrir el historial de una sede de otra zona. |
+| `MapaIT.editarYRestaurar`, `otraZona`, `sedesYPines` | El supervisor recibe «no permitido» (403) al cambiar una geocerca o un punto de acceso, también en su zona; el administrador sí puede. |
+| `RelevosIT.permisosYZona` | Ve el tablero de las cuatro zonas, pero no valida relevos ni abre opciones de un relevo de otra zona. |
+| `CoberturaIT` | Ve la solicitud de cobertura de otra zona, marcada como «no la puedes decidir», y el servidor le rechaza autorizarla o rechazarla. |
+| `probar_bd.py` | La base rechaza (`GEOCERCA_SIN_PERMISO`) que un supervisor cambie una geocerca aunque alguien se salte la consola. |
+
+**Revisión de seguridad (filtro 2), puntos que tocan este cambio.**
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 25 | El supervisor ahora ve la ubicación de agentes de las cuatro zonas (antes solo la suya). Es lo que pidió el usuario, pero amplía quién ve datos de ubicación. | Media (legal) | Tablero y Mapa | Cada consulta de ubicaciones sigue quedando registrada con quién la hizo. **Debe verlo quien haga la revisión legal (Ley 29733): que el aviso de consentimiento diga que los supervisores ven todas las zonas.** | Abierto (legal) |
+| 26 | Las acciones (autorizar, rechazar, pedir cambio de sede) siguen comprobando la zona en el servidor; la consola solo oculta los botones. | — | `Puestos.verificarZona`, servicios de solicitudes y coberturas | Sin cambio; probado con 403. | OK |
+| 27 | La Bitácora sigue limitada a la zona del supervisor. | Baja | `RelevosIT` (bitácora por zona) | Decisión pendiente del usuario: ¿también debe ver la bitácora de todas las zonas? | Pregunta |
+
+**Prueba en la PC (09:40 aprox.).** Instalada la versión 0.6.0-F1.6h con `instalar.bat`. Con la sesión de administrador: Mapa 32 sedes de las cuatro zonas y el administrador sigue pudiendo editar; Sedes y relevos 32 sedes; Solicitudes y coberturas responden bien; historial de geocerca responde bien. **No probado en la PC:** entrar como supervisor (Claude no escribe contraseñas); lo cubren las pruebas automáticas y lo puede comprobar el usuario entrando con un usuario supervisor.
+
+**Lo que falta.** La pestaña Programación (la semana) sigue siendo solo para administrador y operador: el supervisor ve al personal programado en Sedes y relevos (turno de hoy) y en el Tareo (mes completo).
+
+Esta revisión no reemplaza una auditoría independiente. El sistema **no está listo para datos reales** de personal.
