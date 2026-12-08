@@ -26,8 +26,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /**
- * Fase F1.8 (tercera parte): pantalla de configuración y tabla de permisos, con el sistema
- * completo y un PostgreSQL REAL. Los valores que cambia vuelven a quedar como estaban.
+ * Fase F1.8 (tercera parte): pantalla de configuración y tabla de permisos, con el sistema completo
+ * y un PostgreSQL REAL. Los valores que cambia vuelven a quedar como estaban.
  */
 @SpringBootTest
 @AutoConfigureMockMvc

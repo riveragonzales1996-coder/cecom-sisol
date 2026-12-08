@@ -173,8 +173,7 @@ public class ServicioConfiguracion {
               false,
               EN_OTRA_PANTALLA.getOrDefault(f.clave(), "No se cambia desde esta pantalla.")));
     }
-    List<String> roles =
-        jdbc.sql("SELECT codigo FROM rol ORDER BY id").query(String.class).list();
+    List<String> roles = jdbc.sql("SELECT codigo FROM rol ORDER BY id").query(String.class).list();
     List<Permiso> permisos =
         jdbc.sql(
                 """
@@ -230,7 +229,8 @@ public class ServicioConfiguracion {
       throw ErrorDeNegocio.invalido(
           "El valor debe estar entre " + numero(f.minimo()) + " y " + numero(f.maximo()) + ".");
     }
-    String nuevo = entero ? String.valueOf(n.intValueExact()) : n.stripTrailingZeros().toPlainString();
+    String nuevo =
+        entero ? String.valueOf(n.intValueExact()) : n.stripTrailingZeros().toPlainString();
     if (nuevo.equals(f.valor())) {
       throw ErrorDeNegocio.invalido("Ese es el valor que ya está guardado.");
     }
@@ -255,7 +255,12 @@ public class ServicioConfiguracion {
     d.put("cambio", f.valor() + " > " + nuevo);
     d.put("motivo", motivo);
     bitacora.deUsuario(quien, "CONFIGURACION_CAMBIADA", d);
-    return "Guardado: «" + f.descripcion() + "» pasó de " + f.valor() + " a " + nuevo
+    return "Guardado: «"
+        + f.descripcion()
+        + "» pasó de "
+        + f.valor()
+        + " a "
+        + nuevo
         + ". Vale desde ahora.";
   }
 }
