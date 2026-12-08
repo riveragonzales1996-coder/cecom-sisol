@@ -17,6 +17,8 @@ const PROGRAMACION = (function () {
   let pintura = 0;             // número de la última vez que se pintó (descarta pinturas atrasadas)
   let abierto = null;          // formulario abierto: { tipo: 'agente' | 'bajaAgente' | 'supervisor' | 'bajaSupervisor', id }
   let ocupado = false;         // hay un envío en curso (evita el doble clic)
+  let app = {};                // estado de la app de cada agente (por id), fase F2.1
+  let codigoApp = null;        // código recién generado: { agenteId, codigo, vence }. Se muestra una sola vez.
   const filtro = { texto: '', zona: '', tipo: '', bajas: false, zonaSedes: '' };
 
   function porId(id) { return document.getElementById(id); }
@@ -47,6 +49,9 @@ const PROGRAMACION = (function () {
     const r = await ctx.pedir('GET', '/api/v1/personal');
     if (!r.bien) { avisar(mensaje(r, 'No se pudieron cargar los datos del personal.'), 'aviso-error'); return false; }
     datos = r.datos;
+    const a = await ctx.pedir('GET', '/api/v1/personal/app');
+    app = {};
+    if (a.bien) { for (const e of a.datos) { app[e.agenteId] = e; } }
     return true;
   }
 
@@ -63,6 +68,7 @@ const PROGRAMACION = (function () {
         return;
       }
       abierto = null;
+      codigoApp = null;
       await cargar();
       pintar();
       avisar(mensaje(r, 'Hecho.'), 'aviso-bien');
@@ -70,8 +76,8 @@ const PROGRAMACION = (function () {
   }
 
   function parrafoError() { return N('p', { clase: 'aviso-error', role: 'alert', hidden: true }); }
-  function cerrarFormulario() { abierto = null; avisar(''); pintar(); }
-  function abrir(tipo, id) { abierto = { tipo: tipo, id: id }; avisar(''); pintar(); porId('prog-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  function cerrarFormulario() { abierto = null; codigoApp = null; avisar(''); pintar(); }
+  function abrir(tipo, id) { abierto = { tipo: tipo, id: id }; codigoApp = null; avisar(''); pintar(); porId('prog-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
 
   function formularioMotivo(texto, etiqueta, ruta) {
     const f = N('form', { clase: 'formulario', novalidate: true });
@@ -129,10 +135,69 @@ const PROGRAMACION = (function () {
     return f;
   }
 
+  /* ---- App del agente (fase F2.1): estado, código de activación y bloqueo ---- */
+  const AVISOS_APP = { ACEPTO: 'aceptó el aviso de ubicación', NO_ACEPTO: 'NO aceptó el aviso de ubicación', PENDIENTE: 'aún no responde el aviso de ubicación' };
+  function estadoApp(a) { return app[a.id] || { estado: 'SIN_ACTIVAR' }; }
+  function celdaApp(a) {
+    if (!a.activo) { return N('td', { texto: '—' }); }
+    const e = estadoApp(a);
+    if (e.estado === 'ACTIVA') {
+      return N('td', {}, [N('span', { clase: 'chip chip-activo', texto: 'Activa' }),
+        N('div', { clase: 'nota', texto: e.celular + ' · último contacto ' + e.ultimoContacto }),
+        N('div', { clase: 'nota', texto: 'El agente ' + (AVISOS_APP[e.aviso] || AVISOS_APP.PENDIENTE) + '.' }),
+        e.codigoVence ? N('div', { clase: 'nota', texto: 'Hay un código pendiente para otro celular (vence el ' + e.codigoVence + ').' }) : null]);
+    }
+    if (e.estado === 'CODIGO') { return N('td', {}, [N('span', { clase: 'chip chip-pendiente', texto: 'Código pendiente' }), N('div', { clase: 'nota', texto: 'Vence el ' + e.codigoVence })]); }
+    if (e.estado === 'BLOQUEADA') { return N('td', {}, [N('span', { clase: 'chip chip-bloqueado', texto: 'Sin celular registrado' }), N('div', { clase: 'nota', texto: e.bloqueo || '' })]); }
+    return N('td', {}, [N('span', { clase: 'nota', texto: 'Sin activar' })]);
+  }
+
+  async function generarCodigo(a, parrafo) {
+    if (ocupado) { return; }
+    if (estadoApp(a).estado === 'ACTIVA' && !window.confirm(persona(a) + ' ya tiene la app activa. ¿Generar un código para OTRO celular? El celular actual sigue funcionando hasta que se active el nuevo; en ese momento queda bloqueado.')) { return; }
+    ocupado = true;
+    try {
+      const r = await ctx.pedir('POST', '/api/v1/personal/agentes/' + a.id + '/app/codigo');
+      if (!r.bien) {
+        const m = mensaje(r, 'No se pudo generar el código.');
+        avisar(m, 'aviso-error');
+        parrafo.textContent = m; parrafo.hidden = false;
+        return;
+      }
+      await cargar();
+      codigoApp = { agenteId: a.id, codigo: r.datos.codigo, vence: r.datos.vence };
+      pintar();
+      avisar('Código generado para ' + r.datos.agente + '. Anótalo ahora: no se vuelve a mostrar.', 'aviso-bien');
+    } finally { ocupado = false; }
+  }
+
+  function panelApp(a) {
+    const e = estadoApp(a);
+    const c = N('div', { clase: 'formulario' });
+    c.appendChild(N('h3', { texto: 'App de ' + persona(a) }));
+    if (codigoApp && codigoApp.agenteId === a.id) {
+      c.appendChild(N('div', { clase: 'caja-codigo', role: 'status' }, [
+        N('strong', { texto: 'Código de activación (se muestra solo esta vez):' }),
+        N('code', { clase: 'codigo-app', texto: codigoApp.codigo }),
+        N('span', { texto: 'Vale hasta el ' + codigoApp.vence + ' y sirve una sola vez. Díctaselo o envíaselo solo a ' + persona(a) + ': lo escribe en la app junto con su DNI. Si se pierde, genera otro.' })
+      ]));
+    }
+    const error = parrafoError();
+    c.appendChild(error);
+    c.appendChild(N('div', { clase: 'acciones' }, [
+      boton(e.estado === 'ACTIVA' ? 'Generar código para otro celular' : 'Generar código para la app', function () { generarCodigo(a, error); }, 'boton'),
+      e.estado === 'ACTIVA' || e.estado === 'CODIGO' ? boton('Bloquear la app…', function () { abrir('bloquearApp', a.id); }, 'boton-2 boton-peligro') : null,
+      boton('Cerrar', cerrarFormulario)
+    ]));
+    c.appendChild(linea('El agente no tiene contraseña: entra a la app con su DNI y este código, una sola vez, y su celular queda registrado a su nombre. Para usar otro celular necesita un código nuevo. Si pierde el celular, bloquea la app aquí.'));
+    return c;
+  }
+
   function filaAgente(a) {
     const acciones = N('div', { clase: 'acciones' });
     if (a.activo) {
       acciones.appendChild(boton('Editar', function () { abrir('agente', a.id); }));
+      acciones.appendChild(boton('App…', function () { abrir('appAgente', a.id); }));
       acciones.appendChild(boton('Dar de baja…', function () { abrir('bajaAgente', a.id); }, 'boton-2 boton-peligro'));
     } else {
       acciones.appendChild(boton('Reactivar', function () {
@@ -148,6 +213,7 @@ const PROGRAMACION = (function () {
       N('td', {}, [puestoDe(a), N('div', { clase: 'nota', texto: 'Descansa: ' + (a.descansos.length ? a.descansos.map(function (d) { return DIAS[d - 1]; }).join(', ') : 'sin día fijo') }), a.activo && !a.sedeVigente ? N('div', {}, [N('span', { clase: 'chip chip-bloqueado', texto: 'Sede dada de baja: asígnale otra' })]) : null]),
       N('td', { texto: ZONAS[a.zona] || a.zona }),
       N('td', { texto: a.conArma ? 'Sí' : 'No' }),
+      celdaApp(a),
       N('td', {}, [acciones])
     ]);
   }
@@ -165,7 +231,7 @@ const PROGRAMACION = (function () {
       return (a.apellidos + ' ' + a.nombres + ' ' + a.dni + ' ' + (a.sede || '')).toLowerCase().indexOf(t) >= 0;
     });
     if (!lista.length) {
-      cuerpo.appendChild(N('tr', {}, [N('td', { colspan: '8', texto: filtro.bajas ? 'No hay agentes de baja con ese filtro.' : 'No hay agentes con ese filtro.' })]));
+      cuerpo.appendChild(N('tr', {}, [N('td', { colspan: '9', texto: filtro.bajas ? 'No hay agentes de baja con ese filtro.' : 'No hay agentes con ese filtro.' })]));
     }
     for (const a of lista) { cuerpo.appendChild(filaAgente(a)); }
     porId('prog-cuenta').textContent = lista.length === 1 ? '1 agente en la lista' : lista.length + ' agentes en la lista';
@@ -198,11 +264,17 @@ const PROGRAMACION = (function () {
     } else if (abierto && abierto.tipo === 'bajaAgente') {
       const a = datos.agentes.find(function (x) { return x.id === abierto.id; });
       if (a) { zonaForm.appendChild(formularioMotivo('Vas a dar de baja a ' + persona(a) + '. No se borra: su historia se conserva y se le puede reactivar.', 'Dar de baja', '/api/v1/personal/agentes/' + a.id + '/baja')); }
+    } else if (abierto && abierto.tipo === 'appAgente') {
+      const a = datos.agentes.find(function (x) { return x.id === abierto.id; });
+      if (a) { zonaForm.appendChild(panelApp(a)); }
+    } else if (abierto && abierto.tipo === 'bloquearApp') {
+      const a = datos.agentes.find(function (x) { return x.id === abierto.id; });
+      if (a) { zonaForm.appendChild(formularioMotivo('Vas a bloquear la app de ' + persona(a) + '. Su celular dejará de estar registrado en este momento y, si tenía un código pendiente, se anula. Para volver a entrar necesitará un código nuevo.', 'Bloquear la app', '/api/v1/personal/agentes/' + a.id + '/app/bloquear')); }
     }
     c.appendChild(zonaForm);
     c.appendChild(N('p', { clase: 'nota', id: 'prog-cuenta' }));
     c.appendChild(N('div', { clase: 'rollo' }, [N('table', {}, [
-      N('thead', {}, [N('tr', {}, ['Apellidos y nombres', 'DNI', 'Celular', 'Tipo', 'Sede y turno', 'Zona', 'Arma', 'Acciones'].map(function (t) { return N('th', { texto: t }); }))]),
+      N('thead', {}, [N('tr', {}, ['Apellidos y nombres', 'DNI', 'Celular', 'Tipo', 'Sede y turno', 'Zona', 'Arma', 'App', 'Acciones'].map(function (t) { return N('th', { texto: t }); }))]),
       N('tbody', { id: 'prog-agentes' })
     ])]));
   }

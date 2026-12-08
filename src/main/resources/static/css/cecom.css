@@ -31,6 +31,9 @@ input, select { min-height: 44px; padding: 8px 12px; border-radius: 8px; border:
 .aviso-bien { background: #dcf3e3; border: 1px solid #8fcea4; color: #0d4a23; border-radius: 8px; padding: 10px 12px; font-size: 0.9rem; font-weight: 600; }
 .clave-entregada { background: #fdf0d5; border: 2px solid #8a5200; color: #4a2c00; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
 .clave-entregada code { font-family: ui-monospace, Consolas, monospace; font-size: 1.35rem; font-weight: 700; letter-spacing: 1px; user-select: all; }
+/* Código de activación de la app del agente (fase F2.1): se muestra una sola vez. */
+.caja-codigo { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 10px; background: #e8f0fe; border: 1px solid #9db7ee; color: #12305f; }
+.caja-codigo .codigo-app { font-family: ui-monospace, Consolas, monospace; font-size: 1.9rem; font-weight: 700; letter-spacing: 3px; user-select: all; }
 .rollo { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 th { text-align: left; font-size: 0.78rem; color: #475569; font-weight: 700; padding: 8px 10px; border-bottom: 2px solid #d5dbe5; white-space: nowrap; }
@@ -115,6 +118,7 @@ tr.anulado td:last-child { text-decoration: none; }
 .fila-completa { flex: 1 1 100%; }
 .formulario h3 { flex: 1 1 100%; margin: 0; }
 .formulario > .aviso-error { flex: 1 1 100%; }
+.formulario > .caja-codigo, .formulario > p.nota { flex: 1 1 100%; margin: 0; }
 .grupo { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px 18px; border: 1px solid #d5dbe5; border-radius: 8px; padding: 8px 12px; margin: 0; }
 .grupo legend { font-size: 0.82rem; font-weight: 700; padding: 0 6px; }
 .grupo .casilla, .fila .casilla { flex: 0 0 auto; min-height: 44px; }

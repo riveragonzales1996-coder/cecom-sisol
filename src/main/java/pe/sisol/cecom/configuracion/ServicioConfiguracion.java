@@ -50,6 +50,9 @@ public class ServicioConfiguracion {
     EDITABLES.put("seguridad.intentos_bloqueo", ingreso);
     EDITABLES.put("seguridad.bloqueo_min", ingreso);
     EDITABLES.put("seguridad.clave_temporal_min", ingreso);
+    String app = "App del agente";
+    EDITABLES.put("app.codigo_vigencia_min", app);
+    EDITABLES.put("app.sesion_inactividad_dias", app);
 
     String enReportes = "Se cambia en «Reportes y alertas» → «Cambiar los minutos…».";
     EN_OTRA_PANTALLA.put("reporte.intervalo_dia_min", enReportes);

@@ -160,7 +160,7 @@ La emergencia no espera: reintenta cada pocos segundos durante varios minutos, m
 
 ## 10. Rutas del servidor para el celular (contrato v1 propuesto)
 
-Base `/api/app/v1`. JSON en UTF-8; horas en ISO-8601 UTC. Los errores llevan `{codigo, mensaje}`: la app decide por `codigo` y muestra `mensaje`. El contrato se fija en cada parte, con sus pruebas.
+Base `/api/app/v1`. JSON en UTF-8; horas en ISO-8601 UTC. Los nombres de los datos van como en el resto del servidor (`horaCelular`, `edadMs`); los de esta tabla son orientativos y los definitivos de cada parte están en `docs/INFORME_PRUEBAS_F2.md`. Los errores llevan `{codigo, mensaje}`: la app decide por `codigo` y muestra `mensaje`. El contrato se fija en cada parte, con sus pruebas.
 
 | Parte | Ruta | Qué hace |
 |---|---|---|

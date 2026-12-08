@@ -1,0 +1,415 @@
+package pe.sisol.cecom.app;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.sql.Types;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Lecturas y escrituras de la app del agente: códigos de activación, celulares registrados, aviso
+ * de uso de la ubicación y el turno que le toca. Todas las consultas van con parámetros.
+ */
+@Repository
+public class AppRepositorio {
+
+  /** Agente vigente (no dado de baja). */
+  public record Agente(long id, String dni, String nombres, String apellidos, Short sedeId) {}
+
+  /** El código abierto de un agente: ni usado ni anulado (puede estar vencido). */
+  public record CodigoAbierto(long id, String huella, Instant venceEn, int intentos) {}
+
+  /** Un celular encontrado por la huella de su secreto. */
+  public record Celular(
+      long id,
+      long agenteId,
+      String nombres,
+      String apellidos,
+      boolean agenteActivo,
+      Instant revocadoEn,
+      Instant ultimoContacto) {}
+
+  /** Texto vigente del aviso de uso de la ubicación. */
+  public record Aviso(String version, String texto, boolean borrador) {}
+
+  /** Última respuesta de un agente a una versión del aviso. */
+  public record Respuesta(boolean aceptado, Instant hora) {}
+
+  /** El turno en curso o el próximo de un agente. */
+  public record Turno(
+      String tipo,
+      String fecha,
+      String turno,
+      Instant inicio,
+      Instant fin,
+      String sede,
+      String direccion,
+      String zona,
+      String relevo) {}
+
+  /** Lo que la consola muestra de la app de cada agente. */
+  public record Estado(
+      long agenteId,
+      Instant codigoVence,
+      String modelo,
+      String android,
+      String appVersion,
+      Instant registradoEn,
+      Instant ultimoContacto,
+      Instant revocadoEn,
+      String revocadoMotivo,
+      Boolean aviso,
+      Instant avisoHora) {}
+
+  private final JdbcClient jdbc;
+
+  public AppRepositorio(JdbcClient jdbc) {
+    this.jdbc = jdbc;
+  }
+
+  private static OffsetDateTime utc(Instant i) {
+    return OffsetDateTime.ofInstant(i, ZoneOffset.UTC);
+  }
+
+  private static Instant instante(ResultSet rs, String columna) throws SQLException {
+    Timestamp v = rs.getTimestamp(columna);
+    return v == null ? null : v.toInstant();
+  }
+
+  private static Agente leerAgente(ResultSet rs, int n) throws SQLException {
+    short sede = rs.getShort("sede_id");
+    return new Agente(
+        rs.getLong("id"),
+        rs.getString("dni"),
+        rs.getString("nombres"),
+        rs.getString("apellidos"),
+        rs.wasNull() ? null : sede);
+  }
+
+  public int entero(String clave, int porDefecto) {
+    return jdbc.sql("SELECT valor FROM configuracion WHERE clave = :c")
+        .param("c", clave)
+        .query(String.class)
+        .optional()
+        .map(Integer::parseInt)
+        .orElse(porDefecto);
+  }
+
+  // ------------------------------------------------------------------ agentes
+
+  public Optional<Agente> agenteVigente(long id) {
+    return jdbc.sql(
+            "SELECT id, dni, nombres, apellidos, sede_id FROM agente WHERE id = :i AND activo")
+        .param("i", id)
+        .query(AppRepositorio::leerAgente)
+        .optional();
+  }
+
+  public Optional<Agente> agenteVigentePorDni(String dni) {
+    return jdbc.sql(
+            "SELECT id, dni, nombres, apellidos, sede_id FROM agente WHERE dni = :d AND activo")
+        .param("d", dni)
+        .query(AppRepositorio::leerAgente)
+        .optional();
+  }
+
+  // ------------------------------------------------------------------ códigos
+
+  /** Bloquea la fila hasta el fin de la operación: dos intentos a la vez no se pisan. */
+  public Optional<CodigoAbierto> codigoAbierto(long agenteId) {
+    return jdbc.sql(
+            """
+            SELECT id, huella_codigo, vence_en, intentos FROM app_activacion
+             WHERE agente_id = :a AND usado_en IS NULL AND anulado_en IS NULL
+               FOR UPDATE
+            """)
+        .param("a", agenteId)
+        .query(
+            (rs, n) ->
+                new CodigoAbierto(
+                    rs.getLong("id"),
+                    rs.getString("huella_codigo"),
+                    instante(rs, "vence_en"),
+                    rs.getInt("intentos")))
+        .optional();
+  }
+
+  public int anularCodigoAbierto(long agenteId, String motivo) {
+    return jdbc.sql(
+            """
+            UPDATE app_activacion SET anulado_en = now(), anulado_motivo = :m
+             WHERE agente_id = :a AND usado_en IS NULL AND anulado_en IS NULL
+            """)
+        .param("a", agenteId)
+        .param("m", motivo)
+        .update();
+  }
+
+  /** Guarda la huella del código. La hora de vencimiento la calcula la base. */
+  public Instant crearCodigo(long agenteId, String huella, long usuarioId, int minutos) {
+    return jdbc.sql(
+            """
+            INSERT INTO app_activacion (agente_id, huella_codigo, creado_por, vence_en)
+            VALUES (:a, :h, :u, now() + make_interval(mins => :m))
+            RETURNING vence_en
+            """)
+        .param("a", agenteId)
+        .param("h", huella)
+        .param("u", usuarioId)
+        .param("m", minutos)
+        .query((rs, n) -> instante(rs, "vence_en"))
+        .single();
+  }
+
+  /**
+   * Suma un intento fallido.
+   *
+   * @return true si con este intento la base anuló el código (quinto fallo)
+   */
+  public boolean registrarFallo(long codigoId) {
+    return jdbc.sql(
+            """
+            UPDATE app_activacion SET intentos = intentos + 1
+             WHERE id = :i AND usado_en IS NULL AND anulado_en IS NULL
+            RETURNING anulado_en IS NOT NULL AS anulado
+            """)
+        .param("i", codigoId)
+        .query(Boolean.class)
+        .optional()
+        .orElse(false);
+  }
+
+  public int marcarUsado(long codigoId) {
+    return jdbc.sql(
+            """
+            UPDATE app_activacion SET usado_en = now()
+             WHERE id = :i AND usado_en IS NULL AND anulado_en IS NULL
+            """)
+        .param("i", codigoId)
+        .update();
+  }
+
+  // ------------------------------------------------------------------ celulares
+
+  public int revocarVigente(long agenteId, String motivo, Long usuarioId) {
+    return jdbc.sql(
+            """
+            UPDATE app_dispositivo SET revocado_en = now(), revocado_motivo = :m, revocado_por = :u
+             WHERE agente_id = :a AND revocado_en IS NULL
+            """)
+        .param("a", agenteId)
+        .param("m", motivo)
+        .param("u", usuarioId, Types.BIGINT)
+        .update();
+  }
+
+  public int revocar(long celularId, String motivo) {
+    return jdbc.sql(
+            """
+            UPDATE app_dispositivo SET revocado_en = now(), revocado_motivo = :m
+             WHERE id = :i AND revocado_en IS NULL
+            """)
+        .param("i", celularId)
+        .param("m", motivo)
+        .update();
+  }
+
+  public long registrarCelular(
+      long agenteId,
+      long codigoId,
+      byte[] huella,
+      String modelo,
+      String android,
+      String appVersion) {
+    return jdbc.sql(
+            """
+            INSERT INTO app_dispositivo (agente_id, activacion_id, huella, modelo, android,
+                                         app_version)
+            VALUES (:a, :c, :h, :m, :n, :v)
+            RETURNING id
+            """)
+        .param("a", agenteId)
+        .param("c", codigoId)
+        .param("h", huella)
+        .param("m", modelo)
+        .param("n", android)
+        .param("v", appVersion)
+        .query(Long.class)
+        .single();
+  }
+
+  public Optional<Celular> porHuella(byte[] huella) {
+    return jdbc.sql(
+            """
+            SELECT d.id, d.agente_id, a.nombres, a.apellidos, a.activo, d.revocado_en,
+                   d.ultimo_contacto
+              FROM app_dispositivo d JOIN agente a ON a.id = d.agente_id
+             WHERE d.huella = :h
+            """)
+        .param("h", huella)
+        .query(
+            (rs, n) ->
+                new Celular(
+                    rs.getLong("id"),
+                    rs.getLong("agente_id"),
+                    rs.getString("nombres"),
+                    rs.getString("apellidos"),
+                    rs.getBoolean("activo"),
+                    instante(rs, "revocado_en"),
+                    instante(rs, "ultimo_contacto")))
+        .optional();
+  }
+
+  /** Anota que el celular se conectó ahora. */
+  public void anotarContacto(long celularId) {
+    jdbc.sql(
+            "UPDATE app_dispositivo SET ultimo_contacto = now()"
+                + " WHERE id = :i AND revocado_en IS NULL AND ultimo_contacto < now()")
+        .param("i", celularId)
+        .update();
+  }
+
+  // ------------------------------------------------------------------ intentos
+
+  public void intento(String ip, Long agenteId, String resultado) {
+    jdbc.sql(
+            "INSERT INTO app_intento (ip, agente_id, resultado)"
+                + " VALUES (CAST(:ip AS inet), :a, :r)")
+        .param("ip", ip, Types.VARCHAR)
+        .param("a", agenteId, Types.BIGINT)
+        .param("r", resultado)
+        .update();
+  }
+
+  public long fallosRecientesDe(String ip) {
+    return jdbc.sql(
+            "SELECT count(*) FROM app_intento WHERE ip = CAST(:ip AS inet)"
+                + " AND hora > now() - interval '10 minutes' AND resultado = 'FALLO'")
+        .param("ip", ip, Types.VARCHAR)
+        .query(Long.class)
+        .single();
+  }
+
+  // ------------------------------------------------------------------ aviso de ubicación
+
+  public Optional<Aviso> avisoVigente(Instant ahora) {
+    return jdbc.sql(
+            """
+            SELECT version, texto, borrador_legal FROM texto_consentimiento
+             WHERE vigente_desde IS NOT NULL AND vigente_desde <= :h
+             ORDER BY vigente_desde DESC, version DESC LIMIT 1
+            """)
+        .param("h", utc(ahora))
+        .query(
+            (rs, n) ->
+                new Aviso(
+                    rs.getString("version"),
+                    rs.getString("texto"),
+                    rs.getBoolean("borrador_legal")))
+        .optional();
+  }
+
+  public Optional<Respuesta> respuesta(long agenteId, String version) {
+    return jdbc.sql(
+            """
+            SELECT aceptado, hora FROM consentimiento
+             WHERE agente_id = :a AND version = :v ORDER BY id DESC LIMIT 1
+            """)
+        .param("a", agenteId)
+        .param("v", version)
+        .query((rs, n) -> new Respuesta(rs.getBoolean("aceptado"), instante(rs, "hora")))
+        .optional();
+  }
+
+  public void guardarRespuesta(long agenteId, String version, boolean aceptado) {
+    jdbc.sql(
+            "INSERT INTO consentimiento (agente_id, version, aceptado, canal)"
+                + " VALUES (:a, :v, :s, 'APP')")
+        .param("a", agenteId)
+        .param("v", version)
+        .param("s", aceptado)
+        .update();
+  }
+
+  // ------------------------------------------------------------------ turno
+
+  /** El turno en curso del agente o, si no tiene, el próximo que le toca. */
+  public Optional<Turno> turno(long agenteId, Instant ahora) {
+    return jdbc.sql(
+            """
+            SELECT a.tipo, a.fecha_operativa, a.turno, a.inicio, a.fin, s.nombre AS sede,
+                   s.direccion, z.codigo AS zona, r.estado AS relevo
+              FROM asignacion a
+              JOIN zona z ON z.id = a.zona_id
+              LEFT JOIN sede s ON s.id = coalesce(a.sede_despacho_id, a.sede_id)
+              LEFT JOIN relevo r ON r.asignacion_id = a.id
+             WHERE a.agente_id = :a AND a.estado <> 'CANCELADA' AND a.fin > :h
+             ORDER BY a.inicio LIMIT 1
+            """)
+        .param("a", agenteId)
+        .param("h", utc(ahora))
+        .query(
+            (rs, n) ->
+                new Turno(
+                    rs.getString("tipo"),
+                    rs.getString("fecha_operativa"),
+                    rs.getString("turno"),
+                    instante(rs, "inicio"),
+                    instante(rs, "fin"),
+                    rs.getString("sede"),
+                    rs.getString("direccion"),
+                    rs.getString("zona"),
+                    rs.getString("relevo")))
+        .optional();
+  }
+
+  // ------------------------------------------------------------------ consola
+
+  /** Estado de la app de cada agente vigente. */
+  public List<Estado> estados(Instant ahora, String versionAviso) {
+    return jdbc.sql(
+            """
+            SELECT a.id, c.vence_en AS codigo_vence, d.modelo, d.android, d.app_version,
+                   d.registrado_en, d.ultimo_contacto, u.revocado_en, u.revocado_motivo,
+                   k.aceptado AS aviso, k.hora AS aviso_hora
+              FROM agente a
+              LEFT JOIN app_activacion c ON c.agente_id = a.id AND c.usado_en IS NULL
+                                        AND c.anulado_en IS NULL AND c.vence_en > :h
+              LEFT JOIN app_dispositivo d ON d.agente_id = a.id AND d.revocado_en IS NULL
+              LEFT JOIN LATERAL (SELECT x.revocado_en, x.revocado_motivo FROM app_dispositivo x
+                                  WHERE x.agente_id = a.id AND x.revocado_en IS NOT NULL
+                                  ORDER BY x.id DESC LIMIT 1) u ON true
+              LEFT JOIN LATERAL (SELECT y.aceptado, y.hora FROM consentimiento y
+                                  WHERE y.agente_id = a.id AND y.version = :v
+                                  ORDER BY y.id DESC LIMIT 1) k ON true
+             WHERE a.activo
+             ORDER BY a.id
+            """)
+        .param("h", utc(ahora))
+        .param("v", versionAviso, Types.VARCHAR)
+        .query(
+            (rs, n) -> {
+              boolean aviso = rs.getBoolean("aviso");
+              Boolean respuesta = rs.wasNull() ? null : aviso;
+              return new Estado(
+                  rs.getLong("id"),
+                  instante(rs, "codigo_vence"),
+                  rs.getString("modelo"),
+                  rs.getString("android"),
+                  rs.getString("app_version"),
+                  instante(rs, "registrado_en"),
+                  instante(rs, "ultimo_contacto"),
+                  instante(rs, "revocado_en"),
+                  rs.getString("revocado_motivo"),
+                  respuesta,
+                  instante(rs, "aviso_hora"));
+            })
+        .list();
+  }
+}

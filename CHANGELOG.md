@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## [0.9.0-F2.1a] · 2026-12-08 (F2.1, primera parte: ingreso del agente — servidor y consola)
+### Añadido
+- **Código de activación de la app:** en Programación → Personal, botón «App…» → «Generar código para la app». El código se muestra una sola vez, vale 24 horas y sirve una vez. El agente no tiene contraseña.
+- **Celular registrado:** al activar la app con su DNI y el código, el celular queda registrado a nombre del agente. Un agente tiene un solo celular: activar otro bloquea el anterior.
+- **Bloquear la app** de un agente desde la consola (celular perdido). Dar de baja a un agente la bloquea sola.
+- **Columna «App»** en Personal: sin activar, código pendiente, activa (modelo del celular, último contacto, aviso de ubicación) o sin celular registrado.
+- **Rutas para el celular** (`/api/app/v1`): activar, inicio (agente, aviso de ubicación y próximo turno), responder el aviso y salir. Separadas de la consola: no usan cookies.
+- **Aviso de uso de la ubicación:** la respuesta del agente (acepta o no acepta) se guarda con fecha y versión del texto.
+- Configuración, grupo «App del agente»: vigencia del código y días sin conexión.
+### Seguridad
+- Del código y del secreto del celular solo se guardan huellas. Cinco intentos fallidos anulan el código (lo decide la base). Tope de intentos por conexión y de peticiones por celular.
+### Base de datos
+- V25: tablas `app_activacion`, `app_dispositivo` y `app_intento`, con sus candados; la baja de un agente revoca su celular.
+### Pendiente de la F2.1
+- La app Android todavía no existe: sigue el proyecto de la app y el modo de pruebas por Wi-Fi.
+
 ## [0.8.0-F1.8e] · 2026-12-08 (borrado de ubicaciones vencidas)
 ### Añadido
 - **Las ubicaciones de los celulares se borran solas a los 90 días** (regla 8, Ley 29733; hallazgo 49). Una vez por hora el servidor borra las que ya cumplieron el plazo, en grupos, y deja una sola anotación en la bitácora con cuántas borró (sin nombres ni coordenadas). Relevos, reportes, excepciones, envíos de retén, cambios de sede y avisos se conservan con su distancia y su resultado; solo pierden el enlace a la ubicación.

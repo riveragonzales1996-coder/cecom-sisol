@@ -1217,6 +1217,88 @@ PRUEBAS += [
    "SELECT minimo::int||'/'||valor FROM configuracion WHERE clave='datos.retencion_ubicacion_dias'", ("valor", "90/90")),
 ]
 
+# --- Ingreso de la app del agente (V25, F2.1) ---
+AGA = "(SELECT id FROM agente WHERE dni='48500001')"
+AGB = "(SELECT id FROM agente WHERE dni='48500002')"
+COD = f"(SELECT max(id) FROM app_activacion WHERE agente_id={AGA})"
+H1 = "decode(repeat('11',32),'hex')"
+H2 = "decode(repeat('22',32),'hex')"
+def codigo_app(agente, autor=U, vence="now() + interval '1 hour'", huella=None):
+    return (f"INSERT INTO app_activacion (agente_id,huella_codigo,creado_por,vence_en) "
+            f"VALUES ({agente},'{huella or ARGON}',{autor},{vence})")
+def celular_app(agente, codigo, huella, modelo='Redmi Note 12'):
+    return (f"INSERT INTO app_dispositivo (agente_id,activacion_id,huella,modelo,android,app_version) "
+            f"VALUES ({agente},{codigo},{huella},'{modelo}','13','0.1.0')")
+PRUEBAS += [
+  ("app: (preparación) dos agentes ficticios", "cecom_app",
+   "INSERT INTO agente (dni,nombres,apellidos,zona_id) VALUES ('48500001','Eva','App',1), ('48500002','Leo','App',1)", ("ok", None)),
+  ("app: el código vale 24 horas y el celular vence a los 60 días sin conexión (D172)", "cecom_app",
+   "SELECT string_agg(valor, '/' ORDER BY clave) FROM configuracion WHERE clave LIKE 'app.%'", ("valor", "1440/60")),
+  ("app: el texto 0.1 del aviso de ubicación es el vigente", "cecom_app",
+   "SELECT count(*) FROM texto_consentimiento WHERE version='0.1' AND vigente_desde <= now()", ("valor", "1")),
+  ("app: el código lo genera solo quien gestiona el personal", "cecom_app",
+   codigo_app(AGA, autor=usr('sup.norte')), ("error", "PERSONAL_SIN_PERMISO")),
+  ("app: del código solo se guarda una huella Argon2id", "cecom_app",
+   codigo_app(AGA, huella='K7PM4XQ9'), ("error", "app_activacion_huella_codigo_check")),
+  ("app: un código no vale más de 3 días", "cecom_app",
+   codigo_app(AGA, vence="now() + interval '4 days'"), ("error", "app_activacion_vigencia")),
+  ("app: código generado", "cecom_app", codigo_app(AGA), ("ok", None)),
+  ("app: un solo código abierto por agente", "cecom_app", codigo_app(AGA), ("error", "app_activacion_abierta_uq")),
+  ("app: la aplicación no borra códigos", "cecom_app", "DELETE FROM app_activacion", ("error", "permission denied")),
+  ("app: ni el dueño de la base borra códigos", "cecom_owner", "DELETE FROM app_activacion", ("error", "SOLO_AGREGAR")),
+  ("app: la aplicación no cambia la huella de un código", "cecom_app",
+   f"UPDATE app_activacion SET huella_codigo='{ARGON}x' WHERE id={COD}", ("error", "permission denied")),
+  ("app: ni el dueño cambia a quién pertenece un código", "cecom_owner",
+   f"UPDATE app_activacion SET agente_id={AGB} WHERE id={COD}", ("error", "CODIGO_INMUTABLE")),
+  ("app: un celular no se registra con un código sin usar", "cecom_app",
+   celular_app(AGA, COD, H1), ("error", "ACTIVACION_REQUERIDA")),
+  ("app: los intentos fallidos suman de uno en uno", "cecom_app",
+   f"UPDATE app_activacion SET intentos = intentos + 2 WHERE id={COD}", ("error", "CODIGO_INVALIDO")),
+  ("app: cuatro intentos fallidos no anulan el código", "cecom_app",
+   "; ".join([f"UPDATE app_activacion SET intentos = intentos + 1 WHERE id={COD}"] * 4)
+   + f"; SELECT intentos || '/' || (anulado_en IS NULL)::text FROM app_activacion WHERE id={COD}", ("valor", "4/true")),
+  ("app: el quinto intento lo anula (lo decide la base)", "cecom_app",
+   f"UPDATE app_activacion SET intentos = intentos + 1 WHERE id={COD} RETURNING anulado_motivo", ("valor", "INTENTOS")),
+  ("app: un código anulado ya no se usa", "cecom_app",
+   f"UPDATE app_activacion SET usado_en = now() WHERE id={COD}", ("error", "CODIGO_CERRADO")),
+  ("app: (preparación) código nuevo, usado", "cecom_app",
+   codigo_app(AGA) + f"; UPDATE app_activacion SET usado_en = now() - interval '5 days' WHERE id={COD}", ("ok", None)),
+  ("app: la hora de uso la pone la base", "cecom_app",
+   f"SELECT (usado_en > now() - interval '1 minute')::text FROM app_activacion WHERE id={COD}", ("valor", "true")),
+  ("app: un celular no se registra con el código de OTRO agente", "cecom_app",
+   celular_app(AGB, COD, H1), ("error", "ACTIVACION_REQUERIDA")),
+  ("app: la huella del secreto mide 32 bytes", "cecom_app",
+   celular_app(AGA, COD, "decode('1111','hex')"), ("error", "app_dispositivo_huella_check")),
+  ("app: celular registrado", "cecom_app", celular_app(AGA, COD, H1), ("ok", None)),
+  ("app: un código registra un solo celular", "cecom_app", celular_app(AGA, COD, H2, 'Otro'), ("error", "duplicate key")),
+  ("app: ni el dueño cambia de quién es un celular", "cecom_owner",
+   f"UPDATE app_dispositivo SET agente_id={AGB} WHERE agente_id={AGA}", ("error", "CELULAR_INMUTABLE")),
+  ("app: la aplicación no cambia la huella del secreto", "cecom_app",
+   f"UPDATE app_dispositivo SET huella={H2} WHERE agente_id={AGA}", ("error", "permission denied")),
+  ("app: bloquear exige un usuario con permiso", "cecom_app",
+   f"UPDATE app_dispositivo SET revocado_en=now(), revocado_motivo='BLOQUEO', revocado_por={usr('sup.norte')} WHERE agente_id={AGA}",
+   ("error", "PERSONAL_SIN_PERMISO")),
+  ("app: el último contacto no retrocede", "cecom_app",
+   f"UPDATE app_dispositivo SET ultimo_contacto = now() - interval '1 day' WHERE agente_id={AGA}", ("error", "CELULAR_INVALIDO")),
+  ("app: la aplicación no borra celulares", "cecom_app", "DELETE FROM app_dispositivo", ("error", "permission denied")),
+  ("app: el respaldo lee los celulares", "cecom_backup", "SELECT count(*) FROM app_dispositivo", ("valor", "1")),
+  ("app: el respaldo no los cambia", "cecom_backup",
+   "UPDATE app_dispositivo SET ultimo_contacto = now()", ("error", "read-only transaction")),
+  ("app: (preparación) un código pendiente para otro celular", "cecom_app", codigo_app(AGA), ("ok", None)),
+  ("app: dar de baja al agente revoca su celular y anula su código, en la misma operación", "cecom_app",
+   f"UPDATE agente SET activo=false, baja_motivo='Prueba de baja con la app activa', baja_por={U} WHERE dni='48500001'; "
+   f"SELECT (SELECT revocado_motivo FROM app_dispositivo WHERE agente_id={AGA}) || '/' || "
+   f"(SELECT anulado_motivo FROM app_activacion WHERE id={COD})", ("valor", "BAJA/BAJA")),
+  ("app: un celular revocado no vuelve a estar registrado", "cecom_owner",
+   f"UPDATE app_dispositivo SET revocado_en=NULL, revocado_motivo=NULL WHERE agente_id={AGA}", ("error", "CELULAR_REVOCADO")),
+  ("app: no se genera un código para un agente dado de baja", "cecom_app", codigo_app(AGA), ("error", "AGENTE_DE_BAJA")),
+  ("app: se anota un intento de activación", "cecom_app",
+   "INSERT INTO app_intento (ip, resultado) VALUES ('10.0.0.9', 'FALLO')", ("ok", None)),
+  ("app: los intentos no se cambian (ni el dueño)", "cecom_owner",
+   "UPDATE app_intento SET resultado='EXITO'", ("error", "SOLO_AGREGAR")),
+  ("app: la aplicación no borra intentos", "cecom_app", "DELETE FROM app_intento", ("error", "permission denied")),
+]
+
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---
 for ts, esperado, nombre in [
     ("2026-12-03 06:59:59-05", "2026-12-02 NOCTURNO", "06:59:59 pertenece al nocturno del día anterior"),

@@ -376,6 +376,38 @@ La pestaña **Parte diario** arma el resumen de un día de operación: el turno 
 - **Imprimir** abre la ventana de impresión del navegador; ahí también se puede guardar como PDF.
 - Lo ven el administrador, el operador y los supervisores. Lleva nombres de agentes: no lo dejes a la vista ni lo compartas fuera de la empresa.
 
+## 7.9 La app del agente: dar el código y bloquear (solo el administrador)
+
+El agente **no tiene contraseña**. Entra a la app una sola vez, con su DNI y un **código** que tú le das. Desde ese momento su celular queda registrado a su nombre.
+
+En **Programación → Personal**, cada agente tiene la columna **App** y el botón **«App…»**.
+
+**Dar el código**
+
+1. Pulsa **«App…»** en la fila del agente y luego **«Generar código para la app»**.
+2. La consola muestra el código **una sola vez** (por ejemplo `K7PM-4XQ9`). Anótalo o díctaselo en ese momento.
+3. El agente lo escribe en la app junto con su DNI. Puede escribirlo en minúsculas y sin el guion.
+
+- El código vale **24 horas** y sirve **una sola vez**. Ese plazo se cambia en Configuración («App del agente»).
+- A los **5 intentos fallidos** el código se anula: genera otro.
+- Si generas un código nuevo, el anterior deja de servir.
+- Entrégalo **solo al agente**, en persona o por llamada. Quien tenga el código y sepa el DNI puede registrar su propio celular a nombre de ese agente.
+
+**Qué dice la columna App**
+
+- **Sin activar:** nunca entró.
+- **Código pendiente:** tiene un código sin usar, con su hora de vencimiento.
+- **Activa:** muestra el modelo del celular, su último contacto y si aceptó el aviso de uso de la ubicación. Comprueba que el modelo sea el del celular del agente.
+- **Sin celular registrado:** la app fue bloqueada, el agente la quitó de su celular o pasó 60 días sin conectarse.
+
+**Cambio de celular.** Genera un código nuevo. El celular anterior sigue funcionando hasta que el nuevo se active; en ese momento queda bloqueado. Un agente tiene **un solo celular** registrado.
+
+**Celular perdido o robado.** Pulsa **«App…» → «Bloquear la app…»** y escribe el motivo. El celular deja de estar registrado en ese mismo momento.
+
+**Baja de un agente.** Al darlo de baja, su app se bloquea sola.
+
+Todo queda en la bitácora: quién generó el código, cuándo se activó la app y en qué celular, y quién la bloqueó. El código nunca se escribe en la bitácora.
+
 ## 8. Solicitudes y bitácora
 
 **Solicitudes:** los dobles turnos, los cambios de sede y las coberturas de puestos sin asignar (7.2.5), pendientes y resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.

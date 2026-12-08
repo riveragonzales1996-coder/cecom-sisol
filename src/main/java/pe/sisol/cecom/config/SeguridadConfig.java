@@ -1,8 +1,11 @@
 package pe.sisol.cecom.config;
 
+import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -27,6 +30,9 @@ import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 import pe.sisol.cecom.acceso.FiltroUsuarioVigente;
 import pe.sisol.cecom.acceso.UsuarioRepositorio;
+import pe.sisol.cecom.app.FiltroAgenteApp;
+import pe.sisol.cecom.app.LimiteDeFrecuencia;
+import pe.sisol.cecom.app.ServicioAppSesion;
 
 /**
  * Seguridad HTTP. Regla de oro: TODO está cerrado salvo lo que se abre aquí explícitamente. Cada
@@ -44,7 +50,54 @@ public class SeguridadConfig {
           + "font-src 'self'; connect-src 'self'; media-src 'self'; object-src 'none'; "
           + "frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
+  /** Peticiones por minuto que se le aceptan a un mismo celular. */
+  static final int PETICIONES_POR_MINUTO_Y_CELULAR = 120;
+
+  /**
+   * Rutas del celular ({@code /api/app/**}), separadas de la consola. No usan cookies ni sesión: en
+   * cada petición el celular presenta su secreto y {@link FiltroAgenteApp} lo comprueba contra la
+   * base. Por eso aquí no hace falta la ficha contra falsificación de peticiones (CSRF), que
+   * protege a las sesiones de navegador. Una sesión de consola no vale en estas rutas, y el secreto
+   * de un celular no vale en la consola.
+   */
   @Bean
+  @Order(1)
+  SecurityFilterChain cadenaDeLaApp(HttpSecurity http, ServicioAppSesion sesiones, Clock reloj)
+      throws Exception {
+    http.securityMatcher("/api/app/**")
+        .authorizeHttpRequests(
+            a ->
+                a.requestMatchers(HttpMethod.POST, "/api/app/v1/activar")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/app/v1/version")
+                    .permitAll()
+                    .anyRequest()
+                    .hasRole("AGENTE_APP"))
+        .csrf(c -> c.disable())
+        .cors(c -> c.disable())
+        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .requestCache(r -> r.disable())
+        .headers(
+            h ->
+                h.frameOptions(f -> f.deny())
+                    .httpStrictTransportSecurity(
+                        t -> t.includeSubDomains(true).maxAgeInSeconds(31_536_000)))
+        .exceptionHandling(
+            e ->
+                e.authenticationEntryPoint((pedido, respuesta, error) -> respuesta.setStatus(401))
+                    .accessDeniedHandler((pedido, respuesta, error) -> respuesta.setStatus(403)))
+        .formLogin(f -> f.disable())
+        .httpBasic(b -> b.disable())
+        .logout(l -> l.disable())
+        .addFilterBefore(
+            new FiltroAgenteApp(
+                sesiones, new LimiteDeFrecuencia(PETICIONES_POR_MINUTO_Y_CELULAR), reloj),
+            AuthorizationFilter.class);
+    return http.build();
+  }
+
+  @Bean
+  @Order(2)
   SecurityFilterChain cadena(
       HttpSecurity http,
       SessionRegistry registroSesiones,

@@ -1,0 +1,132 @@
+package pe.sisol.cecom.app;
+
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pe.sisol.cecom.acceso.ErrorDeNegocio;
+import pe.sisol.cecom.registro.Bitacora;
+
+/**
+ * Lo que la app muestra al abrirse: quién es el agente, el aviso de uso de la ubicación y su
+ * respuesta, y el turno que le toca. También registra esa respuesta (regla 8: consentimiento con
+ * fecha y versión del texto).
+ */
+@Service
+public class ServicioAppInicio {
+
+  /** Versión más antigua de la app que el servidor acepta (número interno de la app). */
+  public static final int VERSION_MINIMA = 1;
+
+  public record AgenteVista(String nombres, String apellidos) {}
+
+  /**
+   * Aviso de uso de la ubicación.
+   *
+   * @param respuesta ACEPTO, NO_ACEPTO o PENDIENTE
+   */
+  public record AvisoVista(
+      String version, String texto, boolean borrador, String respuesta, String respondido) {}
+
+  /**
+   * Turno en curso o próximo.
+   *
+   * @param estado EN_CURSO o PROXIMO
+   * @param relevo estado del relevo de ese puesto (null si es retén en espera)
+   */
+  public record TurnoVista(
+      String tipo,
+      String fecha,
+      String turno,
+      String inicio,
+      String fin,
+      String estado,
+      String sede,
+      String direccion,
+      String zona,
+      String relevo) {}
+
+  public record Parametros(int versionMinima) {}
+
+  public record Inicio(
+      String ahora, AgenteVista agente, AvisoVista aviso, TurnoVista turno, Parametros parametros) {}
+
+  private final AppRepositorio repo;
+  private final Bitacora bitacora;
+
+  public ServicioAppInicio(AppRepositorio repo, Bitacora bitacora) {
+    this.repo = repo;
+    this.bitacora = bitacora;
+  }
+
+  @Transactional(readOnly = true)
+  public Inicio inicio(AgenteActual quien, Instant ahora) {
+    TurnoVista turno =
+        repo.turno(quien.agenteId(), ahora)
+            .map(
+                t ->
+                    new TurnoVista(
+                        t.tipo(),
+                        t.fecha(),
+                        t.turno(),
+                        t.inicio().toString(),
+                        t.fin().toString(),
+                        t.inicio().isAfter(ahora) ? "PROXIMO" : "EN_CURSO",
+                        t.sede(),
+                        t.direccion(),
+                        t.zona(),
+                        t.relevo()))
+            .orElse(null);
+    return new Inicio(
+        ahora.toString(),
+        new AgenteVista(quien.nombres(), quien.apellidos()),
+        aviso(quien.agenteId(), ahora),
+        turno,
+        new Parametros(VERSION_MINIMA));
+  }
+
+  private AvisoVista aviso(long agenteId, Instant ahora) {
+    Optional<AppRepositorio.Aviso> vigente = repo.avisoVigente(ahora);
+    if (vigente.isEmpty()) {
+      return null;
+    }
+    AppRepositorio.Aviso a = vigente.get();
+    Optional<AppRepositorio.Respuesta> r = repo.respuesta(agenteId, a.version());
+    return new AvisoVista(
+        a.version(),
+        a.texto(),
+        a.borrador(),
+        r.map(x -> x.aceptado() ? "ACEPTO" : "NO_ACEPTO").orElse("PENDIENTE"),
+        r.map(x -> x.hora().toString()).orElse(null));
+  }
+
+  /**
+   * El agente acepta o no acepta el aviso de uso de la ubicación. Cada respuesta se guarda (vale la
+   * última); ninguna se borra.
+   */
+  @Transactional
+  public AvisoVista responderAviso(
+      AgenteActual quien, String version, Boolean aceptado, Instant ahora) {
+    if (aceptado == null || version == null) {
+      throw new ErrorDeApp(400, "DATOS_INCOMPLETOS", "Falta la respuesta al aviso.");
+    }
+    AppRepositorio.Aviso vigente =
+        repo.avisoVigente(ahora)
+            .orElseThrow(() -> ErrorDeNegocio.conflicto("No hay un aviso vigente."));
+    if (!vigente.version().equals(version)) {
+      throw new ErrorDeApp(
+          409,
+          "AVISO_DESACTUALIZADO",
+          "El aviso cambió. Vuelve a leerlo y responde de nuevo.");
+    }
+    repo.guardarRespuesta(quien.agenteId(), version, aceptado);
+    Map<String, String> d = new LinkedHashMap<>();
+    d.put("agente", quien.nombre());
+    d.put("version", version);
+    d.put("respuesta", aceptado ? "Acepta" : "No acepta");
+    bitacora.delSistema("APP_AVISO_UBICACION", d);
+    return aviso(quien.agenteId(), ahora);
+  }
+}
