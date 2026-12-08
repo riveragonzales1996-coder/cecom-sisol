@@ -365,6 +365,16 @@ La pestaña **Configuración** reúne los valores con los que trabaja el sistema
 - Unos pocos son fijos por ahora (por ejemplo, la hora de inicio de los turnos).
 - Al final, **«Qué puede hacer cada rol»** muestra los permisos de cada rol. Es solo para mirar.
 
+## 7.8 Parte diario
+
+La pestaña **Parte diario** arma el resumen de un día de operación: el turno de día y el turno de noche que empiezan ese día.
+
+- Elige la **fecha**. El parte de hoy cambia a lo largo del día; el de un día pasado ya no cambia.
+- **Resumen por turno:** puestos programados, relevos validados, validados con excepción, cubiertos, sin relevo; dobles turnos, cambios de sede, retenes y coberturas; reportes aceptados y rechazados, alarmas por reporte omitido y cuántas se atendieron; confirmaciones de asistencia.
+- Debajo: las **ocurrencias** del día, las **emergencias** (con qué se hizo), los **puestos sin relevo** y los **relevos validados con excepción**, con su motivo.
+- **Imprimir** abre la ventana de impresión del navegador; ahí también se puede guardar como PDF.
+- Lo ven el administrador, el operador y los supervisores. Lleva nombres de agentes: no lo dejes a la vista ni lo compartas fuera de la empresa.
+
 ## 8. Solicitudes y bitácora
 
 **Solicitudes:** los dobles turnos, los cambios de sede y las coberturas de puestos sin asignar (7.2.5), pendientes y resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.

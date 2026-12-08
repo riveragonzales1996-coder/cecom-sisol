@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [0.8.0-F1.8d] · 2026-12-08 (F1.8, cuarta parte: parte diario)
+### Añadido
+- **Pestaña «Parte diario»:** el resumen de un día (turno de día y de noche): relevos, coberturas, reportes, alarmas, asistencia, ocurrencias y emergencias, con la lista de puestos sin relevo y de excepciones. Se imprime desde el navegador.
+
 ## [0.8.0-F1.8c] · 2026-12-08 (F1.8, tercera parte: configuración)
 ### Añadido
 - **Pestaña «Configuración»** (solo el administrador): todos los valores del sistema en un lugar. Se cambian de a uno, con el motivo escrito; cada cambio queda en la bitácora.

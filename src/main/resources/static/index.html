@@ -313,6 +313,28 @@
     <div id="sim-aviso" role="alert" hidden></div>
   </section>
 
+  <section class="caja" id="vista-parte" hidden>
+    <h2>Parte diario</h2>
+    <details class="ayuda">
+      <summary>¿Cómo se usa esta pantalla?</summary>
+      <ol>
+        <li>El parte diario es el resumen de un día de operación: el turno de día y el turno de noche que empiezan ese día.</li>
+        <li>Elige la fecha. El parte de hoy cambia a lo largo del día; el de un día pasado ya no cambia.</li>
+        <li>Arriba van los números de cada turno; abajo, las emergencias, los puestos que quedaron sin relevo y los relevos validados con excepción.</li>
+        <li>«Imprimir» abre la ventana de impresión del navegador; ahí también puedes guardarlo como PDF.</li>
+        <li>El parte lleva nombres de agentes: no lo dejes a la vista ni lo compartas fuera de la empresa.</li>
+      </ol>
+    </details>
+    <div class="fila no-imprimir">
+      <label class="campo campo-corto">Fecha
+        <input type="date" id="par-fecha">
+      </label>
+      <button type="button" class="boton-2" id="par-imprimir">Imprimir</button>
+    </div>
+    <div id="par-aviso" role="alert" hidden></div>
+    <div id="par-cuerpo"></div>
+  </section>
+
   <section class="caja" id="vista-configuracion" hidden>
     <h2>Configuración</h2>
     <details class="ayuda">
@@ -398,6 +420,7 @@
 <script src="/js/emergencia.js"></script>
 <script src="/js/ocurrencias.js"></script>
 <script src="/js/configuracion.js"></script>
+<script src="/js/parte.js"></script>
 <script src="/js/reportes.js"></script>
 <script src="/js/consola.js"></script>
 </body>

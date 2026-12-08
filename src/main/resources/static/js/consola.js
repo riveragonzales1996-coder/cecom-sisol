@@ -3,7 +3,7 @@
   const N = CECOM.nodo;
   const ROLES = { ADMIN: 'Administrador', OPERADOR: 'Operador', SUPERVISOR: 'Supervisor', PANTALLA: 'Pantalla (televisor)' };
   const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
-  const VISTAS = ['inicio', 'relevos', 'reportes', 'ocurrencias', 'mapa', 'programacion', 'tareo', 'solicitudes', 'bitacora', 'simulador', 'usuarios', 'configuracion', 'clave'];
+  const VISTAS = ['inicio', 'relevos', 'reportes', 'ocurrencias', 'mapa', 'programacion', 'tareo', 'solicitudes', 'parte', 'bitacora', 'simulador', 'usuarios', 'configuracion', 'clave'];
   let yo = null;
   let vistaActual = null;
   let conSimulador = false;
@@ -47,6 +47,7 @@
     REPORTES.mostrar(vista).catch(function () { /* sin sesión: ya se redirigió */ });
     OCURRENCIAS.mostrar(vista).catch(function () { /* sin sesión: ya se redirigió */ });
     CONFIGURACION.mostrar(vista).catch(function () { /* sin sesión: ya se redirigió */ });
+    PARTE.mostrar(vista).catch(function () { /* sin sesión: ya se redirigió */ });
   }
 
   function armarMenu() {
@@ -54,7 +55,7 @@
     CECOM.vaciar(menu);
     const p = function (x) { return yo.permisos.indexOf(x) >= 0; };
     const opciones = [['inicio', 'Inicio', true], ['relevos', 'Sedes y relevos', p('SEDES_VER')], ['reportes', 'Reportes y alertas', p('PULSO_VER')], ['ocurrencias', 'Ocurrencias', p('PULSO_VER')], ['mapa', 'Mapa', p('MAPA_VER')], ['programacion', 'Programación', p('PERSONAL_GESTIONAR') || p('PROGRAMACION_VER')], ['tareo', 'Tareo', p('TAREO_VER')], ['solicitudes', 'Solicitudes', p('SEDES_VER')],
-      ['bitacora', 'Bitácora', p('BITACORA_VER')], ['simulador', 'Simulador', conSimulador], ['usuarios', 'Usuarios', p('USUARIOS_GESTIONAR')], ['configuracion', 'Configuración', p('CONFIG_EDITAR')], ['clave', 'Mi clave', true]];
+      ['parte', 'Parte diario', p('PARTE_VER')], ['bitacora', 'Bitácora', p('BITACORA_VER')], ['simulador', 'Simulador', conSimulador], ['usuarios', 'Usuarios', p('USUARIOS_GESTIONAR')], ['configuracion', 'Configuración', p('CONFIG_EDITAR')], ['clave', 'Mi clave', true]];
     for (const o of opciones) {
       if (!o[2]) { continue; }
       menu.appendChild(N('button', { type: 'button', clase: 'boton-2', 'data-vista': o[0], 'aria-pressed': 'false', texto: o[1], alClic: function () { mostrar(o[0]); } }));
@@ -234,6 +235,7 @@
   EMERGENCIA.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   OCURRENCIAS.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   CONFIGURACION.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
+  PARTE.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   porId('form-clave').addEventListener('submit', guardarClave);
   porId('form-usuario').addEventListener('submit', crearUsuario);
   porId('nuevo-rol').addEventListener('change', function () { porId('nuevo-zona-campo').hidden = porId('nuevo-rol').value !== 'SUPERVISOR'; });
