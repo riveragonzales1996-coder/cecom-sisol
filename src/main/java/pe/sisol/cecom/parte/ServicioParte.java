@@ -219,7 +219,11 @@ public class ServicioParte {
             .query(
                 (rs, n) ->
                     new Linea(
-                        "", rs.getString("turno"), rs.getString("sede"), rs.getString("agente"), ""))
+                        "",
+                        rs.getString("turno"),
+                        rs.getString("sede"),
+                        rs.getString("agente"),
+                        ""))
             .list();
     // Emergencias y ocurrencias: las del día de calendario (hora de Lima).
     Instant desde = fecha.atStartOfDay(Turnos.LIMA).toInstant();
