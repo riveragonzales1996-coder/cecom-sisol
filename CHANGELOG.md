@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [0.9.0-F2.1c] · 2026-12-08 (F2.1, segunda parte: app Android y modo Wi-Fi)
+### Añadido
+- **App Android del agente, versión de pruebas 0.1.0** («CECOM Agente (pruebas)», Android 8 o superior): activar el celular con DNI y código, aviso de uso de la ubicación (aceptar o no aceptar), revisión del celular (notificaciones, ubicación precisa, batería, alarmas, hora automática y los pasos de cada marca) e inicio con la hora del servidor y el turno. El secreto del celular se guarda cifrado con una llave que no sale del equipo. Todavía no reporta la llegada ni envía la ubicación (F2.2).
+- **Modo de pruebas por Wi-Fi** (`modo-wifi.bat`): abre a la red local **solo** las rutas del celular y una página para descargar la app, por el puerto 8081. La consola sigue respondiendo solo en la PC. Se apaga con otro doble clic, al reiniciar la PC, con `instalar.bat` y con `apagar.bat`.
+- **Séptimo filtro, «App Android»**: compila la app, ejecuta sus pruebas, pasa el análisis de Android y guarda el archivo instalable con su huella. Un trabajo aparte lo deja en la rama `apk-pruebas`.
+- `herramientas/probar_logica_app.sh`: prueba la lógica de la app sin internet.
+### Corregido
+- En Programación → Personal, el código recién generado deja de mostrarse cuando el agente ya lo usó (hallazgo 67).
+
 ## [0.9.0-F2.1b] · 2026-12-08 (F2.1, primera parte: correcciones de las pruebas)
 ### Corregido
 - Generar el código para un agente **sin sede asignada** fallaba (lo detectaron las pruebas automáticas antes de instalar).

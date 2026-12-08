@@ -409,6 +409,30 @@ En **Programación → Personal**, cada agente tiene la columna **App** y el bot
 
 Todo queda en la bitácora: quién generó el código, cuándo se activó la app y en qué celular, y quién la bloqueó. El código nunca se escribe en la bitácora.
 
+## 7.10 Probar la app en tu celular: modo Wi-Fi (solo en la PC de pruebas)
+
+Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a tu PC por el Wi-Fi. **Solo datos ficticios.**
+
+**Qué necesitas:** el sistema encendido en la PC (`instalar.bat`), tu celular Android **conectado al mismo Wi-Fi** que la PC (o al mismo router, si la PC va por cable) y un agente ficticio.
+
+**1. Encender el modo Wi-Fi.** Doble clic en **`modo-wifi.bat`**.
+
+- La primera vez, Windows pide permiso de administrador para dejar pasar el puerto 8081 **solo en redes privadas**: pulsa **«Sí»**.
+- Si tu red está marcada como «Pública», te pregunta si la marcas como «Privada» (la de tu casa u oficina). Escribe **S**: en una red pública el celular no puede llegar a la PC.
+- Al final muestra una dirección como **`http://192.168.1.50:8081`**. Anótala.
+
+**2. Instalar la app de pruebas en el celular.** Abre el navegador del celular y escribe esa dirección. Toca **«Descargar la app de pruebas»** y abre el archivo.
+
+- El celular te pide permitir instalar apps «desconocidas» desde el navegador: permítelo para esta instalación. En un Xiaomi o Redmi el aviso lleva a **«Permitir de esta fuente»**.
+- Puede aparecer un aviso de Google Play Protect o del análisis de seguridad de Xiaomi (la app no viene de Google Play). Elige instalar de todas formas: es la app de pruebas de CECOM.
+- Se instala como **«CECOM Agente (pruebas)»**. Las versiones nuevas se instalan encima, sin borrar nada.
+
+**3. Activar.** Abre la app y escribe la misma dirección (`http://…:8081`). En la consola, genera un código para un agente ficticio (7.9). En la app escribe el DNI de ese agente y el código. Después responde el aviso de ubicación, revisa los ajustes del celular (la app te dice qué falta y te lleva a cada ajuste) y verás su turno. En la consola, pulsa «Actualizar estado»: el agente aparece como **«Activa»** con el modelo de tu celular.
+
+**4. Apagar el modo Wi-Fi.** Doble clic otra vez en `modo-wifi.bat` y escribe **S**. También se apaga al reiniciar la PC, con `instalar.bat` y con `apagar.bat`.
+
+**Qué abre y qué no.** El modo Wi-Fi abre a tu red **solo las rutas de la app del celular** y la página de descarga, por el puerto 8081. **La consola no pasa por ahí**: sigue respondiendo solo en tu PC (`http://localhost:8080`). Aun así, mientras esté encendido, cualquier equipo de tu red puede intentar activar una app: por eso, solo datos ficticios.
+
 ## 8. Solicitudes y bitácora
 
 **Solicitudes:** los dobles turnos, los cambios de sede y las coberturas de puestos sin asignar (7.2.5), pendientes y resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.

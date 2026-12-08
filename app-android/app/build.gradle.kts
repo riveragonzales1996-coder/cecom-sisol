@@ -7,9 +7,13 @@ plugins {
 
 android {
     namespace = "pe.cecom.agente"
-    // Se compila con la última versión de Android que admite el plugin (37). El objetivo
-    // (targetSdk) es 36: lo que exige Google Play y conserva la red local del modo Wi-Fi.
-    compileSdk = 37
+    // Se compila con Android 37.1: Compose 1.13 lo exige (versión «menor» del SDK). El objetivo
+    // (targetSdk) sigue en 36: lo que exige Google Play y conserva la red local del modo Wi-Fi.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "pe.cecom.agente" // D174: no se puede cambiar una vez repartida
@@ -65,10 +69,8 @@ android {
     }
 
     lint {
-        // Un error del análisis de Android detiene el filtro. El informe sale en el registro.
+        // Un error del análisis de Android detiene el filtro (el registro muestra los primeros).
         abortOnError = true
-        textReport = true
-        textOutput = file("stdout")
     }
 
     testOptions {
