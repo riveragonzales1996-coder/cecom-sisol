@@ -255,9 +255,9 @@ Las rutas llaman a los **mismos servicios** que hoy usa el Simulador (`ServicioU
 
 | Parte | Pregunta |
 |---|---|
-| F2.2 | Una llegada enviada sin señal que llega tarde, con su hora comprobada: ¿vale con esa hora, o decide el operador? |
-| F2.2 | ¿La salida la marca el agente en la app, o sigue siendo «cuando llega su relevo» (D115)? |
-| F2.2 | La validación automática, ¿vale igual para la llegada del retén y del cambio de sede? (por defecto, sí) |
+| F2.2 | Una llegada enviada sin señal que llega tarde, con su hora comprobada: ¿vale con esa hora, o decide el operador? **Respondida: decide el operador (D177).** |
+| F2.2 | ¿La salida la marca el agente en la app, o sigue siendo «cuando llega su relevo» (D115)? **Respondida: cuando llega su relevo (D178).** |
+| F2.2 | La validación automática, ¿vale igual para la llegada del retén y del cambio de sede? (por defecto, sí) **Respondida: sí (D179).** |
 | F2.3 | Un reporte hecho a tiempo sin señal que llega fuera de su ventana: ¿se acepta? |
 | F2.4 | La emergencia fuera de turno, ¿debe enviar la ubicación de ese momento? (D154 dice que no) |
 | Antes del reparto | ¿Google Play o archivo? ¿Quién registra a la empresa ante Google? ¿El identificador `pe.cecom.agente` está bien? |
