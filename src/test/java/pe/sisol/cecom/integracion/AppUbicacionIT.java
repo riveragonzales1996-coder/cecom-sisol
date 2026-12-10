@@ -343,7 +343,9 @@ class AppUbicacionIT extends ConBaseDeDatos {
             secreto,
             "{\"uuid\":\"no-es-uuid\",\"latitud\":-12.1,\"longitud\":-76.9,\"precision\":8,"
                 + "\"horaCelular\":\"2026-12-10T10:00:00Z\"}",
-            "{\"uuid\":\"" + UUID.randomUUID() + "\",\"latitud\":95,\"longitud\":-76.9,"
+            "{\"uuid\":\""
+                + UUID.randomUUID()
+                + "\",\"latitud\":95,\"longitud\":-76.9,"
                 + "\"precision\":8,\"horaCelular\":\"2026-12-10T10:00:00Z\"}",
             lectura(UUID.randomUUID().toString(), 300, 8, 1000L, false));
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
@@ -356,8 +358,7 @@ class AppUbicacionIT extends ConBaseDeDatos {
       muchas.add(lectura(UUID.randomUUID().toString(), 300, 8, 1000L, false));
     }
     assertThat(enviar(secreto, muchas.toArray(String[]::new)).estado()).isEqualTo(400);
-    assertThat(app("/api/app/v1/lecturas", secreto, "{\"lecturas\":[]}").estado())
-        .isEqualTo(400);
+    assertThat(app("/api/app/v1/lecturas", secreto, "{\"lecturas\":[]}").estado()).isEqualTo(400);
     assertThat(app("/api/app/v1/lecturas", secreto, null).estado()).isEqualTo(400);
 
     // Sin el secreto del celular, nada; con una sesión de la consola, tampoco.

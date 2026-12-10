@@ -133,9 +133,7 @@ public class ServicioAppUbicacion {
             : Integer.valueOf(l.edadMs().intValue());
     Integer secuencia = l.secuencia() == null || l.secuencia() < 0 ? null : l.secuencia();
     String proveedor =
-        l.proveedor() != null && PROVEEDOR.matcher(l.proveedor()).matches()
-            ? l.proveedor()
-            : null;
+        l.proveedor() != null && PROVEEDOR.matcher(l.proveedor()).matches() ? l.proveedor() : null;
     try {
       // Se comprueba ANTES de entrar al servicio: un error adentro anularía todo el envío.
       ServicioUbicacion.validar(l.latitud(), l.longitud(), l.precision(), l.bateria());

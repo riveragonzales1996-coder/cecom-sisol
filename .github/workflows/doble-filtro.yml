@@ -397,7 +397,7 @@ jobs:
         env:
           FIRMA: ${{ secrets.FIRMA_PRUEBAS_P12 }}
           CLAVE_LLAVE: solo-pruebas
-          HUELLA_ESPERADA: pendiente   # se anota al crear la llave (crear-llave-pruebas.bat)
+          HUELLA_ESPERADA: 895774f93c04fbbf4177fb30e85e2224f9738cf8ccd02a8fdfa7107d4d1a2fb6   # llave creada el 2026-12-10 con crear-llave-pruebas.bat
         run: |
           if [ -z "$FIRMA" ]; then
             echo "::notice::Sin la llave de pruebas: la app queda firmada para depuración y no se entrega."

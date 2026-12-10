@@ -14,7 +14,9 @@ que cada versión nueva se instale encima de la anterior sin borrar nada en el c
   GitHub como el secreto `FIRMA_PRUEBAS_P12`; no se guarda en ningún archivo ni pasa por Claude. Solo
   deja su huella (no es secreta) en `huella-llave-pruebas.txt`, que se copia aquí y en
   `HUELLA_ESPERADA` del filtro: el filtro la comprueba en cada entrega.
-- Huella SHA-256 del certificado de pruebas actual: **pendiente** (se anota al crear la llave).
+- Huella SHA-256 del certificado de pruebas actual (EC P-256, válido 30 años, alias `pruebas`,
+  creado por el usuario el 2026-12-10):
+  `89:57:74:F9:3C:04:FB:BF:41:77:FB:30:E8:5E:22:24:F9:73:8C:F8:CC:D0:2A:8F:DF:A7:10:7D:4D:1A:2F:B6`
 - **Llave antigua, retirada** (huella `DA:CB:A0:3E:99:9E:6E:6D:8F:F0:97:33:4B:4B:F9:6C:1E:9A:D5:EB:C2:B4:CF:C4:A0:CA:C0:56:19:14:87:77`):
   quedó a la vista en el historial. Toda app de pruebas firmada con ella se **desinstala** antes de
   instalar la nueva (el celular no acepta la nueva encima de la antigua).

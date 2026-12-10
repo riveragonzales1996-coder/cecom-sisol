@@ -108,10 +108,10 @@ public class Puestos {
               + (l.simulada()
                   ? " (el celular indica una ubicación simulada)"
                   : l.bajaConfianza()
-                  ? " (precisión de ±" + metros(l.precisionM()) + ")"
-                  : l.horaFutura()
-                      ? " (la hora del celular está adelantada)"
-                      : " (salto imposible)")
+                      ? " (precisión de ±" + metros(l.precisionM()) + ")"
+                      : l.horaFutura()
+                          ? " (la hora del celular está adelantada)"
+                          : " (salto imposible)")
               + ". Espera una lectura nueva antes de validar.");
     }
     return l;
