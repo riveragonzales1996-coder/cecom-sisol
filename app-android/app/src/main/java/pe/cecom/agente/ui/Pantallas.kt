@@ -462,6 +462,10 @@ private fun TarjetaAviso(aviso: Aviso?, alVer: () -> Unit) {
 @Composable
 private fun TarjetaEnvio(estado: EstadoApp) {
     val envio by ServicioTurno.estado.collectAsState()
+    // Si un envío validó la llegada, la tarjeta del turno se actualiza enseguida.
+    LaunchedEffect(envio.llegada) {
+        if (envio.llegada != null) estado.refrescar()
+    }
     Tarjeta {
         Subtitulo("Tu ubicación en el turno")
         when {

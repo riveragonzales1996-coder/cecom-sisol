@@ -392,6 +392,10 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                             ?: ResultadoLlegada("RESPUESTA_INVALIDA", "El servidor respondió algo que la app no entiende.", null)
                         if (resultado.codigo == "DENTRO") ServicioTurno.olvidarLlegada()
                         pantalla = Pantalla.Llegada(resultado)
+                        // La tarjeta del turno debe decir ya que la llegada quedó registrada.
+                        if (resultado.codigo == "DENTRO" || resultado.codigo == "YA_VALIDADO") {
+                            cargarInicio(trasActivar = false, silencioso = true)
+                        }
                     }
                     is Api.Respuesta.Rechazo -> when {
                         r.estado == 401 -> perderRegistro(r.mensaje.ifBlank { null })
@@ -454,6 +458,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                         val registro = Modelos.equipos(r.cuerpo)
                         mensaje = Mensaje(registro?.mensaje?.ifBlank { null } ?: "Relevo de equipos registrado.", esError = false)
                         pantalla = Pantalla.Inicio
+                        cargarInicio(trasActivar = false, silencioso = true)
                     }
                     is Api.Respuesta.Rechazo ->
                         if (r.estado == 401) {
