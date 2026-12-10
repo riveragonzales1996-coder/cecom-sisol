@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [0.10.0-F2.2a] · 2026-12-10 (F2.2, primera parte: ubicación y llegada — servidor)
+### Añadido
+- **La app puede enviar la ubicación durante el turno** (`POST /api/app/v1/lecturas`, hasta 50 lecturas por envío). Solo si el agente aceptó el aviso de uso de la ubicación y solo durante su turno (regla 8): fuera del turno, nada se guarda y la app recibe la orden de dejar de enviar. El servidor indica cada cuánto enviar (Configuración: `gps.intervalo_envio_seg`, 120 segundos).
+- **La llegada del titular se valida sola** cuando la última ubicación de su app es de su celular registrado, confiable, no simulada, de hace menos de 5 minutos según la hora del servidor y dentro de la geocerca. Queda en la bitácora como «Llegada validada por la app» y en el tablero como validado «por sistema (app)».
+- **«Reportar mi llegada»** (`POST /api/app/v1/llegada`): responde qué pasa con un código fijo (DENTRO, FUERA, GPS_DEBIL, SIN_LECTURA, UBICACION_SIMULADA, FUERA_DE_VENTANA, YA_VALIDADO, SIN_PUESTO, LO_DECIDE_EL_OPERADOR) y un mensaje para el agente.
+### Cambiado
+- Las lecturas de la app se ordenan y se juzgan con la hora del servidor (D180). Una ubicación simulada nunca es confiable (D181).
+### Base de datos
+- V26: datos nuevos en `lectura_ubicacion` (hora de la toma, edad del envío, número de envío, simulada, proveedor, celular) y `relevo.validado_por_sistema`. **Candado:** el sistema solo puede marcar «validado» un puesto pendiente, con una lectura del mismo agente enviada por su celular vigente, confiable, a tiempo, reciente y dentro de la geocerca; lo que validó el sistema no se cambia después.
+
 ## [0.9.0-F2.1c] · 2026-12-08 (F2.1, segunda parte: app Android y modo Wi-Fi)
 ### Añadido
 - **App Android del agente, versión de pruebas 0.1.0** («CECOM Agente (pruebas)», Android 8 o superior): activar el celular con DNI y código, aviso de uso de la ubicación (aceptar o no aceptar), revisión del celular (notificaciones, ubicación precisa, batería, alarmas, hora automática y los pasos de cada marca) e inicio con la hora del servidor y el turno. El secreto del celular se guarda cifrado con una llave que no sale del equipo. Todavía no reporta la llegada ni envía la ubicación (F2.2).
