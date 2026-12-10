@@ -1,9 +1,10 @@
 # Configuración de gitleaks (filtro de seguridad). Usa TODAS las reglas de fábrica y solo excluye
-# la llave de firma SOLO de pruebas de la app Android: está en el repositorio a propósito, no es un
-# secreto y no sirve para la app real (ver app-android/firma-pruebas/LEEME.md).
+# la llave de pruebas ANTIGUA de la app Android, que quedó en el historial: se retiró el 2026-12-10
+# al hacer público el repositorio (D186) y ya no firma nada. La llave de pruebas actual es un secreto
+# del repositorio y no está en el código (ver app-android/firma-pruebas/LEEME.md).
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Llave de firma solo de pruebas de la app Android"
+description = "Llave de pruebas antigua de la app Android (retirada, solo en el historial)"
 paths = ['''^app-android/firma-pruebas/cecom-pruebas\.p12$''']

@@ -10,7 +10,8 @@ Diseño: `docs/DISENO_F2.md`. Pruebas y revisión: `docs/INFORME_PRUEBAS_F2.md`.
   compilar y probar sin internet: `bash herramientas/probar_logica_app.sh`.
 - Tres versiones (tipos de compilación):
   - `pruebas`: la que se instala en el celular para probar. Acepta un servidor de la red local por
-    http (modo Wi-Fi, D165) y va firmada con la llave de pruebas (`firma-pruebas/`). Identificador
+    http (modo Wi-Fi, D165). La firma el filtro de GitHub con la llave de pruebas, que es un secreto
+    del repositorio y no está en el código (`firma-pruebas/LEEME.md`, D186). Identificador
     `pe.cecom.agente.pruebas`.
   - `release`: la app real. Solo https y sin pantalla para cambiar de servidor. Se firma con la llave
     del responsable (todavía no existe).

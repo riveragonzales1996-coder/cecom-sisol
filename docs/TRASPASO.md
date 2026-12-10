@@ -22,7 +22,7 @@ Leer primero, en este orden: este archivo, **`docs/DISENO_F2.md`** (el plano de 
 
 | Qué | Dónde | Estado |
 |---|---|---|
-| Código | GitHub, repositorio privado `riveragonzales1996-coder/cecom-sisol`, rama `main` | versión 0.9.0-F2.1b (F2.1, primera parte: servidor y consola), en `main` desde el 08/12 |
+| Código | GitHub, repositorio **público desde el 10/12** (D185) `riveragonzales1996-coder/cecom-sisol`, rama `main` | versión 0.9.0-F2.1b (F2.1, primera parte: servidor y consola), en `main` desde el 08/12 |
 | App Android y modo Wi-Fi | rama `f2.1-app` (`app-android/`, `modo-wifi.bat`) | versión 0.9.0-F2.1c, siete filtros en verde; **esperando la prueba del usuario y su visto bueno** |
 | Archivo instalable de la app | rama `apk-pruebas` (la deja el séptimo filtro) y `C:\cecom-sisol\app-pruebas` | versión 0.1.0-pruebas |
 | Instalación de pruebas | PC del usuario, `C:\cecom-sisol` (Docker), http://localhost:8080 | ver §8 |
@@ -59,7 +59,7 @@ Todo lo que hará el celular hoy se prueba con la pestaña **Simulador** de la c
 - En la PC de pruebas, solo datos ficticios (sin DNI ni celulares reales) hasta el despliegue.
 - **Wi-Fi (D165, 08/12):** autorizó abrir el sistema de su PC de pruebas a los equipos de su misma red, para probar la app en un celular. Debe ser una opción aparte; la instalación normal sigue cerrada. Construido así (D175): `modo-wifi.bat` abre **solo** las rutas del celular. La primera vez, Windows pide permiso de administrador para el cortafuegos: **ese «Sí» lo pulsa el usuario**, no Claude.
 - El acceso de Claude a la carpeta `C:\cecom-sisol` y al Explorador de archivos se pide de nuevo en cada conversación.
-- El repositorio se mantiene privado. Los ajustes de seguridad de GitHub los cambia el usuario.
+- El repositorio es **público desde el 2026-12-10** (decisión del usuario, D185: los filtros de GitHub son gratis en repositorios públicos). Por eso **nunca** se suben datos reales (personas, DNI, celulares, dotación real), claves, el `.env` ni llaves de firma; la llave de la app de pruebas es un secreto del repositorio (D186). Los ajustes de seguridad de GitHub los cambia el usuario.
 
 ## 5. Preguntas abiertas al usuario
 
@@ -104,7 +104,7 @@ Por parte de la F2: **F2.1 Extra alto · F2.2 Extra alto · F2.3 Alto · F2.4 Ex
 
 **Pruebas con hora controlada.** Los servicios tienen métodos públicos que reciben la hora (`Instant ahora`). Las pruebas de integración insertan sus filas en fechas que ninguna otra usa (2031-03-10 reportes, 2031-04-07 asistencia, 2021-03-15 parte diario). El revisor automático (`RevisorDeReportes`) está apagado en el perfil de pruebas.
 
-**App Android (`app-android/`).** Se compila solo en el séptimo filtro. La lógica sin Android se prueba aquí: `bash herramientas/probar_logica_app.sh` (usa el Kotlin y el JUnit que trae `/opt/gradle/lib`). El archivo instalable se trae con `git fetch origin apk-pruebas:refs/remotes/origin/apk-pruebas` y `git archive refs/remotes/origin/apk-pruebas | tar -x -C /tmp/apk`; antes de entregarlo, comprobar su huella (`sha256sum -c`) y que la firma sea la de la llave de pruebas (huella en `app-android/firma-pruebas/LEEME.md`). Se deja en `C:\cecom-sisol\app-pruebas\cecom-agente-pruebas.apk`, desde donde el celular la descarga con el modo Wi-Fi. Compose 1.13 exige compilar con Android 37.1 (`compileSdk { version = release(37) { minorApiLevel = 1 } }`).
+**App Android (`app-android/`).** Se compila solo en el séptimo filtro. La lógica sin Android se prueba aquí: `bash herramientas/probar_logica_app.sh` (usa el Kotlin y el JUnit que trae `/opt/gradle/lib`). El archivo instalable se trae con `git fetch origin apk-pruebas:refs/remotes/origin/apk-pruebas` y `git archive refs/remotes/origin/apk-pruebas | tar -x -C /tmp/apk`; antes de entregarlo, comprobar su huella (`sha256sum -c`) y que la firma sea la de la llave de pruebas (huella en `app-android/firma-pruebas/LEEME.md`; desde el 10/12 es otra llave, que solo existe como secreto del repositorio: la app firmada con la antigua se desinstala antes). Se deja en `C:\cecom-sisol\app-pruebas\cecom-agente-pruebas.apk`, desde donde el celular la descarga con el modo Wi-Fi. Compose 1.13 exige compilar con Android 37.1 (`compileSdk { version = release(37) { minorApiLevel = 1 } }`).
 
 **Los siete filtros (GitHub Actions, `doble-filtro.yml`).**
 - Estado: `gh run list -R riveragonzales1996-coder/cecom-sisol --branch RAMA --limit 1 --json databaseId,headSha,status,conclusion`.

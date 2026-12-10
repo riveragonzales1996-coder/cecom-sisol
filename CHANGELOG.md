@@ -7,6 +7,9 @@
 - **«Reportar mi llegada»** (`POST /api/app/v1/llegada`): responde qué pasa con un código fijo (DENTRO, FUERA, GPS_DEBIL, SIN_LECTURA, UBICACION_SIMULADA, FUERA_DE_VENTANA, YA_VALIDADO, SIN_PUESTO, LO_DECIDE_EL_OPERADOR) y un mensaje para el agente.
 ### Cambiado
 - Las lecturas de la app se ordenan y se juzgan con la hora del servidor (D180). Una ubicación simulada nunca es confiable (D181).
+### Seguridad
+- El repositorio pasa a ser público (D185). La llave de la app de pruebas ya no está en el código: es un secreto del repositorio y el filtro comprueba su huella antes de entregar la app (D186). La app de pruebas firmada con la llave anterior se desinstala.
+- Ahorro de minutos de GitHub sin quitar filtros (D184).
 ### Base de datos
 - V26: datos nuevos en `lectura_ubicacion` (hora de la toma, edad del envío, número de envío, simulada, proveedor, celular) y `relevo.validado_por_sistema`. **Candado:** el sistema solo puede marcar «validado» un puesto pendiente, con una lectura del mismo agente enviada por su celular vigente, confiable, a tiempo, reciente y dentro de la geocerca; lo que validó el sistema no se cambia después.
 

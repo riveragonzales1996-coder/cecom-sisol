@@ -7,7 +7,6 @@
 *.p12
 *.jks
 # Excepción: la llave SOLO de pruebas de la app Android (no es un secreto, ver su LEEME.md).
-!app-android/firma-pruebas/cecom-pruebas.p12
 .pgpass
 
 # Respaldos y datos reales de personas

@@ -26,18 +26,6 @@ android {
         buildConfigField("boolean", "MODO_PRUEBAS", "false")
     }
 
-    signingConfigs {
-        // Llave SOLO de pruebas: está en el repositorio a propósito. No es un secreto y no sirve
-        // para la app real; la llave de la app real la crea y la guarda el responsable.
-        create("pruebas") {
-            storeFile = rootProject.file("firma-pruebas/cecom-pruebas.p12")
-            storeType = "pkcs12"
-            storePassword = "solo-pruebas"
-            keyAlias = "pruebas"
-            keyPassword = "solo-pruebas"
-        }
-    }
-
     buildTypes {
         getByName("debug") {
             applicationIdSuffix = ".depuracion"
@@ -47,13 +35,15 @@ android {
             isMinifyEnabled = false
         }
         // La que se instala en el celular para las pruebas: igual que la app real, pero acepta un
-        // servidor de la red local por http (modo Wi-Fi, D165) y va firmada con la llave de pruebas.
-        // Tiene otro identificador: puede convivir con la app real en el mismo celular.
+        // servidor de la red local por http (modo Wi-Fi, D165). Tiene otro identificador: puede
+        // convivir con la app real en el mismo celular. Aquí se firma con la llave de depuración;
+        // el filtro de GitHub la vuelve a firmar con la llave de pruebas, que es un secreto del
+        // repositorio y nunca pasa por el código del proyecto (D186).
         create("pruebas") {
             initWith(getByName("release"))
             applicationIdSuffix = ".pruebas"
             versionNameSuffix = "-pruebas"
-            signingConfig = signingConfigs.getByName("pruebas")
+            signingConfig = signingConfigs.getByName("debug")
             buildConfigField("boolean", "MODO_PRUEBAS", "true")
         }
     }

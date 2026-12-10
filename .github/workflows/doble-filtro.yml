@@ -345,6 +345,8 @@ jobs:
     name: Filtro App Android (compila, pruebas, análisis)
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      firmada: ${{ steps.firma.outputs.firmada }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -387,13 +389,44 @@ jobs:
               texto = r.get("message", {}).get("text", "").replace("\n", " ")[:220]
               print(f"- [{r.get('level', '?')}] {r.get('ruleId')} {archivo}:{linea} {texto}")
           PY
+      # La llave de pruebas es un secreto del repositorio (D186): solo la ve este paso, que no
+      # ejecuta código del proyecto. Sin el secreto (pull request de afuera o de Dependabot) la app
+      # queda con la llave de depuración y NO se entrega.
+      - name: Firmar con la llave de pruebas (secreto del repositorio)
+        id: firma
+        env:
+          FIRMA: ${{ secrets.FIRMA_PRUEBAS_P12 }}
+          CLAVE_LLAVE: solo-pruebas
+          HUELLA_ESPERADA: e327ab45fa984a086d3c38f2c1439e37c3f88b5d3d539784311a65261d9faaec
+        run: |
+          if [ -z "$FIRMA" ]; then
+            echo "::notice::Sin la llave de pruebas: la app queda firmada para depuración y no se entrega."
+            echo "firmada=no" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          APK=app-android/app/build/outputs/apk/pruebas/app-pruebas.apk
+          umask 077
+          printf '%s' "$FIRMA" | base64 -d > "$RUNNER_TEMP/llave.p12"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/llave.p12" --ks-type PKCS12 --ks-pass env:CLAVE_LLAVE \
+            --ks-key-alias pruebas --out "$RUNNER_TEMP/firmada.apk" "$APK"
+          rm -f "$RUNNER_TEMP/llave.p12"
+          "$BT/apksigner" verify --print-certs "$RUNNER_TEMP/firmada.apk" | tee "$RUNNER_TEMP/firma.txt"
+          # Debe ser exactamente la llave de pruebas (huella publicada en app-android/firma-pruebas/LEEME.md).
+          grep -q "certificate SHA-256 digest: $HUELLA_ESPERADA" "$RUNNER_TEMP/firma.txt"
+          test "$(grep -o '^Signer #[0-9]*' "$RUNNER_TEMP/firma.txt" | sort -u | wc -l)" = 1   # una sola firma
+          mv "$RUNNER_TEMP/firmada.apk" "$APK"
+          echo "firmada=si" >> "$GITHUB_OUTPUT"
       - name: Huella del archivo instalable
+        env:
+          FIRMADA: ${{ steps.firma.outputs.firmada }}
         run: |
           mkdir -p entrega
           cp app-android/app/build/outputs/apk/pruebas/app-pruebas.apk entrega/cecom-agente-pruebas.apk
           cd entrega
           sha256sum cecom-agente-pruebas.apk | tee cecom-agente-pruebas.apk.sha256
-          printf 'Rama: %s\nCommit: %s\nCompilada (UTC): %s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" "$(date -u +%FT%TZ)" > ORIGEN.txt
+          printf 'Rama: %s\nCommit: %s\nCompilada (UTC): %s\nFirmada con la llave de pruebas: %s\n' \
+            "$GITHUB_REF_NAME" "$GITHUB_SHA" "$(date -u +%FT%TZ)" "$FIRMADA" > ORIGEN.txt
           ls -l
       - name: Guardar el archivo instalable
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -417,7 +450,7 @@ jobs:
   entregar-app:
     name: Entrega de la app de pruebas (rama apk-pruebas)
     needs: [app-android]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && needs.app-android.outputs.firmada == 'si'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
