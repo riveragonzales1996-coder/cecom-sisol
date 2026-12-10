@@ -51,13 +51,16 @@ class OcurrenciaYEmergenciaTest {
 
     @Test
     fun unaEmergenciaNoSePierdeSiElServidorPideEsperar() {
-        // Revisión de la F2: con «espera un minuto» (429) o el servidor ocupado se sigue intentando.
-        assertTrue(EmergenciaReglas.seReintenta(429))
-        assertTrue(EmergenciaReglas.seReintenta(500))
-        assertTrue(EmergenciaReglas.seReintenta(503))
+        // Revisión de la F2: con «espera un minuto» (tope de pedidos del celular) o el servidor
+        // ocupado se sigue intentando.
+        assertTrue(EmergenciaReglas.seReintenta(429, "DEMASIADAS_PETICIONES"))
+        assertTrue(EmergenciaReglas.seReintenta(500, ""))
+        assertTrue(EmergenciaReglas.seReintenta(503, ""))
+        // La sexta en 10 minutos es un rechazo (D206): el agente ve «llama a la central».
+        assertFalse(EmergenciaReglas.seReintenta(429, "DEMASIADAS_EMERGENCIAS"))
         // Un rechazo de verdad (datos inválidos, ya no existe) no se reintenta.
-        assertFalse(EmergenciaReglas.seReintenta(400))
-        assertFalse(EmergenciaReglas.seReintenta(404))
-        assertFalse(EmergenciaReglas.seReintenta(409))
+        assertFalse(EmergenciaReglas.seReintenta(400, "DATOS_INVALIDOS"))
+        assertFalse(EmergenciaReglas.seReintenta(404, ""))
+        assertFalse(EmergenciaReglas.seReintenta(409, ""))
     }
 }

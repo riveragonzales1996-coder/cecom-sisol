@@ -57,13 +57,18 @@ object EmergenciaReglas {
         return if (enviada) "Tu ubicación se envió ($precision)." else "Tu ubicación irá con la emergencia ($precision)."
     }
 
+    /** Lo que contesta el servidor cuando el celular pasó su tope de pedidos por minuto. */
+    const val ESPERA_UN_MINUTO = "DEMASIADAS_PETICIONES"
+
     /**
-     * Si el servidor contestó con este código, la emergencia (o su ubicación mejor) se sigue
-     * intentando en vez de darse por rechazada: el servidor está ocupado (500 o más) o pidió esperar
-     * (429, el tope de pedidos por minuto del celular). Revisión de la F2: antes, un 429 hacía que la
-     * app la diera por rechazada y la emergencia no llegaba.
+     * Si con esta respuesta la emergencia (o su ubicación mejor) se sigue intentando en vez de darse
+     * por rechazada: el servidor está ocupado (500 o más) o pidió esperar un minuto (el tope de
+     * pedidos por minuto del celular). Revisión de la F2: antes, ese «espera» la daba por rechazada y
+     * la emergencia no llegaba. La sexta emergencia en 10 minutos (D206) sí es un rechazo: el agente
+     * ve «Si sigues en peligro, llama a la central».
      */
-    fun seReintenta(estado: Int): Boolean = estado == 429 || estado >= 500
+    fun seReintenta(estado: Int, codigo: String): Boolean =
+        estado >= 500 || (estado == 429 && codigo == ESPERA_UN_MINUTO)
 
     /** Si la emergencia guardada todavía vale la pena enviarla. */
     fun vigente(creadaMs: Long, ahoraMs: Long): Boolean = ahoraMs - creadaMs in 0..VENCE_MS

@@ -521,6 +521,8 @@ En la PC de pruebas: el Simulador sigue enviando emergencias y ocurrencias de pr
 
 **Ayuda:** en cada pantalla de la app, **«¿Cómo se usa esta pantalla?»** (debajo de «CECOM SISOL · Agente») muestra para qué sirve y los pasos. Se cierra con «Ocultar la ayuda» o al cambiar de pantalla.
 
+**Topes de envío** (D213, desde la app 0.5.2): cada agente puede enviar hasta **20 reportes en 15 minutos** y **10 ocurrencias por hora**. Si pasa el tope, la app los guarda en el celular y los envía sola después: en la consola llegan un poco más tarde, con su hora. La emergencia sigue con su propio límite (5 en 10 minutos: la sexta le dice «Si sigues en peligro, llama a la central»).
+
 ## 8. Solicitudes y bitácora
 
 **Solicitudes:** los dobles turnos, los cambios de sede y las coberturas de puestos sin asignar (7.2.5), pendientes y resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.

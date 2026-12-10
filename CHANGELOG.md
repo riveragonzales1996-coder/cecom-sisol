@@ -10,6 +10,15 @@
 - **App de pruebas 0.5.1:** pantallas siempre claras (fondo blanco), aunque el celular esté en modo oscuro, y cada tipo de botón de un color distinto: principal azul lleno, secundario gris con borde, enlaces azules subrayados y emergencia roja (D212, hallazgo 122, pedido del usuario: en modo oscuro «todo era azul»).
 ### Corregido
 - **App de pruebas 0.5.1:** sin señal, la pantalla de la emergencia decía «Tu ubicación se envió» antes de que la emergencia llegara. Ahora dice «Tu ubicación irá con la emergencia» hasta que llega, y «se envió» cuando el centro de control la recibe (hallazgo 123, encontrado por el usuario).
+- **App de pruebas 0.5.2:** si el servidor pedía esperar un minuto (tope de pedidos del celular), la app daba la emergencia por rechazada y no la volvía a intentar; ahora la sigue intentando, igual que su ubicación mejor (hallazgo 125). La sexta emergencia en 10 minutos sigue recibiendo «Si sigues en peligro, llama a la central» (D206).
+### Seguridad (revisión de toda la F2, D213, informe F2 §10)
+- Topes por agente: **20 reportes en 15 minutos** y **10 ocurrencias por hora**; al pasarlos, el servidor pide esperar y la app los guarda y los envía después (hallazgos 110 y 126). La app 0.5.2 guarda el reporte en ese caso.
+- Las fotos de la app se abren solo si miden hasta 2048 píxeles por lado (hallazgo 127).
+- El tablero usa solo las lecturas de este turno para «última lectura hace N min» (hallazgo 105).
+- Prueba automática de la regla 2 (nunca mover una ubicación) también en el código de la app (hallazgo 128).
+- Dependencias de la app comprobadas por su huella (`app-android/gradle/verification-metadata.xml`, 343 paquetes) y revisadas por OSV; las 10 vulnerabilidades conocidas que encontró están en herramientas de compilación y de pruebas que no van dentro de la app (hallazgos 129 y 130).
+### Base de datos
+- V30: los intentos de activación (con la dirección de red del celular) se borran a los 90 días con la tarea de retención; la base no deja cambiarlos ni borrar uno más nuevo, y el borrado queda en la bitácora (hallazgo 124).
 
 ## [0.12.0-F2.4] · 2026-12-10 (F2.4: ocurrencias con fotos y emergencia desde la app)
 ### Añadido

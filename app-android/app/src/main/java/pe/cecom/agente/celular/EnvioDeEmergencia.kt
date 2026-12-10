@@ -77,7 +77,7 @@ object EnvioDeEmergencia {
                         Intento.SinRegistro
                     }
                     // Ocupado o «espera un minuto»: no se pierde, se sigue intentando.
-                    EmergenciaReglas.seReintenta(r.estado) -> Intento.SinConexion
+                    EmergenciaReglas.seReintenta(r.estado, r.codigo) -> Intento.SinConexion
                     else -> {
                         almacen.emergenciaPendiente = null
                         Intento.Rechazada(r.mensaje.ifBlank { "El servidor no aceptó la emergencia (código ${r.estado})." })
@@ -97,7 +97,7 @@ object EnvioDeEmergencia {
             is Api.Respuesta.Bien -> true
             // Rechazada (por ejemplo, la emergencia ya pasó): no se insiste. Ocupado o «espera un
             // minuto»: se intenta después.
-            is Api.Respuesta.Rechazo -> !EmergenciaReglas.seReintenta(r.estado)
+            is Api.Respuesta.Rechazo -> !EmergenciaReglas.seReintenta(r.estado, r.codigo)
             is Api.Respuesta.SinConexion -> false
         }
 }
