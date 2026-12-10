@@ -10,6 +10,8 @@
 - V28: motivo «llegó tarde» (nunca cuenta como aceptado) y demora medida por el celular en cada reporte.
 ### Corregido
 - **App de pruebas 0.3.1:** la 0.3.0 se cerraba al abrirse en Android 14 o más nuevo: al programar el refresco de cada hora, Android exige el permiso de estado de la red y la app no lo declaraba (hallazgo 112, encontrado por el usuario en su Xiaomi). Ahora lo declara, y si el celular no deja programar el refresco o las alarmas, la app sigue funcionando y lo avisa. Prueba nueva que revisa los permisos del manifiesto.
+### Cambiado
+- **App de pruebas 0.3.2:** el aviso de uso de la ubicación sale solo la primera vez (o cuando cambia su texto). Con el aviso aceptado, el inicio muestra solo el enlace «Aviso de uso de la ubicación» al final, para leerlo o retirar el consentimiento, y la pantalla del aviso ya no pide aceptar otra vez (D202, hallazgo 113, pedido del usuario).
 
 ## [0.10.2-F2.2e] · 2026-12-10 (F2.2: botones de la app según el servidor)
 ### Corregido

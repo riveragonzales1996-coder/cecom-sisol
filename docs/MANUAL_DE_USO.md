@@ -436,7 +436,7 @@ Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a 
 - Puede aparecer un aviso de Google Play Protect o del análisis de seguridad de Xiaomi (la app no viene de Google Play). Elige instalar de todas formas: es la app de pruebas de CECOM.
 - Se instala como **«CECOM Agente (pruebas)»**. Las versiones nuevas se instalan encima, sin borrar nada. **Excepción: la versión 0.2.0 viene firmada con una llave nueva** (D186): antes de instalarla, desinstala la app de pruebas anterior y después vuelve a activarla con un código nuevo.
 
-**3. Activar.** Abre la app y escribe la misma dirección (`http://…:8081`). En la consola, genera un código para un agente ficticio (7.9). En la app escribe el DNI de ese agente y el código. Después responde el aviso de ubicación, revisa los ajustes del celular (la app te dice qué falta y te lleva a cada ajuste) y verás su turno. En la consola, pulsa «Actualizar estado»: el agente aparece como **«Activa»** con el modelo de tu celular.
+**3. Activar.** Abre la app y escribe la misma dirección (`http://…:8081`). En la consola, genera un código para un agente ficticio (7.9). En la app escribe el DNI de ese agente y el código. Después responde el aviso de ubicación (sale solo la primera vez, o cuando cambie su texto; después queda el enlace «Aviso de uso de la ubicación» al final del inicio, para leerlo o retirar el consentimiento), revisa los ajustes del celular (la app te dice qué falta y te lleva a cada ajuste) y verás su turno. En la consola, pulsa «Actualizar estado»: el agente aparece como **«Activa»** con el modelo de tu celular.
 
 **4. Apagar el modo Wi-Fi.** Doble clic otra vez en `modo-wifi.bat` y escribe **S**. También se apaga al reiniciar la PC, con `instalar.bat` y con `apagar.bat`.
 

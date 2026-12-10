@@ -37,6 +37,7 @@ import pe.cecom.agente.logica.Botones
 import pe.cecom.agente.logica.Equipos
 import pe.cecom.agente.logica.Horas
 import pe.cecom.agente.logica.RelojServidor
+import pe.cecom.agente.logica.RespuestaAviso
 import pe.cecom.agente.logica.Validacion
 
 /** Las pantallas de la app (F2.1 a F2.3). */
@@ -271,7 +272,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                 almacen.guardarRelojServidor(datos.ahora.toEpochMilli(), relojInterno, Celular.arranque(contexto))
                 pantalla = when {
                     datos.versionMinima > BuildConfig.VERSION_CODE -> Pantalla.Actualizar(datos.versionMinima)
-                    datos.aviso?.respuesta == "PENDIENTE" -> Pantalla.Aviso
+                    RespuestaAviso.mostrarSolo(datos.aviso?.respuesta) -> Pantalla.Aviso
                     trasActivar || !almacen.revisionVista -> Pantalla.Revision
                     pantalla == Pantalla.Aviso || pantalla == Pantalla.Revision -> pantalla
                     pantalla is Pantalla.Llegada || pantalla is Pantalla.RelevoEquipos -> pantalla

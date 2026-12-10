@@ -61,6 +61,7 @@ import pe.cecom.agente.datos.ResultadoReporte
 import pe.cecom.agente.datos.Turno
 import pe.cecom.agente.logica.Equipos
 import pe.cecom.agente.logica.Horas
+import pe.cecom.agente.logica.RespuestaAviso
 import pe.cecom.agente.logica.Textos
 import pe.cecom.agente.logica.Validacion
 
@@ -253,8 +254,17 @@ private fun PantallaAviso(estado: EstadoApp) {
         Spacer(Modifier.width(10.dp))
         Parrafo("He leído y entiendo este aviso")
     }
-    BotonPrincipal("Acepto", { estado.responderAviso(true) }, habilitado = leido && !estado.ocupado)
-    BotonSecundario("No acepto", { estado.responderAviso(false) }, habilitado = leido && !estado.ocupado)
+    // No se ofrece repetir la respuesta que ya está registrada (D202).
+    if (RespuestaAviso.ofrecerAcepto(aviso.respuesta)) {
+        BotonPrincipal("Acepto", { estado.responderAviso(true) }, habilitado = leido && !estado.ocupado)
+    }
+    if (RespuestaAviso.ofrecerNoAcepto(aviso.respuesta)) {
+        BotonSecundario(
+            if (aviso.respuesta == RespuestaAviso.ACEPTO) "Ya no acepto" else "No acepto",
+            { estado.responderAviso(false) },
+            habilitado = leido && !estado.ocupado,
+        )
+    }
     Nota(
         "Si no aceptas, la app no usará tu ubicación: no podrás reportar tu llegada ni enviar tus " +
             "reportes desde el celular. La emergencia y la confirmación de asistencia sí funcionan. " +
@@ -394,9 +404,17 @@ private fun PantallaInicio(estado: EstadoApp) {
     if (estado.turnoActivo()) {
         TarjetaEnvio(estado)
     }
-    TarjetaAviso(datos.aviso, estado::verAviso)
+    // Con el aviso aceptado basta un enlace al final: puede leerlo o retirar su consentimiento
+    // cuando quiera (D202, Ley 29733). Si no aceptó, la tarjeta explica por qué no se usa su ubicación.
+    val tarjetaAviso = RespuestaAviso.tarjetaEnElInicio(datos.aviso?.respuesta)
+    if (tarjetaAviso) {
+        TarjetaAviso(datos.aviso, estado::verAviso)
+    }
     BotonSecundario(if (estado.ocupado) "Actualizando…" else "Actualizar", estado::recargar, habilitado = !estado.ocupado)
     BotonSecundario("Revisión del celular", estado::abrirRevision)
+    if (!tarjetaAviso) {
+        BotonTexto("Aviso de uso de la ubicación", estado::verAviso)
+    }
     BotonTexto("Quitar mi cuenta de este celular") { confirmarSalida = true }
     if (estado.modoPruebas) {
         Nota("Servidor de pruebas: ${estado.servidor ?: "sin dirección"}")
