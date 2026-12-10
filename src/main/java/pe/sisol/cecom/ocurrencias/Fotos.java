@@ -32,6 +32,7 @@ public final class Fotos {
    * imagen enorme de pocos bytes ocupa mucha memoria al abrirla).
    */
   public static final int LADO_MAXIMO_APP = 2048;
+
   static final int LADO_MAXIMO_GUARDADO = 1600;
   private static final float CALIDAD = 0.8f;
 

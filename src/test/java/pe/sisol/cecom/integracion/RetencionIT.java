@@ -210,8 +210,7 @@ class RetencionIT extends ConBaseDeDatos {
     assertThat(intentoExiste(reciente)).isTrue();
     // La base no deja borrar uno reciente, aunque se lo pida directamente (V30).
     assertThatThrownBy(
-            () ->
-                jdbc.sql("DELETE FROM app_intento WHERE id = :i").param("i", reciente).update())
-        .hasMessageContaining("RETENCION_VIGENTE");
+            () -> jdbc.sql("DELETE FROM app_intento WHERE id = :i").param("i", reciente).update())
+        .hasStackTraceContaining("RETENCION_VIGENTE");
   }
 }

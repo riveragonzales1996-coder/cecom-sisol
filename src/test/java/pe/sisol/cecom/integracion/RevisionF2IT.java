@@ -206,13 +206,9 @@ class RevisionF2IT extends ConBaseDeDatos {
           .param("a", a)
           .update();
     }
-    String reporte =
-        "{\"uuid\":\"%s\",\"horaCelular\":\"%s\",\"edadMs\":0}";
+    String reporte = "{\"uuid\":\"%s\",\"horaCelular\":\"%s\",\"edadMs\":0}";
     Respuesta r =
-        app(
-            "/api/app/v1/reportes",
-            secreto,
-            reporte.formatted(UUID.randomUUID(), Instant.now()));
+        app("/api/app/v1/reportes", secreto, reporte.formatted(UUID.randomUUID(), Instant.now()));
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(429);
     assertThat(r.<String>json("$.codigo")).isEqualTo("DEMASIADOS_REPORTES");
     // No se guardó: siguen siendo 20.
@@ -272,8 +268,7 @@ class RevisionF2IT extends ConBaseDeDatos {
   }
 
   @Test
-  @DisplayName(
-      "Una foto de la app con un lado de más de 2048 píxeles no se abre; una de 1600 sí")
+  @DisplayName("Una foto de la app con un lado de más de 2048 píxeles no se abre; una de 1600 sí")
   void fotosDeLaApp() throws Exception {
     Cookie admin = sesion("ADMIN");
     String dni = dniNuevo();
