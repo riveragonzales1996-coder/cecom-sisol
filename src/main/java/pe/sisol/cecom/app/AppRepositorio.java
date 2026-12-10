@@ -345,6 +345,16 @@ public class AppRepositorio {
   }
 
   /** Lo faltante de un relevo de equipos ya guardado (cuando la app repite el envío). */
+  /** Si el agente ya registró el relevo de equipos de ese puesto (una vez por puesto y turno). */
+  public boolean equiposRegistrados(long relevoId, long agenteId) {
+    return jdbc.sql(
+            "SELECT EXISTS (SELECT 1 FROM relevo_equipos WHERE relevo_id = :r AND agente_id = :a)")
+        .param("r", relevoId)
+        .param("a", agenteId)
+        .query(Boolean.class)
+        .single();
+  }
+
   public Optional<List<String>> faltantesDe(java.util.UUID uuid, long agenteId) {
     return jdbc.sql("SELECT faltantes FROM relevo_equipos WHERE uuid = :u AND agente_id = :a")
         .param("u", uuid)

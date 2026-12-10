@@ -25,6 +25,7 @@ import pe.cecom.agente.datos.Api
 import pe.cecom.agente.datos.Inicio
 import pe.cecom.agente.datos.Modelos
 import pe.cecom.agente.datos.ResultadoLlegada
+import pe.cecom.agente.logica.Botones
 import pe.cecom.agente.logica.Equipos
 import pe.cecom.agente.logica.Horas
 import pe.cecom.agente.logica.RelojServidor
@@ -297,10 +298,18 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     private fun claveTurno(): String? = inicio?.turno?.let { "${it.fecha}|${it.turno}" }
 
-    /** Si falta el relevo de equipos de este turno (se registra una vez, después de llegar). */
+    /**
+     * Si se muestra «Reportar mi llegada»: el servidor dice que tiene un puesto al que llegar y que
+     * todavía no llegó (cuando ya llegó, el botón desaparece).
+     */
+    fun llegadaPendiente(enEspera: Boolean): Boolean =
+        turnoActivo() && Botones.reportarLlegada(inicio?.turno?.llegada, enEspera)
+
+    /** Si falta el relevo de equipos: el servidor dice que ya llegó y que falta registrarlo. */
     fun equiposPendientes(): Boolean {
         val clave = claveTurno() ?: return false
-        return turnoActivo() && !almacen.equiposEnviados(clave)
+        val turno = inicio?.turno ?: return false
+        return turnoActivo() && Botones.relevoEquipos(turno.equiposPendientes, almacen.equiposEnviados(clave))
     }
 
     /** El agente toca «Empezar a enviar mi ubicación» (por ejemplo, tras reiniciar el celular). */

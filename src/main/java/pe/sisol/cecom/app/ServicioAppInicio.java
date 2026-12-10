@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
+import pe.sisol.cecom.operacion.ServicioLlegada;
 import pe.sisol.cecom.registro.Bitacora;
 
 /**
@@ -35,6 +36,10 @@ public class ServicioAppInicio {
    *
    * @param estado EN_CURSO o PROXIMO
    * @param relevo estado del relevo de ese puesto (null si es retén en espera)
+   * @param llegada PENDIENTE (tiene un puesto al que llegar), REGISTRADA (ya llegó a su puesto o al
+   *     que cubre) o null (nada que reportar: por ejemplo, retén en espera o puesto cubierto por
+   *     otro). La app muestra «Reportar mi llegada» solo si está PENDIENTE.
+   * @param equiposPendientes si ya llegó y todavía no registró el relevo de equipos de ese puesto
    */
   public record TurnoVista(
       String tipo,
@@ -46,7 +51,9 @@ public class ServicioAppInicio {
       String sede,
       String direccion,
       String zona,
-      String relevo) {}
+      String relevo,
+      String llegada,
+      boolean equiposPendientes) {}
 
   public record Parametros(int versionMinima) {}
 
@@ -59,10 +66,12 @@ public class ServicioAppInicio {
 
   private final AppRepositorio repo;
   private final Bitacora bitacora;
+  private final ServicioLlegada llegada;
 
-  public ServicioAppInicio(AppRepositorio repo, Bitacora bitacora) {
+  public ServicioAppInicio(AppRepositorio repo, Bitacora bitacora, ServicioLlegada llegada) {
     this.repo = repo;
     this.bitacora = bitacora;
+    this.llegada = llegada;
   }
 
   @Transactional(readOnly = true)
@@ -70,18 +79,30 @@ public class ServicioAppInicio {
     TurnoVista turno =
         repo.turno(quien.agenteId(), ahora)
             .map(
-                t ->
-                    new TurnoVista(
-                        t.tipo(),
-                        t.fecha(),
-                        t.turno(),
-                        t.inicio().toString(),
-                        t.fin().toString(),
-                        t.inicio().isAfter(ahora) ? "PROXIMO" : "EN_CURSO",
-                        t.sede(),
-                        t.direccion(),
-                        t.zona(),
-                        t.relevo()))
+                t -> {
+                  // Lo decide el servidor: la app solo muestra u oculta sus botones con esto.
+                  Optional<Long> puesto = llegada.puestoConLlegada(quien.agenteId(), ahora);
+                  String estadoLlegada =
+                      puesto.isPresent()
+                          ? "REGISTRADA"
+                          : llegada.llegadaPendiente(quien.agenteId(), ahora) ? "PENDIENTE" : null;
+                  boolean equipos =
+                      puesto.isPresent()
+                          && !repo.equiposRegistrados(puesto.get(), quien.agenteId());
+                  return new TurnoVista(
+                      t.tipo(),
+                      t.fecha(),
+                      t.turno(),
+                      t.inicio().toString(),
+                      t.fin().toString(),
+                      t.inicio().isAfter(ahora) ? "PROXIMO" : "EN_CURSO",
+                      t.sede(),
+                      t.direccion(),
+                      t.zona(),
+                      t.relevo(),
+                      estadoLlegada,
+                      equipos);
+                })
             .orElse(null);
     return new Inicio(
         ahora.toString(),

@@ -131,6 +131,18 @@ class AppCoberturaIT extends ConBaseDeDatos {
             }));
   }
 
+  /** Lo que ve la app al abrirse (GET /inicio con el secreto del celular). */
+  Respuesta inicio(String secreto) throws Exception {
+    return ejecutar(
+        get("/api/app/v1/inicio")
+            .header("Authorization", "Bearer " + secreto)
+            .with(
+                pedido -> {
+                  pedido.setRemoteAddr("10.24.200.1");
+                  return pedido;
+                }));
+  }
+
   Turnos.TurnoOperativo turno() {
     return turnos.propuesto(reloj.instant());
   }
@@ -278,11 +290,18 @@ class AppCoberturaIT extends ConBaseDeDatos {
     long asigReten = asignar(reten, "RETEN", null, "S27");
     String secreto = celular(admin, reten, dniReten);
 
-    // En espera, el retén no tiene a dónde ir: no está en camino a ningún puesto.
+    // En espera, el retén no tiene a dónde ir: no está en camino a ningún puesto, y su app no
+    // muestra «Reportar mi llegada» (lo dice el servidor).
     assertThat(llegada(secreto)).isEqualTo("SIN_PUESTO");
+    Respuesta i = inicio(secreto);
+    assertThat(i.estado()).as(i.cuerpo()).isEqualTo(200);
+    assertThat(i.<Object>json("$.turno.llegada")).isNull();
+    assertThat(i.<Boolean>json("$.turno.equiposPendientes")).isFalse();
     Respuesta r =
         consola(op, "/api/v1/relevos/" + relevo + "/reten", "{\"asignacionId\":" + asigReten + "}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    // Enviado: ahora tiene un puesto al que llegar.
+    assertThat(inicio(secreto).<String>json("$.turno.llegada")).isEqualTo("PENDIENTE");
 
     // Lejos todavía: no llega.
     r = enviar(secreto, "S27", 400, 60_000);
@@ -309,6 +328,10 @@ class AppCoberturaIT extends ConBaseDeDatos {
                 relevo))
         .isEqualTo(1);
     assertThat(llegada(secreto)).isEqualTo("YA_VALIDADO");
+    // Ya llegó: la app esconde «Reportar mi llegada» y ofrece el relevo de equipos.
+    i = inicio(secreto);
+    assertThat(i.<String>json("$.turno.llegada")).isEqualTo("REGISTRADA");
+    assertThat(i.<Boolean>json("$.turno.equiposPendientes")).isTrue();
 
     // Relevo de equipos: datos inválidos se rechazan.
     String hora = reloj.instant().toString();
@@ -354,6 +377,10 @@ class AppCoberturaIT extends ConBaseDeDatos {
     // El mismo envío repetido no se duplica.
     Respuesta otra = app("/api/app/v1/equipos", secreto, cuerpo);
     assertThat(otra.estado()).isEqualTo(200);
+    // Registrado: la app ya no ofrece el relevo de equipos.
+    i = inicio(secreto);
+    assertThat(i.<String>json("$.turno.llegada")).isEqualTo("REGISTRADA");
+    assertThat(i.<Boolean>json("$.turno.equiposPendientes")).isFalse();
     assertThat(contar("SELECT count(*) FROM relevo_equipos WHERE relevo_id = :id", relevo))
         .isEqualTo(1);
     assertThat(

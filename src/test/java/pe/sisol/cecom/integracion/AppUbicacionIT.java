@@ -125,6 +125,18 @@ class AppUbicacionIT extends ConBaseDeDatos {
             }));
   }
 
+  /** Lo que ve la app al abrirse (GET /inicio con el secreto del celular). */
+  Respuesta inicio(String secreto) throws Exception {
+    return ejecutar(
+        get("/api/app/v1/inicio")
+            .header("Authorization", "Bearer " + secreto)
+            .with(
+                pedido -> {
+                  pedido.setRemoteAddr("10.23.200.1");
+                  return pedido;
+                }));
+  }
+
   long agente(String dni, String apellidos) {
     return jdbc.sql(
             "INSERT INTO agente (dni, nombres, apellidos, zona_id) VALUES (:d, 'Prueba', :a,"
@@ -269,6 +281,11 @@ class AppUbicacionIT extends ConBaseDeDatos {
     assertThat(acepta.estado()).isEqualTo(200);
 
     assertThat(llegada(secreto)).isEqualTo("SIN_LECTURA");
+    // Todavía no llega: la app muestra «Reportar mi llegada» (lo dice el servidor).
+    Respuesta i = inicio(secreto);
+    assertThat(i.estado()).as(i.cuerpo()).isEqualTo(200);
+    assertThat(i.<String>json("$.turno.llegada")).isEqualTo("PENDIENTE");
+    assertThat(i.<Boolean>json("$.turno.equiposPendientes")).isFalse();
 
     // Una lectura tomada hace 6 minutos ya no sirve (D177: lo decide el operador).
     Respuesta r = enviar(secreto, lectura(UUID.randomUUID().toString(), 6, 8, 360_000L, false));
@@ -315,6 +332,10 @@ class AppUbicacionIT extends ConBaseDeDatos {
                 relevo))
         .isEqualTo(1);
     assertThat(llegada(secreto)).isEqualTo("YA_VALIDADO");
+    // Ya llegó: la app esconde «Reportar mi llegada» y ofrece el relevo de equipos.
+    i = inicio(secreto);
+    assertThat(i.<String>json("$.turno.llegada")).isEqualTo("REGISTRADA");
+    assertThat(i.<Boolean>json("$.turno.equiposPendientes")).isTrue();
 
     // La lectura guarda la hora del servidor (toma) y la que dijo el celular, sin cambiarlas.
     assertThat(

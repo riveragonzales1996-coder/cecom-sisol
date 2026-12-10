@@ -288,6 +288,34 @@ public class ServicioLlegada {
         d);
   }
 
+  /**
+   * Si el agente tiene ahora un puesto al que llegar: su puesto de titular pendiente, o el que va a
+   * cubrir (retén enviado o cambio de sede autorizado). Solo lee: con esto la app muestra o esconde
+   * «Reportar mi llegada» (la app nunca lo decide).
+   */
+  @Transactional(readOnly = true)
+  public boolean llegadaPendiente(long agenteId, Instant ahora) {
+    return misionQueToca(agenteId, candidatos(ahora))
+        .map(m -> "PENDIENTE".equals(m.relevo().estado()))
+        .orElse(false);
+  }
+
+  /**
+   * El puesto donde la llegada del agente ya está registrada, en el turno en curso o en el que
+   * empieza: el suyo validado, o el que cubrió como retén o por cambio de sede. Vacío si todavía no
+   * llegó a ninguno.
+   */
+  @Transactional(readOnly = true)
+  public Optional<Long> puestoConLlegada(long agenteId, Instant ahora) {
+    for (Turnos.TurnoOperativo t : candidatos(ahora)) {
+      Optional<Long> id = repo.puestoOcupado(agenteId, t.fechaOperativa(), t.turno().name());
+      if (id.isPresent()) {
+        return id;
+      }
+    }
+    return Optional.empty();
+  }
+
   /** Si hay otra cobertura en camino al mismo puesto: entonces decide el operador (D182). */
   private boolean otraCoberturaEnCamino(Mision m) {
     long id = m.relevo().id();

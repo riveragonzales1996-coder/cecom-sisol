@@ -462,9 +462,19 @@ private fun TarjetaAviso(aviso: Aviso?, alVer: () -> Unit) {
 @Composable
 private fun TarjetaEnvio(estado: EstadoApp) {
     val envio by ServicioTurno.estado.collectAsState()
+    val enEspera = envio.activo && envio.modo == Textos.Envio.ESPERA
     // Si un envío validó la llegada, la tarjeta del turno se actualiza enseguida.
     LaunchedEffect(envio.llegada) {
         if (envio.llegada != null) estado.refrescar()
+    }
+    // Si el servidor lo saca de la espera (por ejemplo, envían al retén a un puesto), o lo pone en
+    // espera, se vuelve a preguntar qué botones van.
+    val esperaVista = remember { mutableStateOf(enEspera) }
+    LaunchedEffect(enEspera) {
+        if (esperaVista.value != enEspera) {
+            esperaVista.value = enEspera
+            estado.refrescar()
+        }
     }
     Tarjeta {
         Subtitulo("Tu ubicación en el turno")
@@ -497,16 +507,18 @@ private fun TarjetaEnvio(estado: EstadoApp) {
             BotonTexto("Entendido") { ServicioTurno.olvidarLlegada() }
         }
     }
-    // En espera (por ejemplo, un retén al que todavía no envían) no hay puesto al que llegar.
-    if (envio.activo && envio.modo == Textos.Envio.ESPERA) return
-    BotonPrincipal(
-        if (estado.ocupado) "Revisando tu ubicación…" else "Reportar mi llegada",
-        estado::reportarLlegada,
-        habilitado = !estado.ocupado,
-    )
+    // Solo si el servidor dice que tiene un puesto al que llegar y todavía no llegó. En espera (por
+    // ejemplo, un retén al que todavía no envían) o ya registrada la llegada, no aparece.
+    if (estado.llegadaPendiente(enEspera)) {
+        BotonPrincipal(
+            if (estado.ocupado) "Revisando tu ubicación…" else "Reportar mi llegada",
+            estado::reportarLlegada,
+            habilitado = !estado.ocupado,
+        )
+    }
     if (estado.equiposPendientes()) {
-        BotonSecundario("Relevo de equipos", estado::abrirEquipos, habilitado = !estado.ocupado)
-        Nota("Regístralo cuando tu llegada ya esté validada.")
+        BotonPrincipal("Relevo de equipos", estado::abrirEquipos, habilitado = !estado.ocupado)
+        Nota("Tu llegada ya está registrada: marca los equipos que recibiste.")
     }
 }
 

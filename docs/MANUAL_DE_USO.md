@@ -447,8 +447,8 @@ Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a 
 **Qué hace el agente**
 
 1. **Abre la app al empezar su turno** (desde 10 minutos antes). La app empieza sola a enviar su ubicación y muestra la notificación fija **«CECOM · Turno en curso»**. Después puede bloquear el celular y guardarlo: el envío sigue.
-2. **Al llegar a la sede**, casi siempre la llegada se valida sola y le llega la notificación **«Llegada validada»**. Si no, toca **«Reportar mi llegada»**: la app toma su ubicación de ese momento (hasta 25 segundos) y muestra lo que decidió el servidor, por ejemplo «Todavía estás fuera de la zona de la sede» o «Tu GPS no está preciso», con **«Intentar de nuevo»**.
-3. **Relevo de equipos:** con la llegada ya validada, toca **«Relevo de equipos»**, marca lo que recibió y responde si recibe arma. Lo que no marque se avisa a la base como faltante; su relevo sigue normal.
+2. **Al llegar a la sede**, casi siempre la llegada se valida sola y le llega la notificación **«Llegada validada»**. Si no, toca **«Reportar mi llegada»**: la app toma su ubicación de ese momento (hasta 25 segundos) y muestra lo que decidió el servidor, por ejemplo «Todavía estás fuera de la zona de la sede» o «Tu GPS no está preciso», con **«Intentar de nuevo»**. El botón aparece solo mientras le falta llegar: cuando la llegada queda registrada, desaparece (lo decide el servidor, D197).
+3. **Relevo de equipos:** el botón **«Relevo de equipos»** aparece cuando la llegada ya está registrada. Marca lo que recibió y responde si recibe arma. Lo que no marque se avisa a la base como faltante; su relevo sigue normal. Una vez registrado, el botón desaparece.
 4. Al terminar el turno, el envío se detiene solo y la notificación desaparece.
 
 **Lo que ve el agente en el inicio** (tarjeta «Tu ubicación en el turno»)

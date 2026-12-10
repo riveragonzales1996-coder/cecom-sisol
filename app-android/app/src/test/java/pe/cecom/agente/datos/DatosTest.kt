@@ -46,7 +46,23 @@ class DatosTest {
         // Un nulo del servidor no se convierte en el texto "null".
         assertNull(turno.direccion)
         assertEquals("PENDIENTE", turno.relevo)
+        // Un servidor anterior no manda el estado de la llegada: no se muestra ningún botón.
+        assertNull(turno.llegada)
+        assertFalse(turno.equiposPendientes)
         assertEquals(1, inicio.versionMinima)
+    }
+
+    @Test
+    fun estadoDeLaLlegada() {
+        val o = JSONObject(inicioReal)
+        o.getJSONObject("turno").put("llegada", "REGISTRADA").put("equiposPendientes", true)
+        val turno = Modelos.inicio(o)!!.turno!!
+        assertEquals("REGISTRADA", turno.llegada)
+        assertTrue(turno.equiposPendientes)
+        o.getJSONObject("turno").put("llegada", JSONObject.NULL).put("equiposPendientes", false)
+        val otro = Modelos.inicio(o)!!.turno!!
+        assertNull(otro.llegada)
+        assertFalse(otro.equiposPendientes)
     }
 
     @Test

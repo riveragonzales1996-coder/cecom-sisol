@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [0.10.2-F2.2e] · 2026-12-10 (F2.2: botones de la app según el servidor)
+### Corregido
+- **App de pruebas 0.2.2:** «Reportar mi llegada» desaparece del inicio cuando la llegada ya está registrada, y no aparece si el agente no tiene un puesto al que llegar (por ejemplo, su puesto ya lo cubrió otro). «Relevo de equipos» aparece solo después de llegar y hasta registrarlo. Lo decide el servidor (D197): la pantalla de inicio de la app (`GET /api/app/v1/inicio`) trae dos datos nuevos del turno, `llegada` (PENDIENTE, REGISTRADA o vacío) y `equiposPendientes`. Pedido del usuario en la prueba de campo.
+
 ## [0.10.1-F2.2d] · 2026-12-10 (F2.2, cuarta parte: prueba de campo y agentes en el mapa)
 ### Añadido
 - **Los agentes con turno en el Mapa** (D196): cada uno en la última ubicación que mandó su celular en ese turno, con el color de su estado y la precisión del GPS. Solo para quien puede ver ubicaciones; cada consulta queda registrada (regla 8). Ruta nueva `GET /api/v1/mapa/agentes`.

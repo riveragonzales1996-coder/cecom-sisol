@@ -31,6 +31,10 @@ data class Turno(
     val direccion: String?,
     val zona: String?,
     val relevo: String?,
+    /** PENDIENTE (tiene un puesto al que llegar), REGISTRADA (ya llegó) o null. Lo dice el servidor. */
+    val llegada: String? = null,
+    /** Si ya llegó y falta registrar el relevo de equipos de ese puesto. Lo dice el servidor. */
+    val equiposPendientes: Boolean = false,
 )
 
 /** Todo lo que muestra la pantalla de inicio (GET /api/app/v1/inicio). */
@@ -217,6 +221,8 @@ object Modelos {
         direccion = o.texto("direccion"),
         zona = o.texto("zona"),
         relevo = o.texto("relevo"),
+        llegada = o.texto("llegada"),
+        equiposPendientes = o.optBoolean("equiposPendientes", false),
     )
 
     /** El texto de un campo; null si falta, es nulo o está vacío (org.json convierte el nulo en "null"). */

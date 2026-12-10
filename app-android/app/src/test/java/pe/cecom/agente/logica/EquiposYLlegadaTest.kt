@@ -1,6 +1,7 @@
 package pe.cecom.agente.logica
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,6 +23,19 @@ class EquiposYLlegadaTest {
     @Test
     fun marcadosSoloDeLaListaYEnOrden() {
         assertEquals(listOf("CELULAR", "GARRET"), Equipos.marcados(Equipos.EQUIPOS, setOf("GARRET", "TELEVISOR", "CELULAR")))
+    }
+
+    @Test
+    fun botonesDelTurno() {
+        // «Reportar mi llegada»: solo si el servidor dice que falta llegar y no está en espera.
+        assertTrue(Botones.reportarLlegada("PENDIENTE", enEspera = false))
+        assertFalse(Botones.reportarLlegada("REGISTRADA", enEspera = false))
+        assertFalse(Botones.reportarLlegada(null, enEspera = false))
+        assertFalse(Botones.reportarLlegada("PENDIENTE", enEspera = true))
+        // «Relevo de equipos»: solo si ya llegó, falta registrarlo y no se envió desde aquí.
+        assertTrue(Botones.relevoEquipos(equiposPendientes = true, enviadosDesdeAqui = false))
+        assertFalse(Botones.relevoEquipos(equiposPendientes = true, enviadosDesdeAqui = true))
+        assertFalse(Botones.relevoEquipos(equiposPendientes = false, enviadosDesdeAqui = false))
     }
 
     @Test

@@ -1,7 +1,6 @@
 package pe.sisol.cecom.app;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,8 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.dominio.EquiposDelRelevo;
 import pe.sisol.cecom.dominio.TextoSeguro;
-import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.operacion.OperacionRepositorio;
+import pe.sisol.cecom.operacion.ServicioLlegada;
 import pe.sisol.cecom.registro.Bitacora;
 
 /**
@@ -28,14 +27,17 @@ public class ServicioAppEquipos {
 
   private final AppRepositorio repo;
   private final OperacionRepositorio operacion;
-  private final Turnos turnos;
+  private final ServicioLlegada llegada;
   private final Bitacora bitacora;
 
   public ServicioAppEquipos(
-      AppRepositorio repo, OperacionRepositorio operacion, Turnos turnos, Bitacora bitacora) {
+      AppRepositorio repo,
+      OperacionRepositorio operacion,
+      ServicioLlegada llegada,
+      Bitacora bitacora) {
     this.repo = repo;
     this.operacion = operacion;
-    this.turnos = turnos;
+    this.llegada = llegada;
     this.bitacora = bitacora;
   }
 
@@ -73,7 +75,8 @@ public class ServicioAppEquipos {
       return new Registro("REGISTRADO", repetido.get(), mensaje(repetido.get()));
     }
     long relevoId =
-        puestoOcupado(quien.agenteId(), ahora)
+        llegada
+            .puestoConLlegada(quien.agenteId(), ahora)
             .orElseThrow(
                 () ->
                     new ErrorDeApp(
@@ -111,22 +114,6 @@ public class ServicioAppEquipos {
     }
     bitacora.delSistema(r.sedeId(), "RELEVO_EQUIPOS", d);
     return new Registro("REGISTRADO", faltantes, mensaje(faltantes));
-  }
-
-  private Optional<Long> puestoOcupado(long agenteId, Instant ahora) {
-    List<Turnos.TurnoOperativo> candidatos = new ArrayList<>();
-    candidatos.add(turnos.de(ahora));
-    Turnos.TurnoOperativo siguiente = turnos.propuesto(ahora);
-    if (!candidatos.contains(siguiente)) {
-      candidatos.add(siguiente);
-    }
-    for (Turnos.TurnoOperativo t : candidatos) {
-      Optional<Long> id = operacion.puestoOcupado(agenteId, t.fechaOperativa(), t.turno().name());
-      if (id.isPresent()) {
-        return id;
-      }
-    }
-    return Optional.empty();
   }
 
   /** Solo códigos de la lista fija, sin repetir y en el orden de la lista. */
