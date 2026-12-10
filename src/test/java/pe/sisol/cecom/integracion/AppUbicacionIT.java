@@ -1,6 +1,7 @@
 package pe.sisol.cecom.integracion;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -72,12 +73,18 @@ class AppUbicacionIT extends ConBaseDeDatos {
   }
 
   Cookie admin() throws Exception {
-    String usuario = "admin.u" + SERIE.incrementAndGet();
+    return entrar("ADMIN", null, "admin.u" + SERIE.incrementAndGet());
+  }
+
+  /** Crea una persona de la consola con ese rol (y zona, si se da) y entra con ella. */
+  Cookie entrar(String rol, String zona, String usuario) throws Exception {
     jdbc.sql(
-            "INSERT INTO usuario (usuario, nombre, rol_id, hash_clave, debe_cambiar_clave)"
-                + " VALUES (:u, 'Persona de Prueba', (SELECT id FROM rol WHERE codigo = 'ADMIN'),"
-                + " :h, false)")
+            "INSERT INTO usuario (usuario, nombre, rol_id, zona_id, hash_clave, debe_cambiar_clave)"
+                + " VALUES (:u, 'Persona de Prueba', (SELECT id FROM rol WHERE codigo = :r),"
+                + " (SELECT id FROM zona WHERE codigo = :z), :h, false)")
         .param("u", usuario)
+        .param("r", rol)
+        .param("z", zona, Types.VARCHAR)
         .param("h", codificador.encode(CLAVE))
         .update();
     String ip = "10.23." + (SERIE.incrementAndGet() % 250) + ".1";
@@ -388,5 +395,111 @@ class AppUbicacionIT extends ConBaseDeDatos {
                 .query(Integer.class)
                 .single())
         .isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName(
+      "Mapa de agentes: cada agente con turno en su última ubicación de ESE turno, tal como llegó y"
+          + " con su estado; solo para quien puede ver ubicaciones, y cada consulta queda"
+          + " registrada (regla 8)")
+  void mapaDeAgentes() throws Exception {
+    String usuario = "admin.mapa" + SERIE.incrementAndGet();
+    Cookie admin = entrar("ADMIN", null, usuario);
+    long id = agente("49300009", "Mapa Uno");
+    titular(id);
+    String secreto = celular(admin, id, "49300009", true);
+    String filtro = "$.agentes[?(@.agente == 'Mapa Uno, Prueba')]";
+
+    // Con turno pero sin ninguna ubicación todavía: no aparece en el mapa y se cuenta aparte.
+    Respuesta r = ejecutar(get("/api/v1/mapa/agentes").cookie(admin));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(r.<List<Object>>json(filtro)).isEmpty();
+    assertThat(r.<Integer>json("$.sinUbicacion")).isPositive();
+
+    // Una ubicación de un turno anterior (de ayer) nunca se muestra (regla 8).
+    jdbc.sql(
+            "INSERT INTO lectura_ubicacion (uuid, agente_id, latitud, longitud, precision_m,"
+                + " hora_celular, hora_recepcion, origen) VALUES (gen_random_uuid(), :a, -12.1,"
+                + " -77.1, 8, now() - interval '1 day', now() - interval '1 day', 'SIMULADOR')")
+        .param("a", id)
+        .update();
+    r = ejecutar(get("/api/v1/mapa/agentes").cookie(admin));
+    assertThat(r.<List<Object>>json(filtro)).isEmpty();
+
+    // Su ubicación del turno, tal como llegó (sin mover ni corregir) y con su estado.
+    double[] p = sede();
+    double lat = p[0] + Math.toDegrees(10 / Geo.RADIO_TIERRA_M);
+    Respuesta e = enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 5_000L, false));
+    assertThat(e.<Integer>json("$.recibido.aceptadas")).as(e.cuerpo()).isEqualTo(1);
+    r = ejecutar(get("/api/v1/mapa/agentes").cookie(admin));
+    assertThat(r.<List<String>>json(filtro + ".estado")).containsExactly("EN_PUESTO");
+    assertThat(r.<List<String>>json(filtro + ".tipo")).containsExactly("TITULAR");
+    assertThat(r.<List<String>>json(filtro + ".sede").get(0)).startsWith(SEDE + " · ");
+    assertThat(r.<List<Double>>json(filtro + ".latitud").get(0)).isCloseTo(lat, within(1e-6));
+    assertThat(r.<List<Double>>json(filtro + ".longitud").get(0)).isCloseTo(p[1], within(1e-6));
+    assertThat(r.<List<Double>>json(filtro + ".precisionM").get(0)).isEqualTo(8.0);
+    assertThat(r.<List<Double>>json(filtro + ".distanciaM").get(0)).isBetween(9.0, 11.0);
+    assertThat(r.<List<Boolean>>json(filtro + ".confiable")).containsExactly(true);
+    assertThat(r.<List<Boolean>>json(filtro + ".simulada")).containsExactly(false);
+
+    // La más nueva manda: a 400 m queda fuera de rango (80 m de radio y tránsito hasta 240 m).
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 400, 8, 1_000L, false));
+    r = ejecutar(get("/api/v1/mapa/agentes").cookie(admin));
+    assertThat(r.<List<String>>json(filtro + ".estado")).containsExactly("FUERA_RANGO");
+    assertThat(r.<List<Double>>json(filtro + ".distanciaM").get(0)).isBetween(395.0, 405.0);
+
+    // Retén en espera (sin sede todavía): se ve dónde está, sin distancia a ninguna sede.
+    long reten = agente("49300010", "Mapa Reten");
+    Turnos.TurnoOperativo t = turnos.propuesto(reloj.instant());
+    jdbc.sql(
+            "INSERT INTO asignacion (agente_id, tipo, zona_id, fecha_operativa, turno, inicio, fin)"
+                + " SELECT :a, 'RETEN', s.zona_id, :f, :t, :i, :fin FROM sede s"
+                + " WHERE s.codigo = :s")
+        .param("a", reten)
+        .param("s", SEDE)
+        .param("f", t.fechaOperativa())
+        .param("t", t.turno().name())
+        .param("i", OffsetDateTime.ofInstant(turnos.inicio(t), ZoneOffset.UTC))
+        .param("fin", OffsetDateTime.ofInstant(turnos.fin(t), ZoneOffset.UTC))
+        .update();
+    jdbc.sql(
+            "INSERT INTO lectura_ubicacion (uuid, agente_id, latitud, longitud, precision_m,"
+                + " hora_celular, origen) VALUES (gen_random_uuid(), :a, :lat, :lon, 15,"
+                + " now() - interval '5 seconds', 'SIMULADOR')")
+        .param("a", reten)
+        .param("lat", p[0])
+        .param("lon", p[1])
+        .update();
+    r = ejecutar(get("/api/v1/mapa/agentes").cookie(admin));
+    String delReten = "$.agentes[?(@.agente == 'Mapa Reten, Prueba')]";
+    assertThat(r.<List<String>>json(delReten + ".estado")).containsExactly("EN_ESPERA");
+    assertThat(r.<List<String>>json(delReten + ".tipo")).containsExactly("RETEN");
+    assertThat(r.<List<Object>>json(delReten + ".sede")).containsExactly((Object) null);
+    assertThat(r.<List<Object>>json(delReten + ".distanciaM")).containsExactly((Object) null);
+
+    // Cada consulta queda registrada, una vez cada 30 minutos por persona (regla 8).
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM acceso_ubicacion_log WHERE recurso = 'MAPA_AGENTES'"
+                        + " AND usuario_id = (SELECT id FROM usuario WHERE usuario = :u)")
+                .param("u", usuario)
+                .query(Integer.class)
+                .single())
+        .isEqualTo(1);
+
+    // El operador y el supervisor (aunque sea de otra zona: ve todas, D134) lo ven; el televisor,
+    // no.
+    Cookie op = entrar("OPERADOR", null, "operador.mapa" + SERIE.incrementAndGet());
+    Respuesta operador = ejecutar(get("/api/v1/mapa/agentes").cookie(op));
+    assertThat(operador.estado()).isEqualTo(200);
+    assertThat(operador.<List<String>>json(filtro + ".estado")).containsExactly("FUERA_RANGO");
+    Cookie sup = entrar("SUPERVISOR", "NORTE", "supervisor.mapa" + SERIE.incrementAndGet());
+    Respuesta supervisor = ejecutar(get("/api/v1/mapa/agentes").cookie(sup));
+    assertThat(supervisor.estado()).isEqualTo(200);
+    assertThat(supervisor.<List<Object>>json(filtro)).hasSize(1);
+    Cookie pantalla = entrar("PANTALLA", null, "pantalla.mapa" + SERIE.incrementAndGet());
+    Respuesta tv = ejecutar(get("/api/v1/mapa/agentes").cookie(pantalla));
+    assertThat(tv.estado()).isEqualTo(403);
+    assertThat(ejecutar(get("/api/v1/mapa/agentes")).estado()).isEqualTo(401);
   }
 }

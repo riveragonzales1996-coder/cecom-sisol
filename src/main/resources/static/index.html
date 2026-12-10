@@ -79,6 +79,7 @@
       <summary>¿Cómo se usa esta pantalla?</summary>
       <ol>
         <li>Cada marcador es una sede y el círculo es su geocerca: el área donde el celular del agente cuenta como «en su puesto». El color indica la zona.</li>
+        <li>Con «Agentes del turno» marcado se ve dónde está cada agente con turno, según la última ubicación que mandó su celular en este turno: verde en su puesto, ámbar en tránsito, rojo fuera de rango, gris sin señal (es su última ubicación) y celeste el retén en espera. El círculo claro alrededor es la precisión del GPS. Pasa el mouse sobre el punto para ver quién es. Se actualiza solo cada 30 segundos. Nunca se muestra una ubicación de fuera del turno, y cada consulta de ubicaciones queda registrada (regla 8).</li>
         <li>Pulsa un marcador (o elige la sede en la lista) para ver su punto, su radio y el historial de cambios.</li>
         <li>Si tienes permiso, pulsa «Mover punto o cambiar radio…»: arrastra el marcador hasta la puerta de la sede, o pega las coordenadas copiadas de Google Maps, y ajusta el radio (40 a 300 m). Escribe el motivo y guarda.</li>
         <li>Nada se borra: cada cambio queda en el historial y en la bitácora, y puedes volver a cualquier versión anterior o al punto original.</li>
@@ -103,14 +104,17 @@
       </label>
       <button type="button" class="boton-2" id="map-todas">Ver todas</button>
       <button type="button" class="boton-2" id="map-nueva" hidden>Nueva sede…</button>
+      <label class="campo casilla" id="map-agentes-campo" hidden><input type="checkbox" id="map-agentes" checked> Agentes del turno</label>
     </div>
     <div id="map-aviso" role="alert" hidden></div>
+    <p id="map-agentes-resumen" class="nota" aria-live="polite" hidden></p>
     <div class="mapa-cuerpo">
       <div id="mapa" class="mapa" aria-label="Mapa de sedes y geocercas"></div>
       <div id="map-panel" class="mapa-panel" aria-live="polite"></div>
     </div>
     <div id="map-importar"></div>
     <p class="nota leyenda"><span class="punto zona-norte"></span> Norte <span class="punto zona-sur"></span> Sur <span class="punto zona-este"></span> Este <span class="punto zona-centro"></span> Centro · Mapa: © colaboradores de OpenStreetMap</p>
+    <p class="nota leyenda" id="map-agentes-leyenda" hidden>Agentes: <span class="punto gps-en-puesto"></span> En puesto <span class="punto gps-en-transito"></span> En tránsito <span class="punto gps-fuera"></span> Fuera de rango <span class="punto gps-sin-senal"></span> Sin señal (última ubicación) <span class="punto gps-espera"></span> Retén en espera · El círculo claro es la precisión del GPS · Cada consulta queda registrada (regla 8).</p>
   </section>
 
   <section class="caja" id="vista-programacion" hidden>

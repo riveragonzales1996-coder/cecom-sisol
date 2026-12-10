@@ -242,6 +242,47 @@ public class ServicioTablero {
         sedes);
   }
 
+  /**
+   * Estado del GPS de un agente frente a su sede: el mismo cálculo para el tablero y para el mapa
+   * de agentes. Se mide contra el punto que más favorece a la lectura: el principal o un pin
+   * adicional (D91). Una lectura vieja se ve como «sin señal».
+   */
+  static Gps calcularGps(
+      OperacionRepositorio.Lectura l,
+      double sedeLatitud,
+      double sedeLongitud,
+      int radioM,
+      List<Geo.Punto> pinesDeLaSede,
+      ReglasGps reglas,
+      double factor,
+      Instant ahora) {
+    if (l == null) {
+      return new Gps(EstadoGps.SIN_SENAL.name(), null, null, null, false);
+    }
+    Geo.Medida m =
+        Geo.medir(
+            Puestos.puntos(sedeLatitud, sedeLongitud, radioM, pinesDeLaSede),
+            l.latitud(),
+            l.longitud());
+    double d = m.distanciaM();
+    int radio = m.punto().radioM();
+    EstadoGps estado;
+    if (d <= radio) {
+      estado = EstadoGps.EN_PUESTO;
+    } else if (d <= radio * factor) {
+      estado = EstadoGps.EN_TRANSITO;
+    } else {
+      estado = EstadoGps.FUERA_RANGO;
+    }
+    estado = reglas.estadoVisible(estado, l.horaCelular(), ahora);
+    return new Gps(
+        estado.name(),
+        estado == EstadoGps.SIN_SENAL ? null : d,
+        l.precisionM(),
+        Math.max(0, l.edadSegundos() / 60),
+        l.confiable());
+  }
+
   private static PuestoVista vista(
       UsuarioActual quien,
       OperacionRepositorio.FilaPuesto f,
@@ -250,38 +291,18 @@ public class ServicioTablero {
       double factor,
       Instant ahora,
       List<Geo.Punto> pinesDeLaSede) {
-    Gps gps = null;
-    if (conUbicacion) {
-      OperacionRepositorio.Lectura l = f.lectura();
-      if (l == null) {
-        gps = new Gps(EstadoGps.SIN_SENAL.name(), null, null, null, false);
-      } else {
-        // Contra el punto que más favorece a la lectura: el principal o un pin adicional (D91).
-        Geo.Medida m =
-            Geo.medir(
-                Puestos.puntos(f.sedeLatitud(), f.sedeLongitud(), f.radioM(), pinesDeLaSede),
-                l.latitud(),
-                l.longitud());
-        double d = m.distanciaM();
-        int radio = m.punto().radioM();
-        EstadoGps estado;
-        if (d <= radio) {
-          estado = EstadoGps.EN_PUESTO;
-        } else if (d <= radio * factor) {
-          estado = EstadoGps.EN_TRANSITO;
-        } else {
-          estado = EstadoGps.FUERA_RANGO;
-        }
-        estado = reglas.estadoVisible(estado, l.horaCelular(), ahora);
-        gps =
-            new Gps(
-                estado.name(),
-                estado == EstadoGps.SIN_SENAL ? null : d,
-                l.precisionM(),
-                Math.max(0, l.edadSegundos() / 60),
-                l.confiable());
-      }
-    }
+    Gps gps =
+        conUbicacion
+            ? calcularGps(
+                f.lectura(),
+                f.sedeLatitud(),
+                f.sedeLongitud(),
+                f.radioM(),
+                pinesDeLaSede,
+                reglas,
+                factor,
+                ahora)
+            : null;
     SolicitudVista sv = null;
     if (f.solicitudId() != null) {
       Short z = quien.zonaLimitada();

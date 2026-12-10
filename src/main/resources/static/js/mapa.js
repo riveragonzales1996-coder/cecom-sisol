@@ -3,7 +3,9 @@
    permiso, le deja mover el punto y cambiar el radio con un motivo, ver el historial y volver a una
    versión anterior; agregar y eliminar pines adicionales (otras puertas de la misma sede); y, al
    administrador, crear sedes, darlas de baja y reactivarlas. Todo texto entra con textContent (CECOM.nodo). El SERVIDOR valida y decide:
-   esta pantalla solo ayuda a elegir el punto. Los cuadritos del mapa los trae el propio servidor. */
+   esta pantalla solo ayuda a elegir el punto. Los cuadritos del mapa los trae el propio servidor.
+   F2.2: a quien puede ver ubicaciones (TELEMETRIA_VER) le muestra los agentes con turno, en la
+   última ubicación que mandó su celular en ese turno, tal como llegó (nunca se mueve ni se corrige). */
 const MAPA = (function () {
   const N = CECOM.nodo;
   const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
@@ -11,6 +13,17 @@ const MAPA = (function () {
   const TIPOS = { EDICION: 'Edición', RESTAURACION: 'Vuelta a una versión anterior', RESTAURAR_ORIGINAL: 'Vuelta al punto original', IMPORTACION: 'Importación' };
   const LIMITES = [[-12.90, -77.55], [-11.25, -76.25]];
   const MOVIMIENTO_GRANDE_M = 300;
+  /* Estado del GPS de cada agente: texto y color (los mismos de la leyenda). */
+  const AGENTE = {
+    EN_PUESTO: ['En puesto', '#15803d'],
+    EN_TRANSITO: ['En tránsito', '#d97706'],
+    FUERA_RANGO: ['Fuera de rango', '#dc2626'],
+    SIN_SENAL: ['Sin señal', '#6b7280'],
+    EN_ESPERA: ['Retén en espera', '#0e7490']
+  };
+  const SIN_PRECISION_M = 9999;      // la app la manda así cuando el celular no informa precisión
+  const CIRCULO_MAXIMO_M = 1000;     // un círculo de precisión más grande no ayuda a ubicar a nadie
+  const AGENTES_CADA_MS = 30000;
 
   let ctx = null;
   let mapa = null;
@@ -22,6 +35,10 @@ const MAPA = (function () {
   let volverA = null;         // id del historial al que se quiere volver (formulario abierto)
   let nuevo = null;           // { tipo: 'pin' | 'sede', lat, lon, radio, capas } mientras se coloca un pin o una sede nueva
   let accion = null;          // { tipo: 'baja' | 'pin' | 'reactivar', id } formulario de motivo abierto
+  let agentes = null;         // respuesta de /api/v1/mapa/agentes
+  let capasAgentes = [];      // puntos y círculos de precisión de los agentes
+  let temporizador = null;    // actualización de los agentes mientras se ve el mapa
+  let avisoAgentes = false;   // el error al leer los agentes se avisa una sola vez seguida
 
   function porId(id) { return document.getElementById(id); }
   /* El resultado de cada acción se muestra arriba del mapa Y se trae a la vista: si la persona
@@ -66,6 +83,9 @@ const MAPA = (function () {
       avisar('Algunos cuadritos del mapa no cargaron: el servidor no pudo traerlos de internet. Las sedes y sus geocercas se muestran igual.', 'aviso');
     });
     capa.addTo(mapa);
+    // Los agentes van en su propia capa: encima de las geocercas y debajo de los marcadores.
+    mapa.createPane('agentes');
+    mapa.getPane('agentes').style.zIndex = 450;
     mapa.on('click', function (e) {
       if (nuevo) { colocar(e.latlng.lat, e.latlng.lng); return; }
       if (!edicion) { return; }
@@ -576,6 +596,74 @@ const MAPA = (function () {
     return f;
   }
 
+  // ==================================================================== agentes (F2.2)
+  function puedeVerAgentes() {
+    const yo = ctx.yo();
+    return !!yo && yo.permisos.indexOf('TELEMETRIA_VER') >= 0 && yo.permisos.indexOf('MAPA_VER') >= 0;
+  }
+
+  function quitarAgentes() {
+    if (mapa) { for (const c of capasAgentes) { mapa.removeLayer(c); } }
+    capasAgentes = [];
+  }
+
+  function metrosAgente(m) { return Math.round(m) + ' m'; }
+
+  function textoAgente(a, estado) {
+    let t = a.agente + (a.tipo === 'RETEN' ? ' (retén)' : '') + ' · ' + (a.sede || 'sin puesto asignado') + ' · ' + estado;
+    if (a.distanciaM !== null && a.distanciaM !== undefined) { t += ' · a ' + metrosAgente(a.distanciaM) + ' del punto'; }
+    t += ' · precisión ' + (a.precisionM >= SIN_PRECISION_M ? 'desconocida' : '±' + metrosAgente(a.precisionM));
+    t += (a.estado === 'SIN_SENAL' ? ' · última ubicación hace ' : ' · hace ') + a.minutos + ' min';
+    if (a.simulada) { t += ' · UBICACIÓN SIMULADA'; } else if (!a.confiable) { t += ' · lectura NO confiable'; }
+    return t;
+  }
+
+  function pintarAgentes() {
+    quitarAgentes();
+    const resumen = porId('map-agentes-resumen');
+    if (!mapa || !agentes || !porId('map-agentes').checked) { resumen.hidden = true; return; }
+    const z = porId('map-zona').value;
+    const visibles = agentes.agentes.filter(function (a) { return !z || a.zona === z; });
+    for (const a of visibles) {
+      const e = AGENTE[a.estado] || [a.estado, '#334155'];
+      const centro = [a.latitud, a.longitud];
+      if (a.precisionM < CIRCULO_MAXIMO_M) {
+        capasAgentes.push(L.circle(centro, {
+          pane: 'agentes', radius: a.precisionM, color: e[1], weight: 1, opacity: 0.7, fillColor: e[1], fillOpacity: 0.1, interactive: false
+        }).addTo(mapa));
+      }
+      // Sin propagar el clic al mapa: tocar a un agente nunca mueve una geocerca que se está editando.
+      const punto = L.circleMarker(centro, {
+        pane: 'agentes', radius: 7, color: '#ffffff', weight: 2, fillColor: e[1], fillOpacity: 1, bubblingMouseEvents: false
+      }).addTo(mapa);
+      punto.bindTooltip(N('span', { texto: textoAgente(a, e[0]) }), { direction: 'top' });
+      capasAgentes.push(punto);
+    }
+    let t = 'Agentes del turno en el mapa: ' + visibles.length + (z ? ' en la zona ' + (ZONAS[z] || z) : '');
+    if (agentes.sinUbicacion > 0) {
+      t += ' · ' + agentes.sinUbicacion + (agentes.sinUbicacion === 1 ? ' agente con turno todavía no mandó' : ' agentes con turno todavía no mandaron') + ' su ubicación (todas las zonas)';
+    }
+    resumen.textContent = t + ' · actualizado ' + agentes.hora + ' (hora del servidor).';
+    resumen.hidden = false;
+  }
+
+  async function cargarAgentes() {
+    if (!mapa || !puedeVerAgentes() || !porId('map-agentes').checked) {
+      agentes = null;
+      pintarAgentes();
+      return;
+    }
+    const r = await ctx.pedir('GET', '/api/v1/mapa/agentes');
+    if (!r.bien) {
+      if (!avisoAgentes) { avisar(mensaje(r, 'No se pudo leer la ubicación de los agentes.'), 'aviso-error'); }
+      avisoAgentes = true;
+      return;
+    }
+    avisoAgentes = false;
+    agentes = r.datos;
+    pintarAgentes();
+  }
+
   // ==================================================================== arranque
   function iniciar(contexto) {
     ctx = contexto;
@@ -584,8 +672,9 @@ const MAPA = (function () {
       if (edicion) { cancelarEdicion(); }
       quitarNuevo();
       elegida = null; historial = null; volverA = null; accion = null;
-      pintarSelector(); pintarCapas(); encuadrar(); pintarPanel();
+      pintarSelector(); pintarCapas(); encuadrar(); pintarPanel(); pintarAgentes();
     });
+    porId('map-agentes').addEventListener('change', cargarAgentes);
     porId('map-sede').addEventListener('change', function () {
       const v = porId('map-sede').value;
       if (v) { elegir(Number(v), true); }
@@ -601,8 +690,12 @@ const MAPA = (function () {
   }
 
   function mostrar(vista) {
+    if (temporizador) { window.clearInterval(temporizador); temporizador = null; }
     if (vista !== 'mapa') { return; }
     porId('map-zona-campo').hidden = false; /* D134: todos ven todas las zonas y pueden filtrar */
+    const conAgentes = puedeVerAgentes();
+    porId('map-agentes-campo').hidden = !conAgentes;
+    porId('map-agentes-leyenda').hidden = !conAgentes;
     pintarImportar();
     crearMapa();
     if (mapa) {
@@ -610,6 +703,10 @@ const MAPA = (function () {
       setTimeout(function () { mapa.invalidateSize(); }, 0);
     }
     cargar(!!datos);
+    if (conAgentes) {
+      cargarAgentes();
+      temporizador = window.setInterval(cargarAgentes, AGENTES_CADA_MS);
+    }
   }
 
   return { iniciar: iniciar, mostrar: mostrar };

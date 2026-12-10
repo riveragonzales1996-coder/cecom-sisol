@@ -15,10 +15,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import pe.sisol.cecom.acceso.UsuarioActual;
 import pe.sisol.cecom.excel.LibroExcel;
+import pe.sisol.cecom.operacion.ServicioMapaAgentes;
 
 /**
  * Mapa de sedes y geocercas (F1.4). Ver exige MAPA_VER; cambiar exige GEOCERCA_EDITAR y el servicio
- * revisa además la zona (el supervisor solo en la suya).
+ * revisa además la zona (el supervisor solo en la suya). Los agentes en el mapa (F2.2) exigen
+ * además TELEMETRIA_VER y cada consulta queda registrada (regla 8).
  */
 @RestController
 public class MapaController {
@@ -44,12 +46,17 @@ public class MapaController {
   private final ServicioGeocercas geocercas;
   private final ServicioImportacionSedes importacion;
   private final Teselas teselas;
+  private final ServicioMapaAgentes agentes;
 
   public MapaController(
-      ServicioGeocercas geocercas, ServicioImportacionSedes importacion, Teselas teselas) {
+      ServicioGeocercas geocercas,
+      ServicioImportacionSedes importacion,
+      Teselas teselas,
+      ServicioMapaAgentes agentes) {
     this.geocercas = geocercas;
     this.importacion = importacion;
     this.teselas = teselas;
+    this.agentes = agentes;
   }
 
   // ------------------------------------------------------------------ importar sedes (D138)
@@ -86,6 +93,13 @@ public class MapaController {
   @PreAuthorize("hasAuthority('MAPA_VER')")
   public ServicioGeocercas.Mapa sedes(@AuthenticationPrincipal UsuarioActual quien) {
     return geocercas.mapa(quien);
+  }
+
+  /** Dónde está cada agente con turno ahora, según su última ubicación del turno (F2.2). */
+  @GetMapping("/api/v1/mapa/agentes")
+  @PreAuthorize("hasAuthority('MAPA_VER') and hasAuthority('TELEMETRIA_VER')")
+  public ServicioMapaAgentes.MapaAgentes agentes(@AuthenticationPrincipal UsuarioActual quien) {
+    return agentes.agentes(quien);
   }
 
   @GetMapping("/api/v1/mapa/sedes/{id}/historial")

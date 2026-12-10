@@ -109,6 +109,8 @@ tr.anulado td:last-child { text-decoration: none; }
 .leyenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .punto { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
 .zona-norte { background: #1d4ed8; } .zona-sur { background: #047857; } .zona-este { background: #b45309; } .zona-centro { background: #7c3aed; }
+/* Agentes en el mapa (F2.2): los mismos colores que sus puntos. */
+.gps-en-puesto { background: #15803d; } .gps-en-transito { background: #d97706; } .gps-fuera { background: #dc2626; } .gps-sin-senal { background: #6b7280; } .gps-espera { background: #0e7490; }
 .leaflet-container { font: inherit; }
 @media (max-width: 900px) { .mapa-cuerpo { grid-template-columns: 1fr; } .mapa { height: 420px; } .mapa-panel { max-height: none; } }
 .historial li > .boton-2 { align-self: flex-start; }

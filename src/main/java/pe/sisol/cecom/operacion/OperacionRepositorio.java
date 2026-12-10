@@ -155,6 +155,23 @@ public class OperacionRepositorio {
   public record Objetivo(
       short sedeId, String sedeNombre, double latitud, double longitud, int radioM) {}
 
+  /**
+   * Un agente con turno en este momento, la sede contra la que se mide (null para el retén en
+   * espera) y su última lectura tomada dentro de ese turno (null si todavía no hay ninguna).
+   */
+  public record AgenteEnTurno(
+      long agenteId,
+      String agente,
+      String tipo,
+      String zona,
+      Short sedeId,
+      String sedeCodigo,
+      String sedeNombre,
+      Double sedeLatitud,
+      Double sedeLongitud,
+      Integer radioM,
+      Lectura lectura) {}
+
   private final JdbcClient jdbc;
 
   public OperacionRepositorio(JdbcClient jdbc) {
@@ -1071,6 +1088,64 @@ public class OperacionRepositorio {
         rs.getBigDecimal("latitud").doubleValue(),
         rs.getBigDecimal("longitud").doubleValue(),
         rs.getInt("radio_m"));
+  }
+
+  /**
+   * Los agentes con turno en este momento (desde 10 minutos antes del inicio hasta el fin) y la
+   * última lectura de cada uno tomada dentro de ESE turno: nunca una de un turno anterior (regla
+   * 8). La sede es la misma con la que el sistema mide sus lecturas ({@link #objetivo}): la de un
+   * doble turno o un cambio de sede autorizado, la del despacho del retén o la propia; el retén en
+   * espera no tiene. Si alguien tiene dos turnos que se tocan (doble turno), vale el más nuevo.
+   */
+  public List<AgenteEnTurno> agentesEnTurno(Instant ahora) {
+    return jdbc.sql(
+            """
+            SELECT DISTINCT ON (a.agente_id)
+                   ag.id AS agente_id, ag.apellidos || ', ' || ag.nombres AS agente, a.tipo,
+                   z.codigo AS zona, s.id AS sede_id, s.codigo AS sede_codigo,
+                   s.nombre AS sede_nombre, s.latitud AS s_lat, s.longitud AS s_lon, s.radio_m,
+                   lu.*
+              FROM asignacion a
+              JOIN agente ag ON ag.id = a.agente_id
+              JOIN zona z ON z.id = a.zona_id
+              LEFT JOIN LATERAL (
+                SELECT x.sede_id FROM solicitud x
+                 WHERE x.agente_id = a.agente_id AND x.estado = 'AUTORIZADA'
+                   AND x.fecha_operativa = a.fecha_operativa AND x.turno = a.turno
+                   AND (x.tipo = 'DOBLE_TURNO' OR cambio_vigente(x))
+                 ORDER BY x.id DESC LIMIT 1) so ON true
+              LEFT JOIN sede s ON s.id = coalesce(so.sede_id, a.sede_despacho_id, a.sede_id)
+              LEFT JOIN LATERAL (
+                SELECT %s FROM lectura_ubicacion l
+                 WHERE l.agente_id = a.agente_id
+                   AND l.hora_recepcion >= a.inicio - interval '10 minutes'
+                   AND coalesce(l.hora_toma, l.hora_celular)
+                       BETWEEN a.inicio - interval '10 minutes' AND a.fin
+                 ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1) lu ON true
+             WHERE a.estado <> 'CANCELADA'
+               AND CAST(:h AS timestamptz) BETWEEN a.inicio - interval '10 minutes' AND a.fin
+             ORDER BY a.agente_id, a.inicio DESC
+            """
+                .formatted(CAMPOS_LECTURA))
+        .param("h", OffsetDateTime.ofInstant(ahora, java.time.ZoneOffset.UTC))
+        .query(
+            (rs, n) -> {
+              Short sede = rs.getShort("sede_id");
+              boolean conSede = !rs.wasNull();
+              return new AgenteEnTurno(
+                  rs.getLong("agente_id"),
+                  rs.getString("agente"),
+                  rs.getString("tipo"),
+                  rs.getString("zona"),
+                  conSede ? sede : null,
+                  rs.getString("sede_codigo"),
+                  rs.getString("sede_nombre"),
+                  conSede ? rs.getBigDecimal("s_lat").doubleValue() : null,
+                  conSede ? rs.getBigDecimal("s_lon").doubleValue() : null,
+                  conSede ? rs.getInt("radio_m") : null,
+                  leerLectura(rs));
+            })
+        .list();
   }
 
   /** Última lectura confiable ANTERIOR a esa hora (para detectar saltos imposibles). */
