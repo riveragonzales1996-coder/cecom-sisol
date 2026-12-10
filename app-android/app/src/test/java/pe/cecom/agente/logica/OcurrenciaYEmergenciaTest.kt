@@ -48,4 +48,16 @@ class OcurrenciaYEmergenciaTest {
         // Un reloj que va para atrás no la deja vigente para siempre.
         assertFalse(EmergenciaReglas.vigente(10_000L, 0L))
     }
+
+    @Test
+    fun unaEmergenciaNoSePierdeSiElServidorPideEsperar() {
+        // Revisión de la F2: con «espera un minuto» (429) o el servidor ocupado se sigue intentando.
+        assertTrue(EmergenciaReglas.seReintenta(429))
+        assertTrue(EmergenciaReglas.seReintenta(500))
+        assertTrue(EmergenciaReglas.seReintenta(503))
+        // Un rechazo de verdad (datos inválidos, ya no existe) no se reintenta.
+        assertFalse(EmergenciaReglas.seReintenta(400))
+        assertFalse(EmergenciaReglas.seReintenta(404))
+        assertFalse(EmergenciaReglas.seReintenta(409))
+    }
 }

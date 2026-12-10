@@ -76,7 +76,8 @@ object EnvioDeEmergencia {
                         almacen.emergenciaPendiente = null
                         Intento.SinRegistro
                     }
-                    r.estado >= 500 -> Intento.SinConexion
+                    // Ocupado o «espera un minuto»: no se pierde, se sigue intentando.
+                    EmergenciaReglas.seReintenta(r.estado) -> Intento.SinConexion
                     else -> {
                         almacen.emergenciaPendiente = null
                         Intento.Rechazada(r.mensaje.ifBlank { "El servidor no aceptó la emergencia (código ${r.estado})." })
@@ -94,8 +95,9 @@ object EnvioDeEmergencia {
     fun enviarUbicacion(base: String, secreto: String, uuid: String, u: UbicacionEmergencia): Boolean =
         when (val r = Api(base, secreto).post("$RUTA/$uuid/ubicacion", Modelos.cuerpoUbicacion(u))) {
             is Api.Respuesta.Bien -> true
-            // Rechazada (por ejemplo, la emergencia ya pasó): no se insiste.
-            is Api.Respuesta.Rechazo -> r.estado < 500
+            // Rechazada (por ejemplo, la emergencia ya pasó): no se insiste. Ocupado o «espera un
+            // minuto»: se intenta después.
+            is Api.Respuesta.Rechazo -> !EmergenciaReglas.seReintenta(r.estado)
             is Api.Respuesta.SinConexion -> false
         }
 }

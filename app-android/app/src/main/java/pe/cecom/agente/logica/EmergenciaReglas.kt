@@ -57,6 +57,14 @@ object EmergenciaReglas {
         return if (enviada) "Tu ubicación se envió ($precision)." else "Tu ubicación irá con la emergencia ($precision)."
     }
 
+    /**
+     * Si el servidor contestó con este código, la emergencia (o su ubicación mejor) se sigue
+     * intentando en vez de darse por rechazada: el servidor está ocupado (500 o más) o pidió esperar
+     * (429, el tope de pedidos por minuto del celular). Revisión de la F2: antes, un 429 hacía que la
+     * app la diera por rechazada y la emergencia no llegaba.
+     */
+    fun seReintenta(estado: Int): Boolean = estado == 429 || estado >= 500
+
     /** Si la emergencia guardada todavía vale la pena enviarla. */
     fun vigente(creadaMs: Long, ahoraMs: Long): Boolean = ahoraMs - creadaMs in 0..VENCE_MS
 }
