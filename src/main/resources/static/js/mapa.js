@@ -83,9 +83,10 @@ const MAPA = (function () {
       avisar('Algunos cuadritos del mapa no cargaron: el servidor no pudo traerlos de internet. Las sedes y sus geocercas se muestran igual.', 'aviso');
     });
     capa.addTo(mapa);
-    // Los agentes van en su propia capa: encima de las geocercas y debajo de los marcadores.
+    // Los agentes van en su propia capa, encima de las geocercas Y de los marcadores de las sedes:
+    // un agente en su puesto está casi en el punto de la sede y el marcador no debe taparlo.
     mapa.createPane('agentes');
-    mapa.getPane('agentes').style.zIndex = 450;
+    mapa.getPane('agentes').style.zIndex = 620;
     mapa.on('click', function (e) {
       if (nuevo) { colocar(e.latlng.lat, e.latlng.lng); return; }
       if (!edicion) { return; }
