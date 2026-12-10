@@ -6,6 +6,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.sisol.cecom.dominio.EstadoCelular;
 import pe.sisol.cecom.operacion.OperacionRepositorio;
 import pe.sisol.cecom.operacion.ServicioUbicacion;
 
@@ -34,6 +35,15 @@ public class ServicioAppUbicacion {
       String proveedor) {}
 
   /**
+   * Estado del celular que la app envía junto con sus ubicaciones (o solo, si no tiene ubicaciones
+   * que enviar, por ejemplo con el GPS apagado).
+   *
+   * @param permiso PRECISA, APROXIMADA o NINGUNO
+   */
+  public record EstadoDelCelular(
+      Boolean gpsActivo, String permiso, Boolean ahorroBateria, String version) {}
+
+  /**
    * Qué pasó con el envío.
    *
    * @param seguir si la app debe seguir enviando (el agente está en su turno o por empezarlo)
@@ -49,6 +59,7 @@ public class ServicioAppUbicacion {
       String finTurno) {}
 
   private static final Pattern PROVEEDOR = Pattern.compile("^[a-z_]{1,20}$");
+  private static final Pattern VERSION = Pattern.compile("^[0-9A-Za-z.+-]{1,20}$");
   private static final long EDAD_MAX_MS = 86_400_000L;
 
   private final ServicioUbicacion ubicacion;
@@ -75,16 +86,32 @@ public class ServicioAppUbicacion {
   }
 
   @Transactional
-  public Recibido recibir(AgenteActual quien, List<LecturaApp> lecturas, Instant ahora) {
+  public Recibido recibir(
+      AgenteActual quien, List<LecturaApp> lecturas, EstadoDelCelular celular, Instant ahora) {
     exigirAviso(quien, ahora);
-    if (lecturas == null || lecturas.isEmpty() || lecturas.size() > MAX_POR_ENVIO) {
+    List<LecturaApp> lista = lecturas == null ? List.of() : lecturas;
+    if ((lista.isEmpty() && celular == null) || lista.size() > MAX_POR_ENVIO) {
       throw new ErrorDeApp(
-          400, "DATOS_INCOMPLETOS", "Envía entre 1 y " + MAX_POR_ENVIO + " ubicaciones a la vez.");
+          400,
+          "DATOS_INCOMPLETOS",
+          "Envía hasta " + MAX_POR_ENVIO + " ubicaciones a la vez, o el estado del celular.");
+    }
+    if (celular != null) {
+      repo.anotarEstadoCelular(
+          quien.celularId(),
+          celular.gpsActivo(),
+          celular.permiso() != null && EstadoCelular.PERMISOS.contains(celular.permiso())
+              ? celular.permiso()
+              : null,
+          celular.ahorroBateria(),
+          celular.version() != null && VERSION.matcher(celular.version()).matches()
+              ? celular.version()
+              : null);
     }
     int aceptadas = 0;
     int repetidas = 0;
     int descartadas = 0;
-    for (LecturaApp l : lecturas) {
+    for (LecturaApp l : lista) {
       ServicioUbicacion.Recepcion r = guardar(quien, l);
       if (r == ServicioUbicacion.Recepcion.NUEVA) {
         aceptadas++;

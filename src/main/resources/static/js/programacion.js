@@ -149,6 +149,7 @@ const PROGRAMACION = (function () {
   function textoEstadoApp(e) {
     if (e.estado === 'ACTIVA') {
       return 'Activa en ' + e.celular + ' (último contacto ' + e.ultimoContacto + '). El agente ' + (AVISOS_APP[e.aviso] || AVISOS_APP.PENDIENTE) + '.'
+        + (e.estadoCelular ? ' Estado del celular: ' + e.estadoCelular + '.' : '')
         + (e.codigoVence ? ' Hay un código pendiente para otro celular (vence el ' + e.codigoVence + ').' : '');
     }
     if (e.estado === 'CODIGO') { return 'Código pendiente: el agente todavía no lo usa. Vence el ' + e.codigoVence + '.'; }

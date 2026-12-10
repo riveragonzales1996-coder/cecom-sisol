@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [0.10.0-F2.2b] · 2026-12-10 (F2.2, segunda parte: coberturas, equipos y estado del celular — servidor y consola)
+### Añadido
+- **La llegada del retén y la del cambio de sede también se validan solas** con la app, con las mismas reglas que la del titular (D179, D188). Quedan en la bitácora como «Llegada del retén validada por la app» y «Llegada por cambio de sede validada por la app».
+- **Relevo de equipos** (`POST /api/app/v1/equipos`, D187): quien llegó al puesto marca lo que recibió; lo que falta se ve resaltado en el tablero y queda en la bitácora. El relevo sigue su curso.
+- **Estado del celular** (D189): con cada envío la app informa GPS, permiso de ubicación, ahorro de batería y versión; la consola lo muestra en el tablero y en Personal → App, resaltado si puede cortar el envío.
+### Base de datos
+- V27: una sola regla en la base para «lectura válida para que el sistema decida»; el sistema puede registrar la llegada del retén, su contingencia y cubrir el puesto (retén o cambio de sede), siempre con esa lectura; tabla `relevo_equipos` (solo agregar; la base calcula lo faltante); estado del celular en `app_dispositivo`.
+
 ## [0.10.0-F2.2a] · 2026-12-10 (F2.2, primera parte: ubicación y llegada — servidor)
 ### Añadido
 - **La app puede enviar la ubicación durante el turno** (`POST /api/app/v1/lecturas`, hasta 50 lecturas por envío). Solo si el agente aceptó el aviso de uso de la ubicación y solo durante su turno (regla 8): fuera del turno, nada se guarda y la app recibe la orden de dejar de enviar. El servidor indica cada cuánto enviar (Configuración: `gps.intervalo_envio_seg`, 120 segundos).

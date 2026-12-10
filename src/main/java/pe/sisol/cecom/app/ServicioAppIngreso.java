@@ -2,6 +2,7 @@ package pe.sisol.cecom.app;
 
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
 import pe.sisol.cecom.acceso.UsuarioActual;
+import pe.sisol.cecom.dominio.EstadoCelular;
 import pe.sisol.cecom.dominio.TextoSeguro;
 import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.registro.Bitacora;
@@ -53,7 +55,9 @@ public class ServicioAppIngreso {
       String registrado,
       String ultimoContacto,
       String bloqueo,
-      String aviso) {}
+      String aviso,
+      String estadoCelular,
+      boolean celularConProblema) {}
 
   /** Resultado de un intento de activar. Si no hay éxito, no se dice por qué. */
   public record Activacion(
@@ -171,7 +175,18 @@ public class ServicioAppIngreso {
                   : motivoDeBloqueo(e.revocadoMotivo()) + " el " + HORA.format(e.revocadoEn()),
               !activa
                   ? null
-                  : e.aviso() == null ? "PENDIENTE" : e.aviso() ? "ACEPTO" : "NO_ACEPTO"));
+                  : e.aviso() == null ? "PENDIENTE" : e.aviso() ? "ACEPTO" : "NO_ACEPTO",
+              activa
+                  ? EstadoCelular.describir(
+                      e.gpsActivo(),
+                      e.permiso(),
+                      e.ahorroBateria(),
+                      null,
+                      e.estadoEn() == null
+                          ? null
+                          : (int) Duration.between(e.estadoEn(), ahora).toMinutes())
+                  : null,
+              activa && EstadoCelular.conProblema(e.gpsActivo(), e.permiso(), e.ahorroBateria())));
     }
     return lista;
   }

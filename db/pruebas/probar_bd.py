@@ -1380,6 +1380,133 @@ PRUEBAS += [
    f"UPDATE relevo SET validado_por_sistema=false, validado_por={U} WHERE id={PL}", ("error", "VALIDACION_SISTEMA")),
 ]
 
+# --- Llegada del retén y del cambio de sede por el sistema, estado del celular y equipos (V27) ---
+def ag27(dni): return f"(SELECT id FROM agente WHERE dni='{dni}')"
+def puesto27(dni): return (f"(SELECT r.id FROM relevo r JOIN asignacion a ON a.id=r.asignacion_id "
+                           f"WHERE a.agente_id={ag27(dni)} AND r.fecha_operativa='2026-12-23')")
+def cel27(dni): return f"(SELECT id FROM app_dispositivo WHERE agente_id={ag27(dni)} AND revocado_en IS NULL)"
+def tit27(dni, c): return tit(dni, c, 2, '2026-12-23', 'DIURNO', '2026-12-23 12:00Z', '2026-12-24 00:00Z')
+def app27(dni, huella):
+    return (codigo_app(ag27(dni)) + f"; UPDATE app_activacion SET usado_en=now() WHERE agente_id={ag27(dni)}; "
+            + celular_app(ag27(dni), f"(SELECT max(id) FROM app_activacion WHERE agente_id={ag27(dni)})", huella) + "; ")
+def lect27(uuid, dni, c, extra_c="", extra_v="", estado="EN_PUESTO"):
+    return (f"INSERT INTO lectura_ubicacion (uuid,agente_id,latitud,longitud,precision_m,hora_celular,hora_toma,"
+            f"edad_envio_ms,secuencia,proveedor,dispositivo_id,distancia_m,estado,origen{extra_c}) "
+            f"SELECT '{uuid}',{ag27(dni)},latitud,longitud,8,now() - interval '1 minute',now() - interval '1 minute',"
+            f"60000,1,'gps',{cel27(dni)},3,'{estado}','APP'{extra_v} FROM sede WHERE codigo='{c}'")
+ENV27 = f"(SELECT id FROM envio_reten WHERE relevo_id={puesto27('48700001')})"
+RET27 = f"(SELECT id FROM asignacion WHERE agente_id={ag27('48700002')} AND tipo='RETEN')"
+SOL27 = f"(SELECT id FROM solicitud WHERE relevo_id={puesto27('48700007')} AND tipo='CAMBIO_SEDE')"
+def llega_reten(uuid, extra=""):
+    return (f"UPDATE envio_reten SET estado='LLEGO', llegada_distancia_m=3, llegada_lectura_id={lect(uuid)}, "
+            f"cerrado_por_sistema=true{extra} WHERE id={ENV27}")
+def cont_sistema(tipo="DESPACHO_RETEN", autor="NULL", sistema="true"):
+    return (f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,asignacion_reten_id,"
+            f"creado_por,creado_por_sistema) SELECT '{tipo}', r.id, r.sede_id, r.fecha_operativa, r.turno, {ag27('48700002')}, "
+            f"{RET27}, {autor}, {sistema} FROM relevo r WHERE r.id={puesto27('48700001')}")
+def equipos(uuid, dni, relevo, recibidos, arma="false", arma_rec="'{}'", extra_c="", extra_v="", disp=None):
+    return (f"INSERT INTO relevo_equipos (uuid,relevo_id,agente_id,sede_id,dispositivo_id,recibidos,arma,arma_recibidos,"
+            f"hora_celular{extra_c}) SELECT '{uuid}', r.id, {ag27(dni) if dni[0]=='4' else dni}, r.sede_id, "
+            f"{disp or cel27(dni)}, {recibidos}, {arma}, {arma_rec}, now(){extra_v} FROM relevo r WHERE r.id={relevo}")
+PRUEBAS += [
+  ("coberturas (V27): (preparación) titular y retén en S31, cambio de sede de S10 a S11, celulares", "cecom_app",
+   "INSERT INTO agente (dni,nombres,apellidos,zona_id) VALUES ('48700001','Tito','Titular',2), ('48700002','Rene','Reten',2),"
+   " ('48700005','Olga','Origen',2), ('48700006','Omar','Origen',2), ('48700007','Dora','Destino',2); "
+   + tit27('48700001','S31') + tit27('48700005','S10') + tit27('48700006','S10') + tit27('48700007','S11') +
+   "INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) SELECT id,sede_id,fecha_operativa,turno "
+   "FROM asignacion WHERE fecha_operativa='2026-12-23' AND tipo='TITULAR'; "
+   f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en=now() WHERE id IN ({puesto27('48700005')},{puesto27('48700006')}); "
+   "INSERT INTO asignacion (agente_id,tipo,zona_id,fecha_operativa,turno,inicio,fin) "
+   f"VALUES ({ag27('48700002')},'RETEN',2,'2026-12-23','DIURNO','2026-12-23 12:00Z','2026-12-24 00:00Z'); "
+   f"UPDATE asignacion SET estado='DESPACHADO', sede_despacho_id={sede('S31')} WHERE id={RET27}; "
+   f"INSERT INTO envio_reten (relevo_id,asignacion_reten_id,agente_id,sede_id,enviado_por) "
+   f"SELECT r.id, {RET27}, {ag27('48700002')}, r.sede_id, {U} FROM relevo r WHERE r.id={puesto27('48700001')}; "
+   + app27('48700002', "decode(repeat('55',32),'hex')") + app27('48700005', "decode(repeat('66',32),'hex')"),
+   ("ok", None)),
+  ("coberturas (V27): (preparación) lecturas de la app del retén en S31", "cecom_app",
+   lect27('b2700000-0000-0000-0000-000000000001', '48700002', 'S31') + "; " +
+   lect27('b2700000-0000-0000-0000-000000000002', '48700002', 'S31', ",simulada", ",true"), ("ok", None)),
+  ("retén por sistema: con una ubicación simulada no llega", "cecom_app",
+   llega_reten('b2700000-0000-0000-0000-000000000002'), ("error", "VALIDACION_SISTEMA")),
+  ("retén por sistema: el sistema no firma como una persona", "cecom_app",
+   llega_reten('b2700000-0000-0000-0000-000000000001', f", cerrado_por={U}"), ("error", "solo registra la llegada")),
+  ("retén por sistema: el sistema no cancela envíos", "cecom_app",
+   f"UPDATE envio_reten SET estado='CANCELADO', motivo_cierre='Cancelado por el sistema', cerrado_por_sistema=true WHERE id={ENV27}",
+   ("error", "solo registra la llegada")),
+  ("retén por sistema: la contingencia no se registra antes de la llegada", "cecom_app",
+   cont_sistema(), ("error", "RETEN_SIN_LLEGADA")),
+  ("retén por sistema: con una lectura válida de su app, el sistema registra la llegada", "cecom_app",
+   llega_reten('b2700000-0000-0000-0000-000000000001'), ("ok", None)),
+  ("retén por sistema: la contingencia lleva autor o sistema, no ambos", "cecom_app",
+   cont_sistema(autor=U), ("error", "contingencia_autor")),
+  ("retén por sistema: el sistema no registra dobles turnos", "cecom_app",
+   cont_sistema(tipo="DOBLE_TURNO"), ("error", "DOBLE_TURNO_SIN_AUTORIZACION")),
+  ("retén por sistema: el sistema registra la contingencia del retén que llegó", "cecom_app",
+   cont_sistema(), ("ok", None)),
+  ("retén por sistema: no cubre el puesto con otra lectura que la de su llegada", "cecom_app",
+   f"UPDATE relevo SET estado='CUBIERTO_RETEN', validado_por_sistema=true, lectura_id={lect('b2700000-0000-0000-0000-000000000002')}, "
+   f"distancia_m=3 WHERE id={puesto27('48700001')}", ("error", "VALIDACION_SISTEMA")),
+  ("retén por sistema: el puesto queda cubierto por el retén, sin persona", "cecom_app",
+   f"UPDATE relevo SET estado='CUBIERTO_RETEN', validado_por_sistema=true, lectura_id={lect('b2700000-0000-0000-0000-000000000001')}, "
+   f"distancia_m=3 WHERE id={puesto27('48700001')}; "
+   f"SELECT r.estado||'/'||(r.validado_por IS NULL)||'/'||e.cerrado_por_sistema||'/'||(e.cerrado_por IS NULL) "
+   f"FROM relevo r JOIN envio_reten e ON e.relevo_id=r.id WHERE r.id={puesto27('48700001')}",
+   ("valor", "CUBIERTO_RETEN/true/true/true")),
+  ("cambio de sede por sistema: (preparación) pedido, autorizado y lecturas de su app en S11", "cecom_app",
+   sol('CAMBIO_SEDE', puesto27('48700007'), '48700005', ",sede_origen_id,relevo_origen_id,motivo",
+       f",{sede('S10')},{puesto27('48700005')},'Apoyo por puesto vacío en la sede de destino'") + "; " +
+   f"UPDATE solicitud SET estado='AUTORIZADA', resuelto_por={usr('sup.sur')} WHERE id={SOL27}; " +
+   lect27('b2700000-0000-0000-0000-000000000003', '48700005', 'S11') + "; " +
+   lect27('b2700000-0000-0000-0000-000000000004', '48700005', 'S11', estado="EN_TRANSITO"), ("ok", None)),
+  ("cambio de sede por sistema: sin la llegada registrada no cubre el puesto", "cecom_app",
+   f"UPDATE relevo SET estado='CUBIERTO_CAMBIO_SEDE', validado_por_sistema=true, lectura_id={lect('b2700000-0000-0000-0000-000000000003')}, "
+   f"distancia_m=4 WHERE id={puesto27('48700007')}", ("error", "COBERTURA_REQUERIDA")),
+  ("cambio de sede por sistema: con una lectura en tránsito no cubre el puesto", "cecom_app",
+   f"UPDATE solicitud SET llegada_en=now(), llegada_distancia_m=4, llegada_lectura_id={lect('b2700000-0000-0000-0000-000000000004')} WHERE id={SOL27}; "
+   f"UPDATE relevo SET estado='CUBIERTO_CAMBIO_SEDE', validado_por_sistema=true, lectura_id={lect('b2700000-0000-0000-0000-000000000004')}, "
+   f"distancia_m=4 WHERE id={puesto27('48700007')}", ("error", "VALIDACION_SISTEMA")),
+  ("cambio de sede por sistema: con su lectura válida, el puesto queda cubierto sin persona", "cecom_app",
+   f"UPDATE solicitud SET llegada_en=now(), llegada_distancia_m=4, llegada_lectura_id={lect('b2700000-0000-0000-0000-000000000003')} WHERE id={SOL27}; "
+   f"UPDATE relevo SET estado='CUBIERTO_CAMBIO_SEDE', validado_por_sistema=true, lectura_id={lect('b2700000-0000-0000-0000-000000000003')}, "
+   f"distancia_m=4 WHERE id={puesto27('48700007')}; "
+   f"SELECT estado||'/'||(validado_por IS NULL)||'/'||validado_por_sistema FROM relevo WHERE id={puesto27('48700007')}",
+   ("valor", "CUBIERTO_CAMBIO_SEDE/true/true")),
+  ("sistema: no marca otras coberturas ni excepciones", "cecom_app",
+   f"UPDATE relevo SET estado='VALIDADO_CON_EXCEPCION', validado_por_sistema=true, distancia_m=3 WHERE id={puesto27('48700006')}",
+   ("error", "EXCEPCION_REQUERIDA")),
+  ("celular: la app anota su estado (GPS, permiso, ahorro de batería)", "cecom_app",
+   f"UPDATE app_dispositivo SET gps_activo=true, permiso_ubicacion='PRECISA', ahorro_bateria=false, estado_en=now() WHERE id={cel27('48700002')}",
+   ("ok", None)),
+  ("celular: un permiso desconocido se rechaza", "cecom_app",
+   f"UPDATE app_dispositivo SET permiso_ubicacion='TOTAL' WHERE id={cel27('48700002')}", ("error", "permiso_ubicacion")),
+  ("equipos: los registra solo quien llegó al puesto", "cecom_app",
+   equipos('c2700000-0000-0000-0000-000000000001', '48700005', puesto27('48700001'), "ARRAY['RADIO']"), ("error", "EQUIPOS_SIN_LLEGADA")),
+  ("equipos: un equipo desconocido se rechaza", "cecom_app",
+   equipos('c2700000-0000-0000-0000-000000000002', '48700002', puesto27('48700001'), "ARRAY['RADIO','TELEVISOR']"),
+   ("error", "relevo_equipos_recibidos_check")),
+  ("equipos: sin arma no hay accesorios del arma", "cecom_app",
+   equipos('c2700000-0000-0000-0000-000000000003', '48700002', puesto27('48700001'), "ARRAY['RADIO']", "false", "ARRAY['FUNDA']"),
+   ("error", "relevo_equipos_arma")),
+  ("equipos: desde el celular de otro agente se rechaza", "cecom_app",
+   equipos('c2700000-0000-0000-0000-000000000004', '48700002', puesto27('48700001'), "ARRAY['RADIO']", disp=cel27('48700005')),
+   ("error", "EQUIPOS_INVALIDO")),
+  ("equipos: el retén que llegó los registra; lo no marcado es faltante (lo calcula la base)", "cecom_app",
+   equipos('c2700000-0000-0000-0000-000000000005', '48700002', puesto27('48700001'), "ARRAY['CELULAR','RADIO','CUADERNO']",
+           "true", "ARRAY['MUNICION']", ",faltantes", ",'{}'") + "; "
+   "SELECT array_to_string(faltantes, ',') FROM relevo_equipos WHERE uuid='c2700000-0000-0000-0000-000000000005'",
+   ("valor", "LINTERNA,GARRET,CORREA,FUNDA")),
+  ("equipos: el agente del cambio de sede que llegó también los registra (todo recibido, sin arma)", "cecom_app",
+   equipos('c2700000-0000-0000-0000-000000000006', '48700005', puesto27('48700007'),
+           "ARRAY['CELULAR','LINTERNA','RADIO','CUADERNO','GARRET']", extra_c=",comentario", extra_v=",'Todo conforme'") + "; "
+   "SELECT cardinality(faltantes) FROM relevo_equipos WHERE uuid='c2700000-0000-0000-0000-000000000006'",
+   ("valor", "0")),
+  ("equipos: el registro no se cambia (ni el dueño)", "cecom_owner",
+   "UPDATE relevo_equipos SET faltantes='{}' WHERE uuid='c2700000-0000-0000-0000-000000000005'", ("error", "SOLO_AGREGAR")),
+  ("equipos: la aplicación no borra registros", "cecom_app",
+   "DELETE FROM relevo_equipos", ("error", "permission denied")),
+  ("equipos: el respaldo los puede leer", "cecom_backup", "SELECT count(*) FROM relevo_equipos", ("valor", "2")),
+]
+
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---
 for ts, esperado, nombre in [
     ("2026-12-03 06:59:59-05", "2026-12-02 NOCTURNO", "06:59:59 pertenece al nocturno del día anterior"),

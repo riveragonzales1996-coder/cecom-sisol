@@ -56,7 +56,21 @@ public class OperacionRepositorio {
       Long retenEnvioId,
       String retenAgente,
       String retenPor,
-      Integer retenMinutos) {}
+      Integer retenMinutos,
+      Celular celular,
+      Equipos equipos) {}
+
+  /**
+   * Estado del celular registrado del agente, tal como lo informó su app (F2.2).
+   *
+   * @param minutos hace cuántos minutos lo informó (null si nunca)
+   */
+  public record Celular(
+      Boolean gpsActivo, String permiso, Boolean ahorroBateria, String version, Integer minutos) {}
+
+  /** Último relevo de equipos del puesto (D51, D70). */
+  public record Equipos(
+      List<String> faltantes, boolean arma, String comentario, String agente, String hora) {}
 
   /** Retén enviado a un puesto (D76): cubre el puesto recién cuando se confirma su llegada. */
   public record EnvioReten(
@@ -264,7 +278,13 @@ public class OperacionRepositorio {
                    ap.nombre AS en_apoyo_a, ex.motivo AS excepcion,
                    er.id AS er_id, erg.apellidos || ', ' || erg.nombres AS er_agente,
                    eru.usuario AS er_por,
-                   floor(extract(epoch FROM now() - er.enviado_en) / 60)::int AS er_minutos
+                   floor(extract(epoch FROM now() - er.enviado_en) / 60)::int AS er_minutos,
+                   dv.id AS dv_id, dv.gps_activo AS dv_gps, dv.permiso_ubicacion AS dv_permiso,
+                   dv.ahorro_bateria AS dv_ahorro, dv.app_version AS dv_version,
+                   floor(extract(epoch FROM now() - dv.estado_en) / 60)::int AS dv_minutos,
+                   eq.faltantes AS eq_faltantes, eq.arma AS eq_arma, eq.comentario AS eq_comentario,
+                   eqa.apellidos || ', ' || eqa.nombres AS eq_agente,
+                   to_char(eq.hora_recepcion AT TIME ZONE 'America/Lima', 'HH24:MI') AS eq_hora
               FROM relevo r
               JOIN asignacion a ON a.id = r.asignacion_id
               JOIN agente ag ON ag.id = a.agente_id
@@ -291,6 +311,12 @@ public class OperacionRepositorio {
               LEFT JOIN envio_reten er ON er.relevo_id = r.id AND er.estado = 'EN_CAMINO'
               LEFT JOIN agente erg ON erg.id = er.agente_id
               LEFT JOIN usuario eru ON eru.id = er.enviado_por
+              LEFT JOIN app_dispositivo dv ON dv.agente_id = ag.id AND dv.revocado_en IS NULL
+              LEFT JOIN LATERAL (
+                SELECT q.faltantes, q.arma, q.comentario, q.agente_id, q.hora_recepcion
+                  FROM relevo_equipos q WHERE q.relevo_id = r.id
+                 ORDER BY q.id DESC LIMIT 1) eq ON true
+              LEFT JOIN agente eqa ON eqa.id = eq.agente_id
              WHERE r.fecha_operativa = :f AND r.turno = :t AND a.estado <> 'CANCELADA'
                AND (CAST(:z AS smallint) IS NULL OR s.zona_id = CAST(:z AS smallint))
              ORDER BY s.codigo, ag.apellidos, ag.nombres
@@ -335,8 +361,40 @@ public class OperacionRepositorio {
                     largo(rs, "er_id"),
                     rs.getString("er_agente"),
                     rs.getString("er_por"),
-                    entero(rs, "er_minutos")))
+                    entero(rs, "er_minutos"),
+                    leerCelular(rs),
+                    leerEquipos(rs)))
         .list();
+  }
+
+  private static Boolean booleano(ResultSet rs, String columna) throws SQLException {
+    boolean v = rs.getBoolean(columna);
+    return rs.wasNull() ? null : v;
+  }
+
+  private static Celular leerCelular(ResultSet rs) throws SQLException {
+    if (largo(rs, "dv_id") == null) {
+      return null;
+    }
+    return new Celular(
+        booleano(rs, "dv_gps"),
+        rs.getString("dv_permiso"),
+        booleano(rs, "dv_ahorro"),
+        rs.getString("dv_version"),
+        entero(rs, "dv_minutos"));
+  }
+
+  private static Equipos leerEquipos(ResultSet rs) throws SQLException {
+    java.sql.Array faltantes = rs.getArray("eq_faltantes");
+    if (faltantes == null) {
+      return null;
+    }
+    return new Equipos(
+        List.of((String[]) faltantes.getArray()),
+        rs.getBoolean("eq_arma"),
+        rs.getString("eq_comentario"),
+        rs.getString("eq_agente"),
+        rs.getString("eq_hora"));
   }
 
   /** Sede activa (para mostrar también las que no tienen puestos en el turno). */
@@ -1105,6 +1163,130 @@ public class OperacionRepositorio {
         .optional();
   }
 
+  /** Puesto al que va el agente como retén enviado (en camino) en ese turno, si va a alguno. */
+  public Optional<Long> puestoDelRetenEnCamino(long agenteId, LocalDate fecha, String turno) {
+    return jdbc.sql(
+            """
+            SELECT e.relevo_id FROM envio_reten e JOIN relevo r ON r.id = e.relevo_id
+             WHERE e.agente_id = :a AND e.estado = 'EN_CAMINO'
+               AND r.fecha_operativa = :f AND r.turno = :t
+             ORDER BY e.id DESC LIMIT 1
+            """)
+        .param("a", agenteId)
+        .param("f", fecha)
+        .param("t", turno)
+        .query(Long.class)
+        .optional();
+  }
+
+  /** Puesto al que va el agente por un cambio de sede autorizado (sin llegada), si va a alguno. */
+  public Optional<Long> puestoDelCambioEnCamino(long agenteId, LocalDate fecha, String turno) {
+    return jdbc.sql(
+            """
+            SELECT x.relevo_id FROM solicitud x
+             WHERE x.agente_id = :a AND x.tipo = 'CAMBIO_SEDE' AND x.estado = 'AUTORIZADA'
+               AND x.llegada_en IS NULL AND x.fecha_operativa = :f AND x.turno = :t
+             ORDER BY x.id DESC LIMIT 1
+            """)
+        .param("a", agenteId)
+        .param("f", fecha)
+        .param("t", turno)
+        .query(Long.class)
+        .optional();
+  }
+
+  /** Si el agente ya llegó como retén o por cambio de sede en ese turno. */
+  public boolean llegoComoCobertura(long agenteId, LocalDate fecha, String turno) {
+    return jdbc.sql(
+            """
+            SELECT EXISTS (SELECT 1 FROM envio_reten e JOIN relevo r ON r.id = e.relevo_id
+                            WHERE e.agente_id = :a AND e.estado = 'LLEGO'
+                              AND r.fecha_operativa = :f AND r.turno = :t)
+                OR EXISTS (SELECT 1 FROM solicitud x
+                            WHERE x.agente_id = :a AND x.tipo = 'CAMBIO_SEDE'
+                              AND x.estado = 'AUTORIZADA' AND x.llegada_en IS NOT NULL
+                              AND x.fecha_operativa = :f AND x.turno = :t)
+            """)
+        .param("a", agenteId)
+        .param("f", fecha)
+        .param("t", turno)
+        .query(Boolean.class)
+        .single();
+  }
+
+  /**
+   * Puesto que ocupa el agente en ese turno, para el relevo de equipos: el que cubre como retén o
+   * por cambio de sede (primero), o el suyo de titular ya validado.
+   */
+  public Optional<Long> puestoOcupado(long agenteId, LocalDate fecha, String turno) {
+    return jdbc.sql(
+            """
+            SELECT r.id FROM relevo r JOIN asignacion a ON a.id = r.asignacion_id
+             WHERE r.fecha_operativa = :f AND r.turno = :t AND (
+                   (r.estado IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION') AND a.agente_id = :a)
+                OR (r.estado = 'CUBIERTO_RETEN' AND EXISTS (
+                      SELECT 1 FROM envio_reten e WHERE e.relevo_id = r.id AND e.estado = 'LLEGO'
+                         AND e.agente_id = :a))
+                OR (r.estado = 'CUBIERTO_CAMBIO_SEDE' AND EXISTS (
+                      SELECT 1 FROM solicitud x WHERE x.relevo_id = r.id
+                         AND x.tipo = 'CAMBIO_SEDE' AND x.estado = 'AUTORIZADA'
+                         AND x.llegada_en IS NOT NULL AND x.agente_id = :a)))
+             ORDER BY (r.estado LIKE 'CUBIERTO%') DESC, r.id DESC LIMIT 1
+            """)
+        .param("a", agenteId)
+        .param("f", fecha)
+        .param("t", turno)
+        .query(Long.class)
+        .optional();
+  }
+
+  /**
+   * Bloquea el puesto hasta el final de la operación (otra persona que lo valide al mismo tiempo
+   * espera) y dice si sigue pendiente.
+   */
+  public boolean bloquearSiPendiente(long relevoId) {
+    return jdbc.sql("SELECT estado = 'PENDIENTE' FROM relevo WHERE id = :id FOR UPDATE")
+        .param("id", relevoId)
+        .query(Boolean.class)
+        .optional()
+        .orElse(false);
+  }
+
+  /** El sistema registra la llegada del retén (V27): solo si sigue en camino. */
+  public int registrarLlegadaRetenPorSistema(long envioId, double distanciaM, long lecturaId) {
+    return jdbc.sql(
+            """
+            UPDATE envio_reten SET estado = 'LLEGO', llegada_distancia_m = :d, llegada_lectura_id = :l,
+                   cerrado_por_sistema = true, version = version + 1
+             WHERE id = :id AND estado = 'EN_CAMINO'
+            """)
+        .param("d", distanciaM)
+        .param("l", lecturaId)
+        .param("id", envioId)
+        .update();
+  }
+
+  /** Contingencia del retén cuya llegada registró el sistema (V27). */
+  public long registrarContingenciaPorSistema(
+      Relevo r, long agenteQueCubre, long asignacionReten, long bitacoraId) {
+    return jdbc.sql(
+            """
+            INSERT INTO contingencia (tipo, relevo_id, sede_id, fecha_operativa, turno,
+                   agente_que_cubre_id, asignacion_reten_id, bitacora_id, creado_por,
+                   creado_por_sistema)
+            VALUES ('DESPACHO_RETEN', :r, :s, :f, :t, :a, :ar, :b, NULL, true) RETURNING id
+            """)
+        .param("r", r.id())
+        .param("s", r.sedeId())
+        .param("f", r.fechaOperativa())
+        .param("t", r.turno())
+        .param("a", agenteQueCubre)
+        .param("ar", asignacionReten)
+        .param("b", bitacoraId)
+        .query(Long.class)
+        .single();
+  }
+
   /** Puesto de titular de un agente en un turno, si lo tiene. */
   public Optional<Long> puestoDelTitular(long agenteId, LocalDate fecha, String turno) {
     return jdbc.sql(
@@ -1156,13 +1338,24 @@ public class OperacionRepositorio {
    * comprobar con su candado (V26): sin una lectura válida, no se valida.
    */
   public int validarPorSistema(long relevoId, long lecturaId, double distanciaM, Integer fase) {
+    return cerrarPorSistema(relevoId, "VALIDADO", lecturaId, distanciaM, fase);
+  }
+
+  /**
+   * El sistema cierra un puesto pendiente con la llegada que probó la app: del titular (VALIDADO),
+   * del retén (CUBIERTO_RETEN) o del cambio de sede (CUBIERTO_CAMBIO_SEDE). El candado de la base
+   * (V26, V27) vuelve a comprobar la lectura.
+   */
+  public int cerrarPorSistema(
+      long relevoId, String estado, long lecturaId, double distanciaM, Integer fase) {
     return jdbc.sql(
             """
-            UPDATE relevo SET estado = 'VALIDADO', lectura_id = :l, distancia_m = :d,
+            UPDATE relevo SET estado = :e, lectura_id = :l, distancia_m = :d,
                    fase_al_validar = :f, validado_por_sistema = true, validado_en = now(),
                    version = version + 1
              WHERE id = :id AND estado = 'PENDIENTE'
             """)
+        .param("e", estado)
         .param("l", lecturaId)
         .param("d", distanciaM)
         .param("f", fase, Types.SMALLINT)

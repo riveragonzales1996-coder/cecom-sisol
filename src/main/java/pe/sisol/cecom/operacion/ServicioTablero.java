@@ -11,6 +11,8 @@ import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.acceso.UsuarioActual;
+import pe.sisol.cecom.dominio.EquiposDelRelevo;
+import pe.sisol.cecom.dominio.EstadoCelular;
 import pe.sisol.cecom.dominio.EstadoGps;
 import pe.sisol.cecom.dominio.EstadoSede;
 import pe.sisol.cecom.dominio.Geo;
@@ -43,6 +45,14 @@ public class ServicioTablero {
   /** Retén enviado que aún no llega. */
   public record RetenVista(String agente, String por, Integer minutos) {}
 
+  /**
+   * Último relevo de equipos del puesto (D51, D70).
+   *
+   * @param faltantes lo que no recibió, en palabras (null si recibió todo)
+   */
+  public record EquiposVista(
+      String faltantes, boolean arma, String comentario, String agente, String hora) {}
+
   public record PuestoVista(
       long relevoId,
       String agente,
@@ -57,7 +67,10 @@ public class ServicioTablero {
       String coberturaAgente,
       String enApoyoA,
       String excepcion,
-      RetenVista reten) {}
+      RetenVista reten,
+      String celular,
+      boolean celularAviso,
+      EquiposVista equipos) {}
 
   public record SedeVista(
       short id,
@@ -308,6 +321,26 @@ public class ServicioTablero {
         f.excepcionMotivo(),
         f.retenEnvioId() == null
             ? null
-            : new RetenVista(f.retenAgente(), f.retenPor(), f.retenMinutos()));
+            : new RetenVista(f.retenAgente(), f.retenPor(), f.retenMinutos()),
+        conUbicacion && f.celular() != null
+            ? EstadoCelular.describir(
+                f.celular().gpsActivo(),
+                f.celular().permiso(),
+                f.celular().ahorroBateria(),
+                f.celular().version(),
+                f.celular().minutos())
+            : null,
+        conUbicacion
+            && f.celular() != null
+            && EstadoCelular.conProblema(
+                f.celular().gpsActivo(), f.celular().permiso(), f.celular().ahorroBateria()),
+        f.equipos() == null
+            ? null
+            : new EquiposVista(
+                EquiposDelRelevo.nombres(f.equipos().faltantes()),
+                f.equipos().arma(),
+                f.equipos().comentario(),
+                f.equipos().agente(),
+                f.equipos().hora()));
   }
 }

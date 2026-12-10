@@ -65,12 +65,21 @@ public class AppRepositorio {
       Instant revocadoEn,
       String revocadoMotivo,
       Boolean aviso,
-      Instant avisoHora) {}
+      Instant avisoHora,
+      Boolean gpsActivo,
+      String permiso,
+      Boolean ahorroBateria,
+      Instant estadoEn) {}
 
   private final JdbcClient jdbc;
 
   public AppRepositorio(JdbcClient jdbc) {
     this.jdbc = jdbc;
+  }
+
+  private static Boolean booleano(ResultSet rs, String columna) throws SQLException {
+    boolean v = rs.getBoolean(columna);
+    return rs.wasNull() ? null : v;
   }
 
   private static OffsetDateTime utc(Instant i) {
@@ -277,6 +286,73 @@ public class AppRepositorio {
         .update();
   }
 
+  /**
+   * Estado del celular que informa la app con sus envíos (F2.2): GPS, permiso de ubicación, ahorro
+   * de batería y versión de la app. Un dato que no viene no borra el anterior.
+   */
+  public void anotarEstadoCelular(
+      long celularId, Boolean gps, String permiso, Boolean ahorroBateria, String version) {
+    jdbc.sql(
+            """
+            UPDATE app_dispositivo SET gps_activo = coalesce(:g, gps_activo),
+                   permiso_ubicacion = coalesce(:p, permiso_ubicacion),
+                   ahorro_bateria = coalesce(:b, ahorro_bateria),
+                   app_version = coalesce(:v, app_version), estado_en = now()
+             WHERE id = :i AND revocado_en IS NULL
+            """)
+        .param("g", gps, Types.BOOLEAN)
+        .param("p", permiso, Types.VARCHAR)
+        .param("b", ahorroBateria, Types.BOOLEAN)
+        .param("v", version, Types.VARCHAR)
+        .param("i", celularId)
+        .update();
+  }
+
+  /**
+   * Relevo de equipos (V27). La base calcula lo faltante; el mismo envío no se repite. Los códigos
+   * ya vienen comprobados (solo letras mayúsculas de la lista fija).
+   */
+  public Optional<List<String>> guardarEquipos(
+      java.util.UUID uuid,
+      long relevoId,
+      long agenteId,
+      long celularId,
+      List<String> recibidos,
+      boolean arma,
+      List<String> armaRecibidos,
+      String comentario,
+      Instant horaCelular) {
+    return jdbc.sql(
+            """
+            INSERT INTO relevo_equipos (uuid, relevo_id, agente_id, sede_id, dispositivo_id,
+                   recibidos, arma, arma_recibidos, comentario, hora_celular)
+            SELECT :u, r.id, :a, r.sede_id, :c, string_to_array(CAST(:rec AS text), ','), :arma,
+                   string_to_array(CAST(:armarec AS text), ','), :com, :h
+              FROM relevo r WHERE r.id = :r
+            ON CONFLICT (uuid) DO NOTHING RETURNING faltantes
+            """)
+        .param("u", uuid)
+        .param("r", relevoId)
+        .param("a", agenteId)
+        .param("c", celularId)
+        .param("rec", String.join(",", recibidos))
+        .param("arma", arma)
+        .param("armarec", String.join(",", armaRecibidos))
+        .param("com", comentario, Types.VARCHAR)
+        .param("h", utc(horaCelular))
+        .query((rs, n) -> List.of((String[]) rs.getArray("faltantes").getArray()))
+        .optional();
+  }
+
+  /** Lo faltante de un relevo de equipos ya guardado (cuando la app repite el envío). */
+  public Optional<List<String>> faltantesDe(java.util.UUID uuid, long agenteId) {
+    return jdbc.sql("SELECT faltantes FROM relevo_equipos WHERE uuid = :u AND agente_id = :a")
+        .param("u", uuid)
+        .param("a", agenteId)
+        .query((rs, n) -> List.of((String[]) rs.getArray("faltantes").getArray()))
+        .optional();
+  }
+
   // ------------------------------------------------------------------ intentos
 
   public void intento(String ip, Long agenteId, String resultado) {
@@ -379,7 +455,8 @@ public class AppRepositorio {
             """
             SELECT a.id, c.vence_en AS codigo_vence, d.modelo, d.android, d.app_version,
                    d.registrado_en, d.ultimo_contacto, u.revocado_en, u.revocado_motivo,
-                   k.aceptado AS aviso, k.hora AS aviso_hora
+                   k.aceptado AS aviso, k.hora AS aviso_hora, d.gps_activo, d.permiso_ubicacion,
+                   d.ahorro_bateria, d.estado_en
               FROM agente a
               LEFT JOIN app_activacion c ON c.agente_id = a.id AND c.usado_en IS NULL
                                         AND c.anulado_en IS NULL AND c.vence_en > :h
@@ -410,7 +487,11 @@ public class AppRepositorio {
                   instante(rs, "revocado_en"),
                   rs.getString("revocado_motivo"),
                   respuesta,
-                  instante(rs, "aviso_hora"));
+                  instante(rs, "aviso_hora"),
+                  booleano(rs, "gps_activo"),
+                  rs.getString("permiso_ubicacion"),
+                  booleano(rs, "ahorro_bateria"),
+                  instante(rs, "estado_en"));
             })
         .list();
   }

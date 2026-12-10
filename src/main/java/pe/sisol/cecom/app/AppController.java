@@ -17,8 +17,8 @@ import pe.sisol.cecom.operacion.ServicioLlegada;
 
 /**
  * Rutas que usa la app del agente: activar el celular, pantalla de inicio, aviso de uso de la
- * ubicación y salir (F2.1); enviar la ubicación y reportar la llegada (F2.2). Solo responden a un
- * celular registrado, salvo «activar» y «versión».
+ * ubicación y salir (F2.1); enviar la ubicación y el estado del celular, reportar la llegada y el
+ * relevo de equipos (F2.2). Solo responden a un celular registrado, salvo «activar» y «versión».
  */
 @RestController
 @RequestMapping("/api/app/v1")
@@ -31,7 +31,18 @@ public class AppController {
 
   public record RespuestaAlAviso(String version, Boolean aceptado) {}
 
-  public record EnvioDeUbicaciones(List<ServicioAppUbicacion.LecturaApp> lecturas) {}
+  public record EnvioDeUbicaciones(
+      List<ServicioAppUbicacion.LecturaApp> lecturas,
+      ServicioAppUbicacion.EstadoDelCelular celular) {}
+
+  /** Relevo de equipos (D51): lo que recibió, si recibe arma y sus accesorios, y un comentario. */
+  public record RelevoDeEquipos(
+      String uuid,
+      List<String> recibidos,
+      Boolean arma,
+      List<String> armaRecibidos,
+      String comentario,
+      String horaCelular) {}
 
   /** Respuesta a un envío: lo recibido y, si la llegada se validó sola, el resultado. */
   public record RespuestaEnvio(
@@ -42,6 +53,7 @@ public class AppController {
   private final ServicioAppInicio inicio;
   private final ServicioAppUbicacion ubicacion;
   private final ServicioLlegada llegada;
+  private final ServicioAppEquipos equipos;
   private final Clock reloj;
 
   public AppController(
@@ -50,12 +62,14 @@ public class AppController {
       ServicioAppInicio inicio,
       ServicioAppUbicacion ubicacion,
       ServicioLlegada llegada,
+      ServicioAppEquipos equipos,
       Clock reloj) {
     this.ingreso = ingreso;
     this.sesiones = sesiones;
     this.inicio = inicio;
     this.ubicacion = ubicacion;
     this.llegada = llegada;
+    this.equipos = equipos;
     this.reloj = reloj;
   }
 
@@ -118,7 +132,11 @@ public class AppController {
       @AuthenticationPrincipal AgenteActual quien,
       @RequestBody(required = false) EnvioDeUbicaciones envio) {
     ServicioAppUbicacion.Recibido r =
-        ubicacion.recibir(quien, envio == null ? null : envio.lecturas(), reloj.instant());
+        ubicacion.recibir(
+            quien,
+            envio == null ? null : envio.lecturas(),
+            envio == null ? null : envio.celular(),
+            reloj.instant());
     ServicioLlegada.Resultado l = null;
     if (r.aceptadas() > 0) {
       l = intentarLlegada(quien);
@@ -148,6 +166,23 @@ public class AppController {
     } catch (DataAccessException e) {
       return null; // el candado de la base no lo aceptó: lo decide el operador (ya quedó anotado)
     }
+  }
+
+  /** El agente marca los equipos que recibió al llegar (D51, D54, D70). */
+  @PostMapping("/equipos")
+  public ServicioAppEquipos.Registro equipos(
+      @AuthenticationPrincipal AgenteActual quien,
+      @RequestBody(required = false) RelevoDeEquipos e) {
+    RelevoDeEquipos d = e == null ? new RelevoDeEquipos(null, null, null, null, null, null) : e;
+    return equipos.registrar(
+        quien,
+        d.uuid(),
+        d.recibidos(),
+        d.arma(),
+        d.armaRecibidos(),
+        d.comentario(),
+        d.horaCelular(),
+        reloj.instant());
   }
 
   @PostMapping("/salir")
