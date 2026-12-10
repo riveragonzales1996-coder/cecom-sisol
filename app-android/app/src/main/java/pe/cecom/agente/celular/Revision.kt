@@ -30,6 +30,9 @@ sealed interface Accion {
 
     /** Abrir un ajuste del celular: se prueban en orden hasta que uno abra. */
     class AbrirAjustes(val intentos: List<Intent>) : Accion
+
+    /** Que suene la alarma unos segundos, para oírla (D203). */
+    object ProbarAlarma : Accion
 }
 
 class Punto(
@@ -242,7 +245,14 @@ object Revision {
                 Accion.AbrirAjustes(listOf(Intent(Settings.ACTION_SOUND_SETTINGS))),
             )
         }
-        return Punto(titulo, EstadoPunto.BIEN, "Suenan como despertador, aunque el celular esté en silencio.")
+        // Que el celular la deje sonar no se puede comprobar desde la app: el agente la oye (hallazgo 114).
+        return Punto(
+            titulo, EstadoPunto.BIEN,
+            "Suenan fuerte, como despertador, aunque el celular esté en silencio o en vibrador. " +
+                "Pruébala: debe oírse fuerte y vibrar.",
+            "Probar la alarma (5 segundos)",
+            Accion.ProbarAlarma,
+        )
     }
 
     private fun horaAutomatica(a: Activity): Punto {

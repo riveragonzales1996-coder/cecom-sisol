@@ -27,20 +27,28 @@ import pe.cecom.agente.logica.Horas
 /**
  * Las alarmas de la app (F2.3): la de cada ronda, que suena hasta que el agente envía su reporte, y
  * la de la confirmación de asistencia, que suena antes de su turno aunque la app esté cerrada.
- * Suenan como despertador, aunque el celular esté en silencio (D199). Se cuentan con el reloj
- * interno desde la hora del servidor (D168). No usan la ubicación (regla 8).
+ * Suenan como despertador, aunque el celular esté en silencio o en vibrador (D199): el sonido lo
+ * toca la propia app ([ServicioAlarma], D203). Se cuentan con el reloj interno desde la hora del
+ * servidor (D168). No usan la ubicación (regla 8).
  */
 object Alarmas {
 
-    /** Canal con el sonido de alarma del celular (Android no deja cambiarlo después de crearlo). */
+    /**
+     * Canal con el sonido de alarma del celular (Android no deja cambiarlo después de crearlo). Solo
+     * se usa si Android no deja sonar a la app: algunos celulares no lo tocan en vibrador.
+     */
     const val CANAL = "alarmas"
 
-    private const val ID_SONANDO = 1006
+    /** Canal del aviso mientras suena: sin sonido propio, porque lo toca la app (D203). */
+    const val CANAL_SONANDO = "alarma_sonando"
+
+    const val ID_SONANDO = 1006
     private const val ID_RONDA = 1007
     private const val ID_ASISTENCIA = 1008
 
     private const val RONDA = "pe.cecom.agente.ALARMA_RONDA"
     private const val ASISTENCIA = "pe.cecom.agente.ALARMA_ASISTENCIA"
+    private const val CALLAR = "pe.cecom.agente.ALARMA_CALLAR"
 
     private val VIBRACION = longArrayOf(0, 900, 500, 900, 500, 900)
 
@@ -57,6 +65,14 @@ object Alarmas {
                 setSound(Settings.System.DEFAULT_ALARM_ALERT_URI, audio)
                 enableVibration(true)
                 vibrationPattern = VIBRACION
+            },
+        )
+        gestor.createNotificationChannel(
+            NotificationChannel(CANAL_SONANDO, "Alarma sonando", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Se ve mientras suena una alarma de reporte o de asistencia. El sonido y la " +
+                    "vibración los pone la app."
+                setSound(null, null)
+                enableVibration(false)
             },
         )
     }
@@ -158,6 +174,11 @@ object Alarmas {
 
     /** Sonó una alarma de la app: si todavía toca, suena; después se programa la siguiente. */
     fun alSonar(c: Context, accion: String?) {
+        if (accion == CALLAR) {
+            // El agente quitó el aviso de la alarma: deja de sonar (vuelve en la próxima repetición).
+            callar(c)
+            return
+        }
         val almacen = Almacen(c)
         if (!almacen.tieneSesion()) {
             cancelarTodo(c)
@@ -186,6 +207,7 @@ object Alarmas {
 
     /** El agente abrió la app o respondió: deja de sonar (el aviso fijo queda mientras falte responder). */
     fun callar(c: Context) {
+        ServicioAlarma.detener(c)
         NotificationManagerCompat.from(c).cancel(ID_SONANDO)
     }
 
@@ -194,6 +216,7 @@ object Alarmas {
         val gestor = c.getSystemService(AlarmManager::class.java)
         gestor?.cancel(pendiente(c, RONDA))
         gestor?.cancel(pendiente(c, ASISTENCIA))
+        ServicioAlarma.detener(c)
         val avisos = NotificationManagerCompat.from(c)
         avisos.cancel(ID_SONANDO)
         avisos.cancel(ID_RONDA)
@@ -236,15 +259,31 @@ object Alarmas {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private fun abrirApp(c: Context): PendingIntent = PendingIntent.getActivity(
+    internal fun abrirApp(c: Context): PendingIntent = PendingIntent.getActivity(
         c,
         2003,
         Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** Suena como despertador (repite el sonido) hasta que el agente la toque o pase [duracionMs]. */
+    /** Quitar el aviso de la alarma la calla. */
+    internal fun pedirCallar(c: Context): PendingIntent = PendingIntent.getBroadcast(
+        c,
+        2004,
+        Intent(c, ReceptorAlarmas::class.java).setAction(CALLAR),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /**
+     * Suena como despertador hasta que el agente abra la app o pase [duracionMs]. El sonido lo toca
+     * la app (D203); si Android no la deja, suena la notificación de alarma.
+     */
     private fun sonar(c: Context, titulo: String, texto: String, duracionMs: Long) {
+        if (!ServicioAlarma.iniciar(c, titulo, texto, duracionMs)) sonarConNotificacion(c, titulo, texto, duracionMs)
+    }
+
+    /** La notificación de alarma de antes (F2.3): en algunos celulares no se oye en vibrador. */
+    internal fun sonarConNotificacion(c: Context, titulo: String, texto: String, duracionMs: Long) {
         crearCanal(c)
         val n = NotificationCompat.Builder(c, CANAL)
             .setSmallIcon(R.drawable.ic_notificacion)
@@ -298,7 +337,10 @@ object Alarmas {
     }
 }
 
-/** Lo despiertan las alarmas de las rondas y de la asistencia (solo la propia app puede enviarle esto). */
+/**
+ * Lo despiertan las alarmas de las rondas y de la asistencia, y quitar el aviso de la alarma (solo la
+ * propia app puede enviarle esto).
+ */
 class ReceptorAlarmas : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
         Alarmas.alSonar(c, intent.action)

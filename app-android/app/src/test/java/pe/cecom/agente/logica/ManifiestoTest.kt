@@ -22,6 +22,12 @@ class ManifiestoTest {
         archivo.readText()
     }
 
+    private fun archivo(relativo: String): File {
+        val rutas = listOf("src/main/$relativo", "app/src/main/$relativo", "app-android/app/src/main/$relativo")
+        return rutas.map { File(it) }.firstOrNull { it.isFile }
+            ?: throw AssertionError("No se encontró $relativo desde ${File(".").absolutePath}")
+    }
+
     private fun permiso(nombre: String) =
         assertTrue("Falta el permiso $nombre", manifiesto.contains("android:name=\"android.permission.$nombre\""))
 
@@ -35,6 +41,22 @@ class ManifiestoTest {
         permiso("SCHEDULE_EXACT_ALARM")
         permiso("POST_NOTIFICATIONS")
         permiso("FOREGROUND_SERVICE_LOCATION")
+        // La alarma la toca la propia app, con su vibración (D203).
+        permiso("FOREGROUND_SERVICE_MEDIA_PLAYBACK")
+        permiso("VIBRATE")
+    }
+
+    @Test
+    fun laAlarmaSuenaComoDespertador() {
+        // Algunos celulares no tocan el sonido de las notificaciones en vibrador (hallazgo 114): la
+        // alarma la toca un servicio de la app, declarado con su tipo, y con su propio sonido.
+        val servicio = Regex("""<service\s+android:name="\.celular\.ServicioAlarma"[^>]*>""").find(manifiesto)?.value
+        assertTrue("La alarma debe estar declarada", servicio != null)
+        assertTrue(servicio!!.contains("android:foregroundServiceType=\"mediaPlayback\""))
+        assertTrue("Solo la inicia la propia app", servicio.contains("android:exported=\"false\""))
+        val sonido = archivo("res/raw/alarma_cecom.wav").readBytes()
+        assertTrue("El sonido debe ser un WAV", String(sonido, 0, 4) == "RIFF" && String(sonido, 8, 4) == "WAVE")
+        assertTrue("El sonido debe durar al menos medio segundo", sonido.size > 44_100)
     }
 
     @Test

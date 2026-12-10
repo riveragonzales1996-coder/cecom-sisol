@@ -53,6 +53,7 @@ import pe.cecom.agente.celular.Accion
 import pe.cecom.agente.celular.EstadoPunto
 import pe.cecom.agente.celular.Punto
 import pe.cecom.agente.celular.Revision
+import pe.cecom.agente.celular.ServicioAlarma
 import pe.cecom.agente.celular.ServicioTurno
 import pe.cecom.agente.datos.Aviso
 import pe.cecom.agente.datos.Modelos
@@ -313,6 +314,10 @@ private fun PantallaRevision(estado: EstadoApp) {
                     if (!Revision.abrir(contexto, accion.intentos)) {
                         estado.mostrarError("No se pudo abrir ese ajuste en este celular. Búscalo a mano en Ajustes.")
                     }
+                Accion.ProbarAlarma ->
+                    if (!ServicioAlarma.probar(contexto)) {
+                        estado.mostrarError("Este celular no dejó sonar la alarma. Revisa los ajustes de la app.")
+                    }
             }
         }
     }
@@ -340,7 +345,8 @@ private fun TarjetaPunto(punto: Punto, alPulsar: (Accion) -> Unit) {
         Parrafo(punto.explicacion)
         val accion = punto.accion
         val boton = punto.boton
-        if (accion != null && boton != null && punto.estado != EstadoPunto.BIEN) {
+        // Un punto listo no necesita botón, salvo la prueba de la alarma.
+        if (accion != null && boton != null && (punto.estado != EstadoPunto.BIEN || accion is Accion.ProbarAlarma)) {
             BotonSecundario(boton, { alPulsar(accion) })
         }
     }

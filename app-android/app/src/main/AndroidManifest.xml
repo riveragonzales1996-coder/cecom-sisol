@@ -19,6 +19,9 @@
     <!-- F2.2: envío de la ubicación en primer plano durante el turno. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- F2.3 (D203): la alarma la toca la propia app, como un despertador, con su vibración. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -70,6 +73,13 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- La alarma sonando (D203): la inicia solo la propia app, con su aviso a la vista. Suena
+             aunque el celular esté en vibrador o en silencio (hallazgo 114). -->
+        <service
+            android:name=".celular.ServicioAlarma"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Alarmas de las rondas y de la asistencia (F2.3): las despierta solo la propia app. -->
         <receiver
