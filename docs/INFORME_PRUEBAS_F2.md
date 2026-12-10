@@ -158,3 +158,46 @@ Los 14 de lógica también corren sin internet: `bash herramientas/probar_logica
 | 72 | Para que el administrador reconozca el celular, la app envía el nombre que el agente le puso a su teléfono (puede incluir su nombre). | Baja | App → consola | Se recorta a 80 letras y el servidor lo limpia; el administrador ya conoce al agente. | Aceptado |
 | 73 | La regla del cortafuegos de Windows (puerto 8081, solo redes privadas) queda creada al apagar el modo Wi-Fi. | Baja | PC de pruebas | Sin la puerta encendida nadie responde en ese puerto. Se puede borrar a mano en el cortafuegos. | Aceptado |
 | 74 | Claude no puede instalar ni probar la app en un celular (riesgo 7 del diseño). | — | F2.1 | Prueba del usuario en su Xiaomi Redmi Note 15 Pro (manual §7.10): **hecha; el usuario informó el 10/12 que funcionó**. | Cerrado |
+
+## 3. F2.2, primera parte: ubicación y llegada (servidor) · 2026-12-10
+
+**Qué se construyó** (D164, D168, D177, D180 a D183).
+
+- `POST /api/app/v1/lecturas`: la app envía hasta 50 ubicaciones por vez. Se aceptan solo con el aviso de ubicación aceptado y solo durante el turno (regla 8); fuera del turno no se guarda nada y la app recibe `seguir: false`. Cada lectura se guarda tal como llegó (regla 2), con la hora que dice el celular y la **hora de la toma calculada por el servidor** (D180). Una lectura mal formada se descarta sin detener las demás.
+- `POST /api/app/v1/llegada` y validación sola en cada envío: el titular queda «validado por sistema (app)» solo con una lectura de su celular vigente, confiable, no simulada, a tiempo, de hace menos de 5 minutos según el servidor y dentro de la geocerca. Si hay un retén o un cambio de sede en camino, decide el operador (D182).
+- V26: datos nuevos de la lectura (hora de la toma, edad, número, simulada, proveedor, celular), `relevo.validado_por_sistema` y el **candado** que impide al sistema validar sin una lectura así; lo validado por el sistema ya no se cambia.
+- Una ubicación simulada nunca es confiable, tampoco para el operador (D181).
+
+**Lo que NO está todavía.** Llegada sola del retén y del cambio de sede y estado del celular en la consola (F2.2 b); la app con el botón «Reportar mi llegada» y el envío en segundo plano (F2.2 c).
+
+**Pruebas automáticas** (filtros de GitHub, commit `c8eb455`: **los 7 en verde** y la entrega de la app).
+
+| Prueba | Resultado |
+|---|---|
+| Base de datos (`probar_bd.py`) | 518 de 518. 22 nuevas: el sistema no valida sin lectura, con una simulada, de hace 10 minutos, de otro agente, en tránsito, imprecisa, tardía, sin celular, del simulador ni fuera de la geocerca; no firma como persona, no marca coberturas, no se marca al crear el puesto; con una lectura válida sí valida (sin persona y con la hora del servidor) y luego nadie lo cambia, ni el dueño de la base. |
+| Java: 86 pruebas unitarias y 70 del sistema completo | Todas pasan. `AppUbicacionIT` (2): el recorrido completo de la llegada (sin aviso no se recibe nada; lectura vieja, lejos, repetida, simulada, imprecisa y sin edad no validan; la válida sí, con su registro en la bitácora) y sin turno, mal formadas, límites del envío y acceso sin el secreto del celular o con la sesión de la consola. |
+| Los otros cinco filtros | En verde: seguridad, mockup, instalación con Docker, instalador de Windows (con `crear-llave-pruebas.ps1`) y app Android, que ahora firma con la llave nueva y comprueba su huella. |
+
+**Revisión de seguridad.**
+
+| # | Punto | Resultado |
+|---|---|---|
+| 1 | Acceso | OK. Las dos rutas solo responden al celular registrado; sin su secreto o con la sesión de la consola, 401. |
+| 2 | Consentimiento y turno (regla 8) | OK. Sin el aviso aceptado, 409 y nada guardado; fuera del turno, nada guardado. |
+| 3 | Ubicación intacta (regla 2) | OK. Nada se corrige; la hora del celular se guarda tal cual y las reglas usan la del servidor. |
+| 4 | Candado en la base | OK. Aunque el programa fallara, la base no deja validar sin una lectura válida de la app. |
+| 5 | Entradas | OK. Números, identificador, proveedor y edad se comprueban; consultas con parámetros. |
+| 6 | Tamaño y frecuencia | OK. Máximo 50 lecturas por envío; vale el tope de peticiones por celular de la F2.1. |
+| 7 | Registros | OK. La bitácora anota la llegada validada por el sistema; el registro técnico no guarda datos de personas. |
+| 8 | Repositorio público (D185, D186) | OK. Sin datos reales ni claves en el código ni en el historial; la llave de pruebas nueva solo existe como secreto de GitHub y Claude no la ve. |
+
+**Hallazgos.**
+
+| # | Hallazgo | Severidad | Dónde | Qué se hizo | Estado |
+|---|---|---|---|---|---|
+| 75 | Tres archivos sin el formato oficial de Java. | Baja | Servidor | Formato aplicado desde el filtro. | Cerrado |
+| 76 | La comprobación de la firma de la app esperaba el formato antiguo de `apksigner` y falló aunque la firma era la correcta. | Baja | Filtro de la app | Ahora exige una sola llave y que sea la de pruebas, en cualquier formato. | Cerrado |
+| 77 | La llave antigua de la app de pruebas quedó a la vista al hacer público el repositorio. | Media | App de pruebas | Se retiró (D186); la nueva la creó el usuario. Falta **desinstalar la app de pruebas del Xiaomi** y volver a activarla con la nueva, cuando llegue la app de la F2.2 c. | Pendiente del usuario |
+| 78 | Un celular manipulado (con «root») puede enviar ubicaciones falsas sin marcarlas como simuladas. | Media | App | Riesgo previsto en el diseño: el servidor detecta saltos imposibles, el operador ve el mapa y el supervisor revisa; nada del celular se toma como prueba única. | Aceptado |
+| 79 | Con la configuración de fábrica (lectura válida hasta 5 minutos), el aviso «LECTURA_TARDIA» casi nunca aparece: antes sale «SIN_LECTURA». | Baja | Llegada | Igual no se valida; el mensaje al agente es correcto. | Aceptado |
+| 80 | Los minutos gratis de GitHub se acabaron el 10/12 y los filtros no corrieron. | — | GitHub | Repositorio público (D185) y ahorro de minutos (D184). | Cerrado |
