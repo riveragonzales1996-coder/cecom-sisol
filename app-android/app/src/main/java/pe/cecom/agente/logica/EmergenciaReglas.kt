@@ -47,6 +47,16 @@ object EmergenciaReglas {
     fun mejor(precisionEnviada: Double?, precisionNueva: Double): Boolean =
         precisionEnviada == null || precisionNueva < precisionEnviada
 
+    /**
+     * Lo que dice la pantalla de su ubicación. Mientras la emergencia no llega al servidor (por
+     * ejemplo, sin señal), la ubicación todavía no se envió: «irá con la emergencia» (falla vista en
+     * la prueba del usuario el 10/12: decía «se envió» sin señal).
+     */
+    fun textoUbicacion(precisionM: Double, enviada: Boolean): String {
+        val precision = "precisión ±${Math.round(precisionM)} m"
+        return if (enviada) "Tu ubicación se envió ($precision)." else "Tu ubicación irá con la emergencia ($precision)."
+    }
+
     /** Si la emergencia guardada todavía vale la pena enviarla. */
     fun vigente(creadaMs: Long, ahoraMs: Long): Boolean = ahoraMs - creadaMs in 0..VENCE_MS
 }

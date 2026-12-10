@@ -6,6 +6,10 @@
 - **«¿Cómo se usa esta pantalla?»** en cada pantalla de la app: para qué sirve y los pasos (D64, D211).
 - Rutas `GET /api/app/v1/semana` y `GET /api/app/v1/horas` (solo el celular registrado, siempre con lo de su propio agente). «Mis horas» usa el mismo cálculo del tareo, leído solo para ese agente.
 - **Consola:** una emergencia que salió tarde (sin señal) muestra «La pulsó a las HH:MM según su celular» en la barra roja y en «Reportes y alertas» (hallazgo 115).
+### Cambiado
+- **App de pruebas 0.5.1:** pantallas siempre claras (fondo blanco), aunque el celular esté en modo oscuro, y cada tipo de botón de un color distinto: principal azul lleno, secundario gris con borde, enlaces azules subrayados y emergencia roja (D212, hallazgo 122, pedido del usuario: en modo oscuro «todo era azul»).
+### Corregido
+- **App de pruebas 0.5.1:** sin señal, la pantalla de la emergencia decía «Tu ubicación se envió» antes de que la emergencia llegara. Ahora dice «Tu ubicación irá con la emergencia» hasta que llega, y «se envió» cuando el centro de control la recibe (hallazgo 123, encontrado por el usuario).
 
 ## [0.12.0-F2.4] · 2026-12-10 (F2.4: ocurrencias con fotos y emergencia desde la app)
 ### Añadido

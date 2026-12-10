@@ -940,8 +940,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         pantalla = if (emergencia != null) Pantalla.EmergenciaEnviada else Pantalla.Inicio
     }
 
-    private fun textoUbicacion(u: UbicacionEmergencia): String =
-        "Tu ubicación se envió (precisión ±${Math.round(u.precisionM)} m)."
+    private fun textoUbicacion(u: UbicacionEmergencia, enviada: Boolean): String =
+        EmergenciaReglas.textoUbicacion(u.precisionM, enviada)
 
     /**
      * El agente confirmó la emergencia. Se guarda primero (si no hay señal o la app se cierra, se
@@ -974,7 +974,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             "Enviando tu emergencia…",
             when {
                 !ubicar -> "Va sin tu ubicación."
-                rapida != null -> textoUbicacion(rapida)
+                rapida != null -> textoUbicacion(rapida, enviada = false)
                 else -> "Buscando tu ubicación…"
             },
             desde,
@@ -985,10 +985,18 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         alcance.launch {
             val desdeMs = System.currentTimeMillis()
             var enviadaCon: Double? = null
+            // La ubicación que va guardada con la emergencia (para decir después que se envió).
+            var saliente: UbicacionEmergencia? = rapida
             while (true) {
                 // Si la ubicación nueva ya llegó, sale con la emergencia.
                 if (nueva != null && nueva.isCompleted) {
-                    nueva.await()?.let { EnvioDeEmergencia.conUbicacion(contexto, uuid, it) }
+                    nueva.await()?.let {
+                        if (saliente != it) {
+                            EnvioDeEmergencia.conUbicacion(contexto, uuid, it)
+                            saliente = it
+                            emergencia = emergencia?.copy(ubicacion = textoUbicacion(it, enviada = false))
+                        }
+                    }
                 }
                 val antes = EnvioDeEmergencia.pendiente(contexto)
                 val r = withContext(Dispatchers.IO) { EnvioDeEmergencia.enviarPendiente(contexto, base, secreto) }
@@ -1001,7 +1009,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                             ubicacion = if (!ubicar) {
                                 "Va sin tu ubicación."
                             } else {
-                                antes?.ubicacion?.let { textoUbicacion(it) } ?: "Buscando tu ubicación…"
+                                antes?.ubicacion?.let { textoUbicacion(it, enviada = true) } ?: "Buscando tu ubicación…"
                             },
                         ) ?: EnvioEmergencia(
                             FaseEmergencia.RECIBIDA,
@@ -1009,14 +1017,20 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                             if (!ubicar) {
                                 "Va sin tu ubicación."
                             } else {
-                                antes?.ubicacion?.let { textoUbicacion(it) } ?: "Buscando tu ubicación…"
+                                antes?.ubicacion?.let { textoUbicacion(it, enviada = true) } ?: "Buscando tu ubicación…"
                             },
                         )
                         break
                     }
                     // La envió el envío de fondo (por ejemplo, el del turno) mientras tanto.
                     EnvioDeEmergencia.Intento.SinPendiente -> {
-                        emergencia = emergencia?.copy(fase = FaseEmergencia.RECIBIDA, mensaje = "El centro de control recibió tu emergencia.")
+                        val salio = antes?.ubicacion ?: saliente
+                        enviadaCon = salio?.precisionM
+                        emergencia = emergencia?.copy(
+                            fase = FaseEmergencia.RECIBIDA,
+                            mensaje = "El centro de control recibió tu emergencia.",
+                            ubicacion = salio?.let { textoUbicacion(it, enviada = true) } ?: emergencia?.ubicacion,
+                        )
                         break
                     }
                     EnvioDeEmergencia.Intento.SinRegistro -> {
@@ -1059,7 +1073,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             if (!EmergenciaReglas.mejor(enviadaCon, fresca.precisionM)) return@launch
             repeat(6) {
                 if (withContext(Dispatchers.IO) { EnvioDeEmergencia.enviarUbicacion(base, secreto, uuid, fresca) }) {
-                    emergencia = emergencia?.copy(ubicacion = textoUbicacion(fresca))
+                    emergencia = emergencia?.copy(ubicacion = textoUbicacion(fresca, enviada = true))
                     return@launch
                 }
                 delay(EmergenciaReglas.REINTENTO_MS)

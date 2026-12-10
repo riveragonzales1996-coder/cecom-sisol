@@ -517,6 +517,8 @@ En la PC de pruebas: el Simulador sigue enviando emergencias y ocurrencias de pr
 
 **«Mis horas»** (en el inicio): su mes en curso, **del día 1 a hoy**, semana por semana (la de hoy primero). Arriba, el total del mes: días trabajados, horas normales y horas extras, y sus faltas y días libres. Cada día trabajado cuenta **12 horas normales** (D210); las extras son las de sus dobles turnos autorizados. Cada día muestra su hora de ingreso y de salida, como en el tareo. Si el centro de control corrigió un día, dice «corregido por el centro de control» (sin quién ni por qué). Lo que ve es siempre lo último: si hay un error, que lo consulte con su supervisor.
 
+**Colores** (D212): la app es siempre clara, aunque el celular esté en modo oscuro. El botón **azul lleno** es lo que toca hacer ahora; los **grises con borde** llevan a otra pantalla o actualizan; los textos **azules subrayados** son enlaces (ayuda, volver sin cambiar); el **rojo** es la emergencia.
+
 **Ayuda:** en cada pantalla de la app, **«¿Cómo se usa esta pantalla?»** (debajo de «CECOM SISOL · Agente») muestra para qué sirve y los pasos. Se cierra con «Ocultar la ayuda» o al cambiar de pantalla.
 
 ## 8. Solicitudes y bitácora

@@ -22,11 +22,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pe.cecom.agente.Mensaje
+import pe.cecom.agente.logica.Paleta
 
 // Botones de al menos 52 dp de alto (docs/DISENO_F2.md §9): se usan con guantes o con prisa.
+// Cada tipo tiene su color (D212): principal azul lleno, secundario gris con borde, enlace azul
+// subrayado y emergencia roja.
 
 @Composable
 fun BotonPrincipal(texto: String, alPulsar: () -> Unit, habilitado: Boolean = true) {
@@ -34,6 +38,10 @@ fun BotonPrincipal(texto: String, alPulsar: () -> Unit, habilitado: Boolean = tr
         onClick = alPulsar,
         enabled = habilitado,
         shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color(Paleta.PRINCIPAL),
+            contentColor = Color(Paleta.SOBRE_PRINCIPAL),
+        ),
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
     ) {
         Text(texto, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -46,6 +54,11 @@ fun BotonSecundario(texto: String, alPulsar: () -> Unit, habilitado: Boolean = t
         onClick = alPulsar,
         enabled = habilitado,
         shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.5.dp, Color(Paleta.BORDE_SECUNDARIO)),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = Color(Paleta.SECUNDARIO),
+            contentColor = Color(Paleta.SOBRE_SECUNDARIO),
+        ),
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
     ) {
         Text(texto, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
@@ -59,7 +72,10 @@ fun BotonEmergencia(texto: String, alPulsar: () -> Unit, habilitado: Boolean = t
         onClick = alPulsar,
         enabled = habilitado,
         shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Colores.emergencia, contentColor = Color.White),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color(Paleta.EMERGENCIA),
+            contentColor = Color(Paleta.SOBRE_EMERGENCIA),
+        ),
         modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
     ) {
         Text(texto, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -73,18 +89,23 @@ fun BotonEmergenciaSecundario(texto: String, alPulsar: () -> Unit, habilitado: B
         onClick = alPulsar,
         enabled = habilitado,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(2.dp, Colores.emergencia),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Colores.emergencia),
+        border = BorderStroke(2.dp, Color(Paleta.EMERGENCIA)),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(Paleta.FONDO), contentColor = Color(Paleta.EMERGENCIA)),
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
     ) {
         Text(texto, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }
 
+/** Un enlace: azul y subrayado, sin fondo, para que no se confunda con un botón. */
 @Composable
 fun BotonTexto(texto: String, alPulsar: () -> Unit) {
-    TextButton(onClick = alPulsar, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-        Text(texto, fontSize = 16.sp, textAlign = TextAlign.Center)
+    TextButton(
+        onClick = alPulsar,
+        colors = ButtonDefaults.textButtonColors(contentColor = Color(Paleta.ENLACE)),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+    ) {
+        Text(texto, fontSize = 16.sp, textAlign = TextAlign.Center, textDecoration = TextDecoration.Underline)
     }
 }
 
@@ -97,7 +118,7 @@ fun Tarjeta(contenido: @Composable ColumnScope.() -> Unit) {
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, Color(Paleta.BORDE_TARJETA)),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
