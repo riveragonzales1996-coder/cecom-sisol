@@ -349,6 +349,7 @@ Cuando un agente pulsa **emergencia** en su celular, el aviso le llega **a todos
 - Una emergencia nunca se rechaza, aunque el agente esté fuera de su turno.
 - **Dónde está** (desde la app, D204): la barra muestra la ubicación que envió el celular con la emergencia (en su turno va siempre; fuera de turno, solo si el agente la eligió), con la hora, la precisión y a cuántos metros de su sede está, y el botón **«Ver en el mapa»**. Si no envió ninguna, la última de su turno, si es de los últimos 10 minutos. Solo lo ven quienes pueden ver ubicaciones, y cada consulta queda en el registro de accesos.
 - Si el agente pulsa otra vez mientras su emergencia sigue sin atender, no suena otra: su ubicación nueva se agrega a la misma. Un agente no puede enviar más de 5 en 10 minutos.
+- **Si salió tarde** (el agente estaba sin señal y la app la envió al volver), la barra dice también **«La pulsó a las HH:MM según su celular»**: esa es la hora en que pidió ayuda; la de arriba es la hora en que llegó.
 - **Sobre el sonido:** los navegadores solo dejan sonar una página después de que la persona la tocó. Si la barra dice «El sonido está apagado en este navegador», pulsa en cualquier parte. Deja la consola abierta en una pestaña a la vista, con el volumen de la PC encendido.
 
 En la PC de pruebas: Simulador → «Enviar una emergencia de prueba».
@@ -509,6 +510,14 @@ Si no responde, el celular vuelve a sonar cada 15 minutos hasta que salta la ale
 **El número de la central** lo pone el administrador en **Configuración → «App del agente»** (solo números, con o sin +51; vacío quita el botón).
 
 En la PC de pruebas: el Simulador sigue enviando emergencias y ocurrencias de prueba sin celular.
+
+## 7.14 Mi semana, mis horas y la ayuda en la app (F2.5)
+
+**«Mi semana»** (en el inicio): la programación del agente de **hoy y los 7 días siguientes**. Cada día dice si trabaja (de día o de noche, con su sede, dirección y horario), si es retén de su zona o si es su día libre (descanso, permiso, descanso médico, vacaciones o feriado libre). Un día «Sin programar» le pide consultar con la base. De madrugada, el primer día es el turno de noche que está trabajando. Si la base cambia la programación, el agente lo ve al tocar **«Actualizar»**.
+
+**«Mis horas»** (en el inicio): su mes en curso, **del día 1 a hoy**, semana por semana (la de hoy primero). Arriba, el total del mes: días trabajados, horas normales y horas extras, y sus faltas y días libres. Cada día trabajado cuenta **12 horas normales** (D210); las extras son las de sus dobles turnos autorizados. Cada día muestra su hora de ingreso y de salida, como en el tareo. Si el centro de control corrigió un día, dice «corregido por el centro de control» (sin quién ni por qué). Lo que ve es siempre lo último: si hay un error, que lo consulte con su supervisor.
+
+**Ayuda:** en cada pantalla de la app, **«¿Cómo se usa esta pantalla?»** (debajo de «CECOM SISOL · Agente») muestra para qué sirve y los pasos. Se cierra con «Ocultar la ayuda» o al cambiar de pantalla.
 
 ## 8. Solicitudes y bitácora
 

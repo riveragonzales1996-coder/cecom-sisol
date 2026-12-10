@@ -36,9 +36,10 @@ class ReportesTest {
     fun inicioConRondasYConfirmacion() {
         val datos = Modelos.inicio(JSONObject(inicio))!!
         val r = datos.reportes!!
-        assertEquals(Instant.parse("2026-12-10T15:00:00Z"), r.abierta!!.hora)
-        assertEquals(Instant.parse("2026-12-10T15:10:00Z"), r.abierta!!.cierra)
-        assertFalse(r.abierta!!.hecha)
+        val abierta = r.abierta!!
+        assertEquals(Instant.parse("2026-12-10T15:00:00Z"), abierta.hora)
+        assertEquals(Instant.parse("2026-12-10T15:10:00Z"), abierta.cierra)
+        assertFalse(abierta.hecha)
         assertEquals(2, r.proximas.size)
         assertEquals(10, r.toleranciaMin)
         val a = datos.asistencia!!
@@ -73,8 +74,9 @@ class ReportesTest {
                    "reportes":{"abierta":null,"proximas":["2026-12-10T18:00:00Z"],"toleranciaMin":10}}""",
             ),
         )!!
-        assertNull(r.reportes!!.abierta)
-        assertEquals(listOf(Instant.parse("2026-12-10T18:00:00Z")), r.reportes!!.proximas)
+        val reportes = r.reportes!!
+        assertNull(reportes.abierta)
+        assertEquals(listOf(Instant.parse("2026-12-10T18:00:00Z")), reportes.proximas)
     }
 
     @Test

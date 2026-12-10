@@ -691,8 +691,9 @@ private fun PantallaEmergenciaEnviada(estado: EstadoApp) {
         else -> Etiqueta("No se pudo enviar", Colores.faltaFondo, Colores.faltaTexto)
     }
     Parrafo(e.mensaje)
-    if (atendida && atendidaEn != null) {
-        Parrafo("El centro de control la atendió a las ${Horas.hora(atendidaEn)}" + (vista?.nota?.let { ": $it" } ?: "."))
+    if (atendida) {
+        // «atendida» ya asegura que hay hora y vista.
+        Parrafo("El centro de control la atendió a las ${Horas.hora(atendidaEn)}" + (vista.nota?.let { ": $it" } ?: "."))
     }
     if (e.fase == FaseEmergencia.ENVIANDO || e.fase == FaseEmergencia.SIN_SENAL) {
         CircularProgressIndicator()

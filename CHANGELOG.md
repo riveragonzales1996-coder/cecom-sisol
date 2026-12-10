@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [0.13.0-F2.5] · 2026-12-10 (F2.5: mi semana, mis horas y ayuda en la app)
+### Añadido
+- **App de pruebas 0.5.0:** **«Mi semana»**, su programación de hoy y los 7 días siguientes (turno de día o de noche con sede, dirección y horario, retén, días libres y feriados; D209), y **«Mis horas»**, su mes en curso del 1 a hoy, semana por semana, con ingreso, salida, faltas y días libres como en el tareo, 12 horas normales por día trabajado y las extras de sus dobles turnos (D210). Ve solo lo suyo y, de un día corregido, que lo corrigió el centro de control, sin quién ni por qué (D211).
+- **«¿Cómo se usa esta pantalla?»** en cada pantalla de la app: para qué sirve y los pasos (D64, D211).
+- Rutas `GET /api/app/v1/semana` y `GET /api/app/v1/horas` (solo el celular registrado, siempre con lo de su propio agente). «Mis horas» usa el mismo cálculo del tareo, leído solo para ese agente.
+- **Consola:** una emergencia que salió tarde (sin señal) muestra «La pulsó a las HH:MM según su celular» en la barra roja y en «Reportes y alertas» (hallazgo 115).
+
 ## [0.12.0-F2.4] · 2026-12-10 (F2.4: ocurrencias con fotos y emergencia desde la app)
 ### Añadido
 - **App de pruebas 0.4.0:** botón rojo **«EMERGENCIA»** siempre a la vista (también fuera de turno y sin el aviso aceptado), con confirmación; en turno va con la ubicación de ese momento y fuera de turno el agente elige (D204). El agente ve «Recibida» y «Atendida» con lo que escribió el centro de control (D205). «Llamar a la central» abre el teléfono con el número marcado (D208).

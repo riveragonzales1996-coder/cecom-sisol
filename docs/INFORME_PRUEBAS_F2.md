@@ -450,7 +450,7 @@ Los 14 de lógica también corren sin internet: `bash herramientas/probar_logica
 
 | # | Hallazgo | Severidad | Dónde | Qué se hizo | Estado |
 |---|---|---|---|---|---|
-| 115 | Una emergencia que sale tarde (sin señal, hasta 30 minutos) aparece en la consola con la hora en que llegó; la hora en que el agente la pulsó queda guardada pero la barra no la muestra. | Media | Consola | Se guarda la hora del celular (regla 4). Mostrar «la pulsó a las HH:MM» en la barra roja: para la F2.5. Después de 30 minutos ya no se envía (D208). | Abierto (F2.5) |
+| 115 | Una emergencia que sale tarde (sin señal, hasta 30 minutos) aparece en la consola con la hora en que llegó; la hora en que el agente la pulsó queda guardada pero la barra no la muestra. | Media | Consola | Se guarda la hora del celular (regla 4). Mostrar «la pulsó a las HH:MM» en la barra roja: para la F2.5. Después de 30 minutos ya no se envía (D208). | Cerrado en la F2.5 (§9) |
 | 116 | El servidor no puede comprobar que el agente eligió enviar su ubicación fuera de turno: lo decide la app. | Baja | Servidor | Es su propia ubicación y solo con una emergencia que él envió; queda marcada como «fuera de turno» en la base y en la consola. Para la revisión legal. | Aceptado |
 | 117 | Mientras no llegan, las fotos de una ocurrencia quedan en la carpeta privada de la app (hasta 7 días). | Baja | App | Solo la app las lee; se borran al llegar, al quitar la cuenta o al perder el registro. | Aceptado |
 | 118 | Las fotos que esperan a su ocurrencia ocupan la base hasta 24 horas (como máximo 9 por agente, de menos de 650 KB). | Baja | Servidor | Se borran solas a las 24 horas; el límite de 9 por agente evita que un celular llene la base. | Aceptado |
@@ -465,4 +465,48 @@ Los 14 de lógica también corren sin internet: `bash herramientas/probar_logica
 
 **Esta revisión no reemplaza una auditoría independiente.** Antes de usar datos reales de personal, una persona técnica externa debe revisar la app y el servidor, y el abogado, el texto del aviso (la ubicación fuera de turno, D204) y las fotos de terceros (D156) (Ley 29733).
 
+## 9. F2.5: mi semana, mis horas y la ayuda en la app · 2026-12-10
 
+**Lo construido** (D209 a D211; servidor 0.13.0-F2.5, sin cambios en la base; app de pruebas 0.5.0):
+
+- **Servidor.** `GET /api/app/v1/semana`: la programación del agente desde el día operativo de este momento (de madrugada, el turno de noche que está trabajando) hasta hoy más 7 días: turno con sede, dirección y horario, retén de su zona, días libres, feriados o «Sin programar». `GET /api/app/v1/horas`: su mes en curso del 1 a hoy, semana por semana, con el **mismo cálculo del tareo**, que ahora puede leer solo a una persona (las consultas del tareo aceptan el agente; el tareo de la consola no cambia), 12 horas normales por día trabajado y las extras de sus dobles turnos. El agente ve el nombre exacto de su propio día y si un día fue corregido, sin quién ni por qué.
+- **Consola.** Una emergencia que salió tarde muestra «La pulsó a las HH:MM según su celular» (barra roja y «Reportes y alertas»), si llegó entre 2 y 40 minutos después (hallazgo 115).
+- **App.** En el inicio, **«Mi semana»** y **«Mis horas»**; en cada pantalla, **«¿Cómo se usa esta pantalla?»** con para qué sirve y los pasos. Lo leído queda solo en la memoria de la app y se borra al quitar la cuenta o perder el registro.
+
+**Pruebas automáticas.**
+
+| Prueba | Resultado |
+|---|---|
+| Java: 93 unitarias y 85 del sistema completo | Todas pasan, SpotBugs sin hallazgos. Nueva `AppSemanaYHorasIT` (4 pruebas). **Mi semana:** del lunes al lunes siguiente con turno de día (sede y horario), descanso, permiso, retén de noche (su zona, sin sede), feriado libre (con su nombre), descanso médico, sin programar y vacaciones; el día 8 no aparece; de madrugada empieza en el turno de noche de ayer; no sale a quién cubre ni el motivo de quien programa; el otro agente ve solo lo suyo. **Mis horas:** agosto de 2025 en 4 semanas (la de hoy primero), ingreso 07:02 y salida 19:04 (cuando llegó su relevo), salida estimada sin relevo, falta, descanso, descanso médico y un día corregido a trabajado; 4 días, 48 horas; sin el motivo ni el nombre de quien corrigió; el otro agente ve solo su noche. **Rutas:** responden solo al celular registrado (sin secreto, con un secreto falso o con la sesión de la consola: 401) y sin DNI. **Emergencia tardía:** la que se pulsó 10 minutos antes muestra la hora; la que llegó enseguida, no. `TareoIT` sigue igual: el tareo de la consola no cambió. Unitarias nuevas: `ServicioAppHorasTest` (semanas, totales, 12 horas por día, el primer día del mes) y `PulsadaTest` (de 2 a 40 minutos). |
+| Base de datos: 565 | Todas pasan (sin cambios en la base). |
+| App: 81 pruebas de lógica y datos | Todas pasan. Nuevas: `SemanaYHorasTextosTest` (títulos de cada día, semana y mes, el detalle de cada día de horas, el resumen del mes y que las 16 pantallas tienen su ayuda) y `SemanaYHorasTest` (lo que la app lee de «Mi semana» y «Mis horas», y que algo roto no la cierra). Análisis de Android sin errores. |
+| Los otros filtros | En verde. |
+
+**Revisión de seguridad (doble filtro) de la F2.5.**
+
+| # | Punto | Resultado |
+|---|---|---|
+| 1 | Permisos | OK. Las dos rutas solo responden al celular registrado y usan siempre el agente de su secreto: no reciben un número de agente, así que nadie puede pedir lo de otro. La sesión de la consola no las abre. La hora de la emergencia tardía sale en el mismo panel, con el mismo permiso. |
+| 2 | Autenticación | OK. El secreto del celular de siempre, con 120 pedidos por minuto. Solo lectura. |
+| 3 | Inyección | OK. Consultas con parámetros (el agente va como número); la app muestra los textos como texto y la consola con `textContent`. |
+| 4 | Geocerca | No aplica: estas rutas no usan ubicaciones. La hora «según su celular» es solo informativa; el sistema sigue decidiendo con la hora del servidor (regla 4). |
+| 5 | Bitácora | No aplica: no se escribe nada. |
+| 6 | Excepciones | No aplica. |
+| 7 | Secretos | OK. Nada nuevo. |
+| 8 | Datos personales | OK, con revisión legal pendiente. Cada agente ve solo su programación y su tareo; nunca nombres de otras personas, motivos ni quién corrigió. Ve el nombre exacto de su propio día (incluido «Descanso médico», un dato de salud suyo) en su celular registrado (hallazgo 121). La app no guarda estos datos en el celular. |
+| 9 | Transporte | Sin cambios: HTTPS en el servidor real; el modo Wi-Fi es solo para pruebas. |
+| 10 | Casos límite | OK. Sin programación («Sin programar»), de madrugada (empieza en el turno de noche que está trabajando), el día 1 del mes (solo ese día), dos turnos el mismo día (manda el puesto sobre el retén, como en el tareo), un día corregido, la hora del celular adelantada o increíble (no se muestra). |
+| 11 | Dependencias | Sin cambios. |
+| 12 | Exportaciones | No aplica. |
+
+**Hallazgos de la F2.5:**
+
+| # | Hallazgo | Severidad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 119 | «Mis horas» calcula el mes del agente en cada consulta; la hora de salida necesita leer las llegadas de todas las sedes del mes. | Baja | Servidor | Las demás consultas leen solo a ese agente; el tope de 120 pedidos por minuto por celular y el botón «Actualizar» (sin lectura automática) lo mantienen bajo. Revisar con los 140 agentes en el servidor real. | Aceptado |
+| 120 | «La pulsó a las…» usa la hora del celular, que el agente puede cambiar. | Baja | Consola | Dice «según su celular», no se muestra si es posterior a la llegada o más de 40 minutos antes, y no decide nada. | Aceptado |
+| 121 | El agente ve «Descanso médico» en su celular (dato de salud suyo). | Baja | App | Es su propio dato, en su celular registrado; la consola sigue sin distinguirlo para quien no corrige el tareo (D116). Para la revisión legal. | Aceptado (revisión legal) |
+
+**Para la prueba del usuario** (en su celular, con la app 0.5.0): abrir «Mi semana» (hoy y mañana con turno de día en S35; los demás días, «Sin programar») y «Mis horas» (diciembre del 1 a hoy); abrir «¿Cómo se usa esta pantalla?» en varias pantallas; y, si quiere, una emergencia sin Wi-Fi que llegue unos minutos después para ver «La pulsó a las…» en la consola.
+
+**Esta revisión no reemplaza una auditoría independiente.** Sigue la revisión de seguridad de toda la F2 (con la máxima potencia) y, antes de usar datos reales de personal, la revisión de una persona técnica externa y la del abogado (Ley 29733: el aviso, la ubicación fuera de turno, las fotos de terceros y el dato de descanso médico en la app).
