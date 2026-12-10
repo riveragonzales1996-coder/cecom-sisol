@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [n8n en la PC] · 2026-12-10 (sin cambios en el sistema ni en la app)
+### Añadido
+- **n8n en la PC de pruebas, gratis** (D204): `n8n.bat` lo enciende o lo apaga con doble clic, y `docker-compose.n8n.yml` lo deja en un grupo aparte que `instalar.bat` y `apagar.bat` no tocan. Solo en `http://localhost:5678`, sin permisos especiales, versión fija 3.5.6, sin estadísticas hacia n8n. Filtro nuevo en GitHub: responde, solo en esta PC, no corre como administrador y apagar el sistema no lo apaga.
+
 ## [0.11.0-F2.3] · 2026-12-10 (F2.3: reportes y confirmación de asistencia en la app)
 ### Añadido
 - **App de pruebas 0.3.0:** la alarma de cada ronda suena como despertador (aunque el celular esté en silencio, D199) y vuelve a sonar cada minuto hasta que el agente toca **«Enviar mi reporte»**; la confirmación de asistencia suena 2 horas antes del turno aunque la app esté cerrada, y cada 15 minutos hasta la alerta (D200), con **«Sí, asistiré»** y **«No asistiré»** (con motivo).

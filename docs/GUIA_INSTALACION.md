@@ -79,6 +79,16 @@ Qué deja protegido el instalador: la base de datos no se publica fuera de Docke
 5. Para crear al primer administrador a mano, llena antes en `.env` las líneas `CECOM_ADMIN_USUARIO` y `CECOM_ADMIN_CLAVE_INICIAL` (mínimo 12 caracteres). Luego entra a `http://localhost:8080`.
 6. Para apagar: en PowerShell pulsa `Ctrl + C`. Para borrar TODO lo de prueba (incluida la base): `docker compose down -v`.
 
+### n8n en tu PC (gratis)
+
+n8n es el programa que más adelante enviará los avisos por correo y WhatsApp. Hoy CECOM todavía no le envía nada; esto sirve para armar y probar flujos sin la prueba de la nube.
+
+1. Con **Docker Desktop** encendido, haz **doble clic en `n8n.bat`**. La primera vez descarga el programa y tarda unos minutos.
+2. Se abre `http://localhost:5678`. La primera vez n8n te pide crear tu usuario: ese usuario solo existe en esta PC. Guarda la clave en tu gestor de contraseñas.
+3. Para traer un flujo de la nube: en n8n de la nube, abre el flujo, menú **⋯ → Download**. En tu PC: menú **⋯ → Import from File**. Las claves de WhatsApp o correo no viajan con el flujo: vuelve a ponerlas.
+4. Para apagarlo: otro doble clic en `n8n.bat` y responde **S**. Tus flujos se conservan. `instalar.bat` y `apagar.bat` no lo encienden ni lo apagan.
+5. Solo funciona mientras la PC está encendida. No subas los flujos descargados al repositorio.
+
 ### Lo que esta instalación todavía no tiene
 
 Tiene el ingreso seguro y la administración de usuarios (fase F1.2). Aún no hay pantallas de operación ni app del agente: se construyen en las fases siguientes (`docs/PLAN_CONSTRUCCION.md`). Lo que ves en el prototipo interactivo es el diseño acordado.

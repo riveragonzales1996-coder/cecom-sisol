@@ -33,6 +33,7 @@ docker compose up --build
 | `db/init/01_endurecer.sql` | Refuerzos de la base: límites de tiempo y conexiones, respaldo de solo lectura, base cerrada a ajenos (se puede repetir) |
 | `db/pruebas/probar_bd.py` | 128 pruebas de la base contra PostgreSQL real |
 | `instalar.bat`, `instalar.ps1`, `apagar.bat` | Instalación de prueba con doble clic (Windows) |
+| `n8n.bat`, `docker-compose.n8n.yml` | n8n en la PC de pruebas, gratis y aparte del sistema (D204) |
 | `docs/mockup/` | Prototipo de la consola y de la app del agente (datos ficticios) y sus pruebas |
 | `.github/workflows/doble-filtro.yml` | Doble filtro automático en cada subida |
 

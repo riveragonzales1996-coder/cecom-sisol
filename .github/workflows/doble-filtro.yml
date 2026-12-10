@@ -261,9 +261,32 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 $B/ || true)" = "000"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/hora)" = "401"
           echo "Modo Wi-Fi verificado"
+      # n8n en la PC (D204): un grupo aparte, publicado solo en 127.0.0.1, sin permisos especiales,
+      # que apagar.bat (docker compose down --remove-orphans) no apaga.
+      - name: n8n en la PC (responde, solo en esta PC y aparte del sistema)
+        run: |
+          set -x
+          N="docker compose -f docker-compose.n8n.yml"
+          $N up -d --wait --wait-timeout 300
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5678/healthz)" = "200"
+          C=$($N ps -q n8n)
+          test "$(docker inspect -f '{{json .HostConfig.PortBindings}}' "$C")" = '{"5678/tcp":[{"HostIp":"127.0.0.1","HostPort":"5678"}]}'
+          docker inspect -f '{{.HostConfig.CapDrop}}' "$C" | grep -q ALL
+          docker inspect -f '{{.HostConfig.SecurityOpt}}' "$C" | grep -q no-new-privileges
+          # No corre como administrador (root).
+          test "$($N exec -T n8n id -u)" != "0"
+          # Apagar el sistema (como apagar.bat) no apaga n8n.
+          docker compose down --remove-orphans
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5678/healthz)" = "200"
+          # Apagarlo con su propio archivo: deja de responder.
+          $N down
+          test "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:5678/healthz || true)" = "000"
+          echo "n8n verificado"
       - name: Registros si algo falló
         if: failure()
-        run: docker compose -f docker-compose.yml -f docker-compose.wifi.yml logs --tail 120
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.wifi.yml logs --tail 120
+          docker compose -f docker-compose.n8n.yml logs --tail 60 || true
 
   mockup:
     name: Filtro mockup (prototipo de consola y app)
