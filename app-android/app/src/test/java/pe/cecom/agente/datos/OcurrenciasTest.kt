@@ -72,8 +72,9 @@ class OcurrenciasTest {
         val r = Modelos.resultadoEmergencia(
             JSONObject("""{"codigo":"RECIBIDA","mensaje":"Te van a llamar","emergencia":{"estado":"RECIBIDA","recibida":"2026-12-10T21:00:00Z","atendida":null,"nota":null}}"""),
         )!!
-        assertEquals("RECIBIDA", r.emergencia!!.estado)
-        assertNull(r.emergencia!!.atendida)
+        val vista = r.emergencia!!
+        assertEquals("RECIBIDA", vista.estado)
+        assertNull(vista.atendida)
     }
 
     @Test

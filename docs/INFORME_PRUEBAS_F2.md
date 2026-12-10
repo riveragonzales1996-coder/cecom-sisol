@@ -412,3 +412,51 @@ Los 14 de lógica también corren sin internet: `bash herramientas/probar_logica
 
 **Esta revisión no reemplaza una auditoría independiente.** Antes de usar datos reales de personal, una persona técnica externa debe revisar la app y el servidor, y el abogado, el texto del aviso y el uso de las alarmas (Ley 29733).
 
+## 8. F2.4: ocurrencias con fotos y emergencia desde la app · 2026-12-10
+
+**Lo construido** (D204 a D208; servidor 0.12.0-F2.4 con V29, app de pruebas 0.4.0):
+
+- **Servidor.** Rutas `POST /api/app/v1/ocurrencias/{uuid}/fotos/{orden}` (el cuerpo es la foto, hasta 700 KB; el servidor la comprueba y la reescribe al llegar y la guarda en `ocurrencia_foto_subida`), `POST /api/app/v1/ocurrencias` (`{uuid, texto, fotos, horaCelular}`: junta las fotos en una sola operación; si falta alguna responde `FALTAN_FOTOS` con cuáles y no registra nada), `POST /api/app/v1/emergencia` (`{uuid, texto, horaCelular, ubicacion}`) y `POST /api/app/v1/emergencia/{uuid}/ubicacion`. Usan los mismos servicios de la F1.8 que el Simulador. El inicio de la app trae su emergencia más reciente (`RECIBIDA` o `ATENDIDA`, con la nota), sus ocurrencias de la semana con la respuesta, el teléfono de la central y cuántas fotos se aceptan. Límite: 5 emergencias en 10 minutos por agente y 9 fotos esperando.
+- **Consola.** La barra roja muestra dónde está el agente (hora, precisión, distancia a su sede) y «Ver en el mapa» (un punto rojo con su círculo de precisión), solo a quien puede ver ubicaciones; queda en el registro de accesos (`EMERGENCIAS`). Configuración: el teléfono de la central (texto validado: solo números).
+- **App.** Botón rojo «EMERGENCIA» siempre a la vista; la confirmación es el segundo toque; en turno va con la ubicación de ese momento y fuera de turno el agente elige (D204); sale enseguida con la última ubicación que el celular ya tenía (si es de los últimos 2 minutos) y la nueva se envía después si es mejor; sin señal reintenta cada 5 segundos y, guardada, en el fondo hasta 30 minutos; «Llamar a la central» abre el teléfono con el número marcado. Ocurrencia con hasta 3 fotos de la cámara del sistema (sin permiso de cámara: la cámara deja la foto en una carpeta que solo se comparte con ella), achicadas a 1600 píxeles y menos de 650 KB; sin señal todo queda en el celular y se envía solo. Al quitar la cuenta o perder el registro se borran las fotos guardadas.
+
+**Pruebas automáticas.**
+
+| Prueba | Resultado |
+|---|---|
+| Java: 89 unitarias y 81 del sistema completo | Todas pasan, SpotBugs sin hallazgos. Nueva `AppOcurrenciasYEmergenciaIT` (4 pruebas). **Ocurrencia:** cada foto en su envío; si falta una, `FALTAN_FOTOS` y no se registra nada; con todas, se juntan en una sola operación y se borran las que esperaban; los reintentos no duplican; foto dañada (`FOTO_INVALIDA`), de más (`FOTOS_DE_MAS`), texto corto, foto de otro agente (`FOTO_AJENA`) y más de 9 esperando (`DEMASIADAS_FOTOS`) no entran; la respuesta del centro de control aparece en su inicio y cada agente ve solo lo suyo. **Emergencia:** llega sin el aviso aceptado y fuera de turno; su ubicación se guarda aparte (no en las del turno) marcada «fuera de turno»; una mejor se agrega; el reintento no crea otra; pulsar otra vez no crea otra alarma y su ubicación va a la que suena; la consola la muestra y lo anota en el registro de accesos; el agente ve «Atendida» con la nota; la sexta en 10 minutos se rechaza. **En turno:** su ubicación queda marcada como del turno. **Teléfono de la central:** solo números, solo el administrador, la app lo recibe y vacío quita el botón. `EmergenciaIT` (F1.8) actualizada: el panel puede llevar la ubicación (D204), nunca DNI ni celular. |
+| Base de datos: 565 | Todas pasan, con 13 nuevas de V29 (fotos que esperan: una por orden, tamaño coherente, hasta la 5, la app las borra; ubicación de la emergencia: se guarda aparte, nadie la cambia, ni el dueño de la base, no se borra antes de su plazo y sí después, latitud imposible rechazada, el respaldo la lee; teléfono de la central vacío al inicio). |
+| App: 73 pruebas de lógica y datos | Todas pasan. Nuevas: cómo se achica una foto y qué pasa con la ubicación de la emergencia (`OcurrenciaYEmergenciaTest`), lo que la app recibe, envía y guarda sin señal (`OcurrenciasTest`) y el proveedor de fotos del manifiesto (`ManifiestoTest`). Análisis de Android sin errores. La app compiló a la primera; un primer intento de los filtros falló por un corte al descargar una herramienta de Kotlin (no por el código) y el siguiente pasó. |
+| Los otros filtros | En verde. |
+
+**Revisión de seguridad (doble filtro) de la F2.4.**
+
+| # | Punto | Resultado |
+|---|---|---|
+| 1 | Permisos | OK. Las rutas solo responden al celular registrado y actúan sobre su propio agente. Una foto subida queda atada a su agente: otro agente no la puede tapar ni juntar (`FOTO_AJENA`); la ubicación nueva solo se agrega a una emergencia del mismo agente. En la consola, la emergencia la ven quienes tienen `PULSO_VER` y su ubicación solo quienes además pueden ver ubicaciones (`TELEMETRIA_VER`); el teléfono de la central lo cambia solo el administrador. |
+| 2 | Autenticación | OK. El secreto del celular de siempre, con 120 pedidos por minuto; además 5 emergencias en 10 minutos (D206) y 9 fotos esperando por agente. |
+| 3 | Inyección | OK. Consultas con parámetros; textos limpiados antes de guardar; la consola muestra todo como texto. Ninguna foto se guarda ni se muestra tal como llegó: se reescribe (D156). |
+| 4 | Geocerca | OK. La ubicación de la emergencia se guarda tal como llegó (regla 2) y aparte: no valida llegadas ni reportes ni aparece en el mapa de agentes. |
+| 5 | Bitácora | OK. Emergencias y ocurrencias en tablas de solo agregar; la ubicación de la emergencia, de solo agregar (ni el dueño de la base la cambia) y con candado de retención; la ocurrencia de la app queda con `origen: APP`; el cambio del teléfono, con el valor de antes. |
+| 6 | Excepciones | No aplica. |
+| 7 | Secretos | OK. Nada nuevo; el teléfono de la central no es un secreto. |
+| 8 | Datos personales | OK, con revisión legal pendiente. Fuera de turno la ubicación va solo si el agente la elige en ese momento, una sola vez (D204); se borra a los 90 días (piso en la base); cada consulta en la consola queda registrada. Las fotos llegan sin datos ocultos y se vacían a los 90 días (D156); en el celular, solo hasta que llegan (y se borran al quitar la cuenta). La ocurrencia no usa la ubicación. |
+| 9 | Transporte | Sin cambios: HTTPS en el servidor real; el modo Wi-Fi es solo para pruebas. |
+| 10 | Casos límite | Revisados: sin señal (se guarda y se reintenta), app cerrada a medio envío (sigue el envío de fondo), reintentos (el número de la emergencia y de la ocurrencia evita duplicados), pulsar otra vez (una sola alarma), foto que el servidor ya borró a las 24 horas (`FALTAN_FOTOS` y se vuelve a enviar), foto dañada o de más, sin app de cámara, sin permiso de ubicación, GPS que no responde (30 segundos), fuera de turno, sin aviso aceptado, emergencia atendida con la app abierta. |
+| 11 | Dependencias | Sin librerías nuevas (la cámara del sistema y el proveedor de archivos de AndroidX, que ya estaba). |
+| 12 | Exportaciones | No aplica. |
+
+**Hallazgos.**
+
+| # | Hallazgo | Severidad | Dónde | Qué se hizo | Estado |
+|---|---|---|---|---|---|
+| 115 | Una emergencia que sale tarde (sin señal, hasta 30 minutos) aparece en la consola con la hora en que llegó; la hora en que el agente la pulsó queda guardada pero la barra no la muestra. | Media | Consola | Se guarda la hora del celular (regla 4). Mostrar «la pulsó a las HH:MM» en la barra roja: para la F2.5. Después de 30 minutos ya no se envía (D208). | Abierto (F2.5) |
+| 116 | El servidor no puede comprobar que el agente eligió enviar su ubicación fuera de turno: lo decide la app. | Baja | Servidor | Es su propia ubicación y solo con una emergencia que él envió; queda marcada como «fuera de turno» en la base y en la consola. Para la revisión legal. | Aceptado |
+| 117 | Mientras no llegan, las fotos de una ocurrencia quedan en la carpeta privada de la app (hasta 7 días). | Baja | App | Solo la app las lee; se borran al llegar, al quitar la cuenta o al perder el registro. | Aceptado |
+| 118 | Las fotos que esperan a su ocurrencia ocupan la base hasta 24 horas (como máximo 9 por agente, de menos de 650 KB). | Baja | Servidor | Se borran solas a las 24 horas; el límite de 9 por agente evita que un celular llene la base. | Aceptado |
+
+**Para la prueba del usuario** (en su celular, con la app 0.4.0): una ocurrencia con 2 fotos (verla en la consola y responderla, y ver «Respondida» en la app); una emergencia en turno (con ubicación) y otra fuera de turno eligiendo con y sin ubicación; verla en la barra roja con «Ver en el mapa» y atenderla (ver «Atendida» en la app); una ocurrencia sin Wi-Fi que llegue después; poner el número de la central y probar «Llamar a la central».
+
+**Esta revisión no reemplaza una auditoría independiente.** Antes de usar datos reales de personal, una persona técnica externa debe revisar la app y el servidor, y el abogado, el texto del aviso (la ubicación fuera de turno, D204) y las fotos de terceros (D156) (Ley 29733).
+
+
