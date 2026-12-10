@@ -64,10 +64,12 @@ import pe.cecom.agente.celular.Revision
 import pe.cecom.agente.celular.ServicioAlarma
 import pe.cecom.agente.celular.ServicioTurno
 import pe.cecom.agente.datos.Aviso
+import pe.cecom.agente.datos.DiaHoras
 import pe.cecom.agente.datos.Modelos
 import pe.cecom.agente.datos.ResultadoLlegada
 import pe.cecom.agente.datos.ResultadoReporte
 import pe.cecom.agente.datos.Turno
+import pe.cecom.agente.logica.Ayuda
 import pe.cecom.agente.logica.EmergenciaReglas
 import pe.cecom.agente.logica.Equipos
 import pe.cecom.agente.logica.Horas
@@ -88,7 +90,7 @@ fun AppAgente(estado: EstadoApp) {
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Encabezado(estado.modoPruebas)
+            Encabezado(estado.modoPruebas, claveAyuda(estado.pantalla))
             estado.mensaje?.let { MensajeTarjeta(it, estado::cerrarMensaje) }
             when (val p = estado.pantalla) {
                 Pantalla.Cargando -> Cargando()
@@ -106,14 +108,40 @@ fun AppAgente(estado: EstadoApp) {
                 Pantalla.Ocurrencia -> PantallaOcurrencia(estado)
                 Pantalla.Emergencia -> PantallaEmergencia(estado)
                 Pantalla.EmergenciaEnviada -> PantallaEmergenciaEnviada(estado)
+                Pantalla.Semana -> PantallaSemana(estado)
+                Pantalla.Horas -> PantallaHoras(estado)
             }
             Spacer(Modifier.heightIn(min = 24.dp))
         }
     }
 }
 
+/** La ayuda de cada pantalla (D64); «Cargando» no tiene. */
+private fun claveAyuda(p: Pantalla): String? = when (p) {
+    Pantalla.Cargando -> null
+    Pantalla.Servidor -> Ayuda.SERVIDOR
+    is Pantalla.SinConexion -> Ayuda.SIN_CONEXION
+    is Pantalla.Actualizar -> Ayuda.ACTUALIZAR
+    Pantalla.Activar -> Ayuda.ACTIVAR
+    Pantalla.Aviso -> Ayuda.AVISO
+    Pantalla.Revision -> Ayuda.REVISION
+    Pantalla.Inicio -> Ayuda.INICIO
+    is Pantalla.Llegada -> Ayuda.LLEGADA
+    is Pantalla.RelevoEquipos -> Ayuda.EQUIPOS
+    is Pantalla.Reporte -> Ayuda.REPORTE
+    is Pantalla.NoAsistire -> Ayuda.NO_ASISTIRE
+    Pantalla.Ocurrencia -> Ayuda.OCURRENCIA
+    Pantalla.Emergencia -> Ayuda.EMERGENCIA
+    Pantalla.EmergenciaEnviada -> Ayuda.EMERGENCIA_ENVIADA
+    Pantalla.Semana -> Ayuda.SEMANA
+    Pantalla.Horas -> Ayuda.HORAS
+}
+
 @Composable
-private fun Encabezado(modoPruebas: Boolean) {
+private fun Encabezado(modoPruebas: Boolean, ayuda: String?) {
+    // Al cambiar de pantalla, la ayuda se cierra.
+    var abierta by remember(ayuda) { mutableStateOf(false) }
+    val texto = Ayuda.de(ayuda)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             "CECOM SISOL · Agente",
@@ -123,6 +151,17 @@ private fun Encabezado(modoPruebas: Boolean) {
         )
         if (modoPruebas) {
             Etiqueta("VERSIÓN DE PRUEBAS · solo datos ficticios", Colores.revisarFondo, Colores.revisarTexto)
+        }
+        if (texto != null) {
+            BotonTexto(if (abierta) "Ocultar la ayuda" else "¿Cómo se usa esta pantalla?") { abierta = !abierta }
+            if (abierta) {
+                Tarjeta {
+                    Subtitulo("Para qué sirve")
+                    Parrafo(texto.paraQue)
+                    Subtitulo("Pasos")
+                    texto.pasos.forEachIndexed { i, paso -> Parrafo("${i + 1}. $paso") }
+                }
+            }
         }
     }
 }
@@ -432,6 +471,8 @@ private fun PantallaInicio(estado: EstadoApp) {
     if (estado.turnoActivo()) {
         TarjetaEnvio(estado)
     }
+    BotonSecundario("Mi semana", estado::abrirSemana, habilitado = !estado.ocupado)
+    BotonSecundario("Mis horas", estado::abrirHoras, habilitado = !estado.ocupado)
     BotonSecundario("Reportar una ocurrencia", estado::abrirOcurrencia)
     TarjetaOcurrencias(estado)
     // Con el aviso aceptado basta un enlace al final: puede leerlo o retirar su consentimiento
@@ -718,6 +759,103 @@ private fun FilaFoto(orden: Int, archivo: File, alQuitar: () -> Unit) {
         if (miniatura != null) Image(bitmap = miniatura, contentDescription = "Foto $orden", modifier = Modifier.size(72.dp))
         Text("Foto $orden", modifier = Modifier.weight(1f))
         TextButton(onClick = alQuitar) { Text("Quitar") }
+    }
+}
+
+// ---------------------------------------------------------------------- mi semana y mis horas (F2.5)
+
+/** Su programación de hoy y los 7 días siguientes (D38, D209). */
+@Composable
+private fun PantallaSemana(estado: EstadoApp) {
+    val s = estado.semana
+    Titulo("Mi semana")
+    if (s == null) {
+        if (estado.ocupado) Cargando() else Parrafo("No se pudo leer tu programación. Revisa tu conexión y toca «Actualizar».")
+    } else {
+        Nota("Hoy y los próximos 7 días, según la programación de la base.")
+        for (d in s.dias) {
+            Tarjeta {
+                Subtitulo(Horas.tituloDia(d.fecha, s.hoy))
+                when (Textos.dia(d.que)) {
+                    Textos.Dia.TRABAJA -> Etiqueta(d.texto, Colores.bienFondo, Colores.bienTexto)
+                    Textos.Dia.LIBRE -> Etiqueta(d.texto, Colores.neutroFondo, Colores.neutroTexto)
+                    Textos.Dia.SIN_PROGRAMAR -> Etiqueta(d.texto, Colores.revisarFondo, Colores.revisarTexto)
+                }
+                if (d.inicio != null && d.fin != null) {
+                    Text(
+                        "${d.inicio} a ${d.fin}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                d.sede?.let { Text("Sede: $it", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) }
+                d.direccion?.let { Nota(it) }
+                d.zona?.let { Nota("Zona $it: te avisarán a qué sede vas.") }
+                d.feriado?.let { Nota("Feriado: $it") }
+                if (Textos.dia(d.que) == Textos.Dia.SIN_PROGRAMAR) Nota("Consulta con la base.")
+            }
+        }
+    }
+    BotonSecundario(if (estado.ocupado) "Actualizando…" else "Actualizar", estado::abrirSemana, habilitado = !estado.ocupado)
+    BotonSecundario("Volver al inicio", estado::irAlInicio)
+}
+
+/** Su mes, del día 1 a hoy, semana por semana (D46, D209, D210). */
+@Composable
+private fun PantallaHoras(estado: EstadoApp) {
+    val h = estado.horas
+    Titulo("Mis horas")
+    if (h == null) {
+        if (estado.ocupado) Cargando() else Parrafo("No se pudieron leer tus horas. Revisa tu conexión y toca «Actualizar».")
+    } else {
+        val t = h.totales
+        Nota(
+            "Del 1 de ${Horas.mes(h.mes)} a hoy. Cada día trabajado cuenta ${h.horasPorDia} horas; " +
+                "las extras son las de tus dobles turnos autorizados.",
+        )
+        Tarjeta {
+            Subtitulo("En lo que va del mes")
+            Text(
+                "${t.horasNormales + t.horasExtras} horas",
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Parrafo(
+                "${t.trabajados} " + (if (t.trabajados == 1) "día trabajado" else "días trabajados") +
+                    ": ${t.horasNormales} h normales y ${t.horasExtras} h extras.",
+            )
+            Textos.resumenMes(
+                t.faltas, t.descansos, t.permisos, t.descansosMedicos, t.vacaciones, t.feriadosLibres, t.feriadosTrabajados,
+            )?.let { Nota(it) }
+        }
+        for (s in h.semanas) {
+            Tarjeta {
+                Subtitulo("Semana del " + Horas.rango(s.desde, s.hasta))
+                Nota(
+                    "${s.trabajados} " + (if (s.trabajados == 1) "día" else "días") + " · ${s.horasNormales} h normales" +
+                        if (s.horasExtras > 0) " · ${s.horasExtras} h extras" else "",
+                )
+                for (d in s.dias) FilaDiaHoras(d)
+            }
+        }
+        Nota("El centro de control puede corregir un día del tareo: aquí ves siempre lo último.")
+    }
+    BotonSecundario(if (estado.ocupado) "Actualizando…" else "Actualizar", estado::abrirHoras, habilitado = !estado.ocupado)
+    BotonSecundario("Volver al inicio", estado::irAlInicio)
+}
+
+@Composable
+private fun FilaDiaHoras(d: DiaHoras) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            Horas.dia(d.fecha).replaceFirstChar { it.uppercase() } + " · " + d.texto,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val detalle = Textos.detalleHoras(
+            d.ingreso, d.salida, d.salidaEstimada, d.sede, d.horasNormales, d.horasExtras, d.sedeExtra, d.feriado, d.corregido,
+        )
+        if (detalle.isNotEmpty()) Nota(detalle)
     }
 }
 

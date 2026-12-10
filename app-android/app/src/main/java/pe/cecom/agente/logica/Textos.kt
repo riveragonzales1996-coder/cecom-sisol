@@ -81,6 +81,69 @@ object Textos {
     fun reintentarReporte(codigo: String): Boolean =
         codigo in setOf("FUERA_GEOCERCA", "LECTURA_ANTIGUA", "SIN_LECTURA", "BAJA_PRECISION")
 
+    /** Qué es un día de «Mi semana» (F2.5): para el color de su etiqueta. */
+    enum class Dia { TRABAJA, LIBRE, SIN_PROGRAMAR }
+
+    fun dia(que: String): Dia = when (que) {
+        "TURNO", "RETEN" -> Dia.TRABAJA
+        "SIN_PROGRAMAR" -> Dia.SIN_PROGRAMAR
+        else -> Dia.LIBRE
+    }
+
+    /**
+     * El detalle de un día de «Mis horas» (F2.5, D210): «07:02 a 19:04 · S. Mirones · 12 h normales
+     * · +4 h extras en S. Chorrillos». Lo que falta no se escribe.
+     */
+    fun detalleHoras(
+        ingreso: String?,
+        salida: String?,
+        salidaEstimada: Boolean,
+        sede: String?,
+        horasNormales: Int,
+        horasExtras: Int?,
+        sedeExtra: String?,
+        feriado: String?,
+        corregido: Boolean,
+    ): String {
+        val partes = mutableListOf<String>()
+        if (ingreso != null) {
+            partes += when {
+                salida == null -> "Entró a las $ingreso"
+                salidaEstimada -> "$ingreso a $salida (salida estimada: nadie registró su relevo)"
+                else -> "$ingreso a $salida"
+            }
+        }
+        sede?.let { partes += it }
+        if (horasNormales > 0) partes += "$horasNormales h normales"
+        if (horasExtras != null && horasExtras > 0) {
+            partes += "+$horasExtras h extras" + (sedeExtra?.let { " en $it" } ?: "")
+        }
+        feriado?.let { partes += "feriado: $it" }
+        if (corregido) partes += "corregido por el centro de control"
+        return partes.joinToString(" · ")
+    }
+
+    /** Los otros días del mes, solo los que hubo: «Faltas: 1 · Descansos: 4». */
+    fun resumenMes(
+        faltas: Int,
+        descansos: Int,
+        permisos: Int,
+        descansosMedicos: Int,
+        vacaciones: Int,
+        feriadosLibres: Int,
+        feriadosTrabajados: Int,
+    ): String? = listOf(
+        "Faltas" to faltas,
+        "Descansos" to descansos,
+        "Permisos" to permisos,
+        "Descanso médico" to descansosMedicos,
+        "Vacaciones" to vacaciones,
+        "Feriados libres" to feriadosLibres,
+        "Feriados trabajados" to feriadosTrabajados,
+    ).filter { it.second > 0 }
+        .joinToString(" · ") { "${it.first}: ${it.second}" }
+        .ifEmpty { null }
+
     /** Cómo va el envío de la ubicación durante el turno (pantalla y notificación). */
     enum class Envio { ENVIANDO, SIN_SENAL, SIN_GPS, ESPERA, DETENIDO }
 

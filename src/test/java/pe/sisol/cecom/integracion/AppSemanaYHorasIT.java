@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
-import java.sql.Types;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -255,16 +254,19 @@ class AppSemanaYHorasIT extends ConBaseDeDatos {
     String sedeS22 =
         jdbc.sql("SELECT nombre FROM sede WHERE codigo = 'S22'").query(String.class).single();
     String zonaS22 =
-        jdbc.sql("SELECT z.codigo FROM sede s JOIN zona z ON z.id = s.zona_id WHERE s.codigo = 'S22'")
+        jdbc.sql(
+                "SELECT z.codigo FROM sede s JOIN zona z ON z.id = s.zona_id WHERE s.codigo = 'S22'")
             .query(String.class)
             .single();
 
     // De día: del lunes 15 al lunes 22.
     ServicioAppSemana.SemanaVista v =
-        semana.semana(new AgenteActual(a, 0L, "De Prueba", "Zzsemana Alfa"), en("2025-09-15T10:00"));
+        semana.semana(
+            new AgenteActual(a, 0L, "De Prueba", "Zzsemana Alfa"), en("2025-09-15T10:00"));
     assertThat(v.hoy()).isEqualTo("2025-09-15");
     List<ServicioAppSemana.DiaVista> d = v.dias();
-    assertThat(d).extracting(ServicioAppSemana.DiaVista::fecha)
+    assertThat(d)
+        .extracting(ServicioAppSemana.DiaVista::fecha)
         .containsExactly(
             "2025-09-15",
             "2025-09-16",
@@ -274,7 +276,8 @@ class AppSemanaYHorasIT extends ConBaseDeDatos {
             "2025-09-20",
             "2025-09-21",
             "2025-09-22");
-    assertThat(d).extracting(ServicioAppSemana.DiaVista::que)
+    assertThat(d)
+        .extracting(ServicioAppSemana.DiaVista::que)
         .containsExactly(
             "TURNO",
             "DESCANSO",
@@ -301,7 +304,8 @@ class AppSemanaYHorasIT extends ConBaseDeDatos {
 
     // De madrugada sigue en su turno de noche del domingo 14: empieza ahí.
     ServicioAppSemana.SemanaVista m =
-        semana.semana(new AgenteActual(a, 0L, "De Prueba", "Zzsemana Alfa"), en("2025-09-15T02:00"));
+        semana.semana(
+            new AgenteActual(a, 0L, "De Prueba", "Zzsemana Alfa"), en("2025-09-15T02:00"));
     assertThat(m.dias()).hasSize(9);
     assertThat(m.dias().get(0).fecha()).isEqualTo("2025-09-14");
     assertThat(m.dias().get(0).texto()).isEqualTo("Turno de noche");
@@ -311,8 +315,10 @@ class AppSemanaYHorasIT extends ConBaseDeDatos {
 
     // La otra persona ve solo lo suyo.
     ServicioAppSemana.SemanaVista vb =
-        semana.semana(new AgenteActual(b, 0L, "De Prueba", "Zzsemana Beta"), en("2025-09-15T10:00"));
-    assertThat(vb.dias()).extracting(ServicioAppSemana.DiaVista::que)
+        semana.semana(
+            new AgenteActual(b, 0L, "De Prueba", "Zzsemana Beta"), en("2025-09-15T10:00"));
+    assertThat(vb.dias())
+        .extracting(ServicioAppSemana.DiaVista::que)
         .startsWith("TURNO", "VACACIONES", "SIN_PROGRAMAR");
     assertThat(vb.dias().get(0).texto()).isEqualTo("Turno de noche");
   }
@@ -440,8 +446,7 @@ class AppSemanaYHorasIT extends ConBaseDeDatos {
     String secretoAlToque = activar(admin, alToque, dniAlToque);
 
     Instant pulsada = Instant.now().minus(Duration.ofMinutes(10));
-    for (Object[] e :
-        new Object[][] {{secretoTarde, pulsada}, {secretoAlToque, Instant.now()}}) {
+    for (Object[] e : new Object[][] {{secretoTarde, pulsada}, {secretoAlToque, Instant.now()}}) {
       Respuesta r =
           ejecutar(
               post("/api/app/v1/emergencia")

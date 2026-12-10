@@ -18,8 +18,18 @@ class ServicioAppHorasTest {
 
   private static Celda trabajo(String ingreso, String salida, Integer extra, boolean feriado) {
     return new Celda(
-        "TRABAJADO", "DIURNO", "S. Mirones", ingreso, salida, false, feriado, extra, false, null,
-        false, null);
+        "TRABAJADO",
+        "DIURNO",
+        "S. Mirones",
+        ingreso,
+        salida,
+        false,
+        feriado,
+        extra,
+        false,
+        null,
+        false,
+        null);
   }
 
   private static Celda estado(String estado) {
@@ -131,8 +141,7 @@ class ServicioAppHorasTest {
   @DisplayName("El primer día del mes muestra solo ese día")
   void primerDia() {
     MesDelAgente m = julio();
-    MesDelAgente primero =
-        new MesDelAgente(m.mes(), LocalDate.of(2031, 7, 1), m.dias(), m.fila());
+    MesDelAgente primero = new MesDelAgente(m.mes(), LocalDate.of(2031, 7, 1), m.dias(), m.fila());
     ServicioAppHoras.HorasVista v = ServicioAppHoras.vista(primero);
     assertThat(v.semanas()).hasSize(1);
     assertThat(v.semanas().get(0).dias()).hasSize(1);

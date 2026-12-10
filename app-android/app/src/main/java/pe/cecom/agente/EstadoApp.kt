@@ -38,11 +38,13 @@ import pe.cecom.agente.datos.Api
 import pe.cecom.agente.datos.Asistencia
 import pe.cecom.agente.datos.EmergenciaPendiente
 import pe.cecom.agente.datos.Inicio
+import pe.cecom.agente.datos.MisHoras
 import pe.cecom.agente.datos.Modelos
 import pe.cecom.agente.datos.OcurrenciaPendiente
 import pe.cecom.agente.datos.ResultadoLlegada
 import pe.cecom.agente.datos.ResultadoReporte
 import pe.cecom.agente.datos.RondaAbierta
+import pe.cecom.agente.datos.Semana
 import pe.cecom.agente.datos.UbicacionEmergencia
 import pe.cecom.agente.logica.Botones
 import pe.cecom.agente.logica.EmergenciaReglas
@@ -91,6 +93,12 @@ sealed interface Pantalla {
 
     /** Cómo va la emergencia que se acaba de enviar (D205). */
     data object EmergenciaEnviada : Pantalla
+
+    /** «Mi semana»: su programación de hoy y los 7 días siguientes (F2.5, D38). */
+    data object Semana : Pantalla
+
+    /** «Mis horas»: su mes en curso, semana por semana (F2.5, D46). */
+    data object Horas : Pantalla
 }
 
 /**
@@ -130,6 +138,12 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     var mensaje by mutableStateOf<Mensaje?>(null)
         private set
     var inicio by mutableStateOf<Inicio?>(null)
+        private set
+
+    /** Lo último que se leyó de «Mi semana» y de «Mis horas» (F2.5); solo en memoria. */
+    var semana by mutableStateOf<Semana?>(null)
+        private set
+    var horas by mutableStateOf<MisHoras?>(null)
         private set
 
     /** Cambia cada vez que la app vuelve a la vista: la revisión del celular se recalcula. */
@@ -316,6 +330,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                         pantalla == Pantalla.EmergenciaEnviada -> pantalla
                     pantalla is Pantalla.Llegada || pantalla is Pantalla.RelevoEquipos -> pantalla
                     pantalla is Pantalla.Reporte || pantalla is Pantalla.NoAsistire -> pantalla
+                    pantalla == Pantalla.Semana || pantalla == Pantalla.Horas -> pantalla
                     else -> Pantalla.Inicio
                 }
                 if (pantalla is Pantalla.Actualizar) {
@@ -1052,6 +1067,47 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         }
     }
 
+    // ------------------------------------------------------------------ mi semana y mis horas (F2.5)
+
+    fun abrirSemana() = abrirConsulta(RUTA_SEMANA, Pantalla.Semana) { cuerpo ->
+        Modelos.semana(cuerpo)?.also { semana = it }
+    }
+
+    fun abrirHoras() = abrirConsulta(RUTA_HORAS, Pantalla.Horas) { cuerpo ->
+        Modelos.horas(cuerpo)?.also { horas = it }
+    }
+
+    /**
+     * Muestra la pantalla y lee lo que el servidor tiene del agente. Sin conexión, la pantalla deja
+     * a la vista lo último que se leyó (si hay) y dice que no se pudo actualizar.
+     */
+    private fun abrirConsulta(ruta: String, destino: Pantalla, leer: (JSONObject) -> Any?) {
+        val base = servidor ?: return
+        val secreto = almacen.secreto()
+        if (secreto == null) {
+            perderRegistro(null)
+            return
+        }
+        if (ocupado) return
+        ocupado = true
+        mensaje = null
+        pantalla = destino
+        alcance.launch {
+            try {
+                when (val r = pedir { Api(base, secreto).get(ruta) }) {
+                    is Api.Respuesta.Bien ->
+                        if (leer(r.cuerpo) == null) {
+                            mostrarError("El servidor envió datos que esta versión de la app no entiende.")
+                        }
+                    is Api.Respuesta.Rechazo -> manejarRechazo(r)
+                    is Api.Respuesta.SinConexion -> mostrarError(textoSinConexion(base))
+                }
+            } finally {
+                ocupado = false
+            }
+        }
+    }
+
     /** Mientras espera que la atiendan, la pantalla pregunta cada tanto (D205). */
     fun consultarEmergencia() {
         if (ocupado || inicio == null) return
@@ -1162,6 +1218,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                         TrabajoRefresco.cancelar(contexto)
                         FotosDeOcurrencia.borrarTodo(contexto)
                         emergencia = null
+                        semana = null
+                        horas = null
                         almacen.borrarSesion()
                         inicio = null
                         pantalla = Pantalla.Activar
@@ -1212,6 +1270,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     private fun perderRegistro(texto: String?) {
         FotosDeOcurrencia.borrarTodo(contexto)
         emergencia = null
+        semana = null
+        horas = null
         ServicioTurno.detenerYBorrar(contexto)
         Alarmas.cancelarTodo(contexto)
         TrabajoRefresco.cancelar(contexto)
@@ -1257,6 +1317,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         const val RUTA_EQUIPOS = "/api/app/v1/equipos"
         const val RUTA_REPORTES = "/api/app/v1/reportes"
         const val RUTA_ASISTENCIA = "/api/app/v1/asistencia"
+        const val RUTA_SEMANA = "/api/app/v1/semana"
+        const val RUTA_HORAS = "/api/app/v1/horas"
 
         /** Cuánto esperar una ubicación de este momento antes de reportar la llegada. */
         const val ESPERA_UBICACION_MS = 25_000L

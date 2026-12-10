@@ -2,6 +2,7 @@ package pe.cecom.agente.datos
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeParseException
 import org.json.JSONArray
 import org.json.JSONException
@@ -165,6 +166,80 @@ data class EstadoDelCelular(
     val permiso: String,
     val ahorroBateria: Boolean,
     val version: String,
+)
+
+/**
+ * Un día de «Mi semana» (F2.5, D38).
+ *
+ * @param que TURNO, RETEN, DESCANSO, PERMISO, DESCANSO_MEDICO, VACACIONES, FERIADO_LIBRE o
+ *     SIN_PROGRAMAR
+ * @param inicio hora de entrada (HH:mm, hora de Lima); null si no trabaja
+ */
+data class DiaSemana(
+    val fecha: LocalDate,
+    val que: String,
+    val texto: String,
+    val turno: String?,
+    val inicio: String?,
+    val fin: String?,
+    val sede: String?,
+    val direccion: String?,
+    val zona: String?,
+    val feriado: String?,
+)
+
+/** «Mi semana»: hoy y los 7 días siguientes (D209), según la programación de la base. */
+data class Semana(val hoy: LocalDate, val dias: List<DiaSemana>)
+
+/**
+ * Un día de «Mis horas» (F2.5, D46, D210), con el cálculo del tareo.
+ *
+ * @param estado el del tareo (TRABAJADO, FALTA, DESCANSO…); null si no hubo nada
+ */
+data class DiaHoras(
+    val fecha: LocalDate,
+    val estado: String?,
+    val texto: String,
+    val sede: String?,
+    val ingreso: String?,
+    val salida: String?,
+    val salidaEstimada: Boolean,
+    val horasNormales: Int,
+    val horasExtras: Int?,
+    val sedeExtra: String?,
+    val feriado: String?,
+    val corregido: Boolean,
+)
+
+data class SemanaHoras(
+    val desde: LocalDate,
+    val hasta: LocalDate,
+    val dias: List<DiaHoras>,
+    val trabajados: Int,
+    val horasNormales: Int,
+    val horasExtras: Int,
+)
+
+data class TotalesHoras(
+    val trabajados: Int,
+    val horasNormales: Int,
+    val horasExtras: Int,
+    val faltas: Int,
+    val descansos: Int,
+    val permisos: Int,
+    val descansosMedicos: Int,
+    val vacaciones: Int,
+    val feriadosLibres: Int,
+    val feriadosTrabajados: Int,
+)
+
+/** «Mis horas»: su mes, del día 1 a hoy, en semanas de lunes a domingo (la de hoy primero). */
+data class MisHoras(
+    val mes: YearMonth,
+    val hoy: LocalDate,
+    val horasPorDia: Int,
+    val semanas: List<SemanaHoras>,
+    val totales: TotalesHoras,
 )
 
 /** Lectura de lo que envía el servidor. Si falta algo obligatorio, devuelve null. */
@@ -467,6 +542,89 @@ object Modelos {
         respondida = o.texto("respondida")?.let { Instant.parse(it) },
         motivo = o.texto("motivo"),
     )
+
+    // ------------------------------------------------------------------ semana y horas (F2.5)
+
+    fun semana(o: JSONObject): Semana? = try {
+        val dias = o.getJSONArray("dias")
+        Semana(
+            hoy = LocalDate.parse(o.getString("hoy")),
+            dias = (0 until dias.length()).map {
+                val d = dias.getJSONObject(it)
+                DiaSemana(
+                    fecha = LocalDate.parse(d.getString("fecha")),
+                    que = d.getString("que"),
+                    texto = d.getString("texto"),
+                    turno = d.texto("turno"),
+                    inicio = d.texto("inicio"),
+                    fin = d.texto("fin"),
+                    sede = d.texto("sede"),
+                    direccion = d.texto("direccion"),
+                    zona = d.texto("zona"),
+                    feriado = d.texto("feriado"),
+                )
+            },
+        )
+    } catch (e: JSONException) {
+        null
+    } catch (e: DateTimeParseException) {
+        null
+    }
+
+    fun horas(o: JSONObject): MisHoras? = try {
+        val semanas = o.getJSONArray("semanas")
+        val t = o.getJSONObject("totales")
+        MisHoras(
+            mes = YearMonth.parse(o.getString("mes")),
+            hoy = LocalDate.parse(o.getString("hoy")),
+            horasPorDia = o.getInt("horasPorDia"),
+            semanas = (0 until semanas.length()).map { leerSemanaHoras(semanas.getJSONObject(it)) },
+            totales = TotalesHoras(
+                trabajados = t.getInt("trabajados"),
+                horasNormales = t.getInt("horasNormales"),
+                horasExtras = t.getInt("horasExtras"),
+                faltas = t.optInt("faltas", 0),
+                descansos = t.optInt("descansos", 0),
+                permisos = t.optInt("permisos", 0),
+                descansosMedicos = t.optInt("descansosMedicos", 0),
+                vacaciones = t.optInt("vacaciones", 0),
+                feriadosLibres = t.optInt("feriadosLibres", 0),
+                feriadosTrabajados = t.optInt("feriadosTrabajados", 0),
+            ),
+        )
+    } catch (e: JSONException) {
+        null
+    } catch (e: DateTimeParseException) {
+        null
+    }
+
+    private fun leerSemanaHoras(o: JSONObject): SemanaHoras {
+        val dias = o.getJSONArray("dias")
+        return SemanaHoras(
+            desde = LocalDate.parse(o.getString("desde")),
+            hasta = LocalDate.parse(o.getString("hasta")),
+            dias = (0 until dias.length()).map {
+                val d = dias.getJSONObject(it)
+                DiaHoras(
+                    fecha = LocalDate.parse(d.getString("fecha")),
+                    estado = d.texto("estado"),
+                    texto = d.getString("texto"),
+                    sede = d.texto("sede"),
+                    ingreso = d.texto("ingreso"),
+                    salida = d.texto("salida"),
+                    salidaEstimada = d.optBoolean("salidaEstimada", false),
+                    horasNormales = d.optInt("horasNormales", 0),
+                    horasExtras = if (d.isNull("horasExtras")) null else d.optInt("horasExtras"),
+                    sedeExtra = d.texto("sedeExtra"),
+                    feriado = d.texto("feriado"),
+                    corregido = d.optBoolean("corregido", false),
+                )
+            },
+            trabajados = o.getInt("trabajados"),
+            horasNormales = o.getInt("horasNormales"),
+            horasExtras = o.getInt("horasExtras"),
+        )
+    }
 
     /** Una parte que, si llega mal, se ignora sin perder el resto. */
     private fun <T> opcional(leer: () -> T?): T? = try {

@@ -3,6 +3,7 @@ package pe.cecom.agente.logica
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -14,6 +15,10 @@ object Horas {
     private val HORA = DateTimeFormatter.ofPattern("HH:mm")
     private val FECHA = DateTimeFormatter.ofPattern("dd/MM")
     private val DIAS = listOf("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+    private val MESES = listOf(
+        "enero", "febrero", "marzo", "abril", "mayo", "junio",
+        "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+    )
 
     /** 15:43 */
     fun hora(instante: Instant): String = HORA.format(instante.atZone(LIMA))
@@ -26,6 +31,24 @@ object Horas {
 
     /** martes 08/12 */
     fun dia(fecha: LocalDate): String = DIAS[fecha.dayOfWeek.value - 1] + " " + FECHA.format(fecha)
+
+    /**
+     * Título de un día de «Mi semana» (F2.5): «Hoy · lunes 15/09», «Mañana · martes 16/09»,
+     * «Ayer · domingo 14/09» (de madrugada, el turno de noche que empezó ayer) o «Miércoles 17/09».
+     */
+    fun tituloDia(fecha: LocalDate, hoy: LocalDate): String = when (fecha) {
+        hoy -> "Hoy · " + dia(fecha)
+        hoy.plusDays(1) -> "Mañana · " + dia(fecha)
+        hoy.minusDays(1) -> "Ayer · " + dia(fecha)
+        else -> dia(fecha).replaceFirstChar { it.uppercase() }
+    }
+
+    /** 14/07 al 20/07 */
+    fun rango(desde: LocalDate, hasta: LocalDate): String =
+        if (desde == hasta) FECHA.format(desde) else FECHA.format(desde) + " al " + FECHA.format(hasta)
+
+    /** julio de 2031 */
+    fun mes(mes: YearMonth): String = MESES[mes.monthValue - 1] + " de " + mes.year
 
     /**
      * Minutos que la hora del celular está adelantada (positivo) o atrasada (negativo) respecto de
