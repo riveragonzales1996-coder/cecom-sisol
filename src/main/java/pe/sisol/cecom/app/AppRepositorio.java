@@ -103,6 +103,14 @@ public class AppRepositorio {
         sedeId);
   }
 
+  /** Un valor de texto de la configuración (vacío si no existe). */
+  public Optional<String> texto(String clave) {
+    return jdbc.sql("SELECT valor FROM configuracion WHERE clave = :c")
+        .param("c", clave)
+        .query(String.class)
+        .optional();
+  }
+
   public int entero(String clave, int porDefecto) {
     return jdbc.sql("SELECT valor FROM configuracion WHERE clave = :c")
         .param("c", clave)

@@ -60,6 +60,7 @@ class Almacen(contexto: Context) {
         val hecho = preferencias.edit().remove(SECRETO).remove(NOMBRES).remove(APELLIDOS)
             .remove(FIN_TURNO).remove(EQUIPOS)
             .remove(AGENDA_RONDAS).remove(AGENDA_ASISTENCIA).remove(REPORTES_PENDIENTES)
+            .remove(OCURRENCIAS_PENDIENTES).remove(EMERGENCIA_PENDIENTE)
             .commit()
         Cifrado.borrarLlave()
         return hecho
@@ -139,6 +140,20 @@ class Almacen(contexto: Context) {
             preferencias.edit().putString(REPORTES_PENDIENTES, valor).commit()
         }
 
+    /** Ocurrencias escritas sin señal, con sus fotos en la carpeta de la app (F2.4). */
+    var ocurrenciasPendientes: String?
+        get() = preferencias.getString(OCURRENCIAS_PENDIENTES, null)
+        set(valor) {
+            preferencias.edit().putString(OCURRENCIAS_PENDIENTES, valor).commit()
+        }
+
+    /** La emergencia que todavía no llegó al servidor (se reintenta sola hasta 30 minutos, F2.4). */
+    var emergenciaPendiente: String?
+        get() = preferencias.getString(EMERGENCIA_PENDIENTE, null)
+        set(valor) {
+            preferencias.edit().putString(EMERGENCIA_PENDIENTE, valor).commit()
+        }
+
     /** Para saber si ya se pidió un permiso (si se negó dos veces, hay que ir a los ajustes). */
     fun yaSePidio(permiso: String): Boolean = preferencias.getBoolean(PEDIDO + permiso, false)
 
@@ -163,5 +178,7 @@ class Almacen(contexto: Context) {
         const val AGENDA_RONDAS = "agenda_rondas"
         const val AGENDA_ASISTENCIA = "agenda_asistencia"
         const val REPORTES_PENDIENTES = "reportes_pendientes"
+        const val OCURRENCIAS_PENDIENTES = "ocurrencias_pendientes"
+        const val EMERGENCIA_PENDIENTE = "emergencia_pendiente"
     }
 }

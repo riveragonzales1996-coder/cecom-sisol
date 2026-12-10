@@ -1,10 +1,15 @@
 package pe.cecom.agente.ui
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -45,9 +51,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.delay
 import pe.cecom.agente.EstadoApp
+import pe.cecom.agente.FaseEmergencia
 import pe.cecom.agente.Pantalla
 import pe.cecom.agente.celular.Accion
 import pe.cecom.agente.celular.EstadoPunto
@@ -60,6 +68,7 @@ import pe.cecom.agente.datos.Modelos
 import pe.cecom.agente.datos.ResultadoLlegada
 import pe.cecom.agente.datos.ResultadoReporte
 import pe.cecom.agente.datos.Turno
+import pe.cecom.agente.logica.EmergenciaReglas
 import pe.cecom.agente.logica.Equipos
 import pe.cecom.agente.logica.Horas
 import pe.cecom.agente.logica.RespuestaAviso
@@ -94,6 +103,9 @@ fun AppAgente(estado: EstadoApp) {
                 is Pantalla.RelevoEquipos -> PantallaEquipos(estado, p.uuid)
                 is Pantalla.Reporte -> PantallaReporte(estado, p.resultado)
                 is Pantalla.NoAsistire -> PantallaNoAsistire(estado, p.uuid)
+                Pantalla.Ocurrencia -> PantallaOcurrencia(estado)
+                Pantalla.Emergencia -> PantallaEmergencia(estado)
+                Pantalla.EmergenciaEnviada -> PantallaEmergenciaEnviada(estado)
             }
             Spacer(Modifier.heightIn(min = 24.dp))
         }
@@ -384,9 +396,19 @@ private fun PantallaInicio(estado: EstadoApp) {
             estado.refrescar()
         }
     }
+    // Mientras su emergencia espera que la atiendan, se pregunta cada tanto (D205).
+    LaunchedEffect(datos.emergencia?.estado) {
+        while (datos.emergencia?.estado == "RECIBIDA") {
+            delay(EmergenciaReglas.CONSULTA_MS)
+            estado.consultarEmergencia()
+        }
+    }
     var confirmarSalida by remember { mutableStateOf(false) }
 
     Titulo("Hola, ${datos.nombres}")
+    // Siempre a la vista: también fuera de turno y sin el aviso aceptado (D154, D173).
+    BotonEmergencia("EMERGENCIA", estado::abrirEmergencia)
+    TarjetaMiEmergencia(estado)
     Tarjeta {
         Nota("Hora del servidor")
         Text(
@@ -410,6 +432,8 @@ private fun PantallaInicio(estado: EstadoApp) {
     if (estado.turnoActivo()) {
         TarjetaEnvio(estado)
     }
+    BotonSecundario("Reportar una ocurrencia", estado::abrirOcurrencia)
+    TarjetaOcurrencias(estado)
     // Con el aviso aceptado basta un enlace al final: puede leerlo o retirar su consentimiento
     // cuando quiera (D202, Ley 29733). Si no aceptó, la tarjeta explica por qué no se usa su ubicación.
     val tarjetaAviso = RespuestaAviso.tarjetaEnElInicio(datos.aviso?.respuesta)
@@ -485,6 +509,215 @@ private fun TarjetaAviso(aviso: Aviso?, alVer: () -> Unit) {
             )
             BotonSecundario("Ver o cambiar mi respuesta", alVer)
         }
+    }
+}
+
+// ---------------------------------------------------------------------- emergencia y ocurrencias (F2.4)
+
+/** Su emergencia más reciente (D205): recibida o atendida, con lo que escribió el centro de control. */
+@Composable
+private fun TarjetaMiEmergencia(estado: EstadoApp) {
+    val e = estado.inicio?.emergencia ?: return
+    Tarjeta {
+        Subtitulo("Tu emergencia de las ${Horas.hora(e.recibida)}")
+        val atendida = e.atendida
+        if (e.estado == "ATENDIDA") {
+            Etiqueta("Atendida" + (atendida?.let { " a las ${Horas.hora(it)}" } ?: ""), Colores.bienFondo, Colores.bienTexto)
+            e.nota?.let { Parrafo("El centro de control: $it") }
+        } else {
+            Etiqueta("Recibida: la están atendiendo", Colores.revisarFondo, Colores.revisarTexto)
+            Nota("El centro de control la tiene. Te van a llamar.")
+            BotonTexto("Ver mi emergencia", estado::verEmergencia)
+        }
+    }
+}
+
+/** Sus ocurrencias recientes y la respuesta del centro de control (D205), y las que esperan señal. */
+@Composable
+private fun TarjetaOcurrencias(estado: EstadoApp) {
+    val lista = estado.inicio?.ocurrencias.orEmpty()
+    val guardadas = estado.ocurrenciasGuardadas()
+    if (lista.isEmpty() && guardadas == 0) return
+    Tarjeta {
+        Subtitulo("Tus ocurrencias")
+        if (guardadas > 0) {
+            Etiqueta(
+                if (guardadas == 1) "1 guardada sin señal: se enviará sola" else "$guardadas guardadas sin señal: se enviarán solas",
+                Colores.revisarFondo,
+                Colores.revisarTexto,
+            )
+        }
+        for (o in lista) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val resumen = if (o.texto.length > 80) o.texto.take(80) + "…" else o.texto
+                Text(
+                    Horas.fechaYHora(o.recibida) + " · " + resumen +
+                        if (o.fotos > 0) " · ${o.fotos} foto" + (if (o.fotos == 1) "" else "s") else "",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (o.estado == "ATENDIDA") {
+                    Etiqueta("Respondida", Colores.bienFondo, Colores.bienTexto)
+                    o.respuesta?.let { Parrafo("Respuesta: $it") }
+                } else {
+                    Etiqueta("Recibida", Colores.neutroFondo, Colores.neutroTexto)
+                }
+            }
+        }
+    }
+}
+
+/** Abre el teléfono con el número de la central (D208): el agente solo toca «llamar». */
+@Composable
+private fun BotonLlamar(numero: String) {
+    val contexto = LocalContext.current
+    BotonSecundario(
+        "Llamar a la central ($numero)",
+        {
+            val tel = numero.filter { it.isDigit() || it == '+' }
+            try {
+                contexto.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$tel")))
+            } catch (e: ActivityNotFoundException) {
+                // Sin app de teléfono: el número queda a la vista en el botón.
+            }
+        },
+    )
+}
+
+/** El segundo toque de la emergencia (prototipo aprobado, D40), con la ubicación según D204. */
+@Composable
+private fun PantallaEmergencia(estado: EstadoApp) {
+    var texto by rememberSaveable { mutableStateOf("") }
+    val modo = remember { estado.ubicacionDeEmergencia() }
+    Titulo("Emergencia")
+    Parrafo("Úsala solo ante un peligro real. El centro de control recibe la alerta con tu sede y te llama.")
+    OutlinedTextField(
+        value = texto,
+        onValueChange = { texto = it.take(Modelos.MAXIMO_TEXTO_EMERGENCIA) },
+        label = { Text("Qué pasa (si puedes; no es obligatorio)") },
+        modifier = Modifier.fillMaxWidth(),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+    )
+    when (modo) {
+        EmergenciaReglas.Ubicacion.AUTOMATICA -> {
+            BotonEmergencia("Enviar emergencia", { estado.enviarEmergencia(true, texto) })
+            Nota("Estás en tu turno: va con tu ubicación de este momento.")
+        }
+        EmergenciaReglas.Ubicacion.ELIGE -> {
+            Nota(
+                if (estado.inicio?.aviso?.respuesta == "ACEPTO") {
+                    "Estás fuera de tu turno: tú eliges si va tu ubicación de este momento. Es solo esta vez, no un rastreo."
+                } else {
+                    "No aceptaste el aviso de ubicación: tú eliges si va tu ubicación de este momento. Es solo esta vez, no un rastreo."
+                },
+            )
+            BotonEmergencia("Enviar con mi ubicación", { estado.enviarEmergencia(true, texto) })
+            BotonEmergenciaSecundario("Enviar sin ubicación", { estado.enviarEmergencia(false, texto) })
+        }
+        EmergenciaReglas.Ubicacion.SIN_PERMISO -> {
+            BotonEmergencia("Enviar emergencia", { estado.enviarEmergencia(false, texto) })
+            Nota("La app no tiene permiso de ubicación: va sin ella.")
+        }
+    }
+    estado.inicio?.telefonoCentral?.let { BotonLlamar(it) }
+    BotonTexto("Cancelar", estado::irAlInicio)
+}
+
+/** Cómo va la emergencia: enviando, sin señal, recibida o atendida (D205). */
+@Composable
+private fun PantallaEmergenciaEnviada(estado: EstadoApp) {
+    val e = estado.emergencia
+    val vista = estado.inicio?.emergencia
+    val atendidaEn = vista?.atendida
+    // Atendida después de enviarla (la de antes, ya atendida, no cuenta).
+    val atendida = e != null && vista?.estado == "ATENDIDA" && atendidaEn != null && !atendidaEn.isBefore(e.desde.minusSeconds(120))
+    LaunchedEffect(e?.fase, atendida) {
+        while (e?.fase == FaseEmergencia.RECIBIDA && !atendida) {
+            delay(EmergenciaReglas.CONSULTA_MS)
+            estado.consultarEmergencia()
+        }
+    }
+    Titulo("Emergencia")
+    if (e == null) {
+        Parrafo("No hay una emergencia en curso.")
+        BotonPrincipal("Volver al inicio", estado::irAlInicio)
+        return
+    }
+    when {
+        atendida -> Etiqueta("Atendida", Colores.bienFondo, Colores.bienTexto)
+        e.fase == FaseEmergencia.ENVIANDO -> Etiqueta("Enviando…", Colores.neutroFondo, Colores.neutroTexto)
+        e.fase == FaseEmergencia.SIN_SENAL -> Etiqueta("Sin señal: se sigue intentando", Colores.revisarFondo, Colores.revisarTexto)
+        e.fase == FaseEmergencia.RECIBIDA -> Etiqueta("Recibida", Colores.bienFondo, Colores.bienTexto)
+        else -> Etiqueta("No se pudo enviar", Colores.faltaFondo, Colores.faltaTexto)
+    }
+    Parrafo(e.mensaje)
+    if (atendida && atendidaEn != null) {
+        Parrafo("El centro de control la atendió a las ${Horas.hora(atendidaEn)}" + (vista?.nota?.let { ": $it" } ?: "."))
+    }
+    if (e.fase == FaseEmergencia.ENVIANDO || e.fase == FaseEmergencia.SIN_SENAL) {
+        CircularProgressIndicator()
+    }
+    e.ubicacion?.let { Nota(it) }
+    estado.inicio?.telefonoCentral?.let { BotonLlamar(it) }
+    BotonSecundario("Volver al inicio", estado::irAlInicio)
+}
+
+/** Escribir una ocurrencia con fotos de la cámara (no se pide el permiso de cámara, diseño F2 §9). */
+@Composable
+private fun PantallaOcurrencia(estado: EstadoApp) {
+    var texto by rememberSaveable { mutableStateOf("") }
+    val camara = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { tomada ->
+        estado.fotoTomada(tomada)
+    }
+    val maximo = estado.inicio?.fotosMax ?: 3
+    Titulo("Reportar una ocurrencia")
+    Parrafo(if (maximo > 0) "Cuenta qué pasó en tu puesto. Si ayuda, agrega fotos (hasta $maximo)." else "Cuenta qué pasó en tu puesto.")
+    OutlinedTextField(
+        value = texto,
+        onValueChange = { texto = it.take(Modelos.MAXIMO_TEXTO_OCURRENCIA) },
+        label = { Text("Qué pasó") },
+        minLines = 4,
+        modifier = Modifier.fillMaxWidth(),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+    )
+    estado.borradorFotos.forEachIndexed { i, archivo -> FilaFoto(i + 1, archivo) { estado.quitarFoto(archivo) } }
+    if (estado.borradorFotos.size < maximo) {
+        BotonSecundario(
+            if (estado.ocupado) "Guardando la foto…" else "Tomar una foto",
+            {
+                estado.prepararFoto()?.let { destino ->
+                    try {
+                        camara.launch(destino)
+                    } catch (e: ActivityNotFoundException) {
+                        estado.fotoTomada(false)
+                        estado.mostrarError("Este celular no tiene una app de cámara.")
+                    }
+                }
+            },
+            habilitado = !estado.ocupado,
+        )
+    }
+    BotonPrincipal(
+        if (estado.ocupado) "Enviando…" else "Enviar al centro de control",
+        { estado.enviarOcurrencia(texto) },
+        habilitado = !estado.ocupado && texto.trim().length >= Modelos.MINIMO_TEXTO_OCURRENCIA,
+    )
+    Nota("Sin señal, se guarda en el celular y se envía sola después.")
+    BotonTexto("Cancelar", estado::cancelarOcurrencia)
+}
+
+@Composable
+private fun FilaFoto(orden: Int, archivo: File, alQuitar: () -> Unit) {
+    val miniatura = remember(archivo) {
+        BitmapFactory.decodeFile(archivo.path, BitmapFactory.Options().apply { inSampleSize = 8 })?.asImageBitmap()
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        if (miniatura != null) Image(bitmap = miniatura, contentDescription = "Foto $orden", modifier = Modifier.size(72.dp))
+        Text("Foto $orden", modifier = Modifier.weight(1f))
+        TextButton(onClick = alQuitar) { Text("Quitar") }
     }
 }
 

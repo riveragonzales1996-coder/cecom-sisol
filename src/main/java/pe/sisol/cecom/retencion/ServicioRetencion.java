@@ -116,4 +116,26 @@ public class ServicioRetencion {
     }
     return new Resultado(total, dias, quedan);
   }
+
+  /**
+   * Borra las ubicaciones enviadas con una emergencia que ya cumplieron el mismo plazo (F2.4, D204).
+   * Son pocas: se borran de una vez. La base vuelve a comprobar cada una (V29). Devuelve cuántas.
+   */
+  public int borrarUbicacionesDeEmergenciaVencidas(Instant ahora) {
+    int dias = diasDeRetencion();
+    OffsetDateTime hasta = OffsetDateTime.ofInstant(limite(ahora, dias), ZoneOffset.UTC);
+    int borradas =
+        jdbc.sql("DELETE FROM emergencia_ubicacion WHERE hora_recepcion < :hasta")
+            .param("hasta", hasta)
+            .update();
+    if (borradas > 0) {
+      bitacora.delSistema(
+          "UBICACIONES_DE_EMERGENCIA_BORRADAS_POR_RETENCION",
+          Map.of(
+              "ubicaciones", String.valueOf(borradas),
+              "dias", String.valueOf(dias),
+              "recibidasAntesDe", hasta.toString()));
+    }
+    return borradas;
+  }
 }

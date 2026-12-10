@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +49,35 @@ fun BotonSecundario(texto: String, alPulsar: () -> Unit, habilitado: Boolean = t
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
     ) {
         Text(texto, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+    }
+}
+
+/** Rojo y más alto: la emergencia (F2.4) se encuentra sin buscarla. */
+@Composable
+fun BotonEmergencia(texto: String, alPulsar: () -> Unit, habilitado: Boolean = true) {
+    Button(
+        onClick = alPulsar,
+        enabled = habilitado,
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Colores.emergencia, contentColor = Color.White),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+    ) {
+        Text(texto, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    }
+}
+
+/** La otra opción de la emergencia (por ejemplo, «Enviar sin ubicación»). */
+@Composable
+fun BotonEmergenciaSecundario(texto: String, alPulsar: () -> Unit, habilitado: Boolean = true) {
+    OutlinedButton(
+        onClick = alPulsar,
+        enabled = habilitado,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(2.dp, Colores.emergencia),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = Colores.emergencia),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+    ) {
+        Text(texto, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }
 
@@ -107,6 +137,7 @@ object Colores {
     val revisarTexto = Color(0xFF6B3F00)
     val neutroFondo = Color(0xFFE6EAF0)
     val neutroTexto = Color(0xFF334155)
+    val emergencia = Color(0xFFB91C1C)
 }
 
 @Composable

@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
 import pe.sisol.cecom.acceso.UsuarioActual;
+import pe.sisol.cecom.dominio.Geo;
 import pe.sisol.cecom.dominio.TextoSeguro;
 import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.emergencia.EmergenciaRepositorio.Agente;
@@ -24,9 +25,10 @@ import pe.sisol.cecom.registro.Bitacora;
 /**
  * Emergencias (F1.8, D150 a D153). Cuando un agente pulsa «emergencia», el aviso le llega a todos a
  * la vez (administrador, supervisores y operador) y suena en la consola hasta que alguien lo
- * atiende escribiendo qué se hizo. Una emergencia nunca se rechaza por estar fuera de turno. No se
- * pide ni se mueve ninguna ubicación: solo se enlaza la última lectura que el celular ya había
- * enviado en su turno, si la hay.
+ * atiende escribiendo qué se hizo. Una emergencia nunca se rechaza por estar fuera de turno. Se
+ * enlaza la última lectura que el celular ya había enviado en su turno, si la hay (D154); desde la
+ * app, además, la ubicación de ese momento: en turno siempre, fuera de turno solo si el agente lo
+ * elige (D204). Ninguna ubicación se mueve ni se corrige (regla 2).
  */
 @Service
 public class ServicioEmergencias {
@@ -47,21 +49,52 @@ public class ServicioEmergencias {
       boolean atendida,
       String atendidaPor,
       String atendidaHora,
-      String nota) {}
+      String nota,
+      UbicacionVista ubicacion) {}
+
+  /**
+   * Dónde estaba el agente (solo para quien puede ver ubicaciones; cada consulta queda en el
+   * registro de accesos).
+   *
+   * @param distanciaSedeM a cuántos metros de su sede (null si no tiene sede)
+   * @param enTurno false si la envió fuera de su turno porque él lo eligió (D204)
+   * @param fuente ENVIADA (con la emergencia) o TURNO (la última de su turno, D154)
+   */
+  public record UbicacionVista(
+      double latitud,
+      double longitud,
+      double precisionM,
+      String hora,
+      long minutos,
+      Long distanciaSedeM,
+      boolean enTurno,
+      String fuente) {}
 
   public record Panel(List<Emergencia> activas, List<Emergencia> atendidas, boolean puedoAtender) {}
 
-  public record Resultado(boolean nueva, String mensaje) {}
+  /**
+   * @param avisoId el aviso guardado (null si era un reintento ya registrado)
+   */
+  public record Resultado(boolean nueva, String mensaje, Long avisoId) {}
+
+  /** Recurso del registro de accesos a ubicaciones (regla 8). */
+  static final String RECURSO_UBICACION = "EMERGENCIAS";
 
   private final EmergenciaRepositorio repo;
   private final ServicioUbicacion ubicacion;
+  private final OperacionRepositorio operacion;
   private final Bitacora bitacora;
   private final Clock reloj;
 
   public ServicioEmergencias(
-      EmergenciaRepositorio repo, ServicioUbicacion ubicacion, Bitacora bitacora, Clock reloj) {
+      EmergenciaRepositorio repo,
+      ServicioUbicacion ubicacion,
+      OperacionRepositorio operacion,
+      Bitacora bitacora,
+      Clock reloj) {
     this.repo = repo;
     this.ubicacion = ubicacion;
+    this.operacion = operacion;
     this.bitacora = bitacora;
     this.reloj = reloj;
   }
@@ -94,31 +127,38 @@ public class ServicioEmergencias {
     Long aviso =
         repo.guardarAviso(uuid, agenteId, sedeId, t, lectura, horaCelular, ahora).orElse(null);
     if (aviso == null) {
-      return new Resultado(false, "Ese aviso ya estaba registrado.");
+      return new Resultado(false, "Ese aviso ya estaba registrado.", null);
     }
     if (repo.tieneActiva(agenteId)) {
       return new Resultado(
-          false, "El centro de control ya tiene tu emergencia y la está atendiendo.");
+          false, "El centro de control ya tiene tu emergencia y la está atendiendo.", aviso);
     }
     repo.crearAlerta(aviso, agenteId, sedeId, zonaId, t, ahora);
     Map<String, String> d = new LinkedHashMap<>();
     d.put("agente", a.nombre());
     d.put("texto", t);
     bitacora.delSistema(sedeId, "EMERGENCIA_RECIBIDA", d);
-    return new Resultado(true, "Emergencia enviada al centro de control.");
+    return new Resultado(true, "Emergencia enviada al centro de control.", aviso);
   }
 
-  /** Las emergencias sin atender (todas) y las atendidas en las últimas 24 horas. */
-  @Transactional(readOnly = true)
+  /**
+   * Las emergencias sin atender (todas) y las atendidas en las últimas 24 horas. La ubicación solo
+   * la ve quien puede ver ubicaciones (D134), y su consulta queda registrada (regla 8).
+   */
+  @Transactional
   public Panel panel(UsuarioActual quien) {
     if (!quien.puede("PULSO_VER")) {
       throw new ErrorDeNegocio(403, "No tienes permiso para ver las emergencias.");
     }
     Instant ahora = reloj.instant();
+    boolean veUbicaciones = quien.puede("TELEMETRIA_VER");
+    boolean mostroUbicacion = false;
     List<Emergencia> activas = new ArrayList<>();
     List<Emergencia> atendidas = new ArrayList<>();
     for (Fila f : repo.recientes(ahora.minus(HISTORIA))) {
       boolean atendida = f.atendidaEn() != null;
+      UbicacionVista u = veUbicaciones ? ubicacionVista(f, ahora) : null;
+      mostroUbicacion |= u != null;
       Emergencia e =
           new Emergencia(
               f.id(),
@@ -131,10 +171,35 @@ public class ServicioEmergencias {
               atendida,
               f.atendidaPor(),
               atendida ? hora(f.atendidaEn()) : null,
-              f.nota());
+              f.nota(),
+              u);
       (atendida ? atendidas : activas).add(e);
     }
+    if (mostroUbicacion) {
+      operacion.registrarAccesoUbicacion(quien.id(), RECURSO_UBICACION, null);
+    }
     return new Panel(activas, atendidas, quien.puede("EMERGENCIA_ATENDER"));
+  }
+
+  private static UbicacionVista ubicacionVista(Fila f, Instant ahora) {
+    EmergenciaRepositorio.Ubicacion u = f.ubicacion();
+    if (u == null) {
+      return null;
+    }
+    Long distancia =
+        f.sedeLatitud() == null || f.sedeLongitud() == null
+            ? null
+            : Math.round(
+                Geo.distanciaMetros(u.latitud(), u.longitud(), f.sedeLatitud(), f.sedeLongitud()));
+    return new UbicacionVista(
+        u.latitud(),
+        u.longitud(),
+        u.precisionM(),
+        hora(u.hora()),
+        Math.max(0, Duration.between(u.hora(), ahora).toMinutes()),
+        distancia,
+        u.enTurno(),
+        u.fuente());
   }
 
   /** Quien atiende escribe qué se hizo. La emergencia no se borra: queda como atendida. */

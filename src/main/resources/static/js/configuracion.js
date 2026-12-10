@@ -14,7 +14,10 @@ const CONFIGURACION = (function () {
   function avisar(texto, clase) { ctx.avisar('cfg-aviso', texto, clase); }
   function mensaje(r, porDefecto) { return (r.datos && r.datos.mensaje) || porDefecto; }
   function boton(texto, alClic, clase) { return N('button', { type: 'button', clase: clase || 'boton-2', texto: texto, alClic: alClic }); }
-  function limites(v) { return v.minimo !== null && v.maximo !== null ? 'de ' + v.minimo + ' a ' + v.maximo : ''; }
+  function limites(v) {
+    if (v.tipo === 'TEXTO') { return 'solo números; vacío: sin botón'; }
+    return v.minimo !== null && v.maximo !== null ? 'de ' + v.minimo + ' a ' + v.maximo : '';
+  }
 
   async function cargar() {
     const r = await ctx.pedir('GET', '/api/v1/configuracion');
@@ -24,7 +27,10 @@ const CONFIGURACION = (function () {
   }
 
   function formulario(v) {
-    const valor = N('input', { type: 'text', inputmode: 'decimal', value: v.valor, maxlength: '9', 'aria-label': 'Valor nuevo', required: '' });
+    /* El teléfono de la central (D208) es el único valor de texto; se puede dejar vacío. */
+    const valor = v.tipo === 'TEXTO'
+      ? N('input', { type: 'tel', inputmode: 'tel', value: v.valor, maxlength: '20', 'aria-label': 'Valor nuevo' })
+      : N('input', { type: 'text', inputmode: 'decimal', value: v.valor, maxlength: '9', 'aria-label': 'Valor nuevo', required: '' });
     const motivo = N('textarea', { rows: '2', maxlength: '300', 'aria-label': 'Motivo del cambio' });
     const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
     const f = N('form', { clase: 'formulario', novalidate: '' }, [
@@ -51,7 +57,7 @@ const CONFIGURACION = (function () {
     if (!v.editable) { accion.appendChild(N('span', { clase: 'nota', texto: v.nota || '' })); }
     else if (editando === v.clave) { accion.appendChild(formulario(v)); }
     else { accion.appendChild(boton('Cambiar…', function () { editando = v.clave; avisar(''); pintar(); })); }
-    return N('tr', {}, [N('td', { texto: v.descripcion }), N('td', {}, [N('strong', { texto: v.valor })]), N('td', { texto: limites(v) }), accion]);
+    return N('tr', {}, [N('td', { texto: v.descripcion }), N('td', {}, [N('strong', { texto: v.valor || '(vacío)' })]), N('td', { texto: limites(v) }), accion]);
   }
 
   function tabla(valores) {

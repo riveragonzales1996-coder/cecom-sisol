@@ -30,9 +30,13 @@ class Api(private val base: String, private val secreto: String?) {
 
     fun get(ruta: String): Respuesta = pedir("GET", ruta, null)
 
-    fun post(ruta: String, cuerpo: JSONObject): Respuesta = pedir("POST", ruta, cuerpo)
+    fun post(ruta: String, cuerpo: JSONObject): Respuesta =
+        pedir("POST", ruta, cuerpo.toString().toByteArray(Charsets.UTF_8), "application/json; charset=utf-8")
 
-    private fun pedir(metodo: String, ruta: String, cuerpo: JSONObject?): Respuesta {
+    /** Un archivo solo en su envío, por ejemplo una foto de una ocurrencia (F2.4, hallazgo 47). */
+    fun postArchivo(ruta: String, bytes: ByteArray, tipo: String): Respuesta = pedir("POST", ruta, bytes, tipo)
+
+    private fun pedir(metodo: String, ruta: String, cuerpo: ByteArray?, tipo: String? = null): Respuesta {
         val conexion = try {
             URI(base + ruta).toURL().openConnection() as HttpURLConnection
         } catch (e: IOException) {
@@ -51,11 +55,10 @@ class Api(private val base: String, private val secreto: String?) {
             conexion.setRequestProperty("Accept", "application/json")
             if (secreto != null) conexion.setRequestProperty("Authorization", "Bearer $secreto")
             if (cuerpo != null) {
-                val bytes = cuerpo.toString().toByteArray(Charsets.UTF_8)
                 conexion.doOutput = true
-                conexion.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                conexion.setFixedLengthStreamingMode(bytes.size)
-                conexion.outputStream.use { it.write(bytes) }
+                conexion.setRequestProperty("Content-Type", tipo ?: "application/octet-stream")
+                conexion.setFixedLengthStreamingMode(cuerpo.size)
+                conexion.outputStream.use { it.write(cuerpo) }
             }
             val estado = conexion.responseCode
             val flujo: InputStream? = if (estado >= 400) conexion.errorStream else conexion.inputStream

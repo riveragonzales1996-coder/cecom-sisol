@@ -35,6 +35,7 @@ public class ServicioOcurrencias {
   static final String CLAVE_FOTOS = "ocurrencia.fotos_max";
   static final String CLAVE_RETENCION = "ocurrencia.retencion_fotos_dias";
   private static final Duration HISTORIA = Duration.ofDays(7);
+  private static final Duration FOTOS_SIN_OCURRENCIA = Duration.ofHours(24);
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("dd/MM HH:mm");
 
   public record Ocurrencia(
@@ -89,19 +90,10 @@ public class ServicioOcurrencias {
   public Resultado registrar(
       long agenteId, UUID uuid, String texto, List<byte[]> fotos, Instant horaCelular) {
     Instant ahora = reloj.instant();
-    EmergenciaRepositorio.Agente a =
-        agentes
-            .agente(agenteId)
-            .orElseThrow(() -> ErrorDeNegocio.noExiste("Ese agente no existe."));
-    String t = TextoSeguro.limpiar(texto == null ? "" : texto, 1000);
-    if (t.codePointCount(0, t.length()) < 5) {
-      throw ErrorDeNegocio.invalido("Escribe qué pasó (al menos 5 letras).");
-    }
+    EmergenciaRepositorio.Agente a = agente(agenteId);
+    String t = textoValido(texto);
     List<byte[]> recibidas = fotos == null ? List.of() : fotos;
-    int maximo = repo.configEntero(CLAVE_FOTOS, 3);
-    if (recibidas.size() > maximo) {
-      throw ErrorDeNegocio.invalido("Una ocurrencia lleva como máximo " + maximo + " fotos.");
-    }
+    exigirMaximo(recibidas.size());
     List<Fotos.Imagen> limpias = new ArrayList<>();
     for (int i = 0; i < recibidas.size(); i++) {
       try {
@@ -110,12 +102,63 @@ public class ServicioOcurrencias {
         throw ErrorDeNegocio.invalido("Foto " + (i + 1) + ": " + e.getMessage());
       }
     }
+    return guardar(a, uuid, t, limpias, horaCelular, ahora, false);
+  }
+
+  /**
+   * La ocurrencia que llega desde la app (F2.4): sus fotos ya se comprobaron y se reescribieron
+   * cuando llegaron, una por envío (hallazgo 47).
+   */
+  @Transactional
+  public Resultado registrarDesdeApp(
+      long agenteId, UUID uuid, String texto, List<Fotos.Imagen> fotos, Instant horaCelular) {
+    Instant ahora = reloj.instant();
+    EmergenciaRepositorio.Agente a = agente(agenteId);
+    String t = textoValido(texto);
+    exigirMaximo(fotos.size());
+    return guardar(a, uuid, t, fotos, horaCelular, ahora, true);
+  }
+
+  /** Cuántas fotos puede llevar una ocurrencia (configuración). */
+  public int fotosMaximas() {
+    return repo.configEntero(CLAVE_FOTOS, 3);
+  }
+
+  private EmergenciaRepositorio.Agente agente(long agenteId) {
+    return agentes
+        .agente(agenteId)
+        .orElseThrow(() -> ErrorDeNegocio.noExiste("Ese agente no existe."));
+  }
+
+  private static String textoValido(String texto) {
+    String t = TextoSeguro.limpiar(texto == null ? "" : texto, 1000);
+    if (t.codePointCount(0, t.length()) < 5) {
+      throw ErrorDeNegocio.invalido("Escribe qué pasó (al menos 5 letras).");
+    }
+    return t;
+  }
+
+  private void exigirMaximo(int cuantas) {
+    int maximo = fotosMaximas();
+    if (cuantas > maximo) {
+      throw ErrorDeNegocio.invalido("Una ocurrencia lleva como máximo " + maximo + " fotos.");
+    }
+  }
+
+  private Resultado guardar(
+      EmergenciaRepositorio.Agente a,
+      UUID uuid,
+      String t,
+      List<Fotos.Imagen> limpias,
+      Instant horaCelular,
+      Instant ahora,
+      boolean desdeApp) {
     Short sedeId =
         ubicacion
-            .objetivo(agenteId, ahora)
+            .objetivo(a.id(), ahora)
             .map(OperacionRepositorio.Objetivo::sedeId)
             .orElse(a.sedeId());
-    Long id = repo.guardar(uuid, agenteId, sedeId, t, horaCelular, ahora).orElse(null);
+    Long id = repo.guardar(uuid, a.id(), sedeId, t, horaCelular, ahora).orElse(null);
     if (id == null) {
       return new Resultado(0, "Esa ocurrencia ya estaba registrada.");
     }
@@ -126,6 +169,9 @@ public class ServicioOcurrencias {
     d.put("ocurrencia", String.valueOf(id));
     d.put("agente", a.nombre());
     d.put("fotos", String.valueOf(limpias.size()));
+    if (desdeApp) {
+      d.put("origen", "APP");
+    }
     bitacora.delSistema(sedeId, "OCURRENCIA_RECIBIDA", d);
     return new Resultado(id, "Ocurrencia enviada al centro de control.");
   }
@@ -231,6 +277,15 @@ public class ServicioOcurrencias {
    * Vacía la imagen de las fotos que ya cumplieron su tiempo de retención. Lo llama el revisor
    * automático. La ocurrencia y su texto se conservan.
    */
+  /**
+   * Quita las fotos que llegaron desde la app y nadie juntó en 24 horas (por ejemplo, el agente
+   * desinstaló la app antes de enviar su ocurrencia). Lo llama el revisor automático.
+   */
+  @Transactional
+  public int borrarFotosSinOcurrencia(Instant ahora) {
+    return repo.borrarSubidasAnterioresA(ahora.minus(FOTOS_SIN_OCURRENCIA));
+  }
+
   @Transactional
   public int vaciarFotosVencidas(Instant ahora) {
     int dias = repo.configEntero(CLAVE_RETENCION, 90);

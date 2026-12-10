@@ -39,6 +39,8 @@ const MAPA = (function () {
   let capasAgentes = [];      // puntos y círculos de precisión de los agentes
   let temporizador = null;    // actualización de los agentes mientras se ve el mapa
   let avisoAgentes = false;   // el error al leer los agentes se avisa una sola vez seguida
+  let puntoEmergencia = null; // { lat, lon, precision, texto } pedido desde la barra roja (F2.4)
+  let capasEmergencia = [];
 
   function porId(id) { return document.getElementById(id); }
   /* El resultado de cada acción se muestra arriba del mapa Y se trae a la vista: si la persona
@@ -665,6 +667,31 @@ const MAPA = (function () {
     pintarAgentes();
   }
 
+  // ==================================================================== emergencia (F2.4)
+  /* La barra roja pide ver dónde está el agente de una emergencia (D204). */
+  function verEmergencia(lat, lon, precision, texto) {
+    puntoEmergencia = { lat: lat, lon: lon, precision: precision, texto: texto };
+  }
+
+  function pintarEmergencia() {
+    if (mapa) { for (const c of capasEmergencia) { mapa.removeLayer(c); } }
+    capasEmergencia = [];
+    if (!mapa || !puntoEmergencia) { return; }
+    const p = puntoEmergencia;
+    const centro = [p.lat, p.lon];
+    if (p.precision < CIRCULO_MAXIMO_M) {
+      capasEmergencia.push(L.circle(centro, {
+        pane: 'agentes', radius: p.precision, color: '#dc2626', weight: 2, opacity: 0.9, fillColor: '#dc2626', fillOpacity: 0.15, interactive: false
+      }).addTo(mapa));
+    }
+    const marca = L.circleMarker(centro, {
+      pane: 'agentes', radius: 10, color: '#ffffff', weight: 3, fillColor: '#dc2626', fillOpacity: 1, bubblingMouseEvents: false
+    }).addTo(mapa);
+    marca.bindTooltip(N('span', { texto: p.texto }), { direction: 'top', permanent: true });
+    capasEmergencia.push(marca);
+    mapa.setView(centro, Math.max(mapa.getZoom(), 17));
+  }
+
   // ==================================================================== arranque
   function iniciar(contexto) {
     ctx = contexto;
@@ -692,7 +719,7 @@ const MAPA = (function () {
 
   function mostrar(vista) {
     if (temporizador) { window.clearInterval(temporizador); temporizador = null; }
-    if (vista !== 'mapa') { return; }
+    if (vista !== 'mapa') { puntoEmergencia = null; pintarEmergencia(); return; }
     porId('map-zona-campo').hidden = false; /* D134: todos ven todas las zonas y pueden filtrar */
     const conAgentes = puedeVerAgentes();
     porId('map-agentes-campo').hidden = !conAgentes;
@@ -703,12 +730,12 @@ const MAPA = (function () {
       // El mapa se creó con la pestaña oculta: hay que avisarle su tamaño real.
       setTimeout(function () { mapa.invalidateSize(); }, 0);
     }
-    cargar(!!datos);
+    cargar(!!datos || !!puntoEmergencia).then(pintarEmergencia).catch(function () { /* el aviso ya se mostró */ });
     if (conAgentes) {
       cargarAgentes();
       temporizador = window.setInterval(cargarAgentes, AGENTES_CADA_MS);
     }
   }
 
-  return { iniciar: iniciar, mostrar: mostrar };
+  return { iniciar: iniciar, mostrar: mostrar, verEmergencia: verEmergencia };
 })();

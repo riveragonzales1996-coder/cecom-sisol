@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Lo único que la app comparte con la cámara del sistema (F2.4): la carpeta donde la cámara deja la
+  foto que el agente acaba de tomar. Las fotos ya achicadas y todo lo demás quedan privados.
+-->
+<paths>
+    <files-path name="captura" path="ocurrencias/captura/" />
+</paths>

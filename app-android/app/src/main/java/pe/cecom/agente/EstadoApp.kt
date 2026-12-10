@@ -1,6 +1,7 @@
 package pe.cecom.agente
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
@@ -8,11 +9,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.io.File
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -20,27 +23,36 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import pe.cecom.agente.celular.Alarmas
 import pe.cecom.agente.celular.Celular
+import pe.cecom.agente.celular.EnvioDeEmergencia
+import pe.cecom.agente.celular.EnvioDeOcurrencias
 import pe.cecom.agente.celular.EnvioDeReportes
+import pe.cecom.agente.celular.EnviosGuardados
+import pe.cecom.agente.celular.FotosDeOcurrencia
 import pe.cecom.agente.celular.Refresco
 import pe.cecom.agente.celular.ServicioTurno
 import pe.cecom.agente.celular.TrabajoRefresco
+import pe.cecom.agente.celular.UbicacionDeEmergencia
 import pe.cecom.agente.celular.Vigia
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.Api
 import pe.cecom.agente.datos.Asistencia
+import pe.cecom.agente.datos.EmergenciaPendiente
 import pe.cecom.agente.datos.Inicio
 import pe.cecom.agente.datos.Modelos
+import pe.cecom.agente.datos.OcurrenciaPendiente
 import pe.cecom.agente.datos.ResultadoLlegada
 import pe.cecom.agente.datos.ResultadoReporte
 import pe.cecom.agente.datos.RondaAbierta
+import pe.cecom.agente.datos.UbicacionEmergencia
 import pe.cecom.agente.logica.Botones
+import pe.cecom.agente.logica.EmergenciaReglas
 import pe.cecom.agente.logica.Equipos
 import pe.cecom.agente.logica.Horas
 import pe.cecom.agente.logica.RelojServidor
 import pe.cecom.agente.logica.RespuestaAviso
 import pe.cecom.agente.logica.Validacion
 
-/** Las pantallas de la app (F2.1 a F2.3). */
+/** Las pantallas de la app (F2.1 a F2.4). */
 sealed interface Pantalla {
     data object Cargando : Pantalla
 
@@ -70,7 +82,31 @@ sealed interface Pantalla {
 
     /** «No asistiré»: el motivo (D62). [uuid] evita registrarlo dos veces si hay que reintentar. */
     data class NoAsistire(val uuid: String) : Pantalla
+
+    /** Escribir una ocurrencia con sus fotos (F2.4). */
+    data object Ocurrencia : Pantalla
+
+    /** Confirmar la emergencia: es el segundo toque (F2.4). */
+    data object Emergencia : Pantalla
+
+    /** Cómo va la emergencia que se acaba de enviar (D205). */
+    data object EmergenciaEnviada : Pantalla
 }
+
+/**
+ * Cómo va la emergencia que el agente acaba de enviar.
+ *
+ * @param ubicacion qué pasó con su ubicación (D204), en palabras sencillas
+ */
+data class EnvioEmergencia(
+    val fase: FaseEmergencia,
+    val mensaje: String,
+    val ubicacion: String?,
+    /** Cuándo la envió (hora del servidor): lo que se atendió antes no es de esta emergencia. */
+    val desde: Instant = Instant.now(),
+)
+
+enum class FaseEmergencia { ENVIANDO, SIN_SENAL, RECIBIDA, NO_SALIO }
 
 data class Mensaje(val texto: String, val esError: Boolean)
 
@@ -275,6 +311,9 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     RespuestaAviso.mostrarSolo(datos.aviso?.respuesta) -> Pantalla.Aviso
                     trasActivar || !almacen.revisionVista -> Pantalla.Revision
                     pantalla == Pantalla.Aviso || pantalla == Pantalla.Revision -> pantalla
+                    // Lo que el agente está escribiendo o la emergencia en curso no se interrumpen (F2.4).
+                    pantalla == Pantalla.Ocurrencia || pantalla == Pantalla.Emergencia ||
+                        pantalla == Pantalla.EmergenciaEnviada -> pantalla
                     pantalla is Pantalla.Llegada || pantalla is Pantalla.RelevoEquipos -> pantalla
                     pantalla is Pantalla.Reporte || pantalla is Pantalla.NoAsistire -> pantalla
                     else -> Pantalla.Inicio
@@ -287,6 +326,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     revisarTurno(avisar = false)
                     prepararAlarmas(datos)
                     enviarReportesGuardados(base, secreto)
+                    enviarGuardados(base, secreto)
                 }
             }
             is Api.Respuesta.Rechazo ->
@@ -717,6 +757,307 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     private var avisoAlarmas = false
 
     /** Los reportes que quedaron guardados sin señal (D198): se envían después de las ubicaciones. */
+    /** La emergencia y las ocurrencias que esperaban señal (F2.4). */
+    private fun enviarGuardados(base: String, secreto: String) {
+        if (!EnviosGuardados.hay(contexto)) return
+        alcance.launch {
+            val registrado = withContext(Dispatchers.IO) { EnviosGuardados.enviar(contexto, base, secreto) }
+            if (!registrado) perderRegistro(null)
+        }
+    }
+
+    // ------------------------------------------------------------------ ocurrencias (F2.4)
+
+    /** Las fotos de la ocurrencia que el agente está escribiendo, ya achicadas, en orden. */
+    var borradorFotos by mutableStateOf<List<File>>(emptyList())
+        private set
+    private var borradorUuid: String? = null
+    private var captura: File? = null
+
+    fun abrirOcurrencia() {
+        mensaje = null
+        borradorUuid?.let { FotosDeOcurrencia.borrar(contexto, it) }
+        borradorUuid = UUID.randomUUID().toString()
+        borradorFotos = emptyList()
+        FotosDeOcurrencia.limpiarCapturas(contexto)
+        pantalla = Pantalla.Ocurrencia
+    }
+
+    /** Dónde deja la foto la cámara del sistema; null si no se puede (ya se avisó por qué). */
+    fun prepararFoto(): Uri? {
+        val maximo = inicio?.fotosMax ?: 3
+        if (borradorUuid == null || borradorFotos.size >= maximo) {
+            mostrarError("Una ocurrencia lleva como máximo $maximo fotos.")
+            return null
+        }
+        val par = FotosDeOcurrencia.paraLaCamara(contexto)
+        if (par == null) {
+            mostrarError("No se pudo preparar la foto. Intenta de nuevo.")
+            return null
+        }
+        captura = par.first
+        return par.second
+    }
+
+    /** Volvió de la cámara: si tomó la foto, se achica y se agrega. */
+    fun fotoTomada(tomada: Boolean) {
+        val original = captura ?: return
+        captura = null
+        val uuid = borradorUuid
+        if (!tomada || uuid == null) {
+            original.delete()
+            return
+        }
+        ocupado = true
+        alcance.launch {
+            try {
+                val destino = File(FotosDeOcurrencia.carpeta(contexto, uuid), "b-" + UUID.randomUUID() + ".jpg")
+                val lista = withContext(Dispatchers.IO) { FotosDeOcurrencia.preparar(original, destino) }
+                when {
+                    !lista -> mostrarError("No se pudo guardar la foto. Toma otra.")
+                    uuid == borradorUuid -> borradorFotos = borradorFotos + destino
+                    else -> destino.delete()
+                }
+            } finally {
+                ocupado = false
+            }
+        }
+    }
+
+    fun quitarFoto(archivo: File) {
+        archivo.delete()
+        borradorFotos = borradorFotos - archivo
+    }
+
+    fun cancelarOcurrencia() {
+        borradorUuid?.let { FotosDeOcurrencia.borrar(contexto, it) }
+        borradorUuid = null
+        borradorFotos = emptyList()
+        irAlInicio()
+    }
+
+    /** Ocurrencias escritas que todavía no llegan (sin señal): se envían solas. */
+    fun ocurrenciasGuardadas(): Int = EnvioDeOcurrencias.pendientes(contexto).size
+
+    /**
+     * «Enviar al centro de control». Primero se guarda en el celular (con sus fotos): sin señal, se
+     * envía sola después. No usa la ubicación (D173).
+     */
+    fun enviarOcurrencia(texto: String) {
+        val uuid = borradorUuid ?: return
+        val limpio = texto.trim()
+        if (limpio.codePointCount(0, limpio.length) < Modelos.MINIMO_TEXTO_OCURRENCIA) {
+            mostrarError("Escribe qué pasó (al menos 5 letras).")
+            return
+        }
+        val base = servidor ?: return
+        val secreto = almacen.secreto()
+        if (secreto == null) {
+            perderRegistro(null)
+            return
+        }
+        if (ocupado) return
+        ocupado = true
+        mensaje = null
+        val fotos = borradorFotos
+        alcance.launch {
+            try {
+                val cuantas = withContext(Dispatchers.IO) { ordenarFotos(uuid, fotos) }
+                if (cuantas == null) {
+                    mostrarError("No se pudieron guardar las fotos. Intenta de nuevo.")
+                    return@launch
+                }
+                EnvioDeOcurrencias.guardar(
+                    contexto,
+                    OcurrenciaPendiente(uuid, limpio.take(Modelos.MAXIMO_TEXTO_OCURRENCIA), cuantas, System.currentTimeMillis()),
+                )
+                borradorUuid = null
+                borradorFotos = emptyList()
+                pantalla = Pantalla.Inicio
+                val envio = withContext(Dispatchers.IO) { EnvioDeOcurrencias.enviarPendientes(contexto, base, secreto) }
+                if (!envio.registrado) {
+                    perderRegistro(null)
+                    return@launch
+                }
+                val sigue = EnvioDeOcurrencias.pendientes(contexto).any { it.uuid == uuid }
+                mensaje = when {
+                    sigue -> Mensaje("Sin señal: tu ocurrencia quedó guardada en el celular y se enviará sola.", esError = false)
+                    envio.recibidas.isEmpty() && envio.rechazadas.isNotEmpty() -> Mensaje(envio.rechazadas.last(), esError = true)
+                    else -> Mensaje("Tu ocurrencia llegó al centro de control.", esError = false)
+                }
+                cargarInicio(trasActivar = false, silencioso = true)
+            } finally {
+                ocupado = false
+            }
+        }
+    }
+
+    /** Las fotos quedan como 1.jpg, 2.jpg… en el orden en que se tomaron. null si alguna falló. */
+    private fun ordenarFotos(uuid: String, fotos: List<File>): Int? {
+        fotos.forEachIndexed { i, f ->
+            val destino = FotosDeOcurrencia.foto(contexto, uuid, i + 1)
+            if (f != destino && !f.renameTo(destino)) return null
+        }
+        return fotos.size
+    }
+
+    // ------------------------------------------------------------------ emergencia (F2.4)
+
+    /** La emergencia que se acaba de enviar desde esta pantalla (null si ninguna). */
+    var emergencia by mutableStateOf<EnvioEmergencia?>(null)
+        private set
+
+    /** Qué pasa con la ubicación (D204): en turno va sola; si no, elige el agente. */
+    fun ubicacionDeEmergencia(): EmergenciaReglas.Ubicacion = EmergenciaReglas.ubicacion(
+        enTurno = turnoActivo(),
+        avisoAceptado = inicio?.aviso?.respuesta == "ACEPTO",
+        permiso = UbicacionDeEmergencia.permitida(contexto),
+    )
+
+    fun abrirEmergencia() {
+        mensaje = null
+        pantalla = Pantalla.Emergencia
+    }
+
+    /** Volver a la emergencia en curso (por ejemplo, desde su tarjeta del inicio). */
+    fun verEmergencia() {
+        mensaje = null
+        pantalla = if (emergencia != null) Pantalla.EmergenciaEnviada else Pantalla.Inicio
+    }
+
+    private fun textoUbicacion(u: UbicacionEmergencia): String =
+        "Tu ubicación se envió (precisión ±${Math.round(u.precisionM)} m)."
+
+    /**
+     * El agente confirmó la emergencia. Se guarda primero (si no hay señal o la app se cierra, se
+     * sigue intentando sola hasta 30 minutos) y sale enseguida: la ubicación nueva, si toca (D204),
+     * se busca al mismo tiempo y se envía después si es mejor.
+     */
+    fun enviarEmergencia(conUbicacion: Boolean, texto: String) {
+        val base = servidor ?: return
+        val secreto = almacen.secreto()
+        if (secreto == null) {
+            perderRegistro(null)
+            return
+        }
+        val uuid = UUID.randomUUID().toString()
+        val ubicar = conUbicacion && UbicacionDeEmergencia.permitida(contexto)
+        val rapida = if (ubicar) UbicacionDeEmergencia.reciente(contexto, EmergenciaReglas.UBICACION_RAPIDA_MS) else null
+        EnvioDeEmergencia.guardar(
+            contexto,
+            EmergenciaPendiente(
+                uuid = uuid,
+                texto = texto.trim().take(Modelos.MAXIMO_TEXTO_EMERGENCIA).ifEmpty { null },
+                creadaMs = System.currentTimeMillis(),
+                conUbicacion = ubicar,
+                ubicacion = rapida,
+            ),
+        )
+        val desde = horaServidor() ?: Instant.now()
+        emergencia = EnvioEmergencia(
+            FaseEmergencia.ENVIANDO,
+            "Enviando tu emergencia…",
+            when {
+                !ubicar -> "Va sin tu ubicación."
+                rapida != null -> textoUbicacion(rapida)
+                else -> "Buscando tu ubicación…"
+            },
+            desde,
+        )
+        mensaje = null
+        pantalla = Pantalla.EmergenciaEnviada
+        val nueva = if (ubicar) alcance.async { UbicacionDeEmergencia.nueva(contexto, EmergenciaReglas.ESPERA_UBICACION_MS) } else null
+        alcance.launch {
+            val desdeMs = System.currentTimeMillis()
+            var enviadaCon: Double? = null
+            while (true) {
+                // Si la ubicación nueva ya llegó, sale con la emergencia.
+                if (nueva != null && nueva.isCompleted) {
+                    nueva.await()?.let { EnvioDeEmergencia.conUbicacion(contexto, uuid, it) }
+                }
+                val antes = EnvioDeEmergencia.pendiente(contexto)
+                val r = withContext(Dispatchers.IO) { EnvioDeEmergencia.enviarPendiente(contexto, base, secreto) }
+                when (r) {
+                    is EnvioDeEmergencia.Intento.Enviada -> {
+                        enviadaCon = antes?.ubicacion?.precisionM
+                        emergencia = emergencia?.copy(
+                            fase = FaseEmergencia.RECIBIDA,
+                            mensaje = r.resultado.mensaje,
+                            ubicacion = if (!ubicar) {
+                                "Va sin tu ubicación."
+                            } else {
+                                antes?.ubicacion?.let { textoUbicacion(it) } ?: "Buscando tu ubicación…"
+                            },
+                        ) ?: EnvioEmergencia(
+                            FaseEmergencia.RECIBIDA,
+                            r.resultado.mensaje,
+                            if (!ubicar) {
+                                "Va sin tu ubicación."
+                            } else {
+                                antes?.ubicacion?.let { textoUbicacion(it) } ?: "Buscando tu ubicación…"
+                            },
+                        )
+                        break
+                    }
+                    // La envió el envío de fondo (por ejemplo, el del turno) mientras tanto.
+                    EnvioDeEmergencia.Intento.SinPendiente -> {
+                        emergencia = emergencia?.copy(fase = FaseEmergencia.RECIBIDA, mensaje = "El centro de control recibió tu emergencia.")
+                        break
+                    }
+                    EnvioDeEmergencia.Intento.SinRegistro -> {
+                        nueva?.cancel()
+                        perderRegistro(null)
+                        return@launch
+                    }
+                    is EnvioDeEmergencia.Intento.Rechazada -> {
+                        nueva?.cancel()
+                        emergencia = EnvioEmergencia(FaseEmergencia.NO_SALIO, r.mensaje, null, desde)
+                        return@launch
+                    }
+                    EnvioDeEmergencia.Intento.SinConexion -> {
+                        if (!EmergenciaReglas.vigente(desdeMs, System.currentTimeMillis())) {
+                            nueva?.cancel()
+                            emergencia = EnvioEmergencia(
+                                FaseEmergencia.NO_SALIO,
+                                "No se pudo enviar la emergencia: no hay señal. Llama a la central o pide ayuda.",
+                                null,
+                                desde,
+                            )
+                            return@launch
+                        }
+                        emergencia = emergencia?.copy(
+                            fase = FaseEmergencia.SIN_SENAL,
+                            mensaje = "Sin señal: se sigue intentando cada 5 segundos. Si puedes, llama a la central.",
+                        )
+                        delay(EmergenciaReglas.REINTENTO_MS)
+                    }
+                }
+            }
+            cargarInicio(trasActivar = false, silencioso = true)
+            // La ubicación nueva, si es mejor que la que salió (D204): se reintenta unas veces.
+            val fresca = nueva?.await() ?: run {
+                if (ubicar && enviadaCon == null) {
+                    emergencia = emergencia?.copy(ubicacion = "No se pudo obtener tu ubicación: el centro de control te llamará.")
+                }
+                return@launch
+            }
+            if (!EmergenciaReglas.mejor(enviadaCon, fresca.precisionM)) return@launch
+            repeat(6) {
+                if (withContext(Dispatchers.IO) { EnvioDeEmergencia.enviarUbicacion(base, secreto, uuid, fresca) }) {
+                    emergencia = emergencia?.copy(ubicacion = textoUbicacion(fresca))
+                    return@launch
+                }
+                delay(EmergenciaReglas.REINTENTO_MS)
+            }
+        }
+    }
+
+    /** Mientras espera que la atiendan, la pantalla pregunta cada tanto (D205). */
+    fun consultarEmergencia() {
+        if (ocupado || inicio == null) return
+        alcance.launch { cargarInicio(trasActivar = false, silencioso = true) }
+    }
+
     private fun enviarReportesGuardados(base: String, secreto: String) {
         if (!EnvioDeReportes.hayPendientes(contexto)) return
         alcance.launch {
@@ -819,6 +1160,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                         ServicioTurno.detenerYBorrar(contexto)
                         Alarmas.cancelarTodo(contexto)
                         TrabajoRefresco.cancelar(contexto)
+                        FotosDeOcurrencia.borrarTodo(contexto)
+                        emergencia = null
                         almacen.borrarSesion()
                         inicio = null
                         pantalla = Pantalla.Activar
@@ -867,6 +1210,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     /** El servidor ya no reconoce este celular (bloqueado, vencido o con otro celular activo). */
     private fun perderRegistro(texto: String?) {
+        FotosDeOcurrencia.borrarTodo(contexto)
+        emergencia = null
         ServicioTurno.detenerYBorrar(contexto)
         Alarmas.cancelarTodo(contexto)
         TrabajoRefresco.cancelar(contexto)

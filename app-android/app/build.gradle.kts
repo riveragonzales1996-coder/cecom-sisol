@@ -19,8 +19,8 @@ android {
         applicationId = "pe.cecom.agente" // D174: no se puede cambiar una vez repartida
         minSdk = 26 // Android 8.0 (D170)
         targetSdk = 36
-        versionCode = 8 // el servidor exige una versión mínima (GET /api/app/v1/version)
-        versionName = "0.3.3"
+        versionCode = 9 // el servidor exige una versión mínima (GET /api/app/v1/version)
+        versionName = "0.4.0"
         // Servidor de la app real (https). Se fija al desplegar (F1.9); vacío = sin servidor.
         buildConfigField("String", "SERVIDOR", "\"\"")
         buildConfigField("boolean", "MODO_PRUEBAS", "false")

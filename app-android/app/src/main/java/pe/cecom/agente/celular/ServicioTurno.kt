@@ -344,6 +344,11 @@ class ServicioTurno : Service() {
                         perderRegistro()
                         return null
                     }
+                    // La emergencia y las ocurrencias que esperaban señal (F2.4).
+                    if (EnviosGuardados.hay(this) && !EnviosGuardados.enviar(this, base, secreto)) {
+                        perderRegistro()
+                        return null
+                    }
                     // Sin turno ahora (regla 8): se termina, apenas no quede nada por enviar.
                     if (!r.seguir && r.finTurno == null && cola.cuantas() == 0) return null
                     seguir = r.seguir
@@ -401,6 +406,7 @@ class ServicioTurno : Service() {
      * acto el secreto y lo que quedaba por enviar (por ejemplo, un celular robado que la base bloqueó).
      */
     private fun perderRegistro() {
+        FotosDeOcurrencia.borrarTodo(this)
         detenerYBorrar(this)
         Alarmas.cancelarTodo(this)
         TrabajoRefresco.cancelar(this)

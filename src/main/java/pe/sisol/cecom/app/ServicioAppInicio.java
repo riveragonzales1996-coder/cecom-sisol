@@ -2,6 +2,7 @@ package pe.sisol.cecom.app;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,9 @@ import pe.sisol.cecom.registro.Bitacora;
  */
 @Service
 public class ServicioAppInicio {
+
+  static final String CLAVE_TELEFONO = "app.telefono_central";
+  static final String CLAVE_FOTOS = "ocurrencia.fotos_max";
 
   /** Versión más antigua de la app que el servidor acepta (número interno de la app). */
   public static final int VERSION_MINIMA = 1;
@@ -55,13 +59,19 @@ public class ServicioAppInicio {
       String llegada,
       boolean equiposPendientes) {}
 
-  public record Parametros(int versionMinima) {}
+  /**
+   * @param telefonoCentral el número para «Llamar a la central» (null si no está puesto, D208)
+   * @param fotosMax cuántas fotos puede llevar una ocurrencia
+   */
+  public record Parametros(int versionMinima, String telefonoCentral, int fotosMax) {}
 
   /**
    * Lo que muestra la app al abrirse.
    *
    * @param reportes las rondas que le tocan (solo en servicio y con el aviso aceptado, F2.3)
    * @param asistencia la confirmación de su próximo turno (F2.3; no usa la ubicación)
+   * @param emergencia su emergencia más reciente: recibida o atendida (F2.4, D205)
+   * @param ocurrencias sus ocurrencias recientes, con la respuesta (F2.4, D205)
    */
   public record Inicio(
       String ahora,
@@ -70,22 +80,30 @@ public class ServicioAppInicio {
       TurnoVista turno,
       ServicioAppReportes.ReportesVista reportes,
       ServicioAppReportes.AsistenciaVista asistencia,
+      ServicioAppEmergencia.EmergenciaVista emergencia,
+      List<ServicioAppOcurrencias.OcurrenciaVista> ocurrencias,
       Parametros parametros) {}
 
   private final AppRepositorio repo;
   private final Bitacora bitacora;
   private final ServicioLlegada llegada;
   private final ServicioAppReportes reportes;
+  private final ServicioAppEmergencia emergencia;
+  private final ServicioAppOcurrencias ocurrencias;
 
   public ServicioAppInicio(
       AppRepositorio repo,
       Bitacora bitacora,
       ServicioLlegada llegada,
-      ServicioAppReportes reportes) {
+      ServicioAppReportes reportes,
+      ServicioAppEmergencia emergencia,
+      ServicioAppOcurrencias ocurrencias) {
     this.repo = repo;
     this.bitacora = bitacora;
     this.llegada = llegada;
     this.reportes = reportes;
+    this.emergencia = emergencia;
+    this.ocurrencias = ocurrencias;
   }
 
   @Transactional(readOnly = true)
@@ -128,7 +146,12 @@ public class ServicioAppInicio {
         turno,
         acepto ? reportes.reportes(quien.agenteId(), ahora).orElse(null) : null,
         reportes.asistencia(quien.agenteId(), ahora).orElse(null),
-        new Parametros(VERSION_MINIMA));
+        emergencia.vista(quien.agenteId(), ahora).orElse(null),
+        ocurrencias.vistas(quien.agenteId(), ahora),
+        new Parametros(
+            VERSION_MINIMA,
+            repo.texto(CLAVE_TELEFONO).filter(x -> !x.isBlank()).orElse(null),
+            repo.entero(CLAVE_FOTOS, 3)));
   }
 
   private AvisoVista aviso(long agenteId, Instant ahora) {

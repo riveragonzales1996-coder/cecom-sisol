@@ -1233,7 +1233,8 @@ PRUEBAS += [
   ("app: (preparación) dos agentes ficticios", "cecom_app",
    "INSERT INTO agente (dni,nombres,apellidos,zona_id) VALUES ('48500001','Eva','App',1), ('48500002','Leo','App',1)", ("ok", None)),
   ("app: el código vale 24 horas y el celular vence a los 60 días sin conexión (D172)", "cecom_app",
-   "SELECT string_agg(valor, '/' ORDER BY clave) FROM configuracion WHERE clave LIKE 'app.%'", ("valor", "1440/60")),
+   "SELECT string_agg(valor, '/' ORDER BY clave) FROM configuracion "
+   "WHERE clave IN ('app.codigo_vigencia_min', 'app.sesion_inactividad_dias')", ("valor", "1440/60")),
   ("app: el texto 0.1 del aviso de ubicación es el vigente", "cecom_app",
    "SELECT count(*) FROM texto_consentimiento WHERE version='0.1' AND vigente_desde <= now()", ("valor", "1")),
   ("app: el código lo genera solo quien gestiona el personal", "cecom_app",
@@ -1532,6 +1533,49 @@ PRUEBAS += [
    ("error", "pulso_edad_envio_ms_check")),
   ("reportes (V28): sin demora conocida (celular reiniciado) también se guarda", "cecom_app",
    pulso28('28000000-0000-0000-0000-000000000006', '05:00', 'false', "'FUERA_DE_VENTANA'", 'NULL'), ("ok", None)),
+]
+
+# --- Ocurrencias y emergencia desde la app (V29, F2.4) ---
+def subida29(uuid, orden, imagen="'\\xffd8ffd9'::bytea", bytes_="4"):
+    return ("INSERT INTO ocurrencia_foto_subida (agente_id,uuid,orden,imagen,bytes,ancho,alto) "
+            f"VALUES ({AG1},'{uuid}',{orden},{imagen},{bytes_},10,10)")
+
+EMERG29 = ("INSERT INTO novedad (uuid,agente_id,sede_id,tipo,texto,hora_celular) "
+           f"VALUES ('29000000-0000-0000-0000-0000000000e1',{AG1},{S01},'EMERGENCIA','Prueba V29',now())")
+NOV29 = "(SELECT id FROM novedad WHERE uuid='29000000-0000-0000-0000-0000000000e1')"
+def ubic29(lat="-12.05", recepcion="now()"):
+    return ("INSERT INTO emergencia_ubicacion (novedad_id,latitud,longitud,precision_m,hora_toma,"
+            f"hora_recepcion,proveedor,en_turno) VALUES ({NOV29},{lat},-77.03,9.5,now(),{recepcion},'fused',false)")
+
+PRUEBAS += [
+  ("ocurrencias (V29): una foto subida espera con su agente y su orden", "cecom_app",
+   subida29('29000000-0000-0000-0000-000000000001', 1) + "; "
+   "SELECT count(*) FROM ocurrencia_foto_subida WHERE uuid='29000000-0000-0000-0000-000000000001'", ("valor", "1")),
+  ("ocurrencias (V29): una ocurrencia no lleva dos fotos con el mismo orden", "cecom_app",
+   subida29('29000000-0000-0000-0000-000000000001', 1), ("error", "ocurrencia_foto_subida_unica")),
+  ("ocurrencias (V29): el tamaño anotado debe ser el de la imagen", "cecom_app",
+   subida29('29000000-0000-0000-0000-000000000002', 1, bytes_="5"), ("error", "ocurrencia_foto_subida_tamano")),
+  ("ocurrencias (V29): como máximo la foto 5", "cecom_app",
+   subida29('29000000-0000-0000-0000-000000000002', 6), ("error", "ocurrencia_foto_subida_orden_check")),
+  ("ocurrencias (V29): la app borra las fotos que juntó o que vencieron", "cecom_app",
+   "DELETE FROM ocurrencia_foto_subida WHERE uuid='29000000-0000-0000-0000-000000000001'", ("ok", None)),
+  ("emergencia (V29): la ubicación de una emergencia se guarda aparte", "cecom_app",
+   EMERG29 + "; " + ubic29() + "; SELECT count(*) FROM emergencia_ubicacion WHERE novedad_id=" + NOV29, ("valor", "1")),
+  ("emergencia (V29): la app no cambia la ubicación de una emergencia", "cecom_app",
+   "UPDATE emergencia_ubicacion SET latitud = -12.1", ("error", "permission denied")),
+  ("emergencia (V29): nadie la cambia, ni el dueño de la base (regla 2)", "cecom_owner",
+   "UPDATE emergencia_ubicacion SET latitud = -12.1", ("error", "SOLO_AGREGAR")),
+  ("emergencia (V29): no se borra antes de su plazo de retención", "cecom_app",
+   "DELETE FROM emergencia_ubicacion", ("error", "RETENCION_VIGENTE")),
+  ("emergencia (V29): una de más de 90 días sí se borra", "cecom_app",
+   ubic29(recepcion="now() - interval '100 days'") + "; DELETE FROM emergencia_ubicacion "
+   "WHERE hora_recepcion < now() - interval '95 days'; SELECT count(*) FROM emergencia_ubicacion", ("valor", "1")),
+  ("emergencia (V29): una latitud imposible se rechaza", "cecom_app",
+   ubic29(lat="-95"), ("error", "emergencia_ubicacion_latitud_check")),
+  ("emergencia (V29): el respaldo lee las ubicaciones de emergencia y las fotos subidas", "cecom_backup",
+   "SELECT count(*) FROM emergencia_ubicacion, ocurrencia_foto_subida", ("ok", None)),
+  ("configuración (V29): el teléfono de la central empieza vacío", "cecom_app",
+   "SELECT tipo||'|'||valor||'|' FROM configuracion WHERE clave='app.telefono_central'", ("valor", "TEXTO||")),
 ]
 
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---

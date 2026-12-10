@@ -116,6 +116,7 @@ object Refresco {
                 almacen.guardarRelojServidor(datos.ahora.toEpochMilli(), SystemClock.elapsedRealtime(), Celular.arranque(c))
                 guardar(c, datos)
                 if (!EnvioDeReportes.enviarPendientes(c, base, secreto)) perderRegistro(c)
+                if (EnviosGuardados.hay(c) && !EnviosGuardados.enviar(c, base, secreto)) perderRegistro(c)
                 true
             }
             is Api.Respuesta.Rechazo -> {
@@ -134,6 +135,7 @@ object Refresco {
 
     /** Como en la pantalla: si el servidor ya no reconoce este celular, se borra todo en el acto. */
     fun perderRegistro(c: Context) {
+        FotosDeOcurrencia.borrarTodo(c)
         ServicioTurno.detenerYBorrar(c)
         Alarmas.cancelarTodo(c)
         TrabajoRefresco.cancelar(c)

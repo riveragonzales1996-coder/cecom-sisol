@@ -81,6 +81,19 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- F2.4: la cámara del sistema deja la foto de la ocurrencia en la carpeta de la app. Solo
+             esa carpeta se comparte, y solo con la cámara que el agente abre en ese momento. La app
+             no pide el permiso de cámara (diseño F2 §9). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fotos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/rutas_fotos" />
+        </provider>
+
         <!-- Alarmas de las rondas y de la asistencia (F2.3): las despierta solo la propia app. -->
         <receiver
             android:name=".celular.ReceptorAlarmas"

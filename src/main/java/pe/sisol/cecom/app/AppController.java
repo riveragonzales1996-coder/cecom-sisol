@@ -9,6 +9,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,8 +19,9 @@ import pe.sisol.cecom.operacion.ServicioLlegada;
 /**
  * Rutas que usa la app del agente: activar el celular, pantalla de inicio, aviso de uso de la
  * ubicación y salir (F2.1); enviar la ubicación y el estado del celular, reportar la llegada y el
- * relevo de equipos (F2.2); el reporte de cada ronda y la confirmación de asistencia (F2.3). Solo
- * responden a un celular registrado, salvo «activar» y «versión».
+ * relevo de equipos (F2.2); el reporte de cada ronda y la confirmación de asistencia (F2.3); la
+ * ocurrencia con fotos y la emergencia (F2.4). Solo responden a un celular registrado, salvo
+ * «activar» y «versión».
  */
 @RestController
 @RequestMapping("/api/app/v1")
@@ -52,6 +54,13 @@ public class AppController {
   public record RespuestaDeAsistencia(
       String uuid, Boolean asistira, String motivo, String horaCelular) {}
 
+  /** Una ocurrencia (F2.4): su texto y cuántas fotos ya subió, una por envío. */
+  public record EnvioDeOcurrencia(String uuid, String texto, Integer fotos, String horaCelular) {}
+
+  /** Una emergencia (F2.4): la ubicación solo si toca enviarla (D204). */
+  public record EnvioDeEmergencia(
+      String uuid, String texto, String horaCelular, ServicioAppEmergencia.UbicacionApp ubicacion) {}
+
   /**
    * Respuesta a un envío: lo recibido, si la llegada se validó sola el resultado, y las rondas que
    * le tocan (para que el celular suene a tiempo, F2.3).
@@ -68,6 +77,8 @@ public class AppController {
   private final ServicioLlegada llegada;
   private final ServicioAppEquipos equipos;
   private final ServicioAppReportes reportes;
+  private final ServicioAppOcurrencias ocurrencias;
+  private final ServicioAppEmergencia emergencia;
   private final Clock reloj;
 
   public AppController(
@@ -78,6 +89,8 @@ public class AppController {
       ServicioLlegada llegada,
       ServicioAppEquipos equipos,
       ServicioAppReportes reportes,
+      ServicioAppOcurrencias ocurrencias,
+      ServicioAppEmergencia emergencia,
       Clock reloj) {
     this.ingreso = ingreso;
     this.sesiones = sesiones;
@@ -86,6 +99,8 @@ public class AppController {
     this.llegada = llegada;
     this.equipos = equipos;
     this.reportes = reportes;
+    this.ocurrencias = ocurrencias;
+    this.emergencia = emergencia;
     this.reloj = reloj;
   }
 
@@ -219,6 +234,48 @@ public class AppController {
     RespuestaDeAsistencia d = r == null ? new RespuestaDeAsistencia(null, null, null, null) : r;
     return reportes.confirmar(
         quien, d.uuid(), d.asistira(), d.motivo(), d.horaCelular(), reloj.instant());
+  }
+
+  /**
+   * Una foto de una ocurrencia, sola en su envío (hallazgo 47): el cuerpo es la imagen, de hasta
+   * 700 KB.
+   */
+  @PostMapping("/ocurrencias/{uuid}/fotos/{orden}")
+  public ServicioAppOcurrencias.ResultadoFoto foto(
+      @AuthenticationPrincipal AgenteActual quien,
+      @PathVariable String uuid,
+      @PathVariable int orden,
+      @RequestBody(required = false) byte[] imagen) {
+    return ocurrencias.subirFoto(quien, uuid, orden, imagen, reloj.instant());
+  }
+
+  /** La ocurrencia: junta las fotos que ya llegaron y la registra (D58, D156). */
+  @PostMapping("/ocurrencias")
+  public ServicioAppOcurrencias.ResultadoOcurrencia ocurrencia(
+      @AuthenticationPrincipal AgenteActual quien,
+      @RequestBody(required = false) EnvioDeOcurrencia o) {
+    EnvioDeOcurrencia d = o == null ? new EnvioDeOcurrencia(null, null, null, null) : o;
+    return ocurrencias.registrar(
+        quien, d.uuid(), d.texto(), d.fotos(), d.horaCelular(), reloj.instant());
+  }
+
+  /** El agente confirmó «Enviar emergencia» (D150 a D154, D204). */
+  @PostMapping("/emergencia")
+  public ServicioAppEmergencia.ResultadoEmergencia emergencia(
+      @AuthenticationPrincipal AgenteActual quien,
+      @RequestBody(required = false) EnvioDeEmergencia e) {
+    EnvioDeEmergencia d = e == null ? new EnvioDeEmergencia(null, null, null, null) : e;
+    return emergencia.enviar(
+        quien, d.uuid(), d.texto(), d.horaCelular(), d.ubicacion(), reloj.instant());
+  }
+
+  /** Una ubicación mejor de la misma emergencia (el GPS tardó en encontrarla). */
+  @PostMapping("/emergencia/{uuid}/ubicacion")
+  public ServicioAppEmergencia.ResultadoEmergencia ubicacionDeEmergencia(
+      @AuthenticationPrincipal AgenteActual quien,
+      @PathVariable String uuid,
+      @RequestBody(required = false) ServicioAppEmergencia.UbicacionApp u) {
+    return emergencia.agregarUbicacion(quien, uuid, u, reloj.instant());
   }
 
   @PostMapping("/salir")

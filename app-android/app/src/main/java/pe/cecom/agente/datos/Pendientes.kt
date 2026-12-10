@@ -1,0 +1,130 @@
+package pe.cecom.agente.datos
+
+import java.time.Instant
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/**
+ * Una ocurrencia escrita en el celular que todavía no llegó entera al servidor (F2.4). Sus fotos,
+ * ya achicadas, están en la carpeta de la app (ocurrencias/[uuid]/1.jpg…) hasta que llega.
+ *
+ * @param subidas las fotos que el servidor ya recibió (no se vuelven a enviar)
+ */
+data class OcurrenciaPendiente(
+    val uuid: String,
+    val texto: String,
+    val fotos: Int,
+    val horaCelularMs: Long,
+    val subidas: Set<Int> = emptySet(),
+)
+
+/**
+ * La emergencia que todavía no llegó al servidor (F2.4). Se reintenta sola hasta 30 minutos.
+ *
+ * @param conUbicacion si va con la ubicación de ese momento (D204)
+ * @param ubicacion la que se tenga al enviarla (puede llegar después)
+ */
+data class EmergenciaPendiente(
+    val uuid: String,
+    val texto: String?,
+    val creadaMs: Long,
+    val conUbicacion: Boolean,
+    val ubicacion: UbicacionEmergencia?,
+)
+
+/** Lo que espera señal en el celular, guardado como texto JSON. */
+object Pendientes {
+
+    /** Más de esto no se guarda: las más antiguas se descartan. */
+    const val MAXIMO_OCURRENCIAS = 10
+
+    fun ocurrenciasAJson(lista: List<OcurrenciaPendiente>): String? {
+        if (lista.isEmpty()) return null
+        val a = JSONArray()
+        for (p in lista.takeLast(MAXIMO_OCURRENCIAS)) {
+            a.put(
+                JSONObject()
+                    .put("uuid", p.uuid)
+                    .put("texto", p.texto)
+                    .put("fotos", p.fotos)
+                    .put("hora", p.horaCelularMs)
+                    .put("subidas", JSONArray(p.subidas.sorted())),
+            )
+        }
+        return a.toString()
+    }
+
+    fun ocurrenciasDeJson(texto: String?): List<OcurrenciaPendiente> {
+        if (texto.isNullOrBlank()) return emptyList()
+        return try {
+            val a = JSONArray(texto)
+            (0 until a.length()).mapNotNull {
+                val o = a.getJSONObject(it)
+                val subidas = o.optJSONArray("subidas")
+                val uuid = o.optString("uuid", "")
+                if (uuid.isEmpty()) {
+                    null
+                } else {
+                    OcurrenciaPendiente(
+                        uuid = uuid,
+                        texto = o.optString("texto", ""),
+                        fotos = o.optInt("fotos", 0).coerceIn(0, 5),
+                        horaCelularMs = o.optLong("hora", 0L),
+                        subidas = if (subidas == null) emptySet() else (0 until subidas.length()).map { i -> subidas.getInt(i) }.toSet(),
+                    )
+                }
+            }
+        } catch (e: JSONException) {
+            emptyList()
+        }
+    }
+
+    fun emergenciaAJson(e: EmergenciaPendiente?): String? {
+        if (e == null) return null
+        val o = JSONObject()
+            .put("uuid", e.uuid)
+            .put("creada", e.creadaMs)
+            .put("conUbicacion", e.conUbicacion)
+        e.texto?.let { o.put("texto", it) }
+        e.ubicacion?.let {
+            o.put(
+                "ubicacion",
+                JSONObject()
+                    .put("latitud", it.latitud)
+                    .put("longitud", it.longitud)
+                    .put("precisionM", it.precisionM)
+                    .put("hora", it.horaToma.toEpochMilli())
+                    .put("proveedor", it.proveedor ?: "")
+                    .put("simulada", it.simulada),
+            )
+        }
+        return o.toString()
+    }
+
+    fun emergenciaDeJson(texto: String?): EmergenciaPendiente? {
+        if (texto.isNullOrBlank()) return null
+        return try {
+            val o = JSONObject(texto)
+            val u = o.optJSONObject("ubicacion")
+            EmergenciaPendiente(
+                uuid = o.getString("uuid"),
+                texto = if (o.isNull("texto")) null else o.optString("texto", "").ifBlank { null },
+                creadaMs = o.getLong("creada"),
+                conUbicacion = o.optBoolean("conUbicacion", false),
+                ubicacion = u?.let {
+                    UbicacionEmergencia(
+                        latitud = it.getDouble("latitud"),
+                        longitud = it.getDouble("longitud"),
+                        precisionM = it.getDouble("precisionM"),
+                        horaToma = Instant.ofEpochMilli(it.getLong("hora")),
+                        proveedor = it.optString("proveedor", "").ifBlank { null },
+                        simulada = it.optBoolean("simulada", false),
+                    )
+                },
+            )
+        } catch (e: JSONException) {
+            null
+        }
+    }
+}

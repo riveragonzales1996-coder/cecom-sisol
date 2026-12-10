@@ -210,4 +210,125 @@ public class OcurrenciaRepositorio {
         .param("l", utc(limite))
         .update();
   }
+
+  // ------------------------------------------------------------------ desde la app (F2.4)
+
+  /** Una foto que llegó sola y espera a su ocurrencia (hallazgo 47). */
+  public record Subida(int orden, Fotos.Imagen imagen) {}
+
+  /** Una ocurrencia reciente del agente, tal como la ve en su celular (D205). */
+  public record DelAgente(
+      UUID uuid,
+      Instant recibida,
+      String texto,
+      int fotos,
+      Instant atendida,
+      String respuesta) {}
+
+  /** Si ya existe una ocurrencia con ese número (la app la envió antes). */
+  public boolean existe(UUID uuid) {
+    return jdbc.sql("SELECT EXISTS (SELECT 1 FROM novedad WHERE uuid = :u)")
+        .param("u", uuid)
+        .query(Boolean.class)
+        .single();
+  }
+
+  /**
+   * Guarda una foto subida para la ocurrencia [uuid] del agente; si es un reintento, la reemplaza.
+   * false si ese número y orden son de otro agente.
+   */
+  public boolean guardarSubida(
+      long agenteId, UUID uuid, int orden, Fotos.Imagen foto, Instant ahora) {
+    byte[] jpeg = foto.jpeg();
+    return jdbc.sql(
+                """
+                INSERT INTO ocurrencia_foto_subida (agente_id, uuid, orden, imagen, bytes, ancho,
+                                                    alto, subida_en)
+                VALUES (:a, :u, :o, :i, :b, :w, :h, :t)
+                ON CONFLICT (uuid, orden) DO UPDATE
+                   SET imagen = EXCLUDED.imagen, bytes = EXCLUDED.bytes, ancho = EXCLUDED.ancho,
+                       alto = EXCLUDED.alto, subida_en = EXCLUDED.subida_en
+                 WHERE ocurrencia_foto_subida.agente_id = EXCLUDED.agente_id
+                """)
+            .param("a", agenteId)
+            .param("u", uuid)
+            .param("o", orden)
+            .param("i", jpeg)
+            .param("b", jpeg.length)
+            .param("w", foto.ancho())
+            .param("h", foto.alto())
+            .param("t", utc(ahora))
+            .update()
+        == 1;
+  }
+
+  /** Cuántas fotos de OTRAS ocurrencias tiene esperando ese agente. */
+  public int subidasEsperando(long agenteId, UUID excepto) {
+    return jdbc.sql(
+            "SELECT count(*) FROM ocurrencia_foto_subida WHERE agente_id = :a AND uuid <> :u")
+        .param("a", agenteId)
+        .param("u", excepto)
+        .query(Integer.class)
+        .single();
+  }
+
+  /** Las fotos que subió ese agente para esa ocurrencia, en orden. */
+  public List<Subida> subidas(long agenteId, UUID uuid) {
+    return jdbc.sql(
+            """
+            SELECT orden, imagen, ancho, alto FROM ocurrencia_foto_subida
+             WHERE agente_id = :a AND uuid = :u ORDER BY orden
+            """)
+        .param("a", agenteId)
+        .param("u", uuid)
+        .query(
+            (rs, n) ->
+                new Subida(
+                    rs.getInt("orden"),
+                    new Fotos.Imagen(rs.getBytes("imagen"), rs.getInt("ancho"), rs.getInt("alto"))))
+        .list();
+  }
+
+  /** Quita las fotos que esperaban a esa ocurrencia (ya se juntaron). */
+  public int borrarSubidas(long agenteId, UUID uuid) {
+    return jdbc.sql("DELETE FROM ocurrencia_foto_subida WHERE agente_id = :a AND uuid = :u")
+        .param("a", agenteId)
+        .param("u", uuid)
+        .update();
+  }
+
+  /** Quita las fotos que nadie juntó a tiempo. */
+  public int borrarSubidasAnterioresA(Instant limite) {
+    return jdbc.sql("DELETE FROM ocurrencia_foto_subida WHERE subida_en < :l")
+        .param("l", utc(limite))
+        .update();
+  }
+
+  /** Las ocurrencias del agente desde esa hora, la más nueva primero, con su respuesta. */
+  public List<DelAgente> delAgente(long agenteId, Instant desde, int maximo) {
+    return jdbc.sql(
+            """
+            SELECT n.uuid, n.hora_recepcion, n.texto,
+                   (SELECT count(*) FROM ocurrencia_foto f WHERE f.novedad_id = n.id) AS fotos,
+                   t.atendida_en, t.respuesta
+              FROM novedad n
+              LEFT JOIN ocurrencia_atencion t ON t.novedad_id = n.id
+             WHERE n.agente_id = :a AND n.tipo = 'NOVEDAD' AND n.hora_recepcion >= :d
+             ORDER BY n.hora_recepcion DESC, n.id DESC
+             LIMIT :m
+            """)
+        .param("a", agenteId)
+        .param("d", utc(desde))
+        .param("m", maximo)
+        .query(
+            (rs, n) ->
+                new DelAgente(
+                    rs.getObject("uuid", UUID.class),
+                    instante(rs.getTimestamp("hora_recepcion")),
+                    rs.getString("texto"),
+                    rs.getInt("fotos"),
+                    instante(rs.getTimestamp("atendida_en")),
+                    rs.getString("respuesta")))
+        .list();
+  }
 }

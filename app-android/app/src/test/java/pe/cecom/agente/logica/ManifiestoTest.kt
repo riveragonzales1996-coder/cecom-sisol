@@ -47,6 +47,19 @@ class ManifiestoTest {
     }
 
     @Test
+    fun lasFotosSoloLasVeLaCamara() {
+        // F2.4: la cámara del sistema deja la foto en una carpeta de la app. El proveedor no se abre a
+        // otras apps y solo comparte la carpeta de captura (res/xml/rutas_fotos.xml).
+        val proveedor = Regex("""<provider\s+android:name="androidx\.core\.content\.FileProvider"[^>]*>""").find(manifiesto)?.value
+        assertTrue("El proveedor de fotos debe estar declarado", proveedor != null)
+        assertTrue(proveedor!!.contains("android:exported=\"false\""))
+        assertTrue(proveedor.contains("android:grantUriPermissions=\"true\""))
+        val rutas = String(archivo("res/xml/rutas_fotos.xml").readBytes())
+        assertTrue("Solo la carpeta de captura", rutas.contains("path=\"ocurrencias/captura/\""))
+        assertTrue("Nada de la raíz de la app", !rutas.contains("path=\".\"") && !rutas.contains("path=\"/\""))
+    }
+
+    @Test
     fun laAlarmaSuenaComoDespertador() {
         // Algunos celulares no tocan el sonido de las notificaciones en vibrador (hallazgo 114): la
         // alarma la toca un servicio de la app, declarado con su tipo, y con su propio sonido.

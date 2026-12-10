@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,12 @@ import pe.sisol.cecom.registro.Bitacora;
  */
 @Service
 public class ServicioConfiguracion {
+
+  /** El único valor de texto que se cambia aquí: el teléfono de la central (D208). */
+  static final String CLAVE_TELEFONO = "app.telefono_central";
+
+  /** Un teléfono: dígitos y espacios, con «+» al inicio si se quiere; de 6 a 20 caracteres. */
+  private static final Pattern TELEFONO = Pattern.compile("\\+?[0-9][0-9 ]{4,18}[0-9]");
 
   /** Dónde se cambia un valor que no se edita en esta pantalla (o por qué no se cambia). */
   private static final Map<String, String> EN_OTRA_PANTALLA = new LinkedHashMap<>();
@@ -53,6 +60,7 @@ public class ServicioConfiguracion {
     String app = "App del agente";
     EDITABLES.put("app.codigo_vigencia_min", app);
     EDITABLES.put("app.sesion_inactividad_dias", app);
+    EDITABLES.put(CLAVE_TELEFONO, app);
 
     String enReportes = "Se cambia en «Reportes y alertas» → «Cambiar los minutos…».";
     EN_OTRA_PANTALLA.put("reporte.intervalo_dia_min", enReportes);
@@ -135,6 +143,40 @@ public class ServicioConfiguracion {
                     rs.getString("descripcion"),
                     rs.getInt("version")))
         .list();
+  }
+
+  /** El valor numérico ya comprobado (dentro de sus límites), como se guarda. */
+  private static String numeroValido(Fila f, String valor) {
+    String texto = valor == null ? "" : valor.trim().replace(',', '.');
+    boolean entero = "ENTERO".equals(f.tipo());
+    if (!texto.matches(entero ? "\\d{1,6}" : "\\d{1,6}(\\.\\d{1,2})?")) {
+      throw ErrorDeNegocio.invalido(
+          entero
+              ? "El valor debe ser un número entero, sin letras."
+              : "El valor debe ser un número (puede llevar hasta dos decimales).");
+    }
+    BigDecimal n = new BigDecimal(texto);
+    if ((f.minimo() != null && n.compareTo(f.minimo()) < 0)
+        || (f.maximo() != null && n.compareTo(f.maximo()) > 0)) {
+      throw ErrorDeNegocio.invalido(
+          "El valor debe estar entre " + numero(f.minimo()) + " y " + numero(f.maximo()) + ".");
+    }
+    return entero ? String.valueOf(n.intValueExact()) : n.stripTrailingZeros().toPlainString();
+  }
+
+  /** El teléfono de la central, sin espacios repetidos; vacío para quitar el botón (D208). */
+  private static String telefono(String valor) {
+    String t = valor == null ? "" : valor.trim().replaceAll("\\s+", " ");
+    if (!t.isEmpty() && !TELEFONO.matcher(t).matches()) {
+      throw ErrorDeNegocio.invalido(
+          "Escribe solo el número, con o sin +51 (por ejemplo: 01 234 5678 o 987 654 321). Para"
+              + " quitar el botón, deja el campo vacío.");
+    }
+    return t;
+  }
+
+  private static String mostrar(String valor) {
+    return valor == null || valor.isEmpty() ? "(vacío)" : valor;
   }
 
   private static String numero(BigDecimal n) {
@@ -221,22 +263,8 @@ public class ServicioConfiguracion {
     if (motivo.codePointCount(0, motivo.length()) < 10) {
       throw ErrorDeNegocio.invalido("Escribe el motivo del cambio (al menos 10 letras).");
     }
-    String texto = c.valor() == null ? "" : c.valor().trim().replace(',', '.');
-    boolean entero = "ENTERO".equals(f.tipo());
-    if (!texto.matches(entero ? "\\d{1,6}" : "\\d{1,6}(\\.\\d{1,2})?")) {
-      throw ErrorDeNegocio.invalido(
-          entero
-              ? "El valor debe ser un número entero, sin letras."
-              : "El valor debe ser un número (puede llevar hasta dos decimales).");
-    }
-    BigDecimal n = new BigDecimal(texto);
-    if ((f.minimo() != null && n.compareTo(f.minimo()) < 0)
-        || (f.maximo() != null && n.compareTo(f.maximo()) > 0)) {
-      throw ErrorDeNegocio.invalido(
-          "El valor debe estar entre " + numero(f.minimo()) + " y " + numero(f.maximo()) + ".");
-    }
     String nuevo =
-        entero ? String.valueOf(n.intValueExact()) : n.stripTrailingZeros().toPlainString();
+        "TEXTO".equals(f.tipo()) ? telefono(c.valor()) : numeroValido(f, c.valor());
     if (nuevo.equals(f.valor())) {
       throw ErrorDeNegocio.invalido("Ese es el valor que ya está guardado.");
     }
@@ -258,15 +286,15 @@ public class ServicioConfiguracion {
     }
     Map<String, String> d = new LinkedHashMap<>();
     d.put("valor", f.descripcion());
-    d.put("cambio", f.valor() + " > " + nuevo);
+    d.put("cambio", mostrar(f.valor()) + " > " + mostrar(nuevo));
     d.put("motivo", motivo);
     bitacora.deUsuario(quien, "CONFIGURACION_CAMBIADA", d);
     return "Guardado: «"
         + f.descripcion()
         + "» pasó de "
-        + f.valor()
+        + mostrar(f.valor())
         + " a "
-        + nuevo
+        + mostrar(nuevo)
         + ". Vale desde ahora.";
   }
 }

@@ -28,6 +28,9 @@ object Avisos {
     private const val ID_PRONTO = 1004
     private const val ID_REGISTRO = 1005
     private const val ID_REPORTE = 1009
+    private const val ID_OCURRENCIA = 1010
+    private const val ID_OCURRENCIA_RECHAZADA = 1011
+    private const val ID_EMERGENCIA = 1012
 
     /** Crea los canales (Android los conserva; crearlos otra vez no cambia nada). */
     fun crearCanales(c: Context) {
@@ -145,6 +148,30 @@ object Avisos {
         NotificationCompat.Builder(c, CANAL_AVISOS)
             .setSmallIcon(R.drawable.ic_notificacion)
             .setContentTitle("Tu reporte guardado se envió")
+            .setContentText(mensaje)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(mensaje))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(abrirApp(c))
+            .build(),
+    )
+
+    /** Una ocurrencia que esperaba señal llegó al centro de control (F2.4). */
+    fun ocurrenciaEnviada(c: Context, mensaje: String) = sencillo(c, ID_OCURRENCIA, "Tu ocurrencia guardada se envió", mensaje)
+
+    /** Una ocurrencia que el servidor no aceptó (no se arregla reintentando). */
+    fun ocurrenciaRechazada(c: Context, mensaje: String) =
+        sencillo(c, ID_OCURRENCIA_RECHAZADA, "Tu ocurrencia no se pudo enviar", mensaje)
+
+    /** La emergencia que esperaba señal llegó al centro de control (F2.4). */
+    fun emergenciaEnviada(c: Context, mensaje: String) = sencillo(c, ID_EMERGENCIA, "Tu emergencia llegó", mensaje)
+
+    private fun sencillo(c: Context, id: Int, titulo: String, mensaje: String) = publicar(
+        c,
+        id,
+        NotificationCompat.Builder(c, CANAL_AVISOS)
+            .setSmallIcon(R.drawable.ic_notificacion)
+            .setContentTitle(titulo)
             .setContentText(mensaje)
             .setStyle(NotificationCompat.BigTextStyle().bigText(mensaje))
             .setPriority(NotificationCompat.PRIORITY_HIGH)

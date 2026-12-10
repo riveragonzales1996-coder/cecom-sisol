@@ -232,7 +232,10 @@
   TAREO.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   COBERTURA.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   REPORTES.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
-  EMERGENCIA.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
+  EMERGENCIA.iniciar({
+    pedir: pedir, avisar: avisar, yo: function () { return yo; },
+    verEnMapa: function (lat, lon, precision, texto) { MAPA.verEmergencia(lat, lon, precision, texto); mostrar('mapa'); }
+  });
   OCURRENCIAS.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   CONFIGURACION.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   PARTE.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });

@@ -75,7 +75,7 @@ const EMERGENCIA = (function () {
     const activas = datos ? datos.activas : [];
     sonar(activas.length > 0);
     document.title = (activas.length ? '(' + activas.length + ') EMERGENCIA · ' : '') + 'Centro de Control CECOM SISOL';
-    const huellaPintada = activas.map(function (e) { return e.id; }).join(',') + '|' + atendiendo + '|' + sonidoBloqueado();
+    const huellaPintada = activas.map(function (e) { return e.id + (e.ubicacion ? '@' + e.ubicacion.hora + '/' + e.ubicacion.precisionM : ''); }).join(',') + '|' + atendiendo + '|' + sonidoBloqueado();
     if (atendiendo !== null && activas.some(function (e) { return e.id === atendiendo; }) && huellaPintada === pintadas) { return; }
     if (huellaPintada === pintadas && activas.length) { for (const s of barra.querySelectorAll('[data-min]')) { const e = activas.find(function (x) { return String(x.id) === s.dataset.min; }); if (e) { s.textContent = 'hace ' + e.minutos + ' min'; } } return; }
     pintadas = huellaPintada;
@@ -89,11 +89,29 @@ const EMERGENCIA = (function () {
         N('div', {}, [N('strong', { texto: e.agente }), ' · ' + e.sede + (e.zona ? ' (' + (ZONAS[e.zona] || e.zona) + ')' : '') + ' · ' + e.hora + ' · ', N('span', { 'data-min': String(e.id), texto: 'hace ' + e.minutos + ' min' })]),
         N('div', { clase: 'emergencia-texto', texto: e.texto || '' })
       ]);
+      ubicacion(caja, e);
       if (datos.puedoAtender) {
         if (atendiendo === e.id) { caja.appendChild(formulario(e)); }
         else { caja.appendChild(boton('Atender…', function () { atendiendo = e.id; pintadas = ''; pintar(); }, 'boton')); }
       }
       barra.appendChild(caja);
+    }
+  }
+
+  /* Dónde está el agente: la ubicación que envió con la emergencia (D204) o la última de su turno
+     (D154). La trae el servidor solo a quien puede ver ubicaciones, y queda en el registro. */
+  function ubicacion(caja, e) {
+    if (!puede('TELEMETRIA_VER')) { return; }
+    const u = e.ubicacion;
+    if (!u) { caja.appendChild(N('div', { clase: 'emergencia-nota', texto: 'Sin ubicación: el celular no la envió.' })); return; }
+    let t = u.fuente === 'ENVIADA'
+      ? 'Ubicación enviada con la emergencia' + (u.enTurno ? '' : ' (fuera de turno: la eligió enviar el agente)')
+      : 'Última ubicación de su turno';
+    t += ', ' + u.hora + ' (hace ' + u.minutos + ' min), precisión ±' + Math.round(u.precisionM) + ' m';
+    if (u.distanciaSedeM !== null && u.distanciaSedeM !== undefined) { t += ', a ' + u.distanciaSedeM + ' m de su sede'; }
+    caja.appendChild(N('div', { clase: 'emergencia-texto', texto: t + '.' }));
+    if (puede('MAPA_VER') && ctx.verEnMapa) {
+      caja.appendChild(boton('Ver en el mapa', function () { ctx.verEnMapa(u.latitud, u.longitud, u.precisionM, 'EMERGENCIA · ' + e.agente + ' · ' + u.hora); }));
     }
   }
 

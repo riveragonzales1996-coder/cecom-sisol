@@ -74,6 +74,14 @@ public class RevisorDeReportes {
     } catch (RuntimeException e) {
       LOG.warn("No se pudo revisar la retención de fotos: {}", e.getClass().getSimpleName());
     }
+    try {
+      int borradas = ocurrencias.borrarFotosSinOcurrencia(reloj.instant());
+      if (borradas > 0) {
+        LOG.info("Fotos de la app que nadie juntó en 24 horas, borradas: {}", borradas);
+      }
+    } catch (RuntimeException e) {
+      LOG.warn("No se pudo borrar las fotos sin ocurrencia: {}", e.getClass().getSimpleName());
+    }
   }
 
   /**
@@ -94,6 +102,16 @@ public class RevisorDeReportes {
     } catch (RuntimeException e) {
       // Si la base rechaza un grupo, no se borra nada de ese grupo y se reintenta en una hora.
       LOG.warn("No se pudo borrar las ubicaciones vencidas: {}", e.getClass().getSimpleName());
+    }
+    try {
+      int borradas = retencion.borrarUbicacionesDeEmergenciaVencidas(reloj.instant());
+      if (borradas > 0) {
+        LOG.info("Ubicaciones de emergencias borradas por retención: {}", borradas);
+      }
+    } catch (RuntimeException e) {
+      LOG.warn(
+          "No se pudo borrar las ubicaciones de emergencia vencidas: {}",
+          e.getClass().getSimpleName());
     }
   }
 }

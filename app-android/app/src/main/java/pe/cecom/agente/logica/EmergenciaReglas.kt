@@ -1,0 +1,52 @@
+package pe.cecom.agente.logica
+
+/**
+ * Reglas de la emergencia en el celular (F2.4). La emergencia nunca se rechaza por estar fuera de
+ * turno ni por no haber aceptado el aviso de ubicación (D154, D173): lo único que cambia es la
+ * ubicación (D204).
+ */
+object EmergenciaReglas {
+
+    /** Qué pasa con la ubicación de ese momento. */
+    enum class Ubicacion {
+        /** En su turno, con el aviso aceptado: va sola. */
+        AUTOMATICA,
+
+        /** Fuera de turno (o sin el aviso aceptado): el agente elige al enviarla, solo esa vez. */
+        ELIGE,
+
+        /** El celular no tiene permiso de ubicación: va sin ella. */
+        SIN_PERMISO,
+    }
+
+    fun ubicacion(enTurno: Boolean, avisoAceptado: Boolean, permiso: Boolean): Ubicacion = when {
+        !permiso -> Ubicacion.SIN_PERMISO
+        enTurno && avisoAceptado -> Ubicacion.AUTOMATICA
+        else -> Ubicacion.ELIGE
+    }
+
+    /** Una ubicación que el celular ya conoce sirve para salir enseguida si es así de reciente. */
+    const val UBICACION_RAPIDA_MS = 2 * 60_000L
+
+    /** Cuánto se espera al GPS para una ubicación nueva (la emergencia ya salió antes). */
+    const val ESPERA_UBICACION_MS = 30_000L
+
+    /** Sin señal se reintenta cada 5 segundos mientras la pantalla está abierta. */
+    const val REINTENTO_MS = 5_000L
+
+    /**
+     * Una emergencia que no pudo salir se sigue intentando sola hasta 30 minutos. Después ya no:
+     * llegaría como si fuera nueva y confundiría al centro de control; el agente debe llamar.
+     */
+    const val VENCE_MS = 30 * 60_000L
+
+    /** Mientras espera que la atiendan, con la app abierta, pregunta cada 20 segundos (D205). */
+    const val CONSULTA_MS = 20_000L
+
+    /** Si llega una ubicación nueva, se envía solo si es mejor que la que ya salió. */
+    fun mejor(precisionEnviada: Double?, precisionNueva: Double): Boolean =
+        precisionEnviada == null || precisionNueva < precisionEnviada
+
+    /** Si la emergencia guardada todavía vale la pena enviarla. */
+    fun vigente(creadaMs: Long, ahoraMs: Long): Boolean = ahoraMs - creadaMs in 0..VENCE_MS
+}

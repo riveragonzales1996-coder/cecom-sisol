@@ -77,6 +77,44 @@ data class ResultadoReporte(
 /** Respuesta de la confirmación de asistencia (F2.3). */
 data class ResultadoAsistencia(val codigo: String, val mensaje: String, val asistencia: Asistencia?)
 
+/**
+ * Su emergencia más reciente (D205): RECIBIDA (el centro de control la tiene) o ATENDIDA, con lo que
+ * escribió el centro de control.
+ */
+data class EmergenciaVista(val estado: String, val recibida: Instant, val atendida: Instant?, val nota: String?)
+
+/** Una ocurrencia suya reciente (D205): RECIBIDA o ATENDIDA, con la respuesta. */
+data class OcurrenciaVista(
+    val uuid: String,
+    val recibida: Instant,
+    val texto: String,
+    val fotos: Int,
+    val estado: String,
+    val atendida: Instant?,
+    val respuesta: String?,
+)
+
+/** Respuesta de la emergencia (F2.4): RECIBIDA, YA_LA_TIENEN o UBICACION_RECIBIDA. */
+data class ResultadoEmergencia(val codigo: String, val mensaje: String, val emergencia: EmergenciaVista?)
+
+/** Respuesta de la ocurrencia: RECIBIDA, YA_REGISTRADA o FALTAN_FOTOS (con cuáles). */
+data class ResultadoOcurrencia(
+    val codigo: String,
+    val mensaje: String,
+    val faltan: List<Int>,
+    val ocurrencias: List<OcurrenciaVista>,
+)
+
+/** Una ubicación de ese momento para la emergencia (D204): una sola, nunca un rastreo. */
+data class UbicacionEmergencia(
+    val latitud: Double,
+    val longitud: Double,
+    val precisionM: Double,
+    val horaToma: Instant,
+    val proveedor: String?,
+    val simulada: Boolean,
+)
+
 /** Todo lo que muestra la pantalla de inicio (GET /api/app/v1/inicio). */
 data class Inicio(
     val ahora: Instant,
@@ -87,6 +125,11 @@ data class Inicio(
     val versionMinima: Int,
     val reportes: Reportes? = null,
     val asistencia: Asistencia? = null,
+    val emergencia: EmergenciaVista? = null,
+    val ocurrencias: List<OcurrenciaVista> = emptyList(),
+    /** Para «Llamar a la central» (null si no está puesto en la consola, D208). */
+    val telefonoCentral: String? = null,
+    val fotosMax: Int = 3,
 )
 
 /**
@@ -233,12 +276,96 @@ object Modelos {
             // Si una parte nueva llega mal, la app sigue funcionando sin ella (no suena, pero entra).
             reportes = opcional { o.optJSONObject("reportes")?.let { leerReportes(it) } },
             asistencia = opcional { o.optJSONObject("asistencia")?.let { leerAsistencia(it) } },
+            emergencia = opcional { o.optJSONObject("emergencia")?.let { leerEmergencia(it) } },
+            ocurrencias = opcional { o.optJSONArray("ocurrencias")?.let { leerOcurrencias(it) } } ?: emptyList(),
+            telefonoCentral = o.optJSONObject("parametros")?.texto("telefonoCentral"),
+            fotosMax = (o.optJSONObject("parametros")?.optInt("fotosMax", 3) ?: 3).coerceIn(0, 5),
         )
     } catch (e: JSONException) {
         null
     } catch (e: DateTimeParseException) {
         null
     }
+
+    // ------------------------------------------------------------------ ocurrencias y emergencia (F2.4)
+
+    fun resultadoEmergencia(o: JSONObject): ResultadoEmergencia? = try {
+        ResultadoEmergencia(
+            codigo = o.getString("codigo"),
+            mensaje = o.optString("mensaje", ""),
+            emergencia = opcional { o.optJSONObject("emergencia")?.let { leerEmergencia(it) } },
+        )
+    } catch (e: JSONException) {
+        null
+    }
+
+    fun resultadoOcurrencia(o: JSONObject): ResultadoOcurrencia? = try {
+        val faltan = o.optJSONArray("faltan")
+        ResultadoOcurrencia(
+            codigo = o.getString("codigo"),
+            mensaje = o.optString("mensaje", ""),
+            faltan = if (faltan == null) emptyList() else (0 until faltan.length()).map { faltan.getInt(it) },
+            ocurrencias = opcional { o.optJSONArray("ocurrencias")?.let { leerOcurrencias(it) } } ?: emptyList(),
+        )
+    } catch (e: JSONException) {
+        null
+    }
+
+    /** Código de la respuesta a una foto: FOTO_RECIBIDA o YA_REGISTRADA. */
+    fun codigoFoto(o: JSONObject): String? = o.texto("codigo")
+
+    private fun leerEmergencia(o: JSONObject) = EmergenciaVista(
+        estado = o.getString("estado"),
+        recibida = Instant.parse(o.getString("recibida")),
+        atendida = o.texto("atendida")?.let { Instant.parse(it) },
+        nota = o.texto("nota"),
+    )
+
+    private fun leerOcurrencias(a: JSONArray): List<OcurrenciaVista> = (0 until a.length()).map {
+        val o = a.getJSONObject(it)
+        OcurrenciaVista(
+            uuid = o.getString("uuid"),
+            recibida = Instant.parse(o.getString("recibida")),
+            texto = o.optString("texto", ""),
+            fotos = o.optInt("fotos", 0),
+            estado = o.getString("estado"),
+            atendida = o.texto("atendida")?.let { t -> Instant.parse(t) },
+            respuesta = o.texto("respuesta"),
+        )
+    }
+
+    /** Una ubicación tal como la tomó el celular (regla 2: no se corrige). */
+    fun cuerpoUbicacion(u: UbicacionEmergencia): JSONObject {
+        val cuerpo = JSONObject()
+            .put("latitud", u.latitud)
+            .put("longitud", u.longitud)
+            .put("precisionM", u.precisionM)
+            .put("horaToma", u.horaToma.toString())
+            .put("simulada", u.simulada)
+        u.proveedor?.let { cuerpo.put("proveedor", it) }
+        return cuerpo
+    }
+
+    /** Cuerpo de POST /emergencia. El mismo [uuid] en un reintento no crea otra. */
+    fun cuerpoEmergencia(uuid: String, texto: String?, horaCelular: Instant, ubicacion: UbicacionEmergencia?): JSONObject {
+        val cuerpo = JSONObject().put("uuid", uuid).put("horaCelular", horaCelular.toString())
+        val t = texto?.trim()?.take(MAXIMO_TEXTO_EMERGENCIA)
+        if (!t.isNullOrEmpty()) cuerpo.put("texto", t)
+        if (ubicacion != null) cuerpo.put("ubicacion", cuerpoUbicacion(ubicacion))
+        return cuerpo
+    }
+
+    /** Cuerpo de POST /ocurrencias: las fotos ya viajaron, una por envío. */
+    fun cuerpoOcurrencia(uuid: String, texto: String, fotos: Int, horaCelular: Instant): JSONObject = JSONObject()
+        .put("uuid", uuid)
+        .put("texto", texto.trim().take(MAXIMO_TEXTO_OCURRENCIA))
+        .put("fotos", fotos)
+        .put("horaCelular", horaCelular.toString())
+
+    /** Lo que guarda el servidor: el resto no se envía. */
+    const val MAXIMO_TEXTO_EMERGENCIA = 300
+    const val MAXIMO_TEXTO_OCURRENCIA = 1000
+    const val MINIMO_TEXTO_OCURRENCIA = 5
 
     fun aviso(o: JSONObject): Aviso? = try {
         leerAviso(o)
