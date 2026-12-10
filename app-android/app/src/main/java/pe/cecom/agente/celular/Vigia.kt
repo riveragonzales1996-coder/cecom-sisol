@@ -130,7 +130,12 @@ class ReceptorArranque : BroadcastReceiver() {
                 Vigia.revisar(c)
                 if (Almacen(c).tieneSesion()) TrabajoRefresco.alArrancar(c)
             }
-            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> Alarmas.programar(c)
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED ->
+                try {
+                    Alarmas.programar(c)
+                } catch (e: RuntimeException) {
+                    // Se vuelven a programar la próxima vez que la app hable con el servidor.
+                }
         }
     }
 }

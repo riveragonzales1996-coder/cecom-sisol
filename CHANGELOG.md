@@ -8,6 +8,8 @@
 - Revisión del celular: sonido de las alarmas y volumen de alarma.
 ### Base de datos
 - V28: motivo «llegó tarde» (nunca cuenta como aceptado) y demora medida por el celular en cada reporte.
+### Corregido
+- **App de pruebas 0.3.1:** la 0.3.0 se cerraba al abrirse en Android 14 o más nuevo: al programar el refresco de cada hora, Android exige el permiso de estado de la red y la app no lo declaraba (hallazgo 112, encontrado por el usuario en su Xiaomi). Ahora lo declara, y si el celular no deja programar el refresco o las alarmas, la app sigue funcionando y lo avisa. Prueba nueva que revisa los permisos del manifiesto.
 
 ## [0.10.2-F2.2e] · 2026-12-10 (F2.2: botones de la app según el servidor)
 ### Corregido

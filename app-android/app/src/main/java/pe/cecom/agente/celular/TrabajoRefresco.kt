@@ -51,33 +51,51 @@ class TrabajoRefresco : JobService() {
         private const val CADA_MS = 60L * 60 * 1000
         private const val MARGEN_MS = 15L * 60 * 1000
 
-        /** Cada hora, con internet; sigue después de reiniciar el celular. */
-        fun programar(c: Context) {
-            val planificador = c.getSystemService(JobScheduler::class.java) ?: return
-            if (planificador.getPendingJob(PERIODICO) != null) return
+        /**
+         * Cada hora, con internet; sigue después de reiniciar el celular. false si el celular no lo
+         * dejó programar: la app sigue funcionando (sin el refresco, las alarmas se ponen al día
+         * cuando se abre la app o durante el turno).
+         */
+        fun programar(c: Context): Boolean = seguro {
+            val planificador = c.getSystemService(JobScheduler::class.java) ?: return@seguro false
+            if (planificador.getPendingJob(PERIODICO) != null) return@seguro true
             planificador.schedule(
                 JobInfo.Builder(PERIODICO, ComponentName(c, TrabajoRefresco::class.java))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .setPeriodic(CADA_MS, MARGEN_MS)
                     .setPersisted(true)
                     .build(),
-            )
+            ) == JobScheduler.RESULT_SUCCESS
         }
 
         /** Al encender el celular: apenas haya internet (las alarmas se perdieron con el reinicio). */
-        fun alArrancar(c: Context) {
-            val planificador = c.getSystemService(JobScheduler::class.java) ?: return
+        fun alArrancar(c: Context): Boolean = seguro {
+            val planificador = c.getSystemService(JobScheduler::class.java) ?: return@seguro false
             planificador.schedule(
                 JobInfo.Builder(AL_ARRANCAR, ComponentName(c, TrabajoRefresco::class.java))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .build(),
-            )
+            ) == JobScheduler.RESULT_SUCCESS
         }
 
         fun cancelar(c: Context) {
-            val planificador = c.getSystemService(JobScheduler::class.java) ?: return
-            planificador.cancel(PERIODICO)
-            planificador.cancel(AL_ARRANCAR)
+            seguro {
+                val planificador = c.getSystemService(JobScheduler::class.java) ?: return@seguro false
+                planificador.cancel(PERIODICO)
+                planificador.cancel(AL_ARRANCAR)
+                true
+            }
+        }
+
+        /** Un trabajo que Android no deja programar nunca debe cerrar la app. */
+        private inline fun seguro(accion: () -> Boolean): Boolean = try {
+            accion()
+        } catch (e: SecurityException) {
+            false
+        } catch (e: IllegalArgumentException) {
+            false
+        } catch (e: IllegalStateException) {
+            false
         }
     }
 }

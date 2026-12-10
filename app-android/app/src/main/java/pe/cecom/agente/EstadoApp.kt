@@ -284,10 +284,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     Alarmas.cancelarTodo(contexto)
                 } else {
                     revisarTurno(avisar = false)
-                    // Las alarmas de las rondas y de la asistencia (F2.3), y el refresco de cada hora
-                    // para que suenen aunque la app esté cerrada.
-                    Refresco.guardar(contexto, datos)
-                    TrabajoRefresco.programar(contexto)
+                    prepararAlarmas(datos)
                     enviarReportesGuardados(base, secreto)
                 }
             }
@@ -693,6 +690,30 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             }
         }
     }
+
+    /**
+     * Las alarmas de las rondas y de la asistencia (F2.3), y el refresco de cada hora para que suenen
+     * aunque la app esté cerrada. Si el celular no deja programarlas, la app sigue funcionando y lo
+     * avisa (nunca se cierra por esto: hallazgo 112).
+     */
+    private fun prepararAlarmas(datos: Inicio) {
+        try {
+            Refresco.guardar(contexto, datos)
+        } catch (e: RuntimeException) {
+            if (!avisoAlarmas) {
+                avisoAlarmas = true
+                mostrarError(
+                    "Este celular no dejó programar las alarmas de tus reportes. Revisa «Alarmas y " +
+                        "recordatorios» en la revisión del celular y avisa al administrador.",
+                )
+            }
+        }
+        // Sin el refresco de cada hora, las alarmas se ponen al día al abrir la app o en el turno.
+        TrabajoRefresco.programar(contexto)
+    }
+
+    /** Para avisar una sola vez si el celular no deja programar las alarmas. */
+    private var avisoAlarmas = false
 
     /** Los reportes que quedaron guardados sin señal (D198): se envían después de las ubicaciones. */
     private fun enviarReportesGuardados(base: String, secreto: String) {
