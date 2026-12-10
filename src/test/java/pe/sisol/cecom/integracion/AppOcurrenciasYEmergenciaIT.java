@@ -193,8 +193,7 @@ class AppOcurrenciasYEmergenciaIT extends ConBaseDeDatos {
   }
 
   Respuesta inicio(String secreto) throws Exception {
-    return ejecutar(
-        desde(get("/api/app/v1/inicio").header("Authorization", "Bearer " + secreto)));
+    return ejecutar(desde(get("/api/app/v1/inicio").header("Authorization", "Bearer " + secreto)));
   }
 
   static byte[] imagen(int ancho, int alto) throws Exception {
@@ -288,7 +287,9 @@ class AppOcurrenciasYEmergenciaIT extends ConBaseDeDatos {
     assertThat(f1.<String>json("$.codigo")).isEqualTo("FOTO_RECIBIDA");
     // Un reintento de la misma foto la reemplaza: sigue habiendo una sola.
     assertThat(foto(sUno, u, 1, jpeg).estado()).isEqualTo(200);
-    assertThat(contar("SELECT count(*) FROM ocurrencia_foto_subida WHERE uuid = :v", UUID.fromString(u)))
+    assertThat(
+            contar(
+                "SELECT count(*) FROM ocurrencia_foto_subida WHERE uuid = :v", UUID.fromString(u)))
         .isEqualTo(1);
 
     // Falta la foto 2: no se registra nada y la respuesta dice cuál falta.
@@ -312,7 +313,9 @@ class AppOcurrenciasYEmergenciaIT extends ConBaseDeDatos {
     assertThat(contar("SELECT count(*) FROM ocurrencia_foto WHERE novedad_id = :v", id))
         .isEqualTo(2);
     // Las fotos que esperaban ya no están: se juntaron en la misma operación.
-    assertThat(contar("SELECT count(*) FROM ocurrencia_foto_subida WHERE uuid = :v", UUID.fromString(u)))
+    assertThat(
+            contar(
+                "SELECT count(*) FROM ocurrencia_foto_subida WHERE uuid = :v", UUID.fromString(u)))
         .isZero();
     assertThat(
             contar(
@@ -429,8 +432,7 @@ class AppOcurrenciasYEmergenciaIT extends ConBaseDeDatos {
     Respuesta otra = emergencia(s, e2, ubicacion(-12.0503, -77.0303, 8, ahora));
     assertThat(otra.<String>json("$.codigo")).isEqualTo("YA_LA_TIENEN");
     assertThat(
-            contar(
-                "SELECT count(*) FROM alerta WHERE tipo = 'EMERGENCIA' AND agente_id = :v", ag))
+            contar("SELECT count(*) FROM alerta WHERE tipo = 'EMERGENCIA' AND agente_id = :v", ag))
         .isEqualTo(1);
     assertThat(contar("SELECT count(*) FROM emergencia_ubicacion WHERE novedad_id = :v", aviso))
         .isEqualTo(3);

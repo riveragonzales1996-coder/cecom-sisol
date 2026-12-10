@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [0.12.0-F2.4] · 2026-12-10 (F2.4: ocurrencias con fotos y emergencia desde la app)
+### Añadido
+- **App de pruebas 0.4.0:** botón rojo **«EMERGENCIA»** siempre a la vista (también fuera de turno y sin el aviso aceptado), con confirmación; en turno va con la ubicación de ese momento y fuera de turno el agente elige (D204). El agente ve «Recibida» y «Atendida» con lo que escribió el centro de control (D205). «Llamar a la central» abre el teléfono con el número marcado (D208).
+- **Ocurrencia desde la app:** texto y hasta 3 fotos de la cámara (sin permiso de cámara); cada foto viaja sola y la ocurrencia las junta (D207). Sin señal, la ocurrencia y la emergencia quedan guardadas y se envían solas.
+- Rutas `POST /api/app/v1/ocurrencias/{uuid}/fotos/{orden}`, `POST /api/app/v1/ocurrencias`, `POST /api/app/v1/emergencia` y `POST /api/app/v1/emergencia/{uuid}/ubicacion`; el inicio de la app trae su emergencia, sus ocurrencias, el teléfono de la central y cuántas fotos se aceptan.
+- **Consola:** la barra roja muestra dónde está el agente (hora, precisión y distancia a su sede) y «Ver en el mapa», solo a quien puede ver ubicaciones, y lo anota en el registro de accesos. En Configuración, el teléfono de la central.
+- Límite de 5 emergencias en 10 minutos por agente (D206, hallazgo 40).
+### Base de datos
+- V29: fotos que esperan a su ocurrencia (se borran solas a las 24 horas), ubicación de las emergencias (aparte de las del turno, solo agregar, mismo plazo de retención) y teléfono de la central.
+
 ## [0.11.0-F2.3] · 2026-12-10 (F2.3: reportes y confirmación de asistencia en la app)
 ### Añadido
 - **App de pruebas 0.3.0:** la alarma de cada ronda suena como despertador (aunque el celular esté en silencio, D199) y vuelve a sonar cada minuto hasta que el agente toca **«Enviar mi reporte»**; la confirmación de asistencia suena 2 horas antes del turno aunque la app esté cerrada, y cada 15 minutos hasta la alerta (D200), con **«Sí, asistiré»** y **«No asistiré»** (con motivo).

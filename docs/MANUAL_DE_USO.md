@@ -347,6 +347,8 @@ Cuando un agente pulsa **emergencia** en su celular, el aviso le llega **a todos
 - Suena **hasta que alguien la atiende**: cualquiera de los tres pulsa **Atender…** y escribe qué se hizo («Se llamó a la policía y al supervisor; el agente está bien»). La emergencia no se borra: queda con quién la atendió y a qué hora, y pasa a la bitácora.
 - Las emergencias de las últimas 24 horas quedan en la pestaña **Reportes y alertas**.
 - Una emergencia nunca se rechaza, aunque el agente esté fuera de su turno.
+- **Dónde está** (desde la app, D204): la barra muestra la ubicación que envió el celular con la emergencia (en su turno va siempre; fuera de turno, solo si el agente la eligió), con la hora, la precisión y a cuántos metros de su sede está, y el botón **«Ver en el mapa»**. Si no envió ninguna, la última de su turno, si es de los últimos 10 minutos. Solo lo ven quienes pueden ver ubicaciones, y cada consulta queda en el registro de accesos.
+- Si el agente pulsa otra vez mientras su emergencia sigue sin atender, no suena otra: su ubicación nueva se agrega a la misma. Un agente no puede enviar más de 5 en 10 minutos.
 - **Sobre el sonido:** los navegadores solo dejan sonar una página después de que la persona la tocó. Si la barra dice «El sonido está apagado en este navegador», pulsa en cualquier parte. Deja la consola abierta en una pestaña a la vista, con el volumen de la PC encendido.
 
 En la PC de pruebas: Simulador → «Enviar una emergencia de prueba».
@@ -374,6 +376,8 @@ La pestaña **Configuración** reúne los valores con los que trabaja el sistema
 - Unos pocos son fijos por ahora (por ejemplo, la hora de inicio de los turnos).
 - **Las ubicaciones de los celulares se guardan 90 días** y después el sistema las borra solo, una vez por hora. Ese plazo es fijo: lo pide la ley y lo dice el texto de consentimiento. Lo que pasó (relevos, reportes, excepciones) se conserva con su distancia; solo se pierde el punto exacto en el mapa.
 - Al final, **«Qué puede hacer cada rol»** muestra los permisos de cada rol. Es solo para mirar.
+
+El **teléfono de la central** (para el botón «Llamar a la central» de la app) es el único valor de texto: solo números y espacios, con o sin +51; déjalo vacío para quitar el botón.
 
 ## 7.8 Parte diario
 
@@ -490,6 +494,21 @@ Si no responde, el celular vuelve a sonar cada 15 minutos hasta que salta la ale
 **Para que suene bien** (Revisión del celular): notificaciones permitidas, «Alarmas y recordatorios» permitido, **sonido de «Reportes y asistencia»** activado y el **volumen de alarma** del celular por encima de cero. En «Sonido de las alarmas», el botón **«Probar la alarma (5 segundos)»** la hace sonar: cada agente debe oírla fuerte y sentir la vibración en su celular, porque la app no puede comprobar sola que el celular la deje sonar. En los Xiaomi, además, «Inicio automático» activado y la app con candado en las apps recientes. Android muestra el ícono del despertador con la hora de la próxima alarma de la app: es normal.
 
 **Límite conocido.** Si el celular se reinicia sin internet, la app no puede saber la hora del servidor y no suena hasta que vuelva a conectarse (D201). Para eso están la alarma por reporte omitido y la alerta de los 50 minutos en la consola.
+
+## 7.13 Emergencia y ocurrencias en la app (F2.4)
+
+**Emergencia.** El botón rojo **«EMERGENCIA»** está siempre arriba del inicio: también fuera de turno y aunque el agente no haya aceptado el aviso de ubicación.
+
+1. Al tocarlo se abre la confirmación (es el segundo toque, para que no salga por error). Puede escribir qué pasa, si puede; no es obligatorio.
+2. **En su turno**, toca **«Enviar emergencia»**: va con su ubicación de ese momento. **Fuera de turno**, elige **«Enviar con mi ubicación»** o **«Enviar sin ubicación»**: es solo esa vez, no un rastreo (D204).
+3. La pantalla dice cómo va: **Recibida** («Te van a llamar») y, cuando alguien la atiende en la consola, **Atendida**, con lo que escribió. Con la app abierta se actualiza sola.
+4. **Sin señal**, la app sigue intentando cada 5 segundos, y sola en el fondo hasta 30 minutos. Si está puesto el número de la central, el botón **«Llamar a la central»** abre el teléfono con el número marcado.
+
+**Ocurrencia.** En el inicio, **«Reportar una ocurrencia»**: escribe qué pasó (al menos 5 letras) y, si ayuda, toma hasta 3 fotos con **«Tomar una foto»** (se abre la cámara del celular). Toca **«Enviar al centro de control»**. Sin señal, queda guardada en el celular con sus fotos y se envía sola después. En el inicio, **«Tus ocurrencias»** muestra las de la última semana: «Recibida» y, cuando la atienden, «Respondida» con la respuesta.
+
+**El número de la central** lo pone el administrador en **Configuración → «App del agente»** (solo números, con o sin +51; vacío quita el botón).
+
+En la PC de pruebas: el Simulador sigue enviando emergencias y ocurrencias de prueba sin celular.
 
 ## 8. Solicitudes y bitácora
 

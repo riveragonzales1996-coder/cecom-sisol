@@ -118,8 +118,9 @@ public class ServicioRetencion {
   }
 
   /**
-   * Borra las ubicaciones enviadas con una emergencia que ya cumplieron el mismo plazo (F2.4, D204).
-   * Son pocas: se borran de una vez. La base vuelve a comprobar cada una (V29). Devuelve cuántas.
+   * Borra las ubicaciones enviadas con una emergencia que ya cumplieron el mismo plazo (F2.4,
+   * D204). Son pocas: se borran de una vez. La base vuelve a comprobar cada una (V29). Devuelve
+   * cuántas.
    */
   public int borrarUbicacionesDeEmergenciaVencidas(Instant ahora) {
     int dias = diasDeRetencion();

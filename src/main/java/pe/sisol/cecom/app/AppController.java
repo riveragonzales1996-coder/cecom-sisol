@@ -59,7 +59,10 @@ public class AppController {
 
   /** Una emergencia (F2.4): la ubicación solo si toca enviarla (D204). */
   public record EnvioDeEmergencia(
-      String uuid, String texto, String horaCelular, ServicioAppEmergencia.UbicacionApp ubicacion) {}
+      String uuid,
+      String texto,
+      String horaCelular,
+      ServicioAppEmergencia.UbicacionApp ubicacion) {}
 
   /**
    * Respuesta a un envío: lo recibido, si la llegada se validó sola el resultado, y las rondas que

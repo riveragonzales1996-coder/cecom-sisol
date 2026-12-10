@@ -151,7 +151,10 @@ class EmergenciaIT extends ConBaseDeDatos {
       List<String> textos = p.json(mia + ".texto");
       assertThat(textos).containsExactly("<b>Me están asaltando</b>");
       assertThat(p.<Boolean>json("$.puedoAtender")).isTrue();
-      assertThat(p.cuerpo()).doesNotContain("latitud", "\"dni\"", "celular");
+      assertThat(p.cuerpo()).doesNotContain("\"dni\"", "celular");
+      // Sin una ubicación de su turno ni una enviada con la emergencia, no hay ubicación (D204).
+      List<Object> ubicacion = p.json(mia + ".ubicacion");
+      assertThat(ubicacion).containsExactly((Object) null);
     }
     assertThat(leer(pantalla, "/api/v1/emergencias").estado()).isEqualTo(403);
     assertThat(mvc.perform(get("/api/v1/emergencias")).andReturn().getResponse().getStatus())

@@ -16,10 +16,10 @@ import pe.sisol.cecom.emergencia.ServicioEmergencias;
  * fuera de turno ni por no haber aceptado el aviso de ubicación (D173).
  *
  * <p>La ubicación de ese momento (D204): en turno, la app la envía siempre; fuera de turno, solo si
- * el agente lo elige al enviarla. Es una sola ubicación (o unas pocas mientras el GPS mejora), nunca
- * un rastreo, y se guarda aparte de las del turno: no valida llegadas ni reportes. El agente ve en
- * su celular cuando la reciben y cuando la atienden (D205). Un mismo agente no puede enviar más de
- * {@value #MAXIMO_EN_10_MIN} emergencias en 10 minutos (hallazgo 40).
+ * el agente lo elige al enviarla. Es una sola ubicación (o unas pocas mientras el GPS mejora),
+ * nunca un rastreo, y se guarda aparte de las del turno: no valida llegadas ni reportes. El agente
+ * ve en su celular cuando la reciben y cuando la atienden (D205). Un mismo agente no puede enviar
+ * más de {@value #MAXIMO_EN_10_MIN} emergencias en 10 minutos (hallazgo 40).
  */
 @Service
 public class ServicioAppEmergencia {
@@ -103,7 +103,8 @@ public class ServicioAppEmergencia {
           "Ya enviaste varias emergencias seguidas: el centro de control las tiene. Si sigues en"
               + " peligro, llama a la central.");
     }
-    ServicioEmergencias.Resultado r = emergencias.recibir(quien.agenteId(), uuid, texto, horaCelular);
+    ServicioEmergencias.Resultado r =
+        emergencias.recibir(quien.agenteId(), uuid, texto, horaCelular);
     if (r.avisoId() != null) {
       agregar(quien, new EmergenciaRepositorio.Aviso(r.avisoId(), ahora), ubicacion, ahora);
     }
@@ -127,8 +128,7 @@ public class ServicioAppEmergencia {
     }
     EmergenciaRepositorio.Aviso aviso =
         repo.aviso(quien.agenteId(), uuid)
-            .orElseThrow(
-                () -> new ErrorDeApp(404, "NO_EXISTE", "No se encontró esa emergencia."));
+            .orElseThrow(() -> new ErrorDeApp(404, "NO_EXISTE", "No se encontró esa emergencia."));
     if (aviso.recibido().plus(UBICACION_HASTA).isBefore(ahora)) {
       throw new ErrorDeApp(
           409, "EMERGENCIA_PASADA", "Esa emergencia ya pasó: envía una nueva si la necesitas.");

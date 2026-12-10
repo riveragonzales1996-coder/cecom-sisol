@@ -263,8 +263,7 @@ public class ServicioConfiguracion {
     if (motivo.codePointCount(0, motivo.length()) < 10) {
       throw ErrorDeNegocio.invalido("Escribe el motivo del cambio (al menos 10 letras).");
     }
-    String nuevo =
-        "TEXTO".equals(f.tipo()) ? telefono(c.valor()) : numeroValido(f, c.valor());
+    String nuevo = "TEXTO".equals(f.tipo()) ? telefono(c.valor()) : numeroValido(f, c.valor());
     if (nuevo.equals(f.valor())) {
       throw ErrorDeNegocio.invalido("Ese es el valor que ya está guardado.");
     }

@@ -218,12 +218,7 @@ public class OcurrenciaRepositorio {
 
   /** Una ocurrencia reciente del agente, tal como la ve en su celular (D205). */
   public record DelAgente(
-      UUID uuid,
-      Instant recibida,
-      String texto,
-      int fotos,
-      Instant atendida,
-      String respuesta) {}
+      UUID uuid, Instant recibida, String texto, int fotos, Instant atendida, String respuesta) {}
 
   /** Si ya existe una ocurrencia con ese número (la app la envió antes). */
   public boolean existe(UUID uuid) {

@@ -16,9 +16,9 @@ import pe.sisol.cecom.ocurrencias.ServicioOcurrencias;
 
 /**
  * La ocurrencia desde la app (F2.4): un texto y hasta 3 fotos de la cámara (D58, D156). Cada foto
- * llega en un envío aparte (hallazgo 47): el servidor la comprueba y la reescribe al llegar (sin los
- * datos ocultos de la cámara) y la guarda hasta que llega la ocurrencia, que las junta en una sola
- * operación. No usa la ubicación, así que funciona aunque el agente no haya aceptado el aviso
+ * llega en un envío aparte (hallazgo 47): el servidor la comprueba y la reescribe al llegar (sin
+ * los datos ocultos de la cámara) y la guarda hasta que llega la ocurrencia, que las junta en una
+ * sola operación. No usa la ubicación, así que funciona aunque el agente no haya aceptado el aviso
  * (D173). El agente ve en su celular cuando la reciben y la respuesta del centro de control (D205).
  */
 @Service
@@ -156,10 +156,7 @@ public class ServicioAppOcurrencias {
     }
     if (!faltan.isEmpty()) {
       return new ResultadoOcurrencia(
-          "FALTAN_FOTOS",
-          "Faltan fotos de la ocurrencia: se vuelven a enviar.",
-          faltan,
-          List.of());
+          "FALTAN_FOTOS", "Faltan fotos de la ocurrencia: se vuelven a enviar.", faltan, List.of());
     }
     ServicioOcurrencias.Resultado r;
     try {
