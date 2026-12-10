@@ -47,7 +47,7 @@ public class ManejoDeErrores {
    *
    * @return la nota, o null si el rechazo es uno de los previstos
    */
-  static String notaParaElRegistro(DataAccessException e) {
+  public static String notaParaElRegistro(DataAccessException e) {
     if (e instanceof DuplicateKeyException) {
       return null;
     }

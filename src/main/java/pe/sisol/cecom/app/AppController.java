@@ -3,7 +3,9 @@ package pe.sisol.cecom.app;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,10 +13,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import pe.sisol.cecom.operacion.ServicioLlegada;
 
 /**
- * Rutas que usa la app del agente (fase F2.1): activar el celular, pantalla de inicio, aviso de uso
- * de la ubicación y salir. Solo responden a un celular registrado, salvo «activar» y «versión».
+ * Rutas que usa la app del agente: activar el celular, pantalla de inicio, aviso de uso de la
+ * ubicación y salir (F2.1); enviar la ubicación y reportar la llegada (F2.2). Solo responden a un
+ * celular registrado, salvo «activar» y «versión».
  */
 @RestController
 @RequestMapping("/api/app/v1")
@@ -27,19 +31,31 @@ public class AppController {
 
   public record RespuestaAlAviso(String version, Boolean aceptado) {}
 
+  public record EnvioDeUbicaciones(List<ServicioAppUbicacion.LecturaApp> lecturas) {}
+
+  /** Respuesta a un envío: lo recibido y, si la llegada se validó sola, el resultado. */
+  public record RespuestaEnvio(
+      ServicioAppUbicacion.Recibido recibido, ServicioLlegada.Resultado llegada) {}
+
   private final ServicioAppIngreso ingreso;
   private final ServicioAppSesion sesiones;
   private final ServicioAppInicio inicio;
+  private final ServicioAppUbicacion ubicacion;
+  private final ServicioLlegada llegada;
   private final Clock reloj;
 
   public AppController(
       ServicioAppIngreso ingreso,
       ServicioAppSesion sesiones,
       ServicioAppInicio inicio,
+      ServicioAppUbicacion ubicacion,
+      ServicioLlegada llegada,
       Clock reloj) {
     this.ingreso = ingreso;
     this.sesiones = sesiones;
     this.inicio = inicio;
+    this.ubicacion = ubicacion;
+    this.llegada = llegada;
     this.reloj = reloj;
   }
 
@@ -91,6 +107,47 @@ public class AppController {
   public ServicioAppInicio.AvisoVista consentimiento(
       @AuthenticationPrincipal AgenteActual quien, @RequestBody RespuestaAlAviso r) {
     return inicio.responderAviso(quien, r.version(), r.aceptado(), reloj.instant());
+  }
+
+  /**
+   * La app envía las ubicaciones de su cola. Después de guardarlas (y en otra transacción, para que
+   * un rechazo no anule lo guardado) se intenta validar la llegada sola (D164).
+   */
+  @PostMapping("/lecturas")
+  public RespuestaEnvio lecturas(
+      @AuthenticationPrincipal AgenteActual quien,
+      @RequestBody(required = false) EnvioDeUbicaciones envio) {
+    ServicioAppUbicacion.Recibido r =
+        ubicacion.recibir(quien, envio == null ? null : envio.lecturas(), reloj.instant());
+    ServicioLlegada.Resultado l = null;
+    if (r.aceptadas() > 0) {
+      l = intentarLlegada(quien);
+      if (l != null && !l.validada()) {
+        l = null; // solo se avisa a la app cuando se validó; si no, sigue esperando sin molestar
+      }
+    }
+    return new RespuestaEnvio(r, l);
+  }
+
+  /** El agente tocó «Reportar mi llegada». */
+  @PostMapping("/llegada")
+  public ServicioLlegada.Resultado llegada(@AuthenticationPrincipal AgenteActual quien) {
+    ubicacion.exigirAviso(quien, reloj.instant());
+    ServicioLlegada.Resultado l = intentarLlegada(quien);
+    return l != null
+        ? l
+        : new ServicioLlegada.Resultado(
+            "LO_DECIDE_EL_OPERADOR",
+            "No se pudo validar tu llegada en este momento. Avisa al operador.",
+            null);
+  }
+
+  private ServicioLlegada.Resultado intentarLlegada(AgenteActual quien) {
+    try {
+      return llegada.reportar(quien.agenteId(), quien.celularId(), quien.nombre(), reloj.instant());
+    } catch (DataAccessException e) {
+      return null; // el candado de la base no lo aceptó: lo decide el operador (ya quedó anotado)
+    }
   }
 
   @PostMapping("/salir")

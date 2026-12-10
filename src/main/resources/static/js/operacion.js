@@ -22,7 +22,7 @@ const OPERACION = (function () {
   const TIPO = { DOBLE_TURNO: 'Doble turno', CAMBIO_SEDE: 'Cambio de sede' };
   const ESTADO_SOL = { PENDIENTE: 'Pendiente', AUTORIZADA: 'Autorizada', RECHAZADA: 'Rechazada', SIN_EFECTO: 'Sin efecto' };
   const ACCIONES = {
-    RELEVO_VALIDADO: 'Relevo validado', RELEVO_EXCEPCION: 'Relevo validado con excepción', RETEN_DESPACHADO: 'Retén enviado',
+    RELEVO_VALIDADO: 'Relevo validado', RELEVO_VALIDADO_APP: 'Llegada validada por la app', RELEVO_EXCEPCION: 'Relevo validado con excepción', RETEN_DESPACHADO: 'Retén enviado',
     RETEN_LLEGADA: 'Llegada del retén', RETEN_CANCELADO: 'Envío de retén cancelado', RETEN_SIN_LLEGADA: 'Retén ya no hace falta (vuelve a su zona)',
     CAMBIO_SEDE_SIN_LLEGADA: 'Cambio de sede sin llegada (vuelve a su sede)', GEOCERCA_CAMBIADA: 'Geocerca cambiada',
     GEOCERCA_PIN_AGREGADO: 'Pin de geocerca agregado', GEOCERCA_PIN_ELIMINADO: 'Pin de geocerca eliminado',

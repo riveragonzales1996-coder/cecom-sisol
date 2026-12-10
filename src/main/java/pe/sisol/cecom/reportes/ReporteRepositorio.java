@@ -168,17 +168,18 @@ public class ReporteRepositorio {
   public Optional<UltimaLectura> ultimaLectura(long agenteId) {
     return jdbc.sql(
             """
-            SELECT id, hora_celular, NOT (baja_confianza OR salto_imposible OR hora_futura) AS ok,
+            SELECT id, coalesce(hora_toma, hora_celular) AS momento,
+                   NOT (baja_confianza OR salto_imposible OR hora_futura) AS ok,
                    coalesce(estado = 'EN_PUESTO', false) AS en_puesto
               FROM lectura_ubicacion WHERE agente_id = :a
-             ORDER BY hora_celular DESC LIMIT 1
+             ORDER BY coalesce(hora_toma, hora_celular) DESC LIMIT 1
             """)
         .param("a", agenteId)
         .query(
             (rs, n) ->
                 new UltimaLectura(
                     rs.getLong("id"),
-                    instante(rs.getTimestamp("hora_celular")),
+                    instante(rs.getTimestamp("momento")),
                     rs.getBoolean("ok"),
                     rs.getBoolean("en_puesto")))
         .optional();

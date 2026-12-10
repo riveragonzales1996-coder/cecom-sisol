@@ -1299,6 +1299,87 @@ PRUEBAS += [
   ("app: la aplicación no borra intentos", "cecom_app", "DELETE FROM app_intento", ("error", "permission denied")),
 ]
 
+# --- Ubicación desde la app y llegada validada por el sistema (V26, F2.2) ---
+AGL = "(SELECT id FROM agente WHERE dni='48600001')"
+AGM = "(SELECT id FROM agente WHERE dni='48600002')"
+PL = (f"(SELECT r.id FROM relevo r JOIN asignacion a ON a.id=r.asignacion_id "
+      f"WHERE a.agente_id={AGL} AND r.fecha_operativa='2026-12-22')")
+CEL = f"(SELECT id FROM app_dispositivo WHERE agente_id={AGL} AND revocado_en IS NULL)"
+def lect_app(uuid, agente=AGL, extra_c="", extra_v="", toma="now() - interval '1 minute'", estado="EN_PUESTO",
+             disp=CEL, origen="APP", lat="-12.128500", lon="-76.864200"):
+    return (f"INSERT INTO lectura_ubicacion (uuid,agente_id,latitud,longitud,precision_m,hora_celular,hora_toma,"
+            f"edad_envio_ms,secuencia,proveedor,dispositivo_id,distancia_m,estado,origen{extra_c}) "
+            f"VALUES ('{uuid}',{agente},{lat},{lon},8,{toma},{toma},60000,1,'gps',{disp},3,'{estado}','{origen}'{extra_v})")
+def lect(uuid): return f"(SELECT id FROM lectura_ubicacion WHERE uuid='{uuid}')"
+def auto(uuid, extra=""):
+    return (f"UPDATE relevo SET estado='VALIDADO', validado_por_sistema=true, lectura_id={lect(uuid)}, "
+            f"distancia_m=3, validado_en=now(){extra} WHERE id={PL}")
+PRUEBAS += [
+  ("llegada: (preparación) agente con turno en S30, su puesto y su celular registrado", "cecom_app",
+   "INSERT INTO agente (dni,nombres,apellidos,zona_id) VALUES ('48600001','Rita','Llega',2), ('48600002','Otto','Llega',2); " +
+   tit('48600001','S30',2,'2026-12-22','DIURNO','2026-12-22 12:00Z','2026-12-23 00:00Z') +
+   f"INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) SELECT id,sede_id,fecha_operativa,turno "
+   f"FROM asignacion WHERE agente_id={AGL}; " + codigo_app(AGL) + f"; UPDATE app_activacion SET usado_en=now() WHERE agente_id={AGL}; " +
+   celular_app(AGL, f"(SELECT max(id) FROM app_activacion WHERE agente_id={AGL})", "decode(repeat('33',32),'hex')") + "; " +
+   codigo_app(AGM) + f"; UPDATE app_activacion SET usado_en=now() WHERE agente_id={AGM}; " +
+   celular_app(AGM, f"(SELECT max(id) FROM app_activacion WHERE agente_id={AGM})", "decode(repeat('44',32),'hex')"),
+   ("ok", None)),
+  ("llegada: la app envía la ubicación cada 120 s por defecto (30 a 240)", "cecom_app",
+   "SELECT valor||'/'||minimo||'/'||maximo FROM configuracion WHERE clave='gps.intervalo_envio_seg'", ("valor", "120/30/240")),
+  ("llegada: se guardan lecturas de la app con su celular", "cecom_app",
+   lect_app('a2600000-0000-0000-0000-000000000001') + "; " +
+   lect_app('a2600000-0000-0000-0000-000000000002', extra_c=",simulada", extra_v=",true") + "; " +
+   lect_app('a2600000-0000-0000-0000-000000000003', toma="now() - interval '10 minutes'") + "; " +
+   lect_app('a2600000-0000-0000-0000-000000000004', agente=AGM,
+            disp=f"(SELECT id FROM app_dispositivo WHERE agente_id={AGM})") + "; " +
+   lect_app('a2600000-0000-0000-0000-000000000005', estado="EN_TRANSITO") + "; " +
+   lect_app('a2600000-0000-0000-0000-000000000006', extra_c=",baja_confianza", extra_v=",true") + "; " +
+   lect_app('a2600000-0000-0000-0000-000000000007', extra_c=",tardia", extra_v=",true") + "; " +
+   lect_app('a2600000-0000-0000-0000-000000000008', disp="NULL") + "; " +
+   lect_app('a2600000-0000-0000-0000-000000000009', disp="NULL", origen="SIMULADOR"),
+   ("ok", None)),
+  ("llegada: una lectura del simulador no puede decir que vino de un celular", "cecom_app",
+   lect_app('a2600000-0000-0000-0000-000000000010', origen="SIMULADOR"), ("error", "lectura_celular_solo_de_la_app")),
+  ("llegada: la hora de la toma no puede ser posterior a la recepción", "cecom_app",
+   lect_app('a2600000-0000-0000-0000-000000000011', toma="now() + interval '1 minute'"), ("error", "lectura_hora_toma_coherente")),
+  ("llegada: el sistema no valida sin lectura", "cecom_app",
+   f"UPDATE relevo SET estado='VALIDADO', validado_por_sistema=true, validado_en=now() WHERE id={PL}", ("error", "VALIDACION_SISTEMA")),
+  ("llegada: el sistema no valida con una ubicación simulada", "cecom_app",
+   auto('a2600000-0000-0000-0000-000000000002'), ("error", "VALIDACION_SISTEMA")),
+  ("llegada: el sistema no valida con una lectura de hace 10 minutos (D177: decide el operador)", "cecom_app",
+   auto('a2600000-0000-0000-0000-000000000003'), ("error", "VALIDACION_SISTEMA")),
+  ("llegada: el sistema no valida con la lectura de OTRO agente", "cecom_app",
+   auto('a2600000-0000-0000-0000-000000000004'), ("error", "VALIDACION_SISTEMA")),
+  ("llegada: el sistema no valida si la lectura está en tránsito", "cecom_app",
+   auto('a2600000-0000-0000-0000-000000000005'), ("error", "VALIDACION_SISTEMA")),
+  ("llegada: el sistema no valida con GPS de baja precisión", "cecom_app",
+   auto('a2600000-0000-0000-0000-000000000006'), ("error", "VALIDACION_SISTEMA")),
+  ("llegada: el sistema no valida con una lectura que llegó tarde", "cecom_app",
+   auto('a2600000-0000-0000-0000-000000000007'), ("error", "VALIDACION_SISTEMA")),
+  ("llegada: el sistema no valida con una lectura sin celular registrado", "cecom_app",
+   auto('a2600000-0000-0000-0000-000000000008'), ("error", "VALIDACION_SISTEMA")),
+  ("llegada: el sistema no valida con una lectura del simulador", "cecom_app",
+   auto('a2600000-0000-0000-0000-000000000009'), ("error", "VALIDACION_SISTEMA")),
+  ("llegada: el sistema no valida si la distancia supera la geocerca", "cecom_app",
+   auto('a2600000-0000-0000-0000-000000000001').replace("distancia_m=3", "distancia_m=81"), ("error", "VALIDACION_SISTEMA")),
+  ("llegada: el sistema no firma como una persona", "cecom_app",
+   auto('a2600000-0000-0000-0000-000000000001', f", validado_por={U}"), ("error", "relevo_validado_completo")),
+  ("llegada: el sistema solo valida, no marca coberturas", "cecom_app",
+   auto('a2600000-0000-0000-0000-000000000001').replace("'VALIDADO'", "'CUBIERTO_RETEN'"), ("error", "COBERTURA_REQUERIDA")),
+  ("llegada: el sistema no se marca al crear un puesto", "cecom_app",
+   f"INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno,validado_por_sistema) "
+   f"SELECT a.id,a.sede_id,'2026-12-22','DIURNO',true FROM asignacion a WHERE a.agente_id={AGL}", ("error", "VALIDACION_SISTEMA")),
+  ("llegada: con una lectura válida de su celular, el sistema valida el puesto", "cecom_app",
+   auto('a2600000-0000-0000-0000-000000000001'), ("ok", None)),
+  ("llegada: queda sin persona, marcado por el sistema y con la hora del servidor", "cecom_app",
+   f"SELECT estado||'/'||(validado_por IS NULL)||'/'||validado_por_sistema||'/'||(validado_en > now() - interval '1 minute') "
+   f"FROM relevo WHERE id={PL}", ("valor", "VALIDADO/true/true/true")),
+  ("llegada: lo validado por el sistema no se cambia (ni el dueño)", "cecom_owner",
+   f"UPDATE relevo SET lectura_id={lect('a2600000-0000-0000-0000-000000000005')} WHERE id={PL}", ("error", "VALIDACION_SISTEMA")),
+  ("llegada: nadie lo convierte en validado por una persona", "cecom_owner",
+   f"UPDATE relevo SET validado_por_sistema=false, validado_por={U} WHERE id={PL}", ("error", "VALIDACION_SISTEMA")),
+]
+
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---
 for ts, esperado, nombre in [
     ("2026-12-03 06:59:59-05", "2026-12-02 NOCTURNO", "06:59:59 pertenece al nocturno del día anterior"),

@@ -1,0 +1,156 @@
+package pe.sisol.cecom.app;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pe.sisol.cecom.operacion.OperacionRepositorio;
+import pe.sisol.cecom.operacion.ServicioUbicacion;
+
+/**
+ * Ubicaciones que envía la app durante el turno (F2.2). Cada lectura se guarda tal como llegó
+ * (regla 2); el servidor la clasifica con SU hora (D168). Solo se aceptan si el agente aceptó el
+ * aviso de uso de la ubicación y solo durante su turno (regla 8).
+ */
+@Service
+public class ServicioAppUbicacion {
+
+  /** Como máximo se reciben estas lecturas por envío (la app guarda el resto para el siguiente). */
+  public static final int MAX_POR_ENVIO = 50;
+
+  /** Una lectura tal como la envía la app. */
+  public record LecturaApp(
+      String uuid,
+      Double latitud,
+      Double longitud,
+      Double precision,
+      Integer bateria,
+      String horaCelular,
+      Long edadMs,
+      Integer secuencia,
+      Boolean simulada,
+      String proveedor) {}
+
+  /**
+   * Qué pasó con el envío.
+   *
+   * @param seguir si la app debe seguir enviando (el agente está en su turno o por empezarlo)
+   * @param intervaloSeg cada cuántos segundos enviar
+   * @param finTurno cuándo termina su turno (hora del servidor), o null
+   */
+  public record Recibido(
+      int aceptadas,
+      int repetidas,
+      int descartadas,
+      boolean seguir,
+      int intervaloSeg,
+      String finTurno) {}
+
+  private static final Pattern PROVEEDOR = Pattern.compile("^[a-z_]{1,20}$");
+  private static final long EDAD_MAX_MS = 86_400_000L;
+
+  private final ServicioUbicacion ubicacion;
+  private final AppRepositorio repo;
+
+  public ServicioAppUbicacion(ServicioUbicacion ubicacion, AppRepositorio repo) {
+    this.ubicacion = ubicacion;
+    this.repo = repo;
+  }
+
+  /** Regla 8: sin el aviso aceptado no se recibe ninguna ubicación. */
+  public void exigirAviso(AgenteActual quien, Instant ahora) {
+    boolean acepto =
+        repo.avisoVigente(ahora)
+            .flatMap(a -> repo.respuesta(quien.agenteId(), a.version()))
+            .map(AppRepositorio.Respuesta::aceptado)
+            .orElse(false);
+    if (!acepto) {
+      throw new ErrorDeApp(
+          409,
+          "AVISO_PENDIENTE",
+          "Para enviar tu ubicación primero tienes que aceptar el aviso de uso de la ubicación.");
+    }
+  }
+
+  @Transactional
+  public Recibido recibir(AgenteActual quien, List<LecturaApp> lecturas, Instant ahora) {
+    exigirAviso(quien, ahora);
+    if (lecturas == null || lecturas.isEmpty() || lecturas.size() > MAX_POR_ENVIO) {
+      throw new ErrorDeApp(
+          400, "DATOS_INCOMPLETOS", "Envía entre 1 y " + MAX_POR_ENVIO + " ubicaciones a la vez.");
+    }
+    int aceptadas = 0;
+    int repetidas = 0;
+    int descartadas = 0;
+    for (LecturaApp l : lecturas) {
+      ServicioUbicacion.Recepcion r = guardar(quien, l);
+      if (r == ServicioUbicacion.Recepcion.NUEVA) {
+        aceptadas++;
+      } else if (r == ServicioUbicacion.Recepcion.REPETIDA) {
+        repetidas++;
+      } else {
+        descartadas++;
+      }
+    }
+    return new Recibido(
+        aceptadas,
+        repetidas,
+        descartadas,
+        ubicacion.objetivo(quien.agenteId(), ahora).isPresent(),
+        repo.entero("gps.intervalo_envio_seg", 120),
+        repo.turno(quien.agenteId(), ahora)
+            .filter(t -> !t.inicio().isAfter(ahora.plusSeconds(600)))
+            .map(t -> t.fin().toString())
+            .orElse(null));
+  }
+
+  /**
+   * Una lectura mal formada no detiene el envío: se descarta (la app la quita de su cola), porque
+   * reenviarla no la arreglaría.
+   */
+  private ServicioUbicacion.Recepcion guardar(AgenteActual quien, LecturaApp l) {
+    if (l == null
+        || l.uuid() == null
+        || l.latitud() == null
+        || l.longitud() == null
+        || l.precision() == null
+        || l.horaCelular() == null) {
+      return ServicioUbicacion.Recepcion.FUERA_DE_TURNO;
+    }
+    UUID uuid;
+    Instant horaCelular;
+    try {
+      uuid = UUID.fromString(l.uuid());
+      horaCelular = Instant.parse(l.horaCelular());
+    } catch (RuntimeException e) {
+      return ServicioUbicacion.Recepcion.FUERA_DE_TURNO;
+    }
+    Integer edad =
+        l.edadMs() == null || l.edadMs() < 0 || l.edadMs() > EDAD_MAX_MS
+            ? null
+            : Integer.valueOf(l.edadMs().intValue());
+    Integer secuencia = l.secuencia() == null || l.secuencia() < 0 ? null : l.secuencia();
+    String proveedor =
+        l.proveedor() != null && PROVEEDOR.matcher(l.proveedor()).matches()
+            ? l.proveedor()
+            : null;
+    try {
+      // Se comprueba ANTES de entrar al servicio: un error adentro anularía todo el envío.
+      ServicioUbicacion.validar(l.latitud(), l.longitud(), l.precision(), l.bateria());
+    } catch (IllegalArgumentException e) {
+      return ServicioUbicacion.Recepcion.FUERA_DE_TURNO;
+    }
+    return ubicacion.registrarDeApp(
+        uuid,
+        quien.agenteId(),
+        l.latitud(),
+        l.longitud(),
+        l.precision(),
+        l.bateria(),
+        horaCelular,
+        new OperacionRepositorio.DatosApp(
+            edad, secuencia, Boolean.TRUE.equals(l.simulada()), proveedor, quien.celularId()));
+  }
+}

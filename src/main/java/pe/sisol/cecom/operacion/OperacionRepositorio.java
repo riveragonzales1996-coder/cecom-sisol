@@ -96,10 +96,12 @@ public class OperacionRepositorio {
       boolean bajaConfianza,
       boolean saltoImposible,
       boolean horaFutura,
-      long edadSegundos) {
+      long edadSegundos,
+      boolean simulada) {
 
+    /** Nunca vale una lectura dudosa ni una que el celular marcó como simulada (F2.2). */
     public boolean confiable() {
-      return !bajaConfianza && !saltoImposible && !horaFutura;
+      return !bajaConfianza && !saltoImposible && !horaFutura && !simulada;
     }
   }
 
@@ -217,9 +219,11 @@ public class OperacionRepositorio {
 
   private static final String CAMPOS_LECTURA =
       "l.id AS l_id, l.latitud AS l_lat, l.longitud AS l_lon, l.precision_m AS l_prec,"
-          + " l.hora_celular AS l_hora, l.baja_confianza AS l_baja, l.salto_imposible AS l_salto,"
-          + " l.hora_futura AS l_futura,"
-          + " floor(extract(epoch FROM now() - l.hora_celular))::bigint AS l_edad";
+          + " coalesce(l.hora_toma, l.hora_celular) AS l_hora, l.baja_confianza AS l_baja,"
+          + " l.salto_imposible AS l_salto,"
+          + " l.hora_futura AS l_futura, coalesce(l.simulada, false) AS l_sim,"
+          + " floor(extract(epoch FROM now() - coalesce(l.hora_toma, l.hora_celular)))::bigint"
+          + " AS l_edad";
 
   static Lectura leerLectura(ResultSet rs) throws SQLException {
     Long id = largo(rs, "l_id");
@@ -235,7 +239,8 @@ public class OperacionRepositorio {
         rs.getBoolean("l_baja"),
         rs.getBoolean("l_salto"),
         rs.getBoolean("l_futura"),
-        rs.getLong("l_edad"));
+        rs.getLong("l_edad"),
+        rs.getBoolean("l_sim"));
   }
 
   /** Todos los puestos de un turno (de una zona, si zona no es null). */
@@ -244,7 +249,8 @@ public class OperacionRepositorio {
             """
             SELECT r.id, r.estado, r.distancia_m,
                    to_char(r.validado_en AT TIME ZONE 'America/Lima', 'HH24:MI') AS validado_hora,
-                   uv.usuario AS validado_por,
+                   coalesce(uv.usuario, CASE WHEN r.validado_por_sistema THEN 'sistema (app)' END)
+                     AS validado_por,
                    s.id AS sede_id, s.codigo AS sede_codigo, s.nombre AS sede_nombre,
                    s.zona_id, z.codigo AS zona, s.radio_m, s.latitud AS s_lat, s.longitud AS s_lon,
                    ag.id AS agente_id, ag.apellidos || ', ' || ag.nombres AS agente, ag.con_arma,
@@ -267,7 +273,7 @@ public class OperacionRepositorio {
               LEFT JOIN usuario uv ON uv.id = r.validado_por
               LEFT JOIN LATERAL (
                 SELECT %s FROM lectura_ubicacion l WHERE l.agente_id = ag.id
-                 ORDER BY l.hora_celular DESC LIMIT 1) lu ON true
+                 ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1) lu ON true
               LEFT JOIN LATERAL (
                 SELECT * FROM solicitud x WHERE x.relevo_id = r.id
                    AND x.estado IN ('PENDIENTE','AUTORIZADA')
@@ -427,7 +433,7 @@ public class OperacionRepositorio {
             "SELECT "
                 + CAMPOS_LECTURA
                 + " FROM lectura_ubicacion l WHERE l.agente_id = :a"
-                + " ORDER BY l.hora_celular DESC LIMIT 1")
+                + " ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1")
         .param("a", agenteId)
         .query((rs, n) -> leerLectura(rs))
         .optional();
@@ -1014,14 +1020,25 @@ public class OperacionRepositorio {
     return jdbc.sql(
             "SELECT "
                 + CAMPOS_LECTURA
-                + " FROM lectura_ubicacion l WHERE l.agente_id = :a AND l.hora_celular < :h"
+                + " FROM lectura_ubicacion l WHERE l.agente_id = :a"
+                + " AND coalesce(l.hora_toma, l.hora_celular) < :h"
                 + " AND NOT l.baja_confianza AND NOT l.salto_imposible AND NOT l.hora_futura"
-                + " ORDER BY l.hora_celular DESC LIMIT 1")
+                + " AND NOT l.simulada"
+                + " ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1")
         .param("a", agenteId)
         .param("h", OffsetDateTime.ofInstant(hora, java.time.ZoneOffset.UTC))
         .query((rs, n) -> leerLectura(rs))
         .optional();
   }
+
+  /**
+   * Datos que solo trae una lectura de la app (F2.2).
+   *
+   * @param edadMs cuánto tiempo pasó entre la toma y el envío, medido con el reloj interno del
+   *     celular (no cambia si se cambia la hora en los ajustes); null si no se pudo medir
+   */
+  public record DatosApp(
+      Integer edadMs, Integer secuencia, boolean simulada, String proveedor, long dispositivoId) {}
 
   /** Guarda una lectura nueva. Si el mismo envío llega dos veces (mismo uuid), no se duplica. */
   public Optional<Long> guardarLectura(
@@ -1034,12 +1051,35 @@ public class OperacionRepositorio {
       Instant horaCelular,
       ReglasGps.Resultado r,
       String origen) {
+    return guardarLectura(
+        uuid, agenteId, latitud, longitud, precisionM, bateria, horaCelular, r, origen, null);
+  }
+
+  /**
+   * Igual, con los datos de la app. La hora de la toma la calcula la base con SU hora (hora de
+   * recepción menos la edad que midió el celular): así nunca queda después de la recepción.
+   */
+  public Optional<Long> guardarLectura(
+      java.util.UUID uuid,
+      long agenteId,
+      double latitud,
+      double longitud,
+      double precisionM,
+      Integer bateria,
+      Instant horaCelular,
+      ReglasGps.Resultado r,
+      String origen,
+      DatosApp app) {
     return jdbc.sql(
             """
             INSERT INTO lectura_ubicacion (uuid, agente_id, latitud, longitud, precision_m, bateria,
                    hora_celular, distancia_m, estado, baja_confianza, salto_imposible, hora_futura,
-                   tardia, origen)
-            VALUES (:uuid, :a, :lat, :lon, :p, :b, :h, :d, :e, :baja, :salto, :fut, :tar, :o)
+                   tardia, origen, hora_toma, edad_envio_ms, secuencia, simulada, proveedor,
+                   dispositivo_id)
+            VALUES (:uuid, :a, :lat, :lon, :p, :b, :h, :d, :e, :baja, :salto, :fut, :tar, :o,
+                    CASE WHEN CAST(:edad AS integer) IS NULL THEN NULL
+                         ELSE now() - make_interval(secs => CAST(:edad AS integer) / 1000.0) END,
+                    :edad, :sec, :sim, :prov, :disp)
             ON CONFLICT (uuid) DO NOTHING RETURNING id
             """)
         .param("uuid", uuid)
@@ -1056,8 +1096,78 @@ public class OperacionRepositorio {
         .param("fut", r != null && r.horaFutura())
         .param("tar", r != null && r.tardia())
         .param("o", origen)
+        .param("edad", app == null ? null : app.edadMs(), Types.INTEGER)
+        .param("sec", app == null ? null : app.secuencia(), Types.INTEGER)
+        .param("sim", app != null && app.simulada())
+        .param("prov", app == null ? null : app.proveedor(), Types.VARCHAR)
+        .param("disp", app == null ? null : app.dispositivoId(), Types.BIGINT)
         .query(Long.class)
         .optional();
+  }
+
+  /** Puesto de titular de un agente en un turno, si lo tiene. */
+  public Optional<Long> puestoDelTitular(long agenteId, LocalDate fecha, String turno) {
+    return jdbc.sql(
+            """
+            SELECT r.id FROM relevo r JOIN asignacion a ON a.id = r.asignacion_id
+             WHERE a.agente_id = :a AND a.tipo = 'TITULAR' AND a.estado <> 'CANCELADA'
+               AND r.fecha_operativa = :f AND r.turno = :t
+             ORDER BY r.id LIMIT 1
+            """)
+        .param("a", agenteId)
+        .param("f", fecha)
+        .param("t", turno)
+        .query(Long.class)
+        .optional();
+  }
+
+  /**
+   * Última lectura que envió la app del agente, con lo que hace falta para decidir si su llegada se
+   * valida sola.
+   */
+  public record LecturaDeApp(
+      Lectura lectura,
+      boolean simulada,
+      boolean tardia,
+      boolean conHoraDeToma,
+      Long dispositivoId) {}
+
+  public Optional<LecturaDeApp> ultimaLecturaDeApp(long agenteId) {
+    return jdbc.sql(
+            "SELECT "
+                + CAMPOS_LECTURA
+                + ", l.simulada, l.tardia, l.hora_toma IS NOT NULL AS con_toma, l.dispositivo_id"
+                + " FROM lectura_ubicacion l WHERE l.agente_id = :a AND l.origen = 'APP'"
+                + " ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1")
+        .param("a", agenteId)
+        .query(
+            (rs, n) ->
+                new LecturaDeApp(
+                    leerLectura(rs),
+                    rs.getBoolean("simulada"),
+                    rs.getBoolean("tardia"),
+                    rs.getBoolean("con_toma"),
+                    largo(rs, "dispositivo_id")))
+        .optional();
+  }
+
+  /**
+   * El sistema valida la llegada del titular con la lectura de su app (D164). La base lo vuelve a
+   * comprobar con su candado (V26): sin una lectura válida, no se valida.
+   */
+  public int validarPorSistema(long relevoId, long lecturaId, double distanciaM, Integer fase) {
+    return jdbc.sql(
+            """
+            UPDATE relevo SET estado = 'VALIDADO', lectura_id = :l, distancia_m = :d,
+                   fase_al_validar = :f, validado_por_sistema = true, validado_en = now(),
+                   version = version + 1
+             WHERE id = :id AND estado = 'PENDIENTE'
+            """)
+        .param("l", lecturaId)
+        .param("d", distanciaM)
+        .param("f", fase, Types.SMALLINT)
+        .param("id", relevoId)
+        .update();
   }
 
   /** Resumen vivo del agente: solo avanza con lecturas más nuevas que la que ya tiene. */

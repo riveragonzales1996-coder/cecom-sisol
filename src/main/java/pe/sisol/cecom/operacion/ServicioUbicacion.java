@@ -16,7 +16,7 @@ import pe.sisol.cecom.dominio.Turnos;
  * cálculo es siempre del servidor). Nunca modifica una lectura ni "acerca" a un agente (regla 2):
  * cada lectura se guarda tal como llegó, con la hora del celular y la hora de recepción (regla 4).
  *
- * <p>Hoy la usa el simulador de la PC de pruebas; la app Android (fase F2) usará esta misma puerta.
+ * <p>La usan el simulador de la PC de pruebas y la app Android (desde F2.2).
  */
 @Service
 public class ServicioUbicacion {
@@ -58,15 +58,7 @@ public class ServicioUbicacion {
       Integer bateria,
       Instant horaCelular,
       String origen) {
-    Geo.validar(latitud, longitud);
-    if (!Double.isFinite(precisionM) || precisionM < 0 || precisionM > 100_000) {
-      throw new IllegalArgumentException("Precisión inválida");
-    }
-    if (bateria != null && (bateria < 0 || bateria > 100)) {
-      throw new IllegalArgumentException("Batería inválida");
-    }
-    Instant recepcion = reloj.instant();
-    ReglasGps reglas = new ReglasGps(repo.parametrosGps());
+    validar(latitud, longitud, precisionM, bateria);
     Optional<OperacionRepositorio.Objetivo> objetivo = objetivo(agenteId, horaCelular);
     if (objetivo.isEmpty()) {
       // Regla 8 (Ley 29733): solo se rastrea durante el turno asignado. Fuera de él, nada se
@@ -74,9 +66,104 @@ public class ServicioUbicacion {
       throw ErrorDeNegocio.conflicto(
           "El agente no tiene un turno asignado a esa hora: la ubicación no se guarda.");
     }
-    OperacionRepositorio.Objetivo g = objetivo.get();
+    return guardar(
+        uuid,
+        agenteId,
+        latitud,
+        longitud,
+        precisionM,
+        bateria,
+        horaCelular,
+        horaCelular,
+        reloj.instant(),
+        origen,
+        null,
+        objetivo.get());
+  }
+
+  /** Qué pasó con una lectura de la app. */
+  public enum Recepcion {
+    NUEVA,
+    REPETIDA,
+    FUERA_DE_TURNO
+  }
+
+  /**
+   * Lectura enviada por la app (F2.2). La hora que vale es la del SERVIDOR: hora de recepción menos
+   * la edad que midió el celular con su reloj interno (D168). Solo si no se pudo medir la edad se
+   * usa la hora que dice el celular, y entonces vale como cualquier lectura (puede quedar tardía o
+   * con hora adelantada).
+   *
+   * <p>No lanza error si el agente no tiene turno: la lectura se descarta (regla 8) y la app deja
+   * de enviar.
+   */
+  @Transactional
+  public Recepcion registrarDeApp(
+      UUID uuid,
+      long agenteId,
+      double latitud,
+      double longitud,
+      double precisionM,
+      Integer bateria,
+      Instant horaCelular,
+      OperacionRepositorio.DatosApp app) {
+    validar(latitud, longitud, precisionM, bateria);
+    Instant recepcion = reloj.instant();
+    Instant horaReal =
+        app.edadMs() == null ? horaCelular : recepcion.minusMillis(app.edadMs().longValue());
+    Optional<OperacionRepositorio.Objetivo> objetivo = objetivo(agenteId, horaReal);
+    if (objetivo.isEmpty()) {
+      return Recepcion.FUERA_DE_TURNO;
+    }
+    return guardar(
+                uuid,
+                agenteId,
+                latitud,
+                longitud,
+                precisionM,
+                bateria,
+                horaCelular,
+                horaReal,
+                recepcion,
+                "APP",
+                app,
+                objetivo.get())
+            .isPresent()
+        ? Recepcion.NUEVA
+        : Recepcion.REPETIDA;
+  }
+
+  /** Comprueba que los números de una lectura tengan sentido (lanza IllegalArgumentException). */
+  public static void validar(double latitud, double longitud, double precisionM, Integer bateria) {
+    Geo.validar(latitud, longitud);
+    if (!Double.isFinite(precisionM) || precisionM < 0 || precisionM > 100_000) {
+      throw new IllegalArgumentException("Precisión inválida");
+    }
+    if (bateria != null && (bateria < 0 || bateria > 100)) {
+      throw new IllegalArgumentException("Batería inválida");
+    }
+  }
+
+  /**
+   * @param horaCelular la hora que dice el celular (se guarda tal cual, regla 4)
+   * @param horaReal la hora con la que se aplican las reglas
+   */
+  private Optional<Registro> guardar(
+      UUID uuid,
+      long agenteId,
+      double latitud,
+      double longitud,
+      double precisionM,
+      Integer bateria,
+      Instant horaCelular,
+      Instant horaReal,
+      Instant recepcion,
+      String origen,
+      OperacionRepositorio.DatosApp app,
+      OperacionRepositorio.Objetivo g) {
+    ReglasGps reglas = new ReglasGps(repo.parametrosGps());
     ReglasGps.Lectura anterior =
-        repo.anteriorConfiable(agenteId, horaCelular)
+        repo.anteriorConfiable(agenteId, horaReal)
             .map(
                 a ->
                     new ReglasGps.Lectura(
@@ -93,12 +180,12 @@ public class ServicioUbicacion {
     ReglasGps.Resultado r =
         reglas.clasificar(
             new ReglasGps.Geocerca(punto.latitud(), punto.longitud(), punto.radioM()),
-            new ReglasGps.Lectura(latitud, longitud, precisionM, horaCelular),
+            new ReglasGps.Lectura(latitud, longitud, precisionM, horaReal),
             anterior,
             recepcion);
     Optional<Long> id =
         repo.guardarLectura(
-            uuid, agenteId, latitud, longitud, precisionM, bateria, horaCelular, r, origen);
+            uuid, agenteId, latitud, longitud, precisionM, bateria, horaCelular, r, origen, app);
     if (id.isEmpty()) {
       return Optional.empty(); // el mismo envío ya había llegado: no se duplica
     }
@@ -106,7 +193,7 @@ public class ServicioUbicacion {
     repo.actualizarEstadoAgente(
         agenteId,
         id.get(),
-        horaCelular,
+        horaReal,
         r.estado().name(),
         r.distanciaM(),
         precisionM,

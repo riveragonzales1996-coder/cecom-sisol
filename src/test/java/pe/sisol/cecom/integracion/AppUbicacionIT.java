@@ -1,0 +1,391 @@
+package pe.sisol.cecom.integracion;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.jayway.jsonpath.JsonPath;
+import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
+import java.sql.Types;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import pe.sisol.cecom.dominio.Geo;
+import pe.sisol.cecom.dominio.Turnos;
+
+/**
+ * Fase F2.2: la app envía la ubicación durante el turno y la llegada del titular se valida sola
+ * cuando la lectura es de su celular, confiable, reciente y dentro de la geocerca. Sistema completo
+ * con un PostgreSQL REAL. Agentes ficticios propios (DNI 4930…).
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+class AppUbicacionIT extends ConBaseDeDatos {
+
+  static final String CLAVE = "Clave-De-Prueba-88";
+  static final String SEDE = "S30";
+  static final String CELULAR =
+      "{\"modelo\":\"Redmi Note 12\",\"android\":\"13\",\"app\":\"0.2.0\"}";
+  static final AtomicInteger SERIE = new AtomicInteger(1500);
+
+  @Autowired MockMvc mvc;
+  @Autowired JdbcClient jdbc;
+  @Autowired PasswordEncoder codificador;
+  @Autowired Turnos turnos;
+  @Autowired Clock reloj;
+
+  // ---------------------------------------------------------------- ayudas
+
+  record Respuesta(int estado, String cuerpo) {
+    <T> T json(String ruta) {
+      return JsonPath.read(cuerpo, ruta);
+    }
+  }
+
+  private Respuesta ejecutar(MockHttpServletRequestBuilder pedido) throws Exception {
+    MvcResult r = mvc.perform(pedido).andReturn();
+    return new Respuesta(
+        r.getResponse().getStatus(), r.getResponse().getContentAsString(StandardCharsets.UTF_8));
+  }
+
+  Cookie admin() throws Exception {
+    String usuario = "admin.u" + SERIE.incrementAndGet();
+    jdbc.sql(
+            "INSERT INTO usuario (usuario, nombre, rol_id, hash_clave, debe_cambiar_clave)"
+                + " VALUES (:u, 'Persona de Prueba', (SELECT id FROM rol WHERE codigo = 'ADMIN'),"
+                + " :h, false)")
+        .param("u", usuario)
+        .param("h", codificador.encode(CLAVE))
+        .update();
+    String ip = "10.23." + (SERIE.incrementAndGet() % 250) + ".1";
+    MvcResult r =
+        mvc.perform(
+                post("/api/v1/sesion/ingresar")
+                    .with(csrf())
+                    .with(
+                        pedido -> {
+                          pedido.setRemoteAddr(ip);
+                          return pedido;
+                        })
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"usuario\":\"" + usuario + "\",\"clave\":\"" + CLAVE + "\"}"))
+            .andReturn();
+    assertThat(r.getResponse().getStatus()).isEqualTo(200);
+    for (Cookie c : r.getResponse().getCookies()) {
+      if (!c.getName().contains("XSRF")) {
+        return c;
+      }
+    }
+    throw new AssertionError("Sin cookie de sesión");
+  }
+
+  Respuesta app(String ruta, String secreto, String json) throws Exception {
+    MockHttpServletRequestBuilder p = post(ruta);
+    if (secreto != null) {
+      p = p.header("Authorization", "Bearer " + secreto);
+    }
+    if (json != null) {
+      p = p.contentType(MediaType.APPLICATION_JSON).content(json);
+    }
+    return ejecutar(
+        p.with(
+            pedido -> {
+              pedido.setRemoteAddr("10.23.200.1");
+              return pedido;
+            }));
+  }
+
+  long agente(String dni, String apellidos) {
+    return jdbc.sql(
+            "INSERT INTO agente (dni, nombres, apellidos, zona_id) VALUES (:d, 'Prueba', :a,"
+                + " (SELECT zona_id FROM sede WHERE codigo = :s)) RETURNING id")
+        .param("d", dni)
+        .param("a", apellidos)
+        .param("s", SEDE)
+        .query(Long.class)
+        .single();
+  }
+
+  /** Titular de la sede en el turno de ahora (o el que empieza en 10 minutos): su relevo. */
+  long titular(long agenteId) {
+    Turnos.TurnoOperativo t = turnos.propuesto(reloj.instant());
+    long asig =
+        jdbc.sql(
+                "INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa,"
+                    + " turno, inicio, fin) SELECT :a, 'TITULAR', s.id, s.zona_id, :f, :t, :i,"
+                    + " :fin FROM sede s WHERE s.codigo = :s RETURNING id")
+            .param("a", agenteId)
+            .param("s", SEDE)
+            .param("f", t.fechaOperativa())
+            .param("t", t.turno().name())
+            .param("i", OffsetDateTime.ofInstant(turnos.inicio(t), ZoneOffset.UTC))
+            .param("fin", OffsetDateTime.ofInstant(turnos.fin(t), ZoneOffset.UTC))
+            .query(Long.class)
+            .single();
+    return jdbc.sql(
+            "INSERT INTO relevo (asignacion_id, sede_id, fecha_operativa, turno) SELECT id,"
+                + " sede_id, fecha_operativa, turno FROM asignacion WHERE id = :a RETURNING id")
+        .param("a", asig)
+        .query(Long.class)
+        .single();
+  }
+
+  /** Activa la app del agente y, si se pide, acepta el aviso. Devuelve el secreto del celular. */
+  String celular(Cookie admin, long agenteId, String dni, boolean aceptarAviso) throws Exception {
+    Respuesta c =
+        ejecutar(
+            post("/api/v1/personal/agentes/" + agenteId + "/app/codigo")
+                .cookie(admin)
+                .with(csrf()));
+    assertThat(c.estado()).as(c.cuerpo()).isEqualTo(200);
+    String codigo = c.json("$.codigo");
+    Respuesta a =
+        app(
+            "/api/app/v1/activar",
+            null,
+            "{\"dni\":\"" + dni + "\",\"codigo\":\"" + codigo + "\",\"celular\":" + CELULAR + "}");
+    assertThat(a.estado()).as(a.cuerpo()).isEqualTo(200);
+    String secreto = a.json("$.secreto");
+    if (aceptarAviso) {
+      Respuesta r =
+          app("/api/app/v1/consentimiento", secreto, "{\"version\":\"0.1\",\"aceptado\":true}");
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    }
+    return secreto;
+  }
+
+  double[] sede() {
+    return jdbc.sql("SELECT latitud, longitud FROM sede WHERE codigo = :s")
+        .param("s", SEDE)
+        .query(
+            (rs, n) ->
+                new double[] {
+                  rs.getBigDecimal("latitud").doubleValue(),
+                  rs.getBigDecimal("longitud").doubleValue()
+                })
+        .single();
+  }
+
+  /**
+   * Una lectura como la arma la app: a esos metros al norte del punto de la sede, tomada hace
+   * edadMs (null = el celular no pudo medir la edad).
+   */
+  String lectura(String uuid, double metros, double precision, Long edadMs, boolean simulada) {
+    double[] p = sede();
+    double lat = p[0] + Math.toDegrees(metros / Geo.RADIO_TIERRA_M);
+    Instant tomada = reloj.instant().minusMillis(edadMs == null ? 150_000 : edadMs);
+    return String.format(
+        Locale.ROOT,
+        "{\"uuid\":\"%s\",\"latitud\":%.6f,\"longitud\":%.6f,\"precision\":%.1f,\"bateria\":77,"
+            + "\"horaCelular\":\"%s\",\"edadMs\":%s,\"secuencia\":%d,\"simulada\":%s,"
+            + "\"proveedor\":\"gps\"}",
+        uuid,
+        lat,
+        p[1],
+        precision,
+        tomada,
+        edadMs == null ? "null" : edadMs.toString(),
+        SERIE.incrementAndGet(),
+        simulada);
+  }
+
+  static String envio(String... lecturas) {
+    return "{\"lecturas\":[" + String.join(",", lecturas) + "]}";
+  }
+
+  Respuesta enviar(String secreto, String... lecturas) throws Exception {
+    return app("/api/app/v1/lecturas", secreto, envio(lecturas));
+  }
+
+  String llegada(String secreto) throws Exception {
+    Respuesta r = app("/api/app/v1/llegada", secreto, null);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    return r.json("$.codigo");
+  }
+
+  String estado(long relevo) {
+    return jdbc.sql(
+            "SELECT estado || '/' || (validado_por IS NULL) || '/' || validado_por_sistema"
+                + " FROM relevo WHERE id = :r")
+        .param("r", relevo)
+        .query(String.class)
+        .single();
+  }
+
+  int contar(String sql, long id) {
+    return jdbc.sql(sql).param("a", id).query(Integer.class).single();
+  }
+
+  // ---------------------------------------------------------------- pruebas
+
+  @Test
+  @DisplayName(
+      "La llegada se valida sola solo con una lectura de su celular, confiable, reciente y dentro"
+          + " de la geocerca; si no, la app explica qué pasa y el puesto sigue pendiente")
+  void llegada() throws Exception {
+    Cookie admin = admin();
+    long id = agente("49300001", "Llegada Uno");
+    long relevo = titular(id);
+    String secreto = celular(admin, id, "49300001", false);
+
+    // Regla 8: sin el aviso aceptado no se recibe ninguna ubicación.
+    Respuesta sinAviso = enviar(secreto, lectura(UUID.randomUUID().toString(), 5, 8, 1000L, false));
+    assertThat(sinAviso.estado()).isEqualTo(409);
+    assertThat(sinAviso.<String>json("$.codigo")).isEqualTo("AVISO_PENDIENTE");
+    assertThat(app("/api/app/v1/llegada", secreto, null).estado()).isEqualTo(409);
+    assertThat(contar("SELECT count(*) FROM lectura_ubicacion WHERE agente_id = :a", id)).isZero();
+    Respuesta acepta =
+        app("/api/app/v1/consentimiento", secreto, "{\"version\":\"0.1\",\"aceptado\":true}");
+    assertThat(acepta.estado()).isEqualTo(200);
+
+    assertThat(llegada(secreto)).isEqualTo("SIN_LECTURA");
+
+    // Una lectura tomada hace 6 minutos ya no sirve (D177: lo decide el operador).
+    Respuesta r = enviar(secreto, lectura(UUID.randomUUID().toString(), 6, 8, 360_000L, false));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(r.<Integer>json("$.recibido.aceptadas")).isEqualTo(1);
+    assertThat(r.<Boolean>json("$.recibido.seguir")).isTrue();
+    assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(120);
+    assertThat(r.<String>json("$.recibido.finTurno")).isNotNull();
+    assertThat(r.<Object>json("$.llegada")).isNull();
+    assertThat(llegada(secreto)).isEqualTo("SIN_LECTURA");
+
+    // Fuera de la geocerca: dice a cuántos metros está.
+    String lejos = UUID.randomUUID().toString();
+    r = enviar(secreto, lectura(lejos, 200, 8, 240_000L, false));
+    assertThat(r.<Object>json("$.llegada")).isNull();
+    Respuesta fuera = app("/api/app/v1/llegada", secreto, null);
+    assertThat(fuera.<String>json("$.codigo")).isEqualTo("FUERA");
+    assertThat(fuera.<String>json("$.mensaje")).contains("del punto").contains("80 m");
+    assertThat(fuera.<Double>json("$.distanciaM")).isBetween(195.0, 205.0);
+
+    // El mismo envío dos veces no se duplica.
+    r = enviar(secreto, lectura(lejos, 200, 8, 240_000L, false));
+    assertThat(r.<Integer>json("$.recibido.repetidas")).isEqualTo(1);
+
+    // Ubicación simulada, GPS impreciso y lectura sin edad medida: no se valida.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 200_000L, true));
+    assertThat(llegada(secreto)).isEqualTo("UBICACION_SIMULADA");
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 80, 180_000L, false));
+    assertThat(llegada(secreto)).isEqualTo("GPS_DEBIL");
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, null, false));
+    assertThat(llegada(secreto)).isEqualTo("SIN_LECTURA");
+    assertThat(estado(relevo)).isEqualTo("PENDIENTE/true/false");
+
+    // Una lectura válida dentro: el envío mismo valida la llegada.
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 60_000L, false));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(r.<String>json("$.llegada.codigo")).isEqualTo("DENTRO");
+    assertThat(estado(relevo)).isEqualTo("VALIDADO/true/true");
+    assertThat(
+            contar(
+                "SELECT count(*) FROM bitacora WHERE accion = 'RELEVO_VALIDADO_APP'"
+                    + " AND origen = 'SISTEMA' AND detalle ->> 'agente' = 'Llegada Uno, Prueba'"
+                    + " AND sede_id = (SELECT sede_id FROM relevo WHERE id = :a)",
+                relevo))
+        .isEqualTo(1);
+    assertThat(llegada(secreto)).isEqualTo("YA_VALIDADO");
+
+    // La lectura guarda la hora del servidor (toma) y la que dijo el celular, sin cambiarlas.
+    assertThat(
+            contar(
+                "SELECT count(*) FROM lectura_ubicacion WHERE agente_id = :a AND origen = 'APP'"
+                    + " AND dispositivo_id IS NOT NULL AND proveedor = 'gps'"
+                    + " AND (hora_toma IS NULL) = (edad_envio_ms IS NULL)",
+                id))
+        .isEqualTo(6);
+  }
+
+  @Test
+  @DisplayName(
+      "Sin turno no se guarda ninguna ubicación (regla 8); los envíos mal formados se descartan"
+          + " y los límites del envío se respetan")
+  void sinTurnoYLimites() throws Exception {
+    Cookie admin = admin();
+    long id = agente("49300002", "Sin Turno");
+    String secreto = celular(admin, id, "49300002", true);
+
+    Respuesta r = enviar(secreto, lectura(UUID.randomUUID().toString(), 5, 8, 1000L, false));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(r.<Integer>json("$.recibido.aceptadas")).isZero();
+    assertThat(r.<Integer>json("$.recibido.descartadas")).isEqualTo(1);
+    assertThat(r.<Boolean>json("$.recibido.seguir")).isFalse();
+    assertThat(contar("SELECT count(*) FROM lectura_ubicacion WHERE agente_id = :a", id)).isZero();
+    assertThat(llegada(secreto)).isEqualTo("SIN_PUESTO");
+
+    // Con turno: una lectura mal formada no detiene a las demás.
+    titular(id);
+    r =
+        enviar(
+            secreto,
+            "{\"uuid\":\"no-es-uuid\",\"latitud\":-12.1,\"longitud\":-76.9,\"precision\":8,"
+                + "\"horaCelular\":\"2026-12-10T10:00:00Z\"}",
+            "{\"uuid\":\"" + UUID.randomUUID() + "\",\"latitud\":95,\"longitud\":-76.9,"
+                + "\"precision\":8,\"horaCelular\":\"2026-12-10T10:00:00Z\"}",
+            lectura(UUID.randomUUID().toString(), 300, 8, 1000L, false));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(r.<Integer>json("$.recibido.aceptadas")).isEqualTo(1);
+    assertThat(r.<Integer>json("$.recibido.descartadas")).isEqualTo(2);
+
+    // Límites del envío.
+    List<String> muchas = new ArrayList<>();
+    for (int i = 0; i < 51; i++) {
+      muchas.add(lectura(UUID.randomUUID().toString(), 300, 8, 1000L, false));
+    }
+    assertThat(enviar(secreto, muchas.toArray(String[]::new)).estado()).isEqualTo(400);
+    assertThat(app("/api/app/v1/lecturas", secreto, "{\"lecturas\":[]}").estado())
+        .isEqualTo(400);
+    assertThat(app("/api/app/v1/lecturas", secreto, null).estado()).isEqualTo(400);
+
+    // Sin el secreto del celular, nada; con una sesión de la consola, tampoco.
+    assertThat(app("/api/app/v1/lecturas", null, envio()).estado()).isEqualTo(401);
+    assertThat(app("/api/app/v1/llegada", null, null).estado()).isEqualTo(401);
+    assertThat(
+            ejecutar(
+                    post("/api/app/v1/llegada")
+                        .cookie(admin)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .estado())
+        .isEqualTo(401);
+    assertThat(ejecutar(get("/api/app/v1/lecturas").cookie(admin)).estado()).isIn(401, 405);
+    assertThat(
+            jdbc.sql("SELECT valor FROM configuracion WHERE clave = 'gps.intervalo_envio_seg'")
+                .query(String.class)
+                .single())
+        .isEqualTo("120");
+    // La asignación existe: no se ve afectada por los rechazos.
+    assertThat(contar("SELECT count(*) FROM asignacion WHERE agente_id = :a", id)).isEqualTo(1);
+    // Ningún dato del agente se guardó por los envíos rechazados.
+    assertThat(
+            jdbc.sql("SELECT count(*) FROM lectura_ubicacion WHERE agente_id = :a")
+                .param("a", id, Types.BIGINT)
+                .query(Integer.class)
+                .single())
+        .isEqualTo(1);
+  }
+}

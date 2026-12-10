@@ -79,8 +79,9 @@ public class EmergenciaRepositorio {
   public Optional<Long> lecturaReciente(long agenteId, Instant desde) {
     return jdbc.sql(
             """
-            SELECT id FROM lectura_ubicacion WHERE agente_id = :a AND hora_celular >= :d
-             ORDER BY hora_celular DESC LIMIT 1
+            SELECT id FROM lectura_ubicacion
+             WHERE agente_id = :a AND coalesce(hora_toma, hora_celular) >= :d
+             ORDER BY coalesce(hora_toma, hora_celular) DESC LIMIT 1
             """)
         .param("a", agenteId)
         .param("d", utc(desde))

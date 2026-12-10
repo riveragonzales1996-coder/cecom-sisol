@@ -105,7 +105,9 @@ public class Puestos {
           "La última lectura de "
               + agente
               + " no es confiable"
-              + (l.bajaConfianza()
+              + (l.simulada()
+                  ? " (el celular indica una ubicación simulada)"
+                  : l.bajaConfianza()
                   ? " (precisión de ±" + metros(l.precisionM()) + ")"
                   : l.horaFutura()
                       ? " (la hora del celular está adelantada)"
