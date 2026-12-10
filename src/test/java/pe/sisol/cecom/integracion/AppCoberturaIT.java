@@ -316,25 +316,36 @@ class AppCoberturaIT extends ConBaseDeDatos {
             app(
                     "/api/app/v1/equipos",
                     secreto,
-                    "{\"uuid\":\"" + UUID.randomUUID() + "\",\"recibidos\":[\"TELEVISOR\"],"
-                        + "\"arma\":false,\"horaCelular\":\"" + hora + "\"}")
+                    "{\"uuid\":\""
+                        + UUID.randomUUID()
+                        + "\",\"recibidos\":[\"TELEVISOR\"],"
+                        + "\"arma\":false,\"horaCelular\":\""
+                        + hora
+                        + "\"}")
                 .estado())
         .isEqualTo(400);
     assertThat(
             app(
                     "/api/app/v1/equipos",
                     secreto,
-                    "{\"uuid\":\"" + UUID.randomUUID() + "\",\"recibidos\":[\"RADIO\"],"
+                    "{\"uuid\":\""
+                        + UUID.randomUUID()
+                        + "\",\"recibidos\":[\"RADIO\"],"
                         + "\"arma\":false,\"armaRecibidos\":[\"FUNDA\"],\"horaCelular\":\""
-                        + hora + "\"}")
+                        + hora
+                        + "\"}")
                 .estado())
         .isEqualTo(400);
     // Lo que recibió: lo no marcado es faltante (la base lo calcula), y se avisa a la base.
     String uuid = UUID.randomUUID().toString();
     String cuerpo =
-        "{\"uuid\":\"" + uuid + "\",\"recibidos\":[\"RADIO\",\"CELULAR\",\"RADIO\"],"
+        "{\"uuid\":\""
+            + uuid
+            + "\",\"recibidos\":[\"RADIO\",\"CELULAR\",\"RADIO\"],"
             + "\"arma\":true,\"armaRecibidos\":[\"MUNICION\"],"
-            + "\"comentario\":\"La linterna no funciona\",\"horaCelular\":\"" + hora + "\"}";
+            + "\"comentario\":\"La linterna no funciona\",\"horaCelular\":\""
+            + hora
+            + "\"}";
     Respuesta eq = app("/api/app/v1/equipos", secreto, cuerpo);
     assertThat(eq.estado()).as(eq.cuerpo()).isEqualTo(200);
     assertThat(eq.<List<String>>json("$.faltantes"))
@@ -354,9 +365,10 @@ class AppCoberturaIT extends ConBaseDeDatos {
         .isEqualTo(1);
     // La base lo ve en el tablero.
     List<String> faltantes =
-        leer(op, "/api/v1/tablero").json("$.sedes[*].puestos[?(@.relevoId == " + relevo + ")]"
-            + ".equipos.faltantes");
-    assertThat(faltantes).containsExactly("linterna, cuaderno de ocurrencias, Garret, correa, funda");
+        leer(op, "/api/v1/tablero")
+            .json("$.sedes[*].puestos[?(@.relevoId == " + relevo + ")]" + ".equipos.faltantes");
+    assertThat(faltantes)
+        .containsExactly("linterna, cuaderno de ocurrencias, Garret, correa, funda");
   }
 
   @Test
@@ -429,9 +441,12 @@ class AppCoberturaIT extends ConBaseDeDatos {
         app(
             "/api/app/v1/equipos",
             secreto,
-            "{\"uuid\":\"" + UUID.randomUUID() + "\",\"recibidos\":[\"CELULAR\",\"LINTERNA\","
+            "{\"uuid\":\""
+                + UUID.randomUUID()
+                + "\",\"recibidos\":[\"CELULAR\",\"LINTERNA\","
                 + "\"RADIO\",\"CUADERNO\",\"GARRET\"],\"arma\":false,\"horaCelular\":\""
-                + reloj.instant() + "\"}");
+                + reloj.instant()
+                + "\"}");
     assertThat(eq.estado()).as(eq.cuerpo()).isEqualTo(200);
     assertThat(eq.<List<String>>json("$.faltantes")).isEmpty();
     assertThat(contar("SELECT count(*) FROM relevo_equipos WHERE relevo_id = :id", destino))
@@ -464,8 +479,8 @@ class AppCoberturaIT extends ConBaseDeDatos {
     List<Boolean> problema = personal.json("$[?(@.agenteId == " + id + ")].celularConProblema");
     assertThat(problema).containsExactly(true);
     List<String> enTablero =
-        leer(admin, "/api/v1/tablero").json("$.sedes[*].puestos[?(@.relevoId == " + relevo + ")]"
-            + ".celular");
+        leer(admin, "/api/v1/tablero")
+            .json("$.sedes[*].puestos[?(@.relevoId == " + relevo + ")]" + ".celular");
     assertThat(enTablero.get(0)).contains("GPS APAGADO").contains("app 0.2.0");
 
     // Un permiso desconocido no se guarda; lo demás sí.
@@ -487,8 +502,12 @@ class AppCoberturaIT extends ConBaseDeDatos {
         app(
             "/api/app/v1/equipos",
             secreto,
-            "{\"uuid\":\"" + UUID.randomUUID() + "\",\"recibidos\":[\"RADIO\"],\"arma\":false,"
-                + "\"horaCelular\":\"" + reloj.instant() + "\"}");
+            "{\"uuid\":\""
+                + UUID.randomUUID()
+                + "\",\"recibidos\":[\"RADIO\"],\"arma\":false,"
+                + "\"horaCelular\":\""
+                + reloj.instant()
+                + "\"}");
     assertThat(eq.estado()).isEqualTo(409);
     assertThat(eq.<String>json("$.codigo")).isEqualTo("SIN_LLEGADA");
   }

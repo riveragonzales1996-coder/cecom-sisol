@@ -201,3 +201,41 @@ Los 14 de lógica también corren sin internet: `bash herramientas/probar_logica
 | 78 | Un celular manipulado (con «root») puede enviar ubicaciones falsas sin marcarlas como simuladas. | Media | App | Riesgo previsto en el diseño: el servidor detecta saltos imposibles, el operador ve el mapa y el supervisor revisa; nada del celular se toma como prueba única. | Aceptado |
 | 79 | Con la configuración de fábrica (lectura válida hasta 5 minutos), el aviso «LECTURA_TARDIA» casi nunca aparece: antes sale «SIN_LECTURA». | Baja | Llegada | Igual no se valida; el mensaje al agente es correcto. | Aceptado |
 | 80 | Los minutos gratis de GitHub se acabaron el 10/12 y los filtros no corrieron. | — | GitHub | Repositorio público (D185) y ahorro de minutos (D184). | Cerrado |
+
+## 4. F2.2, segunda parte: coberturas, equipos y estado del celular (servidor y consola) · 2026-12-10
+
+**Qué se construyó** (D179, D187 a D189).
+
+- **La llegada del retén enviado y la del agente con cambio de sede autorizado se validan solas** con la app, con las mismas reglas que la del titular. Para el retén, además, la ubicación debe ser de después de que lo enviaron. Si hay dos coberturas en camino al mismo puesto, decide el operador. Antes de cerrar, el puesto se bloquea: si otra persona lo resuelve en el mismo instante, no se cierra dos veces.
+- **Relevo de equipos** (`POST /api/app/v1/equipos`): quien llegó al puesto marca lo que recibió; lo no marcado es faltante, lo calcula la base, se ve resaltado en el tablero y queda en la bitácora. El mismo envío repetido no se duplica.
+- **Estado del celular:** con cada envío (o solo, sin ubicaciones) la app informa GPS, permiso de ubicación, ahorro de batería y versión. Se ve en el tablero y en Personal → App, resaltado si puede cortar el envío.
+- V27: una sola regla en la base para «lectura válida para que el sistema decida» (la usan los tres candados), llegada del retén y su contingencia por el sistema, cobertura del puesto por el sistema con la misma lectura de la llegada, `relevo_equipos` (solo agregar) y el estado del celular.
+
+**Lo que NO está todavía.** La app (F2.2 c): botón «Reportar mi llegada», pantalla de equipos, envío en segundo plano y sin señal.
+
+**Pruebas automáticas.**
+
+| Prueba | Resultado |
+|---|---|
+| Base de datos (`probar_bd.py`) | 546 de 546. 28 nuevas: el sistema no registra la llegada del retén con una ubicación simulada, no firma como persona ni cancela envíos; la contingencia lleva autor o sistema, no ambos, y el sistema solo registra la del retén que él validó; el puesto no se cubre con otra lectura que la de la llegada; en el cambio de sede, sin llegada o con una lectura en tránsito no se cubre; estado del celular con permisos conocidos; equipos solo de quien llegó y desde su celular, con la lista fija, faltantes calculados por la base, sin cambios ni borrados. |
+| Java: 89 unitarias y 73 del sistema completo | Todas pasan. `AppCoberturaIT` (3): retén enviado que llega con la app y registra sus equipos (faltantes en el tablero y en la bitácora, envío repetido sin duplicar); cambio de sede completo con la app (llegada al origen, autorización, llegada al destino y equipos ahí); estado del celular informado sin ubicaciones, visible y resaltado, y equipos rechazados sin llegada. `EstadoCelularTest` (3). |
+| Los otros seis filtros | En verde. |
+
+**Revisión de seguridad.**
+
+| # | Punto | Resultado |
+|---|---|---|
+| 1 | Acceso | OK. `/equipos` solo responde al celular registrado, como las demás rutas de la app. |
+| 2 | Candados en la base | OK. Los tres cierres por el sistema (titular, retén, cambio de sede) usan la misma regla de lectura válida; el sistema solo registra llegadas y la contingencia del retén que validó; lo que hizo el sistema no se cambia después. |
+| 3 | Equipos | OK. Solo códigos de la lista fija; el comentario se limpia, se corta a 500 letras y se muestra como texto (nunca como HTML); solo agregar. |
+| 4 | Datos personales | OK. El estado del celular no es ubicación; se ve en el tablero solo donde ya se ve la ubicación y en Personal → App, que es del administrador. |
+| 5 | Dos personas a la vez | OK. El puesto se bloquea antes de cerrarlo; el segundo encuentra el puesto ya resuelto. |
+
+**Hallazgos.**
+
+| # | Hallazgo | Severidad | Dónde | Qué se hizo | Estado |
+|---|---|---|---|---|---|
+| 81 | Dos archivos sin el formato oficial de Java. | Baja | Servidor y pruebas | Formato aplicado desde el filtro. | Cerrado |
+| 82 | El retén en espera no tiene sede, así que su app no envía ubicación hasta que lo envían (D188). | — | App | La app de la F2.2 c debe volver a preguntar a `/inicio` cada pocos minutos durante el turno para enterarse del envío. | Planificado |
+| 83 | El estado del celular lo informa la propia app: un celular manipulado podría informar algo falso. | Baja | Consola | Es solo información para la base; no valida ni decide nada. | Aceptado |
+| 84 | El arma en el relevo de equipos es un dato informativo (D51); no reemplaza el control de SUCAMEC. | — | Equipos | Fuera de alcance, como estaba decidido. | Aceptado |

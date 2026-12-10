@@ -4,6 +4,8 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+**2026-12-10, 11:20: F2.2 parte (b) terminada en `f2.2-llegada`** (llegada del retén y del cambio de sede por la app, relevo de equipos, estado del celular; V27). Sigue la parte (c): la app.
+
 **2026-12-10, 10:15: F2.2 parte (a), servidor, terminada en la rama `f2.2-llegada` con los 7 filtros en verde.** El repositorio es **público** desde hoy (D185) y la llave de la app de pruebas es un secreto de GitHub que creó el usuario (D186). Sigue la parte (b): llegada del retén y del cambio de sede, y estado del celular en la consola.
 
 **2026-12-10, 09:00: F2.1 terminada y en `main`** (el usuario probó la app en su Xiaomi y dio su visto bueno). Sigue la F2.2; sus tres preguntas ya están respondidas (D177 a D179).

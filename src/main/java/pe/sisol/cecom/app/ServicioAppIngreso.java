@@ -173,9 +173,7 @@ public class ServicioAppIngreso {
               activa || e.revocadoEn() == null
                   ? null
                   : motivoDeBloqueo(e.revocadoMotivo()) + " el " + HORA.format(e.revocadoEn()),
-              !activa
-                  ? null
-                  : e.aviso() == null ? "PENDIENTE" : e.aviso() ? "ACEPTO" : "NO_ACEPTO",
+              !activa ? null : e.aviso() == null ? "PENDIENTE" : e.aviso() ? "ACEPTO" : "NO_ACEPTO",
               activa
                   ? EstadoCelular.describir(
                       e.gpsActivo(),
