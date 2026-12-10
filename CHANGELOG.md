@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## [0.10.0-F2.2c] · 2026-12-10 (F2.2, tercera parte: la app en el turno)
+### Añadido
+- **App de pruebas 0.2.0: envía la ubicación durante el turno** (D190), en primer plano y con la notificación fija «CECOM · Turno en curso». Empieza con la app a la vista (durante el turno o desde 10 minutos antes) y termina sola al acabar el turno. Cada 2 minutos, junto con el estado del celular.
+- **Sin señal se guarda y se envía después** (D191): hasta 2 000 ubicaciones y un día, solo en el celular. Se borran al llegar al servidor, al vencer, al quitar la cuenta, si el celular deja de estar registrado o si el agente no acepta el aviso.
+- **En espera, sin GPS** (D192): el retén al que todavía no envían no gasta batería; la app empieza sola cuando lo envían.
+- **Avisos al agente** (D193): «Tu turno sigue: toca para continuar», «Tu turno empieza pronto» (9 minutos antes), «Llegada validada» y «Este celular ya no está registrado».
+- **«Reportar mi llegada»** (D194) y **relevo de equipos** (D195) en la app.
+- El filtro «App Android» muestra en su registro el resumen de las pruebas de la app.
+### Seguridad
+- Revisión a fondo de la app (hallazgos 85 a 102): el envío se cierra sin carreras; al no aceptar el aviso o al perder el registro se borra todo en el acto; una sola cola, que borra sobrescribiendo con ceros.
+### Servidor
+- Sin cambios: la versión cambia solo para identificar esta entrega (servidor de la F2.2b y app 0.2.0).
+
 ## [0.10.0-F2.2b] · 2026-12-10 (F2.2, segunda parte: coberturas, equipos y estado del celular — servidor y consola)
 ### Añadido
 - **La llegada del retén y la del cambio de sede también se validan solas** con la app, con las mismas reglas que la del titular (D179, D188). Quedan en la bitácora como «Llegada del retén validada por la app» y «Llegada por cambio de sede validada por la app».

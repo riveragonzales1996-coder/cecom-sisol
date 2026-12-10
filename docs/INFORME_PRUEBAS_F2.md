@@ -236,6 +236,76 @@ Los 14 de lógica también corren sin internet: `bash herramientas/probar_logica
 | # | Hallazgo | Severidad | Dónde | Qué se hizo | Estado |
 |---|---|---|---|---|---|
 | 81 | Dos archivos sin el formato oficial de Java. | Baja | Servidor y pruebas | Formato aplicado desde el filtro. | Cerrado |
-| 82 | El retén en espera no tiene sede, así que su app no envía ubicación hasta que lo envían (D188). | — | App | La app de la F2.2 c debe volver a preguntar a `/inicio` cada pocos minutos durante el turno para enterarse del envío. | Planificado |
+| 82 | El retén en espera no tiene sede, así que su app no envía ubicación hasta que lo envían (D188). | — | App | La app de la F2.2 c debe volver a preguntar a `/inicio` cada pocos minutos durante el turno para enterarse del envío. | Cerrado en §5 (D192) |
 | 83 | El estado del celular lo informa la propia app: un celular manipulado podría informar algo falso. | Baja | Consola | Es solo información para la base; no valida ni decide nada. | Aceptado |
 | 84 | El arma en el relevo de equipos es un dato informativo (D51); no reemplaza el control de SUCAMEC. | — | Equipos | Fuera de alcance, como estaba decidido. | Aceptado |
+
+## 5. F2.2, tercera parte: la app en el turno (ubicación, llegada y equipos) · 2026-12-10
+
+**Qué se construyó** (D190 a D195). App de pruebas **0.2.0** (versión 2). El servidor no cambia en esta parte.
+
+- **Envío de la ubicación durante el turno**, en primer plano y con la notificación fija «CECOM · Turno en curso». Empieza con la app a la vista (durante el turno o desde 10 minutos antes) y termina sola cuando el servidor dice que ya no hay turno o pasado el fin. Cada 2 minutos (lo dice el servidor), junto con el estado del celular.
+- **Sin señal:** lo tomado se guarda en el celular (como máximo 2 000 ubicaciones y un día) y se envía solo al volver la señal. Se borra apenas llega, al vencer, al quitar la cuenta, si el celular deja de estar registrado o si el agente no acepta el aviso.
+- **En espera** (por ejemplo, el retén al que todavía no envían): sin GPS y sin mantener despierto el celular; empieza solo cuando lo envían (cierra el hallazgo 82).
+- **Avisos:** «Tu turno sigue: toca para continuar» si Android cerró la app, si el celular se reinició o si el envío no pudo empezar; «Tu turno empieza pronto» 9 minutos antes del próximo turno; «Llegada validada» cuando un envío valida la llegada solo; «Este celular ya no está registrado» si la base lo bloqueó (se borra todo en el acto).
+- **«Reportar mi llegada»:** toma una ubicación de ese momento (hasta 25 segundos), la envía y muestra lo que decide el servidor.
+- **Relevo de equipos:** marcar lo recibido y si recibe arma; antes de enviar se ve lo que irá como faltante.
+- **Inicio:** tarjeta «Tu ubicación en el turno» con el estado (Enviando, En espera, Atención: sin conexión o sin GPS, Detenido, falta el permiso), el último envío y lo guardado por enviar.
+
+**Lo que NO está todavía.** Reportes y asistencia con sonido (F2.3), ocurrencias y emergencia (F2.4), semana, horas y ayuda (F2.5). La app real (no la de pruebas) se reparte después de decidir Google Play o archivo (D170).
+
+**Pruebas automáticas.**
+
+| Prueba | Resultado |
+|---|---|
+| Lógica de la app en la PC (`herramientas/probar_logica_app.sh`) | 28 de 28. Nuevas: edad de cada ubicación con el reloj interno y sin edad si el celular se reinició; lotes de 50, las más antiguas primero, en orden aunque el celular se haya reiniciado; vencidas de más de un día; ubicaciones con números imposibles que no se guardan; intervalo entre 30 y 240 segundos; no guardar dos seguidas; ventana del turno (empieza 15 segundos después que el servidor y nunca con un turno terminado) y recordatorio de 9 minutos; faltantes del relevo de equipos; textos de cada respuesta de la llegada. |
+| Pruebas de la app en GitHub | 40 de 40: las 28 de lógica y 12 de datos (`EnvioTest`: lo que se envía y se recibe en la F2.2, con los ejemplos de las pruebas del servidor). El registro del filtro ahora muestra este resumen. |
+| Análisis de Android | 0 errores (en la primera revisión hubo 2, hallazgo 85). 18 avisos informativos: versión de Android de destino, uso del ajuste de batería (solo importa en Google Play), versiones más nuevas de librerías (las propone Dependabot), red local sin HTTPS solo en la app de pruebas (D165) y estilo. |
+| Compilación y firma | La app de pruebas se firma con la llave nueva; el filtro comprueba la huella `89:57:74:F9…` antes de entregarla. |
+| Los otros seis filtros | En verde. |
+
+**Revisión de seguridad y lógica** (pedido del usuario: «revísalo bien»). Se revisó todo el código nuevo de la app, línea por línea, con los dos filtros de la revisión del proyecto.
+
+| # | Punto | Resultado |
+|---|---|---|
+| 1 | Permisos en el servidor | No aplica: el servidor no cambia. Las rutas de la app solo responden al celular registrado (§1 a §4). |
+| 2 | Autenticación | OK. El secreto del celular está cifrado con una llave que no sale del equipo y viaja solo en la cabecera. Si el servidor ya no reconoce el celular, el envío borra en el acto el secreto y lo guardado (hallazgo 92). |
+| 3 | Inyección | OK. Los envíos se arman como datos (JSON), nunca pegando texto; lo que muestra la app es texto, nunca HTML. |
+| 4 | Geocerca y ubicación | OK. La app nunca decide ni mueve una ubicación: la envía tal cual, con su precisión (sin precisión, 9 999 m: baja confianza), la marca de simulada, la hora del celular y la edad medida con el reloj interno. Decide el servidor. |
+| 5 | Bitácora | No aplica (servidor). |
+| 6 | Excepciones | No aplica (consola). |
+| 7 | Secretos | OK. Sin claves en el código; la app no escribe registros; la llave de firma es un secreto de GitHub (D186). |
+| 8 | Datos personales | OK. Solo con el aviso aceptado y solo durante el turno (lo comprueban la app y el servidor); notificación fija mientras se usa la ubicación; lo guardado sin señal tiene límite y se borra (D191); sin copias en la nube; al no aceptar el aviso se detiene y se borra en el acto, sin carreras (hallazgo 87). |
+| 9 | Transporte | OK. La app real solo acepta HTTPS; la de pruebas, la red local del modo Wi-Fi (D165). |
+| 10 | Casos límite | OK: sin señal (se guarda), hora del celular cambiada (hora del servidor y reloj interno), reinicio y cierre por la marca (vigía), bloqueado a mitad de turno (se borra todo), aviso nuevo a mitad de turno (se detiene hasta responder), GPS apagado (estado en la consola), retén en espera (sin GPS), borde del inicio del turno (hallazgo 93). |
+| 11 | Dependencias | OK. OSV-Scanner sin vulnerabilidades conocidas; versiones fijas. |
+| 12 | Exportaciones | No aplica. |
+
+**Hallazgos.**
+
+| # | Hallazgo | Severidad | Dónde | Qué se hizo | Estado |
+|---|---|---|---|---|---|
+| 85 | El análisis de Android detuvo el filtro: al dejar de escuchar el GPS no se manejaba la falta de permiso. Además, un aviso por una constante de Android 10. | Baja | Envío | Se maneja el error; la constante se justifica (antes de Android 10 no se usa). | Cerrado |
+| 86 | Al cerrar el envío con una vuelta en camino (por ejemplo, esperando al servidor), esa vuelta podía volver a encender el GPS, volver a poner la notificación fija y el vigía después del cierre. | Alta | Envío | Marca de cierre; el GPS, la notificación y el vigía se tocan en el mismo hilo que el cierre, comprobando la marca. | Cerrado |
+| 87 | Una ubicación tomada justo cuando el agente no aceptaba el aviso podía quedar guardada y enviarse en un turno siguiente. | Alta (regla 8) | Envío y pantalla | Un solo permiso de guardar que se cierra y vacía la cola bajo el mismo candado que el guardado. | Cerrado |
+| 88 | Un error inesperado (memoria del celular llena, un dato imposible) detenía el envío en silencio, con la notificación como si siguiera; un dato imposible lo habría trabado un día entero. | Media | Envío y cola | La vuelta se reintenta al minuto; las ubicaciones con números imposibles no se guardan (nunca se corrigen). | Cerrado |
+| 89 | El retén en espera mantenía el celular despierto todo el turno sin usar el GPS. | Media (batería) | Envío y vigía | En espera se suelta; el vigía despierta la siguiente vuelta. | Cerrado |
+| 90 | La pantalla y el envío abrían la cola cada uno por su lado: dos escrituras a la vez podían chocar. | Media | Cola | Una sola cola por app. | Cerrado |
+| 91 | Si el envío no podía empezar (la app dejó de estar a la vista en ese instante), nadie avisaba al agente; además, el vigía se cancelaba en cada cierre. | Media | Pantalla y envío | El vigía queda programado y avisa; solo se cancela al quitar la cuenta, perder el registro o no aceptar el aviso. | Cerrado |
+| 92 | Con el celular bloqueado por la base (por ejemplo, robado), el envío solo se detenía: el secreto y las ubicaciones guardadas seguían en el celular hasta abrir la app. | Media (seguridad) | Envío | Se borran en el acto, como en la pantalla, con el aviso «Este celular ya no está registrado». | Cerrado |
+| 93 | Por la pequeña diferencia entre relojes, la app podía empezar unos segundos antes que el servidor; este respondía «sin turno» y el envío se detenía sin avisar. | Media | Pantalla (`Horas.enTurno`) | La app empieza 15 segundos después de que el servidor abre el turno; el recordatorio suena 9 minutos antes. Prueba nueva. | Cerrado |
+| 94 | Con datos viejos (sin señal), un turno ya terminado se mostraba como activo. | Baja | `Horas.enTurno` | Se compara con el fin del turno. Prueba nueva. | Cerrado |
+| 95 | Una versión que el servidor ya no acepta seguía enviando. | Baja | Pantalla | Se detiene hasta actualizar. | Cerrado |
+| 96 | El retén en espera veía «Reportar mi llegada» y esperaba 25 segundos para que le dijeran que no tiene puesto. | Baja | Pantalla | Oculto en espera. | Cerrado |
+| 97 | Los lotes se ordenaban por el reloj interno (después de un reinicio se mezclaba el orden), y el número de cada ubicación se gastaba también en las no guardadas (saltos falsos para el servidor). | Baja | Cola y envío | Orden por número; el número solo se da a lo guardado. Prueba nueva. | Cerrado |
+| 98 | La ubicación de la red podía guardarse antes que la del GPS en el mismo intervalo; recién encendido el GPS, la app decía «sin GPS». | Baja | Envío | Solo el GPS dispara el envío inmediato (la red es respaldo); un intervalo de gracia al encender. | Cerrado |
+| 99 | El recordatorio del turno usaba la hora del celular: si el agente la cambiaba, se corría. | Baja | Vigía | Se cuenta con el reloj interno. | Cerrado |
+| 100 | La edad de cada ubicación depende del número de arranque que informa Android (desde la versión 7). Si un celular no lo informara, sus ubicaciones llegarían sin edad y la llegada no se validaría sola (decide el operador). | Baja | Celular | Se comprueba en la prueba de campo. | Abierto (campo) |
+| 101 | Gasto de batería con el GPS cada 2 minutos y el celular despierto todo el turno. | — | Envío | Se mide en la prueba de campo (D167, D192). | Abierto (campo) |
+| 102 | Algunas marcas (Xiaomi entre ellas) cierran apps aunque Android las deje: el vigía avisa, pero el celular debe quedar configurado (Revisión del celular). | — | Celular | Se comprueba en la prueba de campo. | Abierto (campo) |
+
+**Para la revisión legal (Ley 29733).** El texto del aviso debería decir que, sin señal, la ubicación se guarda en el celular hasta un día y se borra al enviarse; que la app muestra una notificación fija mientras usa la ubicación; y que avisa al agente cuando su turno sigue o está por empezar. La compensación de batería y datos a los agentes sigue pendiente.
+
+**Prueba de campo que falta (la hace el usuario).** En la PC: instalar esta versión y encender el modo Wi-Fi; programar un turno para un agente ficticio en una sede de prueba con un pin en el lugar de la PC (el celular debe estar en el mismo Wi-Fi). En el Xiaomi: desinstalar la app de pruebas anterior (la llave cambió, D186), instalar la nueva, activarla con un código nuevo, aceptar el aviso y completar la revisión del celular. Revisar: que empiece sola al abrirla en el turno, la notificación fija, la llegada validada sola o con el botón, el relevo de equipos, el envío con el celular bloqueado en el bolsillo, el modo avión (se guarda y se envía al volver), el aviso después de cerrar la app a la fuerza y el gasto de batería.
+
+**Esta revisión no reemplaza una auditoría independiente.** Antes de usar datos reales de personal, una persona técnica externa debe revisar la app y el servidor.

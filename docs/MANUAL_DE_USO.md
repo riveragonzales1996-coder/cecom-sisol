@@ -425,13 +425,41 @@ Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a 
 
 - El celular te pide permitir instalar apps «desconocidas» desde el navegador: permítelo para esta instalación. En un Xiaomi o Redmi el aviso lleva a **«Permitir de esta fuente»**.
 - Puede aparecer un aviso de Google Play Protect o del análisis de seguridad de Xiaomi (la app no viene de Google Play). Elige instalar de todas formas: es la app de pruebas de CECOM.
-- Se instala como **«CECOM Agente (pruebas)»**. Las versiones nuevas se instalan encima, sin borrar nada.
+- Se instala como **«CECOM Agente (pruebas)»**. Las versiones nuevas se instalan encima, sin borrar nada. **Excepción: la versión 0.2.0 viene firmada con una llave nueva** (D186): antes de instalarla, desinstala la app de pruebas anterior y después vuelve a activarla con un código nuevo.
 
 **3. Activar.** Abre la app y escribe la misma dirección (`http://…:8081`). En la consola, genera un código para un agente ficticio (7.9). En la app escribe el DNI de ese agente y el código. Después responde el aviso de ubicación, revisa los ajustes del celular (la app te dice qué falta y te lleva a cada ajuste) y verás su turno. En la consola, pulsa «Actualizar estado»: el agente aparece como **«Activa»** con el modelo de tu celular.
 
 **4. Apagar el modo Wi-Fi.** Doble clic otra vez en `modo-wifi.bat` y escribe **S**. También se apaga al reiniciar la PC, con `instalar.bat` y con `apagar.bat`.
 
 **Qué abre y qué no.** El modo Wi-Fi abre a tu red **solo las rutas de la app del celular** y la página de descarga, por el puerto 8081. **La consola no pasa por ahí**: sigue respondiendo solo en tu PC (`http://localhost:8080`). Aun así, mientras esté encendido, cualquier equipo de tu red puede intentar activar una app: por eso, solo datos ficticios.
+
+## 7.11 La app del agente durante el turno (F2.2)
+
+**Qué hace el agente**
+
+1. **Abre la app al empezar su turno** (desde 10 minutos antes). La app empieza sola a enviar su ubicación y muestra la notificación fija **«CECOM · Turno en curso»**. Después puede bloquear el celular y guardarlo: el envío sigue.
+2. **Al llegar a la sede**, casi siempre la llegada se valida sola y le llega la notificación **«Llegada validada»**. Si no, toca **«Reportar mi llegada»**: la app toma su ubicación de ese momento (hasta 25 segundos) y muestra lo que decidió el servidor, por ejemplo «Todavía estás fuera de la zona de la sede» o «Tu GPS no está preciso», con **«Intentar de nuevo»**.
+3. **Relevo de equipos:** con la llegada ya validada, toca **«Relevo de equipos»**, marca lo que recibió y responde si recibe arma. Lo que no marque se avisa a la base como faltante; su relevo sigue normal.
+4. Al terminar el turno, el envío se detiene solo y la notificación desaparece.
+
+**Lo que ve el agente en el inicio** (tarjeta «Tu ubicación en el turno»)
+
+- **Enviando:** todo bien; dice cada cuánto se envía y la hora del último envío.
+- **En espera:** por ejemplo, un retén al que todavía no envían a cubrir. No se usa el GPS; cuando lo envían, empieza solo.
+- **Atención:** sin conexión (lo tomado se guarda y se envía solo al volver la señal) o sin GPS (salir a un lugar abierto y revisar que esté encendido).
+- **Detenido:** el envío no está funcionando (por ejemplo, después de reiniciar el celular). Botón **«Empezar a enviar mi ubicación»**.
+- **Falta el permiso de ubicación precisa:** lleva a la revisión del celular.
+
+**Avisos que puede recibir el agente**
+
+- **«Tu turno empieza pronto»:** 9 minutos antes de su turno, si ya abrió la app antes y conocía ese turno.
+- **«Tu turno sigue: toca para continuar»:** el celular se reinició o la marca cerró la app. Al tocarla, el envío vuelve a empezar.
+- **«Llegada validada».**
+- **«Este celular ya no está registrado»:** la base bloqueó la app o se activó otro celular. La app borra sus datos; hay que pedir un código nuevo (7.9).
+
+**Lo que ve la base.** En el tablero, la ubicación, el estado del celular (GPS, permiso, ahorro de batería y versión) y la llegada validada «por sistema (app)». En la bitácora, las llegadas validadas por la app y el relevo de equipos con lo faltante.
+
+**Importante.** Sin abrir la app, el envío no puede empezar: Android no lo permite con el permiso «mientras se usa la app», el único que pide la app (nunca «todo el tiempo»). Si un agente no la abre, la base lo ve sin ubicación y lo resuelve como siempre (llamada o excepción con motivo).
 
 ## 8. Solicitudes y bitácora
 

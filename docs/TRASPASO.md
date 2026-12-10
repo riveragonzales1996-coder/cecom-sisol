@@ -4,6 +4,8 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+**2026-12-10, 11:25: F2.2 parte (c), la app de pruebas 0.2.0, terminada y revisada a fondo en la rama `f2.2-llegada`** (envío de la ubicación en el turno, cola sin señal, espera sin GPS, avisos, «Reportar mi llegada» y relevo de equipos; D190 a D195; hallazgos 85 a 102 en el informe F2 §5). **Lo primero que sigue:** (1) el visto bueno del usuario para pasar `f2.2-llegada` a `main`; (2) instalar la versión 0.10.0-F2.2c en `C:\cecom-sisol` con el método seguro del Explorador y traer la app nueva de la rama `apk-pruebas` a `C:\cecom-sisol\app-pruebas`; (3) preparar la prueba de campo: una sede de prueba con un pin en el lugar de la PC (el celular debe estar en el mismo Wi-Fi), un agente ficticio con turno y el modo Wi-Fi encendido; (4) el usuario desinstala la app de pruebas anterior de su Xiaomi (la llave cambió, D186), instala la nueva, la activa con un código nuevo y prueba lo del informe F2 §5. Después: F2.3.
+
 **2026-12-10, 10:33: F2.2 partes (a) y (b) terminadas y en `main`** (llegada del retén y del cambio de sede por la app, relevo de equipos, estado del celular; V27). Sigue la parte (c): la app.
 
 **2026-12-10, 10:02: F2.2 parte (a), servidor, terminada en la rama `f2.2-llegada` con los 7 filtros en verde.** El repositorio es **público** desde hoy (D185) y la llave de la app de pruebas es un secreto de GitHub que creó el usuario (D186). Sigue la parte (b): llegada del retén y del cambio de sede, y estado del celular en la consola.
@@ -26,16 +28,16 @@ Leer primero, en este orden: este archivo, **`docs/DISENO_F2.md`** (el plano de 
 
 | Qué | Dónde | Estado |
 |---|---|---|
-| Código | GitHub, repositorio **público desde el 10/12** (D185) `riveragonzales1996-coder/cecom-sisol`, rama `main` | versión 0.9.0-F2.1b (F2.1, primera parte: servidor y consola), en `main` desde el 08/12 |
-| App Android y modo Wi-Fi | rama `f2.1-app` (`app-android/`, `modo-wifi.bat`) | versión 0.9.0-F2.1c, siete filtros en verde; **esperando la prueba del usuario y su visto bueno** |
-| Archivo instalable de la app | rama `apk-pruebas` (la deja el séptimo filtro) y `C:\cecom-sisol\app-pruebas` | versión 0.1.0-pruebas |
+| Código | GitHub, repositorio **público desde el 10/12** (D185) `riveragonzales1996-coder/cecom-sisol`, rama `main` | versión 0.10.0-F2.2b (F2.2 partes a y b), en `main` desde el 10/12 |
+| App Android (F2.2 c) | rama `f2.2-llegada` (`app-android/`) | versión 0.10.0-F2.2c (app de pruebas 0.2.0); **esperando el visto bueno del usuario y su prueba de campo** |
+| Archivo instalable de la app | rama `apk-pruebas` (la deja el séptimo filtro) y `C:\cecom-sisol\app-pruebas` | 0.2.0-pruebas en `apk-pruebas`; en la PC sigue la 0.1.0 hasta instalar la nueva |
 | Instalación de pruebas | PC del usuario, `C:\cecom-sisol` (Docker), http://localhost:8080 | ver §8 |
-| Decisiones | `DECISIONES.md` | al día hasta D176 |
+| Decisiones | `DECISIONES.md` | al día hasta D195 |
 | Diseño de la app | `docs/DISENO_F2.md` | en `main` |
-| Pruebas y hallazgos | `docs/INFORME_PRUEBAS_F1.1.md` a `F1.8.md` y `F2.md` | hallazgos 1 a 74 |
-| Manual | `docs/MANUAL_DE_USO.md` | al día hasta §7.10 (modo Wi-Fi) |
+| Pruebas y hallazgos | `docs/INFORME_PRUEBAS_F1.1.md` a `F1.8.md` y `F2.md` | hallazgos 1 a 102 |
+| Manual | `docs/MANUAL_DE_USO.md` | al día hasta §7.11 (la app en el turno) |
 
-Base de datos: migraciones V1 a V25. Pruebas: 496 de base de datos, las de Java (unidad e integración) y las de la app, todas en verde en GitHub.
+Base de datos: migraciones V1 a V27. Pruebas: 496 de base de datos, las de Java (unidad e integración) y las de la app, todas en verde en GitHub.
 
 ## 2. Qué está construido (consola, F1.1 a F1.8)
 

@@ -372,6 +372,28 @@ jobs:
         working-directory: app-android
         run: gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:lintPruebas :app:assemblePruebas
       # Los informes completos quedan como archivo de GitHub; aquí se ven sin descargarlos.
+      - name: Resumen de las pruebas de la app
+        if: always()
+        run: |
+          python3 - app-android/app/build/test-results/testDebugUnitTest <<'PY'
+          import glob, os, sys
+          import xml.etree.ElementTree as ET
+          archivos = sorted(glob.glob(os.path.join(sys.argv[1], "TEST-*.xml")))
+          if not archivos:
+              print("Sin resultados de pruebas")
+              sys.exit(0)
+          total = fallas = errores = omitidas = 0
+          for a in archivos:
+              r = ET.parse(a).getroot()
+              n = int(r.get("tests", 0))
+              f = int(r.get("failures", 0)) + int(r.get("errors", 0))
+              total += n
+              fallas += int(r.get("failures", 0))
+              errores += int(r.get("errors", 0))
+              omitidas += int(r.get("skipped", 0))
+              print(f"- {r.get('name')}: {n} pruebas, {f} con falla")
+          print(f"Pruebas de la app: {total} · fallas: {fallas} · errores: {errores} · omitidas: {omitidas}")
+          PY
       - name: Resumen del análisis de Android (avisos)
         if: always()
         run: |
