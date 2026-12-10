@@ -1,0 +1,47 @@
+# n8n en TU computadora, gratis (D204). NO lo uses a mano: se enciende y se apaga con n8n.bat.
+#
+# n8n es el programa que más adelante enviará los avisos por correo y WhatsApp (emergencias y parte
+# diario, F1.9). Hoy CECOM todavía no le envía nada: esto sirve para armar y probar los flujos en tu
+# PC, sin la prueba gratis de la nube.
+#
+# - Es un grupo aparte («cecom-n8n»): instalar.bat y apagar.bat NO lo encienden ni lo apagan.
+# - Se abre solo en esta PC: http://localhost:5678 (nunca desde la red).
+# - Tus flujos y tu usuario de n8n se guardan en el volumen «n8n_datos»: no se borran al apagarlo
+#   ni al actualizar la versión.
+# - Versión fija (no «latest»): se actualiza a propósito, cambiando el número de abajo.
+name: cecom-n8n
+
+services:
+  n8n:
+    image: n8nio/n8n:3.5.6
+    environment:
+      TZ: America/Lima
+      GENERIC_TIMEZONE: America/Lima
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      # No enviar estadísticas de uso a n8n ni mostrar novedades desde internet.
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      # Borra el historial de ejecuciones de más de 14 días para que no crezca sin fin.
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "336"
+    volumes:
+      - n8n_datos:/home/node/.n8n
+    ports:
+      - "127.0.0.1:5678:5678"   # solo accesible desde tu PC, nunca desde la red
+    # Si estaba encendido, vuelve a encenderse solo con Docker Desktop (por ejemplo, al reiniciar).
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 512
+    mem_limit: 1g
+    healthcheck:
+      # Con Node (viene en la imagen): responde 200 cuando n8n ya está listo.
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:5678/healthz',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 10s
+      retries: 30
+
+volumes:
+  n8n_datos:
