@@ -40,23 +40,25 @@ object Vigia {
     }
 
     /**
-     * Recordatorio 10 minutos antes del próximo turno, para que el agente abra la app (sin la app a
-     * la vista no puede empezar el envío de su ubicación).
+     * Recordatorio poco antes del próximo turno, para que el agente abra la app (sin la app a la
+     * vista no puede empezar el envío de su ubicación). Se cuenta con el reloj interno: cambiar la
+     * hora del celular no lo mueve.
      *
-     * @param cuandoMs hora del celular en que debe sonar
+     * @param dentroDeMs cuánto falta para que suene
      */
-    fun recordarInicio(c: Context, cuandoMs: Long) {
-        if (cuandoMs <= System.currentTimeMillis()) return
+    fun recordarInicio(c: Context, dentroDeMs: Long) {
+        if (dentroDeMs <= 0) return
         val gestor = c.getSystemService(AlarmManager::class.java) ?: return
+        val cuando = SystemClock.elapsedRealtime() + dentroDeMs
         val pendiente = recordatorio(c)
         try {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || gestor.canScheduleExactAlarms()) {
-                gestor.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cuandoMs, pendiente)
+                gestor.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, cuando, pendiente)
             } else {
-                gestor.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cuandoMs, pendiente)
+                gestor.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, cuando, pendiente)
             }
         } catch (e: SecurityException) {
-            gestor.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cuandoMs, pendiente)
+            gestor.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, cuando, pendiente)
         }
     }
 

@@ -183,6 +183,9 @@ class ServicioTurno : Service() {
 
     @Volatile private var intervaloEscuchado = 0
 
+    /** Desde cuándo se escucha al GPS (reloj interno): al empezar, todavía no hay ubicación. */
+    @Volatile private var escuchandoDesde: Long? = null
+
     private val oyenteGps = LocationListenerCompat { recibir(it) }
     private val oyenteRed = LocationListenerCompat { recibir(it) }
 
@@ -324,6 +327,10 @@ class ServicioTurno : Service() {
         if (toca) {
             when (val salida = enviar(base, secreto)) {
                 Salida.Terminar -> return null
+                Salida.SinRegistro -> {
+                    perderRegistro()
+                    return null
+                }
                 Salida.SinSenal -> sinSenal = true
                 is Salida.Bien -> {
                     val r = salida.respuesta.recibido
@@ -345,10 +352,12 @@ class ServicioTurno : Service() {
         if (fin > 0 && ahoraServidor > fin + MARGEN_FIN_MS && cola.cuantas() == 0) return null
 
         val sigueSeguir = seguir
+        // Recién encendido, el GPS tarda en dar la primera ubicación: no es «sin GPS» todavía.
+        val recienEmpezado = escuchandoDesde?.let { SystemClock.elapsedRealtime() - it < intervaloSeg * 1000L } ?: true
         val modo = when {
             sinSenal -> Textos.Envio.SIN_SENAL
             !sigueSeguir -> Textos.Envio.ESPERA
-            mejorUbicacion() == null -> Textos.Envio.SIN_GPS
+            mejorUbicacion() == null && !recienEmpezado -> Textos.Envio.SIN_GPS
             else -> Textos.Envio.ENVIANDO
         }
         val guardadas = cola.cuantas()
@@ -373,8 +382,21 @@ class ServicioTurno : Service() {
 
         data object SinSenal : Salida
 
-        /** El servidor ya no acepta este celular o el agente no aceptó el aviso: se termina. */
+        /** Falta que el agente responda un aviso nuevo: se termina y se conserva lo guardado. */
         data object Terminar : Salida
+
+        /** El servidor ya no reconoce este celular (bloqueado o con otro celular activo). */
+        data object SinRegistro : Salida
+    }
+
+    /**
+     * Como en la pantalla (EstadoApp): si el servidor ya no reconoce este celular, se borran en el
+     * acto el secreto y lo que quedaba por enviar (por ejemplo, un celular robado que la base bloqueó).
+     */
+    private fun perderRegistro() {
+        detenerYBorrar(this)
+        almacen.borrarSesion()
+        Avisos.registroPerdido(this)
     }
 
     /** Envía lo guardado, por lotes, con el estado del celular. Sin nada guardado, solo el estado. */
@@ -400,7 +422,8 @@ class ServicioTurno : Service() {
                     if (lote.size < Cola.MAXIMO_POR_ENVIO) return Salida.Bien(datos)
                 }
                 is Api.Respuesta.Rechazo -> when {
-                    r.estado == 401 || r.codigo == "AVISO_PENDIENTE" -> return Salida.Terminar
+                    r.estado == 401 -> return Salida.SinRegistro
+                    r.codigo == "AVISO_PENDIENTE" -> return Salida.Terminar
                     // El servidor no acepta ese lote: reenviarlo no lo arreglaría.
                     r.estado == 400 && lote.isNotEmpty() -> {
                         cola.quitar(lote.map { it.uuid })
@@ -488,6 +511,7 @@ class ServicioTurno : Service() {
             if (LocationManager.NETWORK_PROVIDER in proveedores) {
                 LocationManagerCompat.requestLocationUpdates(g, LocationManager.NETWORK_PROVIDER, pedido, ejecutor, oyenteRed)
             }
+            if (!escuchando) escuchandoDesde = SystemClock.elapsedRealtime()
             escuchando = true
             intervaloEscuchado = intervaloSeg
         } catch (e: SecurityException) {
@@ -506,6 +530,7 @@ class ServicioTurno : Service() {
             // Sin el permiso ya no hay nada que escuchar.
         }
         escuchando = false
+        escuchandoDesde = null
     }
 
     /** Una ubicación de este momento (del GPS, o de la red si el GPS no está encendido). */

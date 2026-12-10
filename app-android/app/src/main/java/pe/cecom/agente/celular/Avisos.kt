@@ -26,6 +26,7 @@ object Avisos {
     private const val ID_CONTINUAR = 1002
     private const val ID_LLEGADA = 1003
     private const val ID_PRONTO = 1004
+    private const val ID_REGISTRO = 1005
 
     /** Crea los canales (Android los conserva; crearlos otra vez no cambia nada). */
     fun crearCanales(c: Context) {
@@ -98,6 +99,24 @@ object Avisos {
             .setContentText("Abre la app para enviar tu ubicación y reportar tu llegada.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(abrirApp(c))
+            .build(),
+    )
+
+    /** El servidor ya no reconoce este celular: el envío se detuvo y se borró el registro. */
+    fun registroPerdido(c: Context) = publicar(
+        c,
+        ID_REGISTRO,
+        NotificationCompat.Builder(c, CANAL_AVISOS)
+            .setSmallIcon(R.drawable.ic_notificacion)
+            .setContentTitle("Este celular ya no está registrado")
+            .setContentText("Se detuvo el envío de tu ubicación. Pide un código nuevo al administrador.")
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText("Se detuvo el envío de tu ubicación. Pide un código nuevo al administrador."),
+            )
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(abrirApp(c))
             .build(),

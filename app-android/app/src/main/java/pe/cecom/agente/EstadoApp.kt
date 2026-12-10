@@ -232,7 +232,15 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         val base = servidor ?: return
         val secreto = almacen.secreto()
         if (secreto == null) {
-            perderRegistro("Los datos de registro de este celular ya no se pueden leer. Pide un código nuevo al administrador.")
+            // Si ya no hay sesión guardada, la borró el envío del turno porque el servidor no
+            // reconoció el celular: vale el mensaje de siempre («ya no está registrado»).
+            perderRegistro(
+                if (almacen.tieneSesion()) {
+                    "Los datos de registro de este celular ya no se pueden leer. Pide un código nuevo al administrador."
+                } else {
+                    null
+                },
+            )
             return
         }
         when (val r = pedir { Api(base, secreto).get(RUTA_INICIO) }) {
@@ -276,7 +284,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     /**
      * Si es momento de enviar la ubicación (regla 8): el aviso aceptado y el turno en curso, o el
-     * que empieza dentro de 10 minutos (la hora es la del servidor).
+     * que empieza dentro de 10 minutos (la hora es la del servidor; ver [ANTES_DEL_TURNO]).
      */
     fun turnoActivo(): Boolean {
         val datos = inicio ?: return false
@@ -286,7 +294,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         // Datos viejos (sin señal): un turno que ya terminó no se muestra como activo.
         if (!ahora.isBefore(t.fin)) return false
         if (t.estado == "EN_CURSO") return true
-        return Duration.between(ahora, t.inicio) <= Duration.ofMinutes(10)
+        return Duration.between(ahora, t.inicio) <= ANTES_DEL_TURNO
     }
 
     fun ubicacionPermitida(): Boolean = Celular.tienePrecisa(contexto)
@@ -347,8 +355,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     }
 
     /**
-     * Programa el recordatorio de 10 minutos antes del próximo turno (contado con la hora del
-     * servidor). Si ya no hay un turno próximo, lo quita.
+     * Programa el recordatorio de 9 minutos antes del próximo turno (contado con la hora del
+     * servidor), cuando la app ya puede empezar el envío. Si ya no hay un turno próximo, lo quita.
      */
     private fun recordarProximo(datos: Inicio) {
         val t = datos.turno
@@ -357,9 +365,9 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             return
         }
         val ahoraServidor = horaServidor() ?: datos.ahora
-        val falta = Duration.between(ahoraServidor, t.inicio.minus(Duration.ofMinutes(10)))
+        val falta = Duration.between(ahoraServidor, t.inicio.minus(RECORDATORIO_ANTES))
         if (falta.isNegative) return
-        Vigia.recordarInicio(contexto, System.currentTimeMillis() + falta.toMillis())
+        Vigia.recordarInicio(contexto, falta.toMillis())
     }
 
     /**
@@ -656,5 +664,15 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
         /** Cuánto esperar a que empiece el envío, si no estaba funcionando. */
         const val ESPERA_INICIO_MS = 3_000L
+
+        /**
+         * El servidor abre el turno 10 minutos antes del inicio. La app empieza 15 segundos después,
+         * para no adelantarse a él por la pequeña diferencia entre los dos relojes (si se adelanta,
+         * el servidor le responde que todavía no hay turno y el envío se detiene).
+         */
+        val ANTES_DEL_TURNO: Duration = Duration.ofMinutes(10).minusSeconds(15)
+
+        /** El recordatorio suena cuando la app ya puede empezar el envío. */
+        val RECORDATORIO_ANTES: Duration = Duration.ofMinutes(9)
     }
 }
