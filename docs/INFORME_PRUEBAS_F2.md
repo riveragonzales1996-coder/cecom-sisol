@@ -457,6 +457,12 @@ Los 14 de lógica también corren sin internet: `bash herramientas/probar_logica
 
 **Para la prueba del usuario** (en su celular, con la app 0.4.0): una ocurrencia con 2 fotos (verla en la consola y responderla, y ver «Respondida» en la app); una emergencia en turno (con ubicación) y otra fuera de turno eligiendo con y sin ubicación; verla en la barra roja con «Ver en el mapa» y atenderla (ver «Atendida» en la app); una ocurrencia sin Wi-Fi que llegue después; poner el número de la central y probar «Llamar a la central».
 
+**Resultados en el celular del usuario (10/12, Redmi Note 15 Pro, Android 17):**
+- 16:22: servidor 0.12.0-F2.4 instalado en la PC; 16:24, modo Wi-Fi encendido. 16:26: app 0.4.0 instalada encima de la 0.3.3, sin perder el registro.
+- 16:27: **emergencia en turno desde la app**: llegó con la ubicación que envió la app (precisión 17 m, marcada «en turno»); atendida en la consola a las 16:28. También probó la emergencia del Simulador (16:29), atendida.
+- 16:29: el usuario dio su visto bueno para pasar la F2.4 a `main` («Sí, pasa a la F2.4»).
+- Quedan por probar, cuando el usuario quiera: la ocurrencia con 2 fotos (y «Respondida» en la app), la emergencia fuera de turno con y sin ubicación (después de las 19:00), la ocurrencia sin Wi-Fi y el teléfono de la central. Si algo falla, se corrige en una rama nueva y pasa a `main` con su visto bueno.
+
 **Esta revisión no reemplaza una auditoría independiente.** Antes de usar datos reales de personal, una persona técnica externa debe revisar la app y el servidor, y el abogado, el texto del aviso (la ubicación fuera de turno, D204) y las fotos de terceros (D156) (Ley 29733).
 
 
