@@ -196,6 +196,7 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 | D181 | **Una ubicación que el celular marca como simulada nunca es confiable**: no valida sola ni la puede usar el operador para validar. Se guarda y se ve (regla 2). | Diseño F2.2, 2026-12-10. |
 | D182 | **Si hay un retén o un cambio de sede en camino, la llegada del titular no se valida sola**: la app le dice que avise al operador, que decide (liberar al retén es decisión de una persona). | Diseño F2.2, 2026-12-10. |
 | D183 | La F2.2 se entrega en partes: **(a)** envío de ubicaciones y llegada del titular (servidor); **(b)** llegada del retén y del cambio de sede (D179) y estado del celular en la consola; **(c)** la app (botón «Reportar mi llegada», envío en segundo plano). | Plan de trabajo, 2026-12-10. |
+| D184 | **Ahorro de minutos de GitHub, sin quitar ningún filtro:** si se sube otra versión a la misma rama, la revisión anterior se cancela; las ramas de Dependabot se revisan solo en su pull request; Claude junta los cambios y sube menos veces. Del 5 al 10 de diciembre se gastaron unos 1 750 minutos facturables (179 revisiones), casi todo el cupo gratis de 2 000 al mes. | Corte de GitHub Actions del 2026-12-10. |
 | D82 | El tablero se actualiza solo cada 20 segundos. Las **alertas guardadas** (sede sin relevo, avisos por n8n) se construyen en F1.7; en F1.3 el tablero muestra «Sin relevo» en vivo a partir de los +21 minutos. | Plan de construcción. |
 
 ## Estado

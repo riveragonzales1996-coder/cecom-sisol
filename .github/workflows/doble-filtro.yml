@@ -6,8 +6,16 @@ name: doble-filtro
 
 on:
   push:
+    # Las ramas de Dependabot se revisan una sola vez: en su pull request.
+    branches-ignore: ["dependabot/**"]
   pull_request:
   workflow_dispatch:
+
+# Ahorro de minutos de GitHub (D184): si se sube otra versión a la misma rama mientras se revisa
+# la anterior, la revisión anterior se cancela; la nueva incluye todo lo de la anterior.
+concurrency:
+  group: doble-filtro-${{ github.ref }}
+  cancel-in-progress: true
 
 # Permiso mínimo: los filtros solo LEEN el código. Las acciones de terceros van fijadas a su
 # huella exacta (no a una etiqueta que alguien podría mover); Dependabot propone las actualizaciones.
