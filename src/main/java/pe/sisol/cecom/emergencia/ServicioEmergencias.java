@@ -38,6 +38,16 @@ public class ServicioEmergencias {
   private static final Duration HISTORIA = Duration.ofHours(24);
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("dd/MM HH:mm");
 
+  /**
+   * Una emergencia que salió tarde (sin señal, D208) muestra cuándo la pulsó el agente, según su
+   * celular (hallazgo 115): si llegó al menos 2 minutos después. Con más de 40 minutos de
+   * diferencia la hora de su celular no es creíble (la app deja de enviarla a los 30) y no se
+   * muestra.
+   */
+  private static final Duration PULSADA_DESDE = Duration.ofMinutes(2);
+
+  private static final Duration PULSADA_HASTA = Duration.ofMinutes(40);
+
   public record Emergencia(
       long id,
       String agente,
@@ -50,7 +60,8 @@ public class ServicioEmergencias {
       String atendidaPor,
       String atendidaHora,
       String nota,
-      UbicacionVista ubicacion) {}
+      UbicacionVista ubicacion,
+      String pulsada) {}
 
   /**
    * Dónde estaba el agente (solo para quien puede ver ubicaciones; cada consulta queda en el
@@ -172,13 +183,26 @@ public class ServicioEmergencias {
               f.atendidaPor(),
               atendida ? hora(f.atendidaEn()) : null,
               f.nota(),
-              u);
+              u,
+              pulsada(f.pulsada(), f.inicio()));
       (atendida ? atendidas : activas).add(e);
     }
     if (mostroUbicacion) {
       operacion.registrarAccesoUbicacion(quien.id(), RECURSO_UBICACION, null);
     }
     return new Panel(activas, atendidas, quien.puede("EMERGENCIA_ATENDER"));
+  }
+
+  /** «dd/MM HH:mm» si la pulsó bastante antes de que llegara (hallazgo 115); si no, null. */
+  static String pulsada(Instant pulsada, Instant recibida) {
+    if (pulsada == null || recibida == null) {
+      return null;
+    }
+    Duration antes = Duration.between(pulsada, recibida);
+    if (antes.compareTo(PULSADA_DESDE) < 0 || antes.compareTo(PULSADA_HASTA) > 0) {
+      return null;
+    }
+    return hora(pulsada);
   }
 
   private static UbicacionVista ubicacionVista(Fila f, Instant ahora) {

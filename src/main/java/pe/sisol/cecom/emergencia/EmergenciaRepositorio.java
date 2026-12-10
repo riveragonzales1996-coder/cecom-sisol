@@ -50,7 +50,8 @@ public class EmergenciaRepositorio {
       String nota,
       Double sedeLatitud,
       Double sedeLongitud,
-      Ubicacion ubicacion) {}
+      Ubicacion ubicacion,
+      Instant pulsada) {}
 
   /** Un aviso de emergencia ya guardado. */
   public record Aviso(long id, Instant recibido) {}
@@ -184,7 +185,8 @@ public class EmergenciaRepositorio {
              z.codigo AS zona, al.detalle, al.inicio, al.silenciada_en, u.nombre AS por, al.nota,
              s.latitud AS sede_lat, s.longitud AS sede_lon,
              ub.latitud AS ub_lat, ub.longitud AS ub_lon, ub.precision_m AS ub_prec,
-             ub.hora AS ub_hora, ub.en_turno AS ub_turno, ub.fuente AS ub_fuente
+             ub.hora AS ub_hora, ub.en_turno AS ub_turno, ub.fuente AS ub_fuente,
+             n.hora_celular AS pulsada
         FROM alerta al
         JOIN agente ag ON ag.id = al.agente_id
         LEFT JOIN sede s ON s.id = al.sede_id
@@ -229,7 +231,8 @@ public class EmergenciaRepositorio {
                 rs.getBigDecimal("ub_prec").doubleValue(),
                 instante(rs.getTimestamp("ub_hora")),
                 rs.getBoolean("ub_turno"),
-                rs.getString("ub_fuente")));
+                rs.getString("ub_fuente")),
+        instante(rs.getTimestamp("pulsada")));
   }
 
   /** Las que nadie ha atendido (todas, sin importar su fecha) y las atendidas desde esa hora. */

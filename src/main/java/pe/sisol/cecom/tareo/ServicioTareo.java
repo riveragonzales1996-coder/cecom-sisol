@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -179,6 +180,21 @@ public class ServicioTareo {
     };
   }
 
+  /** El cálculo de un mes: sus días y una fila por persona. */
+  private record Calculo(List<DiaMes> dias, List<Fila> filas) {}
+
+  /**
+   * El mes de un agente para su app (F2.5, D46), con el mismo cálculo del tareo. Ve el nombre
+   * exacto de su propio día (permiso o descanso médico), y si el centro de control lo corrigió,
+   * pero no quién ni por qué.
+   */
+  public record MesDelAgente(String mes, LocalDate hoy, List<DiaMes> dias, Fila fila) {}
+
+  /** Nombre del día para la app del agente: el suyo, con su nombre exacto. */
+  public static String nombreDelDia(String estado) {
+    return nombreEstado(estado, false);
+  }
+
   @Transactional(readOnly = true)
   public Tareo tareo(UsuarioActual quien, String mesTexto, String sedeFiltro) {
     if (!quien.puede("TAREO_VER")) {
@@ -187,8 +203,6 @@ public class ServicioTareo {
     Instant ahora = reloj.instant();
     LocalDate hoy = ahora.atZone(Turnos.LIMA).toLocalDate();
     YearMonth mes = mes(mesTexto, hoy);
-    LocalDate desde = mes.atDay(1);
-    LocalDate hasta = mes.atEndOfMonth();
     boolean detalle = quien.puede("TAREO_CORREGIR");
 
     Short sedeElegida = null;
@@ -200,6 +214,70 @@ public class ServicioTareo {
         throw ErrorDeNegocio.invalido("Elige una sede de la lista.");
       }
     }
+    Calculo c = calcular(mes, ahora, detalle, sedeElegida, soloDescanseros, null);
+    return new Tareo(
+        mes.toString(), hoy.toString(), c.dias(), repo.sedes(null), c.filas(), detalle, detalle);
+  }
+
+  /** El mes en curso de un agente, del día 1 al último (su app muestra hasta hoy). */
+  @Transactional(readOnly = true)
+  public Optional<MesDelAgente> delAgente(long agenteId, Instant ahora) {
+    LocalDate hoy = ahora.atZone(Turnos.LIMA).toLocalDate();
+    YearMonth mes = YearMonth.from(hoy);
+    Calculo c = calcular(mes, ahora, true, null, false, agenteId);
+    return c.filas().stream()
+        .filter(f -> f.id() == agenteId)
+        .findFirst()
+        .map(f -> new MesDelAgente(mes.toString(), hoy, c.dias(), sinQuienNiPorQue(f)));
+  }
+
+  /** La fila sin el texto de las correcciones (quién y por qué): eso es del administrador. */
+  private static Fila sinQuienNiPorQue(Fila f) {
+    List<Celda> dias = new ArrayList<>();
+    for (Celda c : f.dias()) {
+      dias.add(
+          new Celda(
+              c.estado(),
+              c.turno(),
+              c.sede(),
+              c.ingreso(),
+              c.salida(),
+              c.salidaEstimada(),
+              c.feriado(),
+              c.horasExtra(),
+              c.cobertura(),
+              c.sedeExtra(),
+              c.corregido(),
+              null));
+    }
+    return new Fila(
+        f.id(),
+        f.nombre(),
+        f.tipo(),
+        f.sedeId(),
+        f.sede(),
+        f.turno(),
+        f.zona(),
+        f.activo(),
+        List.copyOf(dias),
+        f.totales(),
+        null);
+  }
+
+  /**
+   * Calcula el mes. Con soloAgente, lee solo lo de esa persona (las llegadas de los relevos se leen
+   * de todas las sedes: dicen cuándo salió).
+   */
+  private Calculo calcular(
+      YearMonth mes,
+      Instant ahora,
+      boolean detalle,
+      Short sedeElegida,
+      boolean soloDescanseros,
+      Long soloAgente) {
+    LocalDate hoy = ahora.atZone(Turnos.LIMA).toLocalDate();
+    LocalDate desde = mes.atDay(1);
+    LocalDate hasta = mes.atEndOfMonth();
 
     Map<LocalDate, String> feriados = repo.feriados(desde, hasta);
     Map<String, Turno> turnoDe = new HashMap<>();
@@ -207,7 +285,7 @@ public class ServicioTareo {
     // Doble turno para cubrir un puesto sin asignar (D121): horas extras cuando llegó al puesto.
     Map<String, Integer> horasDeCobertura = new HashMap<>();
     Map<String, String> sedeDeCobertura = new HashMap<>();
-    for (Turno t : repo.turnos(desde, hasta.plusDays(1))) {
+    for (Turno t : repo.turnos(desde, hasta.plusDays(1), soloAgente)) {
       if (t.coberturaHoras() != null) {
         boolean llego =
             "VALIDADO".equals(t.relevoEstado())
@@ -237,18 +315,18 @@ public class ServicioTareo {
       }
     }
     Map<String, Libre> libreDe = new HashMap<>();
-    for (Libre l : repo.libres(desde, hasta)) {
+    for (Libre l : repo.libres(desde, hasta, soloAgente)) {
       libreDe.put(l.agenteId() + "|" + l.fecha(), l);
     }
     // Un día más: el doble turno o el relevo de quien trabajó la última noche del mes.
     Map<String, Integer> extraDe = new HashMap<>();
-    for (Extra x : repo.extras(desde, hasta.plusDays(1))) {
+    for (Extra x : repo.extras(desde, hasta.plusDays(1), soloAgente)) {
       extraDe.merge(x.agenteId() + "|" + x.fecha() + "|" + x.turno(), x.horas(), Integer::sum);
     }
     horasDeCobertura.forEach((clave, horas) -> extraDe.merge(clave, horas, Integer::sum));
     Map<String, Instant> llegadas = repo.primerasLlegadas(desde, hasta.plusDays(1));
     Map<String, Correccion> correccionDe = new HashMap<>();
-    for (Correccion c : repo.correccionesVigentes(desde, hasta)) {
+    for (Correccion c : repo.correccionesVigentes(desde, hasta, soloAgente)) {
       correccionDe.put(c.agenteId() + "|" + c.fecha(), c);
     }
 
@@ -265,10 +343,10 @@ public class ServicioTareo {
     }
 
     // D128: el tareo se VE completo (todas las sedes) también para el supervisor; solo lectura.
-    List<Persona> personas = repo.personas(desde, hasta, null);
+    List<Persona> personas = repo.personas(desde, hasta, null, soloAgente);
     // D129: una persona que aparece dos veces (mismo DNI o mismo nombre) se marca. El DNI se usa
     // aquí para comparar, pero no sale en la respuesta.
-    Map<Long, String> dniDe = repo.dnis();
+    Map<Long, String> dniDe = soloAgente == null ? repo.dnis() : Map.of();
     Map<String, Integer> vecesDni = new HashMap<>();
     Map<String, Integer> vecesNombre = new HashMap<>();
     for (Persona p : personas) {
@@ -485,8 +563,7 @@ public class ServicioTareo {
                   ? "DNI"
                   : vecesNombre.getOrDefault(nombreLlano(p.nombre()), 0) > 1 ? "NOMBRE" : null));
     }
-    return new Tareo(
-        mes.toString(), hoy.toString(), dias, repo.sedes(null), filas, detalle, detalle);
+    return new Calculo(dias, filas);
   }
 
   // ------------------------------------------------------------------ correcciones (D123)

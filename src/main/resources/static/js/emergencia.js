@@ -89,6 +89,8 @@ const EMERGENCIA = (function () {
         N('div', {}, [N('strong', { texto: e.agente }), ' · ' + e.sede + (e.zona ? ' (' + (ZONAS[e.zona] || e.zona) + ')' : '') + ' · ' + e.hora + ' · ', N('span', { 'data-min': String(e.id), texto: 'hace ' + e.minutos + ' min' })]),
         N('div', { clase: 'emergencia-texto', texto: e.texto || '' })
       ]);
+      // Salió tarde (sin señal): cuándo la pulsó, según su celular (hallazgo 115).
+      if (e.pulsada) { caja.appendChild(N('div', { clase: 'emergencia-nota', texto: 'La pulsó a las ' + e.pulsada + ' según su celular; llegó a las ' + e.hora + ' (estaba sin señal).' })); }
       ubicacion(caja, e);
       if (datos.puedoAtender) {
         if (atendiendo === e.id) { caja.appendChild(formulario(e)); }
@@ -133,7 +135,7 @@ const EMERGENCIA = (function () {
     for (const e of todas) {
       cuerpo.appendChild(N('tr', {}, [
         N('td', {}, [N('span', { clase: 'chip ' + (e.atendida ? 'chip-baja' : 'chip-bloqueado'), texto: e.atendida ? 'Atendida' : 'SIN ATENDER' })]),
-        N('td', { texto: e.hora }), N('td', {}, [N('strong', { texto: e.agente })]), N('td', { texto: e.sede + (e.zona ? ' (' + (ZONAS[e.zona] || e.zona) + ')' : '') }),
+        N('td', {}, e.pulsada ? [N('div', { texto: e.hora }), N('div', { clase: 'nota', texto: 'la pulsó a las ' + e.pulsada + ' según su celular' })] : [e.hora]), N('td', {}, [N('strong', { texto: e.agente })]), N('td', { texto: e.sede + (e.zona ? ' (' + (ZONAS[e.zona] || e.zona) + ')' : '') }),
         N('td', { texto: e.texto || '' }),
         N('td', {}, e.atendida ? [N('div', { texto: 'Atendida por ' + (e.atendidaPor || '—') + ' el ' + e.atendidaHora }), N('div', { clase: 'nota', texto: e.nota || '' })] : [N('span', { clase: 'nota', texto: 'Se atiende en la barra roja de arriba.' })])
       ]));

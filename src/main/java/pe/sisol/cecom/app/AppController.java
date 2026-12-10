@@ -20,8 +20,8 @@ import pe.sisol.cecom.operacion.ServicioLlegada;
  * Rutas que usa la app del agente: activar el celular, pantalla de inicio, aviso de uso de la
  * ubicación y salir (F2.1); enviar la ubicación y el estado del celular, reportar la llegada y el
  * relevo de equipos (F2.2); el reporte de cada ronda y la confirmación de asistencia (F2.3); la
- * ocurrencia con fotos y la emergencia (F2.4). Solo responden a un celular registrado, salvo
- * «activar» y «versión».
+ * ocurrencia con fotos y la emergencia (F2.4); «Mi semana» y «Mis horas» (F2.5). Solo responden a
+ * un celular registrado, salvo «activar» y «versión», y siempre con lo del propio agente.
  */
 @RestController
 @RequestMapping("/api/app/v1")
@@ -82,6 +82,8 @@ public class AppController {
   private final ServicioAppReportes reportes;
   private final ServicioAppOcurrencias ocurrencias;
   private final ServicioAppEmergencia emergencia;
+  private final ServicioAppSemana semana;
+  private final ServicioAppHoras horas;
   private final Clock reloj;
 
   public AppController(
@@ -94,6 +96,8 @@ public class AppController {
       ServicioAppReportes reportes,
       ServicioAppOcurrencias ocurrencias,
       ServicioAppEmergencia emergencia,
+      ServicioAppSemana semana,
+      ServicioAppHoras horas,
       Clock reloj) {
     this.ingreso = ingreso;
     this.sesiones = sesiones;
@@ -104,6 +108,8 @@ public class AppController {
     this.reportes = reportes;
     this.ocurrencias = ocurrencias;
     this.emergencia = emergencia;
+    this.semana = semana;
+    this.horas = horas;
     this.reloj = reloj;
   }
 
@@ -279,6 +285,18 @@ public class AppController {
       @PathVariable String uuid,
       @RequestBody(required = false) ServicioAppEmergencia.UbicacionApp u) {
     return emergencia.agregarUbicacion(quien, uuid, u, reloj.instant());
+  }
+
+  /** «Mi semana» (D38): su programación de hoy y los 7 días siguientes (D209). */
+  @GetMapping("/semana")
+  public ServicioAppSemana.SemanaVista semana(@AuthenticationPrincipal AgenteActual quien) {
+    return semana.semana(quien, reloj.instant());
+  }
+
+  /** «Mis horas» (D46): su mes en curso, semana por semana, con el cálculo del tareo (D210). */
+  @GetMapping("/horas")
+  public ServicioAppHoras.HorasVista horas(@AuthenticationPrincipal AgenteActual quien) {
+    return horas.horas(quien, reloj.instant());
   }
 
   @PostMapping("/salir")

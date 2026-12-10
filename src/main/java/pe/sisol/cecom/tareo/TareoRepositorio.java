@@ -80,6 +80,11 @@ public class TareoRepositorio {
    * zona, solo las de esa zona (el supervisor ve solo la suya).
    */
   public List<Persona> personas(LocalDate desde, LocalDate hasta, Short zona) {
+    return personas(desde, hasta, zona, null);
+  }
+
+  /** Igual, y con agente, solo esa persona (su app, F2.5). */
+  public List<Persona> personas(LocalDate desde, LocalDate hasta, Short zona, Long agente) {
     return jdbc.sql(
             """
             SELECT a.id, a.apellidos || ', ' || a.nombres AS nombre, a.tipo, a.sede_id,
@@ -89,11 +94,13 @@ public class TareoRepositorio {
                                          WHERE x.agente_id = a.id AND x.estado <> 'CANCELADA'
                                            AND x.fecha_operativa BETWEEN :d AND :h))
                AND (CAST(:z AS smallint) IS NULL OR a.zona_id = CAST(:z AS smallint))
+               AND (CAST(:ag AS bigint) IS NULL OR a.id = CAST(:ag AS bigint))
              ORDER BY a.apellidos, a.nombres, a.id
             """)
         .param("d", desde)
         .param("h", hasta)
         .param("z", zona, Types.SMALLINT)
+        .param("ag", agente, Types.BIGINT)
         .query(
             (rs, n) ->
                 new Persona(
@@ -110,6 +117,11 @@ public class TareoRepositorio {
 
   /** Turnos vigentes entre dos fechas operativas, con el estado de su relevo. */
   public List<Turno> turnos(LocalDate desde, LocalDate hasta) {
+    return turnos(desde, hasta, null);
+  }
+
+  /** Igual, y con agente, solo los suyos (también los puestos que cubrió). */
+  public List<Turno> turnos(LocalDate desde, LocalDate hasta, Long agente) {
     return jdbc.sql(
             """
             SELECT a.agente_id, a.fecha_operativa, a.turno, a.tipo, a.sede_id, s.codigo AS sede,
@@ -124,10 +136,12 @@ public class TareoRepositorio {
               LEFT JOIN envio_reten e ON e.asignacion_reten_id = a.id AND e.estado = 'LLEGO'
               LEFT JOIN cobertura c ON c.asignacion_id = a.id
              WHERE a.estado <> 'CANCELADA' AND a.fecha_operativa BETWEEN :d AND :h
+               AND (CAST(:ag AS bigint) IS NULL OR a.agente_id = CAST(:ag AS bigint))
              ORDER BY a.id
             """)
         .param("d", desde)
         .param("h", hasta)
+        .param("ag", agente, Types.BIGINT)
         .query(
             (rs, n) ->
                 new Turno(
@@ -153,10 +167,19 @@ public class TareoRepositorio {
 
   /** Días libres vigentes entre dos fechas. */
   public List<Libre> libres(LocalDate desde, LocalDate hasta) {
+    return libres(desde, hasta, null);
+  }
+
+  /** Igual, y con agente, solo los suyos. */
+  public List<Libre> libres(LocalDate desde, LocalDate hasta, Long agente) {
     return jdbc.sql(
-            "SELECT agente_id, fecha, tipo FROM dia_libre WHERE activo AND fecha BETWEEN :d AND :h")
+            """
+            SELECT agente_id, fecha, tipo FROM dia_libre WHERE activo AND fecha BETWEEN :d AND :h
+               AND (CAST(:ag AS bigint) IS NULL OR agente_id = CAST(:ag AS bigint))
+            """)
         .param("d", desde)
         .param("h", hasta)
+        .param("ag", agente, Types.BIGINT)
         .query(
             (rs, n) ->
                 new Libre(
@@ -168,13 +191,20 @@ public class TareoRepositorio {
 
   /** Dobles turnos (horas extras autorizadas) entre dos fechas operativas. */
   public List<Extra> extras(LocalDate desde, LocalDate hasta) {
+    return extras(desde, hasta, null);
+  }
+
+  /** Igual, y con agente, solo los suyos. */
+  public List<Extra> extras(LocalDate desde, LocalDate hasta, Long agente) {
     return jdbc.sql(
             """
             SELECT agente_id, fecha_operativa, turno, horas FROM hora_extra
              WHERE fecha_operativa BETWEEN :d AND :h
+               AND (CAST(:ag AS bigint) IS NULL OR agente_id = CAST(:ag AS bigint))
             """)
         .param("d", desde)
         .param("h", hasta)
+        .param("ag", agente, Types.BIGINT)
         .query(
             (rs, n) ->
                 new Extra(
@@ -290,15 +320,23 @@ public class TareoRepositorio {
 
   /** La última corrección de cada agente y día, entre dos fechas. */
   public List<Correccion> correccionesVigentes(LocalDate desde, LocalDate hasta) {
+    return correccionesVigentes(desde, hasta, null);
+  }
+
+  /** Igual, y con agente, solo las suyas. */
+  public List<Correccion> correccionesVigentes(LocalDate desde, LocalDate hasta, Long agente) {
     return jdbc.sql(
             CORRECCION
                 + """
                  WHERE c.id IN (SELECT DISTINCT ON (x.agente_id, x.fecha) x.id
                                   FROM tareo_correccion x WHERE x.fecha BETWEEN :d AND :h
+                                   AND (CAST(:ag AS bigint) IS NULL
+                                        OR x.agente_id = CAST(:ag AS bigint))
                                  ORDER BY x.agente_id, x.fecha, x.id DESC)
                 """)
         .param("d", desde)
         .param("h", hasta)
+        .param("ag", agente, Types.BIGINT)
         .query(TareoRepositorio::leerCorreccion)
         .list();
   }
