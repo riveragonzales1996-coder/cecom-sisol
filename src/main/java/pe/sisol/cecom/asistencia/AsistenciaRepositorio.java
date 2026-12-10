@@ -31,6 +31,16 @@ public class AsistenciaRepositorio {
       String motivo,
       Instant respondioEn) {}
 
+  /** El próximo turno de un agente (el que tendrá que confirmar), con su última respuesta. */
+  public record Proximo(
+      LocalDate fecha,
+      String turno,
+      Instant inicio,
+      String puesto,
+      Boolean asistira,
+      String motivo,
+      Instant respondioEn) {}
+
   /** Una alerta de asistencia: SIN_CONFIRMAR o NO_ASISTIRA. */
   public record AlertaFila(
       long id,
@@ -106,6 +116,44 @@ public class AsistenciaRepositorio {
                   instante(rs.getTimestamp("hora_recepcion")));
             })
         .list();
+  }
+
+  /**
+   * El próximo turno del agente que todavía no empieza (no el que está en curso), con su última
+   * respuesta. Lo pide la app para sonar a tiempo aunque esté cerrada (F2.3).
+   */
+  public Optional<Proximo> proximoDe(long agenteId, Instant ahora) {
+    return jdbc.sql(
+            """
+            SELECT a.fecha_operativa, a.turno, a.inicio,
+                   CASE WHEN s.id IS NULL THEN 'Retén' ELSE s.codigo || ' · ' || s.nombre END
+                     AS puesto,
+                   c.asistira, c.motivo, c.hora_recepcion
+              FROM asignacion a
+              LEFT JOIN sede s ON s.id = a.sede_id
+              LEFT JOIN LATERAL (SELECT x.asistira, x.motivo, x.hora_recepcion
+                                   FROM confirmacion_asistencia x
+                                  WHERE x.asignacion_id = a.id
+                                  ORDER BY x.id DESC LIMIT 1) c ON true
+             WHERE a.agente_id = :a AND a.estado <> 'CANCELADA' AND a.inicio > :h
+             ORDER BY a.inicio LIMIT 1
+            """)
+        .param("a", agenteId)
+        .param("h", utc(ahora))
+        .query(
+            (rs, n) -> {
+              boolean asistira = rs.getBoolean("asistira");
+              Boolean respuesta = rs.wasNull() ? null : asistira;
+              return new Proximo(
+                  rs.getObject("fecha_operativa", LocalDate.class),
+                  rs.getString("turno"),
+                  instante(rs.getTimestamp("inicio")),
+                  rs.getString("puesto"),
+                  respuesta,
+                  rs.getString("motivo"),
+                  instante(rs.getTimestamp("hora_recepcion")));
+            })
+        .optional();
   }
 
   public int guardar(

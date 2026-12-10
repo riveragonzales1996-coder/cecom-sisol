@@ -18,7 +18,8 @@ import pe.sisol.cecom.operacion.ServicioLlegada;
 /**
  * Rutas que usa la app del agente: activar el celular, pantalla de inicio, aviso de uso de la
  * ubicación y salir (F2.1); enviar la ubicación y el estado del celular, reportar la llegada y el
- * relevo de equipos (F2.2). Solo responden a un celular registrado, salvo «activar» y «versión».
+ * relevo de equipos (F2.2); el reporte de cada ronda y la confirmación de asistencia (F2.3). Solo
+ * responden a un celular registrado, salvo «activar» y «versión».
  */
 @RestController
 @RequestMapping("/api/app/v1")
@@ -44,9 +45,21 @@ public class AppController {
       String comentario,
       String horaCelular) {}
 
-  /** Respuesta a un envío: lo recibido y, si la llegada se validó sola, el resultado. */
+  /** «Enviar mi reporte» (F2.3): cuándo lo hizo, según el reloj interno del celular (D168). */
+  public record EnvioDeReporte(String uuid, String horaCelular, Long edadMs) {}
+
+  /** Confirmación de asistencia (D62): si asistirá y, si no, por qué. Sin ubicación. */
+  public record RespuestaDeAsistencia(
+      String uuid, Boolean asistira, String motivo, String horaCelular) {}
+
+  /**
+   * Respuesta a un envío: lo recibido, si la llegada se validó sola el resultado, y las rondas que
+   * le tocan (para que el celular suene a tiempo, F2.3).
+   */
   public record RespuestaEnvio(
-      ServicioAppUbicacion.Recibido recibido, ServicioLlegada.Resultado llegada) {}
+      ServicioAppUbicacion.Recibido recibido,
+      ServicioLlegada.Resultado llegada,
+      ServicioAppReportes.ReportesVista reportes) {}
 
   private final ServicioAppIngreso ingreso;
   private final ServicioAppSesion sesiones;
@@ -54,6 +67,7 @@ public class AppController {
   private final ServicioAppUbicacion ubicacion;
   private final ServicioLlegada llegada;
   private final ServicioAppEquipos equipos;
+  private final ServicioAppReportes reportes;
   private final Clock reloj;
 
   public AppController(
@@ -63,6 +77,7 @@ public class AppController {
       ServicioAppUbicacion ubicacion,
       ServicioLlegada llegada,
       ServicioAppEquipos equipos,
+      ServicioAppReportes reportes,
       Clock reloj) {
     this.ingreso = ingreso;
     this.sesiones = sesiones;
@@ -70,6 +85,7 @@ public class AppController {
     this.ubicacion = ubicacion;
     this.llegada = llegada;
     this.equipos = equipos;
+    this.reportes = reportes;
     this.reloj = reloj;
   }
 
@@ -144,7 +160,8 @@ public class AppController {
         l = null; // solo se avisa a la app cuando se validó; si no, sigue esperando sin molestar
       }
     }
-    return new RespuestaEnvio(r, l);
+    return new RespuestaEnvio(
+        r, l, reportes.reportes(quien.agenteId(), reloj.instant()).orElse(null));
   }
 
   /** El agente tocó «Reportar mi llegada». */
@@ -183,6 +200,25 @@ public class AppController {
         d.comentario(),
         d.horaCelular(),
         reloj.instant());
+  }
+
+  /** El agente tocó «Enviar mi reporte» en una ronda (F2.3, D139 a D142, D198). */
+  @PostMapping("/reportes")
+  public ServicioAppReportes.ResultadoReporte reporte(
+      @AuthenticationPrincipal AgenteActual quien,
+      @RequestBody(required = false) EnvioDeReporte e) {
+    EnvioDeReporte d = e == null ? new EnvioDeReporte(null, null, null) : e;
+    return reportes.reportar(quien, d.uuid(), d.horaCelular(), d.edadMs(), reloj.instant());
+  }
+
+  /** El agente responde si asistirá a su próximo turno (D62, D145 a D148). */
+  @PostMapping("/asistencia")
+  public ServicioAppReportes.ResultadoAsistencia asistencia(
+      @AuthenticationPrincipal AgenteActual quien,
+      @RequestBody(required = false) RespuestaDeAsistencia r) {
+    RespuestaDeAsistencia d = r == null ? new RespuestaDeAsistencia(null, null, null, null) : r;
+    return reportes.confirmar(
+        quien, d.uuid(), d.asistira(), d.motivo(), d.horaCelular(), reloj.instant());
   }
 
   @PostMapping("/salir")

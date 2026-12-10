@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,13 +43,22 @@ public class ServicioReportes {
   /** Una ronda del turno. estado: PASADA, EN_CURSO o FUTURA. */
   public record RondaVista(String hora, String estado) {}
 
-  /** El reporte de un agente en una ronda: CUMPLIDA, EN_CURSO, OMITIDA, NO_INICIADA o NO_TOCA. */
+  /**
+   * El reporte de un agente en una ronda: CUMPLIDA, EN_CURSO, OMITIDA, TARDIO (lo hizo a tiempo sin
+   * señal y llegó tarde: decide el operador, D198), NO_INICIADA o NO_TOCA.
+   */
   public record Celda(String estado, String hora) {}
 
   public record AgenteVista(long agenteId, String agente, List<Celda> rondas) {}
 
   public record SedeVista(String codigo, String nombre, String zona, List<AgenteVista> agentes) {}
 
+  /**
+   * Una alarma por reporte omitido.
+   *
+   * @param tardio si después llegó un reporte hecho a tiempo sin señal (D198): cuándo lo hizo y
+   *     cuándo llegó, para que decida quien atiende
+   */
   public record Alarma(
       long id,
       String agente,
@@ -59,7 +69,8 @@ public class ServicioReportes {
       boolean atendida,
       String atendidaPor,
       String atendidaHora,
-      String nota) {}
+      String nota,
+      String tardio) {}
 
   public record Resumen(
       int enServicio, int cumplidos, int enCurso, int omitidos, int alarmasSinAtender) {}
@@ -140,6 +151,10 @@ public class ServicioReportes {
     for (Hecho h : repo.hechos(t.fechaOperativa(), t.turno().name())) {
       hecho.put(h.agenteId() + "|" + h.ronda(), h.hora());
     }
+    Map<String, Instant> tardio = new HashMap<>();
+    for (ReporteRepositorio.Tardio x : repo.tardios(t.fechaOperativa(), t.turno().name())) {
+      tardio.put(x.agenteId() + "|" + x.ronda(), x.hecho());
+    }
     List<RondaVista> vistaRondas = new ArrayList<>();
     String proxima = null;
     for (Instant r : rondas) {
@@ -175,6 +190,12 @@ public class ServicioReportes {
           case OMITIDA -> omitidos++;
           default -> {}
         }
+        Instant tarde = tardio.get(e.agenteId() + "|" + local(r));
+        if (estado == ReglasPulso.EstadoRonda.OMITIDA && tarde != null) {
+          // Sigue siendo una omisión para el sistema: la alarma la decide quien la atiende.
+          celdas.add(new Celda("TARDIO", hora(tarde)));
+          continue;
+        }
         celdas.add(new Celda(estado.name(), h == null ? null : hora(h)));
       }
       sedes
@@ -202,7 +223,13 @@ public class ServicioReportes {
               atendida,
               a.atendidaPor(),
               atendida ? hora(a.atendidaEn()) : null,
-              a.nota()));
+              a.nota(),
+              a.tardioHecho() == null
+                  ? null
+                  : "lo hizo a las "
+                      + hora(a.tardioHecho())
+                      + " sin señal; llegó a las "
+                      + hora(a.tardioRecibido())));
     }
     return new Panel(
         t.fechaOperativa().toString(),
@@ -229,51 +256,157 @@ public class ServicioReportes {
 
   // ------------------------------------------------------------------ recibir un reporte
 
+  /** Qué pasó con un reporte. */
+  public enum Desenlace {
+    /** Se aceptó: en su ronda, con una lectura reciente, confiable y dentro de la geocerca. */
+    ACEPTADO,
+    /** Esa ronda ya tenía un reporte aceptado. */
+    YA_REGISTRADO,
+    /** No se aceptó (ver el motivo); puede intentarlo de nuevo mientras la ronda siga abierta. */
+    RECHAZADO,
+    /** Lo hizo a tiempo sin señal y llegó con la ronda ya cerrada: lo decide el operador (D198). */
+    LLEGO_TARDE,
+    /** No está en servicio en este turno: no le toca reportarse (D141). */
+    SIN_SERVICIO,
+    /** No hay una ronda abierta que le toque. */
+    SIN_RONDA
+  }
+
   /**
-   * Registra el reporte de un agente. La hora que decide es la del SERVIDOR (ahora); la del celular
-   * solo se guarda. El reporte vale si hay una ronda abierta que le toca y su última lectura es
-   * reciente, confiable y dentro de la geocerca.
+   * Resultado de un reporte.
+   *
+   * @param ronda la ronda en la que se registró (null si no había ninguna)
+   * @param hecho cuándo lo hizo el agente (hora del servidor menos la demora medida por el celular)
+   * @param siguiente la próxima ronda del turno, si queda alguna
+   */
+  public record Evaluacion(
+      Desenlace desenlace,
+      ReglasPulso.Motivo motivo,
+      LocalTime ronda,
+      Instant hecho,
+      Instant siguiente) {}
+
+  /**
+   * Registra el reporte de un agente desde el Simulador. La hora que decide es la del SERVIDOR
+   * (ahora); la del celular solo se guarda. El reporte vale si hay una ronda abierta que le toca y
+   * su última lectura es reciente, confiable y dentro de la geocerca.
    */
   @Transactional
   public Resultado registrar(
       long agenteId, UUID uuid, Instant horaCelular, String origen, Instant ahora) {
-    Turnos.TurnoOperativo t = turnos.de(ahora);
+    Evaluacion e = procesar(agenteId, uuid, horaCelular, null, origen, ahora);
+    return switch (e.desenlace()) {
+      case SIN_SERVICIO ->
+          throw ErrorDeNegocio.conflicto(
+              "Ese agente no está en servicio en este turno: no le toca reportarse.");
+      case SIN_RONDA ->
+          throw ErrorDeNegocio.conflicto(
+              e.siguiente() == null
+                  ? "No hay ninguna ronda abierta y ya no quedan rondas en este turno."
+                  : "Todavía no toca reportarse: la próxima ronda es a las "
+                      + hora(e.siguiente())
+                      + ".");
+      case YA_REGISTRADO ->
+          new Resultado(true, "El reporte de las " + e.ronda() + " ya estaba registrado.");
+      case ACEPTADO -> new Resultado(true, "Reporte de las " + e.ronda() + " registrado.");
+      case RECHAZADO, LLEGO_TARDE -> new Resultado(false, textoRechazo(e));
+    };
+  }
+
+  /** Por qué no se aceptó, en palabras sencillas. */
+  public static String textoRechazo(Evaluacion e) {
+    if (e.desenlace() == Desenlace.LLEGO_TARDE) {
+      return "Tu reporte de las "
+          + e.ronda()
+          + " lo hiciste a las "
+          + hora(e.hecho())
+          + " sin señal y llegó con la ronda ya cerrada: lo revisa el centro de control.";
+    }
+    return "El reporte de las "
+        + e.ronda()
+        + " no se aceptó: "
+        + switch (e.motivo()) {
+          case FUERA_GEOCERCA -> "la ubicación del celular está fuera de la geocerca.";
+          case LECTURA_ANTIGUA -> "la última ubicación del celular es de hace varios minutos.";
+          case BAJA_PRECISION -> "la ubicación del celular no es confiable (mala precisión).";
+          case SIN_LECTURA -> "el celular no ha enviado ninguna ubicación.";
+          case FUERA_DE_VENTANA -> "llegó fuera de la hora de la ronda.";
+        };
+  }
+
+  /**
+   * Registra el reporte que envía la app del agente (F2.3). Igual que el del Simulador, pero el
+   * celular dice cuánto tardó en llegar (su reloj interno, D168): si lo hizo a tiempo sin señal y
+   * llegó con la ronda ya cerrada, se guarda y lo decide el operador (D198). Nunca se mueve ni se
+   * corrige una ubicación.
+   *
+   * @param edadMs cuánto tardó desde que el agente lo hizo (null si el celular se reinició)
+   */
+  @Transactional
+  public Evaluacion registrarDesdeApp(
+      long agenteId, UUID uuid, Instant horaCelular, Integer edadMs, Instant ahora) {
+    return procesar(agenteId, uuid, horaCelular, edadMs, "APP", ahora);
+  }
+
+  private Evaluacion procesar(
+      long agenteId,
+      UUID uuid,
+      Instant horaCelular,
+      Integer edadMs,
+      String origen,
+      Instant ahora) {
+    // Cuándo lo hizo: la hora del servidor menos la demora que midió el celular con su reloj
+    // interno. Sin esa demora (celular reiniciado), vale la hora en que llegó.
+    Instant hecho = edadMs == null ? ahora : ahora.minusMillis(edadMs);
+    Turnos.TurnoOperativo t = turnos.de(hecho);
     Instant inicio = turnos.inicio(t);
     Instant fin = turnos.fin(t);
     EnServicio e =
-        repo.enServicio(t.fechaOperativa(), t.turno().name(), inicio, fin).stream()
-            .filter(x -> x.agenteId() == agenteId)
-            .findFirst()
-            .orElseThrow(
-                () ->
-                    ErrorDeNegocio.conflicto(
-                        "Ese agente no está en servicio en este turno: no le toca reportarse."));
-    int tolerancia = repo.configEntero(CLAVE_TOLERANCIA, 10);
+        repo.enServicioDe(agenteId, t.fechaOperativa(), t.turno().name(), inicio, fin)
+            .orElse(null);
+    if (e == null) {
+      return new Evaluacion(Desenlace.SIN_SERVICIO, null, null, hecho, null);
+    }
+    Duration tolerancia = Duration.ofMinutes(repo.configEntero(CLAVE_TOLERANCIA, 10));
     Instant abierta = null;
     Instant siguiente = null;
     for (Instant r : ReglasPulso.rondas(inicio, fin, intervalo(t.turno()))) {
-      if (!ahora.isBefore(r) && ahora.isBefore(r.plus(Duration.ofMinutes(tolerancia)))) {
+      if (!hecho.isBefore(r) && hecho.isBefore(r.plus(tolerancia))) {
         abierta = r;
-      } else if (siguiente == null && ahora.isBefore(r)) {
+      } else if (siguiente == null && hecho.isBefore(r)) {
         siguiente = r;
       }
     }
     if (abierta == null || !leToca(e, abierta)) {
-      throw ErrorDeNegocio.conflicto(
-          siguiente == null
-              ? "No hay ninguna ronda abierta y ya no quedan rondas en este turno."
-              : "Todavía no toca reportarse: la próxima ronda es a las " + hora(siguiente) + ".");
+      return new Evaluacion(Desenlace.SIN_RONDA, null, null, hecho, siguiente);
     }
     LocalTime ronda = local(abierta);
     if (repo.yaAceptado(agenteId, t.fechaOperativa(), ronda)) {
-      return new Resultado(true, "El reporte de las " + ronda + " ya estaba registrado.");
+      return new Evaluacion(Desenlace.YA_REGISTRADO, null, ronda, hecho, siguiente);
     }
-    UltimaLectura l = repo.ultimaLectura(agenteId).orElse(null);
+    UltimaLectura l = repo.lecturaHasta(agenteId, hecho).orElse(null);
+    if (!ahora.isBefore(abierta.plus(tolerancia))) {
+      // Lo hizo a tiempo, pero llegó con la ronda ya cerrada: no se acepta solo (D198).
+      repo.guardar(
+          uuid,
+          agenteId,
+          e.sedeId(),
+          t.fechaOperativa(),
+          t.turno().name(),
+          ronda,
+          horaCelular,
+          ahora,
+          l == null ? null : l.id(),
+          Desenlace.LLEGO_TARDE.name(),
+          origen,
+          edadMs);
+      return new Evaluacion(Desenlace.LLEGO_TARDE, null, ronda, hecho, siguiente);
+    }
     ReglasPulso.Motivo motivo =
         reglas()
             .evaluar(
                 abierta,
-                ahora,
+                hecho,
                 l == null ? null : l.hora(),
                 l != null && l.confiable(),
                 l != null && l.enPuesto());
@@ -288,22 +421,57 @@ public class ServicioReportes {
         ahora,
         l == null ? null : l.id(),
         motivo == null ? null : motivo.name(),
-        origen);
-    if (motivo == null) {
-      return new Resultado(true, "Reporte de las " + ronda + " registrado.");
+        origen,
+        edadMs);
+    return new Evaluacion(
+        motivo == null ? Desenlace.ACEPTADO : Desenlace.RECHAZADO, motivo, ronda, hecho, siguiente);
+  }
+
+  /**
+   * Las rondas del turno en curso que le tocan a un agente, para que su celular suene a tiempo
+   * (F2.3). Solo si está en servicio (D141): antes de su llegada no le toca ninguna.
+   *
+   * @param abierta la ronda abierta ahora, si le toca (null si no hay)
+   * @param cierra hasta cuándo puede reportarse en la ronda abierta
+   * @param hecha si ya tiene su reporte aceptado en la ronda abierta
+   * @param proximas las rondas que faltan en su turno
+   */
+  public record RondasDelAgente(
+      Instant abierta, Instant cierra, boolean hecha, List<Instant> proximas, int toleranciaMin) {}
+
+  @Transactional(readOnly = true)
+  public Optional<RondasDelAgente> rondasDe(long agenteId, Instant ahora) {
+    Turnos.TurnoOperativo t = turnos.de(ahora);
+    Instant inicio = turnos.inicio(t);
+    Instant fin = turnos.fin(t);
+    EnServicio e =
+        repo.enServicioDe(agenteId, t.fechaOperativa(), t.turno().name(), inicio, fin)
+            .orElse(null);
+    if (e == null) {
+      return Optional.empty();
     }
-    return new Resultado(
-        false,
-        "El reporte de las "
-            + ronda
-            + " no se aceptó: "
-            + switch (motivo) {
-              case FUERA_GEOCERCA -> "la ubicación del celular está fuera de la geocerca.";
-              case LECTURA_ANTIGUA -> "la última ubicación del celular es de hace varios minutos.";
-              case BAJA_PRECISION -> "la ubicación del celular no es confiable (mala precisión).";
-              case SIN_LECTURA -> "el celular no ha enviado ninguna ubicación.";
-              case FUERA_DE_VENTANA -> "llegó fuera de la hora de la ronda.";
-            });
+    int tolerancia = repo.configEntero(CLAVE_TOLERANCIA, 10);
+    Instant abierta = null;
+    List<Instant> proximas = new ArrayList<>();
+    for (Instant r : ReglasPulso.rondas(inicio, fin, intervalo(t.turno()))) {
+      if (!leToca(e, r)) {
+        continue;
+      }
+      if (ahora.isBefore(r)) {
+        proximas.add(r);
+      } else if (ahora.isBefore(r.plus(Duration.ofMinutes(tolerancia)))) {
+        abierta = r;
+      }
+    }
+    boolean hecha =
+        abierta != null && repo.yaAceptado(agenteId, t.fechaOperativa(), local(abierta));
+    return Optional.of(
+        new RondasDelAgente(
+            abierta,
+            abierta == null ? null : abierta.plus(Duration.ofMinutes(tolerancia)),
+            hecha,
+            List.copyOf(proximas),
+            tolerancia));
   }
 
   // ------------------------------------------------------------------ alarmas

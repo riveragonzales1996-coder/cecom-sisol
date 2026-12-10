@@ -57,21 +57,35 @@ public class ServicioAppInicio {
 
   public record Parametros(int versionMinima) {}
 
+  /**
+   * Lo que muestra la app al abrirse.
+   *
+   * @param reportes las rondas que le tocan (solo en servicio y con el aviso aceptado, F2.3)
+   * @param asistencia la confirmación de su próximo turno (F2.3; no usa la ubicación)
+   */
   public record Inicio(
       String ahora,
       AgenteVista agente,
       AvisoVista aviso,
       TurnoVista turno,
+      ServicioAppReportes.ReportesVista reportes,
+      ServicioAppReportes.AsistenciaVista asistencia,
       Parametros parametros) {}
 
   private final AppRepositorio repo;
   private final Bitacora bitacora;
   private final ServicioLlegada llegada;
+  private final ServicioAppReportes reportes;
 
-  public ServicioAppInicio(AppRepositorio repo, Bitacora bitacora, ServicioLlegada llegada) {
+  public ServicioAppInicio(
+      AppRepositorio repo,
+      Bitacora bitacora,
+      ServicioLlegada llegada,
+      ServicioAppReportes reportes) {
     this.repo = repo;
     this.bitacora = bitacora;
     this.llegada = llegada;
+    this.reportes = reportes;
   }
 
   @Transactional(readOnly = true)
@@ -104,11 +118,16 @@ public class ServicioAppInicio {
                       equipos);
                 })
             .orElse(null);
+    AvisoVista aviso = aviso(quien.agenteId(), ahora);
+    // Sin el aviso aceptado no hay reportes (D173); la confirmación de asistencia sí.
+    boolean acepto = aviso != null && "ACEPTO".equals(aviso.respuesta());
     return new Inicio(
         ahora.toString(),
         new AgenteVista(quien.nombres(), quien.apellidos()),
-        aviso(quien.agenteId(), ahora),
+        aviso,
         turno,
+        acepto ? reportes.reportes(quien.agenteId(), ahora).orElse(null) : null,
+        reportes.asistencia(quien.agenteId(), ahora).orElse(null),
         new Parametros(VERSION_MINIMA));
   }
 

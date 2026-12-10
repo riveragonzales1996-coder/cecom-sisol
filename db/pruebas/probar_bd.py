@@ -1507,6 +1507,33 @@ PRUEBAS += [
   ("equipos: el respaldo los puede leer", "cecom_backup", "SELECT count(*) FROM relevo_equipos", ("valor", "2")),
 ]
 
+# --- Reportes desde la app (V28, F2.3) ---
+def pulso28(uuid, ronda, aceptado, motivo, edad):
+    return ("INSERT INTO pulso (uuid,agente_id,sede_id,fecha_operativa,turno,ronda,hora_celular,aceptado,"
+            f"motivo_rechazo,edad_envio_ms,origen) VALUES ('{uuid}',{AG1},{S01},'2026-12-03','NOCTURNO','{ronda}',"
+            f"now(),{aceptado},{motivo},{edad},'APP')")
+
+PRUEBAS += [
+  ("reportes (V28): uno hecho a tiempo sin señal que llegó tarde se guarda para el operador", "cecom_app",
+   pulso28('28000000-0000-0000-0000-000000000001', '05:00', 'false', "'LLEGO_TARDE'", '720000') + "; "
+   "SELECT motivo_rechazo||' '||edad_envio_ms FROM pulso WHERE uuid='28000000-0000-0000-0000-000000000001'",
+   ("valor", "LLEGO_TARDE 720000")),
+  ("reportes (V28): «llegó tarde» nunca cuenta como aceptado", "cecom_app",
+   pulso28('28000000-0000-0000-0000-000000000002', '05:00', 'true', "'LLEGO_TARDE'", '1000'),
+   ("error", "pulso_motivo_coherente")),
+  ("reportes (V28): un motivo desconocido se rechaza", "cecom_app",
+   pulso28('28000000-0000-0000-0000-000000000003', '05:00', 'false', "'TARDISIMO'", '1000'),
+   ("error", "pulso_motivo_rechazo_check")),
+  ("reportes (V28): la demora no puede ser negativa", "cecom_app",
+   pulso28('28000000-0000-0000-0000-000000000004', '05:00', 'false', "'LLEGO_TARDE'", '-1'),
+   ("error", "pulso_edad_envio_ms_check")),
+  ("reportes (V28): ni de más de un día", "cecom_app",
+   pulso28('28000000-0000-0000-0000-000000000005', '05:00', 'false', "'LLEGO_TARDE'", '86400001'),
+   ("error", "pulso_edad_envio_ms_check")),
+  ("reportes (V28): sin demora conocida (celular reiniciado) también se guarda", "cecom_app",
+   pulso28('28000000-0000-0000-0000-000000000006', '05:00', 'false', "'FUERA_DE_VENTANA'", 'NULL'), ("ok", None)),
+]
+
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---
 for ts, esperado, nombre in [
     ("2026-12-03 06:59:59-05", "2026-12-02 NOCTURNO", "06:59:59 pertenece al nocturno del día anterior"),

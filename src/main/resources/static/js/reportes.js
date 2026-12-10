@@ -7,7 +7,8 @@ const REPORTES = (function () {
   const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
   const TURNOS = { DIURNO: 'día', NOCTURNO: 'noche' };
   const CELDAS = { CUMPLIDA: ['✔', 'chip-activo', 'Se reportó'], EN_CURSO: ['…', 'chip-pendiente', 'Ronda abierta: todavía puede reportarse'],
-    OMITIDA: ['✘', 'chip-bloqueado', 'No se reportó a tiempo'], NO_INICIADA: ['·', 'chip-baja', 'Todavía no toca'], NO_TOCA: ['—', 'chip-baja', 'No le toca: no estaba en servicio a esa hora'] };
+    OMITIDA: ['✘', 'chip-bloqueado', 'No se reportó a tiempo'],
+    TARDIO: ['⏱', 'chip-pendiente', 'Lo hizo a tiempo sin señal y llegó tarde: lo decide quien atiende la alarma'], NO_INICIADA: ['·', 'chip-baja', 'Todavía no toca'], NO_TOCA: ['—', 'chip-baja', 'No le toca: no estaba en servicio a esa hora'] };
 
   let ctx = null;
   let datos = null;
@@ -205,7 +206,9 @@ const REPORTES = (function () {
       }
       cuerpo.appendChild(N('tr', {}, [
         N('td', {}, [N('span', { clase: 'chip ' + (a.atendida ? 'chip-baja' : 'chip-bloqueado'), texto: a.atendida ? 'Atendida' : 'Sin atender' })]),
-        N('td', { texto: a.ronda }), N('td', {}, [N('strong', { texto: a.agente })]), N('td', { texto: a.sede + ' (' + (ZONAS[a.zona] || a.zona) + ')' }),
+        N('td', { texto: a.ronda }),
+        N('td', {}, [N('strong', { texto: a.agente })].concat(a.tardio ? [N('div', { clase: 'nota', texto: 'Reporte tardío: ' + a.tardio + '.' })] : [])),
+        N('td', { texto: a.sede + ' (' + (ZONAS[a.zona] || a.zona) + ')' }),
         N('td', { texto: a.atendida ? '' : 'hace ' + a.minutos + ' min' }), accion
       ]));
     }
@@ -265,7 +268,7 @@ const REPORTES = (function () {
     if (!sedes.length) { cuerpo.appendChild(N('tr', {}, [N('td', { colspan: String(datos.rondas.length + 1), texto: 'No hay agentes en servicio en esa zona.' })])); }
     c.appendChild(N('div', { clase: 'rollo' }, [N('table', {}, [N('thead', {}, [cab]), cuerpo])]));
     const l = N('p', { clase: 'nota leyenda' });
-    for (const k of ['CUMPLIDA', 'EN_CURSO', 'OMITIDA', 'NO_INICIADA', 'NO_TOCA']) {
+    for (const k of ['CUMPLIDA', 'EN_CURSO', 'OMITIDA', 'TARDIO', 'NO_INICIADA', 'NO_TOCA']) {
       l.appendChild(N('span', { clase: 'chip ' + CELDAS[k][1], texto: CELDAS[k][0] })); l.appendChild(document.createTextNode(' ' + CELDAS[k][2] + '   '));
     }
     c.appendChild(l);

@@ -30,10 +30,24 @@ public class ReporteRepositorio {
   /** Un reporte aceptado. */
   public record Hecho(long agenteId, LocalTime ronda, Instant hora) {}
 
+  /**
+   * Un reporte hecho a tiempo sin señal que llegó cuando la ronda ya se había cerrado (D198): lo
+   * decide el operador.
+   *
+   * @param hecho cuándo lo hizo el agente (hora del servidor menos la demora medida por el celular)
+   * @param recibido cuándo llegó al servidor
+   */
+  public record Tardio(long agenteId, LocalTime ronda, Instant hecho, Instant recibido) {}
+
   /** Lo que se sabe de la última lectura de ubicación de un agente (nunca se modifica). */
   public record UltimaLectura(long id, Instant hora, boolean confiable, boolean enPuesto) {}
 
-  /** Una alarma por reporte omitido. */
+  /**
+   * Una alarma por reporte omitido.
+   *
+   * @param tardioHecho si llegó después un reporte hecho a tiempo sin señal (D198), cuándo lo hizo
+   * @param tardioRecibido y cuándo llegó
+   */
   public record AlarmaFila(
       long id,
       String agente,
@@ -44,7 +58,44 @@ public class ReporteRepositorio {
       Instant inicio,
       Instant atendidaEn,
       String atendidaPor,
-      String nota) {}
+      String nota,
+      Instant tardioHecho,
+      Instant tardioRecibido) {}
+
+  /**
+   * Quiénes están en servicio en un turno y desde cuándo: los titulares (y quienes cubren un puesto
+   * sin asignar) con el relevo validado, los retenes cuya llegada se confirmó y los agentes con un
+   * doble turno autorizado (por sus horas). Cada agente sale una sola vez.
+   */
+  private static final String EN_SERVICIO =
+      """
+      SELECT DISTINCT ON (x.agente_id)
+             x.agente_id, ag.apellidos || ', ' || ag.nombres AS agente, s.id AS sede_id,
+             s.codigo, s.nombre, z.codigo AS zona, x.desde, x.hasta
+        FROM (
+              SELECT a.agente_id, a.sede_id, r.validado_en AS desde, a.fin AS hasta
+                FROM asignacion a JOIN relevo r ON r.asignacion_id = a.id
+               WHERE a.fecha_operativa = :f AND a.turno = :t AND a.estado <> 'CANCELADA'
+                 AND a.tipo = 'TITULAR'
+                 AND r.estado IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION')
+              UNION ALL
+              SELECT e.agente_id, e.sede_id, e.llegada_en, a.fin
+                FROM envio_reten e JOIN asignacion a ON a.id = e.asignacion_reten_id
+               WHERE a.fecha_operativa = :f AND a.turno = :t AND e.estado = 'LLEGO'
+              UNION ALL
+              SELECT d.agente_id, d.sede_id,
+                     greatest(d.resuelto_en, CAST(:ini AS timestamptz)),
+                     least(CAST(:ini AS timestamptz) + d.horas * interval '1 hour',
+                           CAST(:fin AS timestamptz))
+                FROM solicitud d
+               WHERE d.tipo = 'DOBLE_TURNO' AND d.estado = 'AUTORIZADA'
+                 AND d.fecha_operativa = :f AND d.turno = :t AND d.horas IS NOT NULL
+             ) x
+        JOIN agente ag ON ag.id = x.agente_id
+        JOIN sede s ON s.id = x.sede_id
+        JOIN zona z ON z.id = s.zona_id
+       ORDER BY x.agente_id, x.desde
+      """;
 
   private final JdbcClient jdbc;
 
@@ -82,56 +133,62 @@ public class ReporteRepositorio {
         .update();
   }
 
-  /**
-   * Quiénes están en servicio en ese turno y desde cuándo: los titulares (y quienes cubren un
-   * puesto sin asignar) con el relevo validado, los retenes cuya llegada se confirmó y los agentes
-   * con un doble turno autorizado (por sus horas). Cada agente sale una sola vez.
-   */
+  /** Quiénes están en servicio en ese turno y desde cuándo (ver {@link #EN_SERVICIO}). */
   public List<EnServicio> enServicio(LocalDate fecha, String turno, Instant inicio, Instant fin) {
-    return jdbc.sql(
-            """
-            SELECT DISTINCT ON (x.agente_id)
-                   x.agente_id, ag.apellidos || ', ' || ag.nombres AS agente, s.id AS sede_id,
-                   s.codigo, s.nombre, z.codigo AS zona, x.desde, x.hasta
-              FROM (
-                    SELECT a.agente_id, a.sede_id, r.validado_en AS desde, a.fin AS hasta
-                      FROM asignacion a JOIN relevo r ON r.asignacion_id = a.id
-                     WHERE a.fecha_operativa = :f AND a.turno = :t AND a.estado <> 'CANCELADA'
-                       AND a.tipo = 'TITULAR'
-                       AND r.estado IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION')
-                    UNION ALL
-                    SELECT e.agente_id, e.sede_id, e.llegada_en, a.fin
-                      FROM envio_reten e JOIN asignacion a ON a.id = e.asignacion_reten_id
-                     WHERE a.fecha_operativa = :f AND a.turno = :t AND e.estado = 'LLEGO'
-                    UNION ALL
-                    SELECT d.agente_id, d.sede_id,
-                           greatest(d.resuelto_en, CAST(:ini AS timestamptz)),
-                           least(CAST(:ini AS timestamptz) + d.horas * interval '1 hour',
-                                 CAST(:fin AS timestamptz))
-                      FROM solicitud d
-                     WHERE d.tipo = 'DOBLE_TURNO' AND d.estado = 'AUTORIZADA'
-                       AND d.fecha_operativa = :f AND d.turno = :t AND d.horas IS NOT NULL
-                   ) x
-              JOIN agente ag ON ag.id = x.agente_id
-              JOIN sede s ON s.id = x.sede_id
-              JOIN zona z ON z.id = s.zona_id
-             ORDER BY x.agente_id, x.desde
-            """)
+    return jdbc.sql(EN_SERVICIO)
         .param("f", fecha)
         .param("t", turno)
         .param("ini", utc(inicio))
         .param("fin", utc(fin))
+        .query(ReporteRepositorio::leerEnServicio)
+        .list();
+  }
+
+  /** Si ese agente está en servicio en ese turno, y desde cuándo (lo pide la app, F2.3). */
+  public Optional<EnServicio> enServicioDe(
+      long agenteId, LocalDate fecha, String turno, Instant inicio, Instant fin) {
+    return jdbc.sql("SELECT * FROM (" + EN_SERVICIO + ") q WHERE q.agente_id = :a")
+        .param("f", fecha)
+        .param("t", turno)
+        .param("ini", utc(inicio))
+        .param("fin", utc(fin))
+        .param("a", agenteId)
+        .query(ReporteRepositorio::leerEnServicio)
+        .optional();
+  }
+
+  private static EnServicio leerEnServicio(java.sql.ResultSet rs, int n)
+      throws java.sql.SQLException {
+    return new EnServicio(
+        rs.getLong("agente_id"),
+        rs.getString("agente"),
+        rs.getShort("sede_id"),
+        rs.getString("codigo"),
+        rs.getString("nombre"),
+        rs.getString("zona"),
+        instante(rs.getTimestamp("desde")),
+        instante(rs.getTimestamp("hasta")));
+  }
+
+  /** Los reportes hechos a tiempo sin señal que llegaron tarde en ese turno (D198). */
+  public List<Tardio> tardios(LocalDate fecha, String turno) {
+    return jdbc.sql(
+            """
+            SELECT agente_id, ronda, hora_recepcion, edad_envio_ms FROM pulso
+             WHERE fecha_operativa = :f AND turno = :t AND motivo_rechazo = 'LLEGO_TARDE'
+             ORDER BY id
+            """)
+        .param("f", fecha)
+        .param("t", turno)
         .query(
-            (rs, n) ->
-                new EnServicio(
-                    rs.getLong("agente_id"),
-                    rs.getString("agente"),
-                    rs.getShort("sede_id"),
-                    rs.getString("codigo"),
-                    rs.getString("nombre"),
-                    rs.getString("zona"),
-                    instante(rs.getTimestamp("desde")),
-                    instante(rs.getTimestamp("hasta"))))
+            (rs, n) -> {
+              Instant recibido = instante(rs.getTimestamp("hora_recepcion"));
+              return new Tardio(
+                  rs.getLong("agente_id"),
+                  rs.getObject("ronda", LocalTime.class),
+                  recibido.minusMillis(rs.getLong("edad_envio_ms")),
+                  recibido);
+            })
         .list();
   }
 
@@ -165,6 +222,34 @@ public class ReporteRepositorio {
         .single();
   }
 
+  /**
+   * La última lectura del agente tomada hasta ese momento (con un minuto de margen): la que vale
+   * para un reporte hecho a esa hora, aunque haya llegado después sin señal (F2.3).
+   */
+  public Optional<UltimaLectura> lecturaHasta(long agenteId, Instant momento) {
+    return jdbc.sql(
+            """
+            SELECT id, coalesce(hora_toma, hora_celular) AS momento,
+                   NOT (baja_confianza OR salto_imposible OR hora_futura) AS ok,
+                   coalesce(estado = 'EN_PUESTO', false) AS en_puesto
+              FROM lectura_ubicacion
+             WHERE agente_id = :a
+               AND coalesce(hora_toma, hora_celular) <= CAST(:m AS timestamptz)
+                                                          + interval '1 minute'
+             ORDER BY coalesce(hora_toma, hora_celular) DESC LIMIT 1
+            """)
+        .param("a", agenteId)
+        .param("m", utc(momento))
+        .query(
+            (rs, n) ->
+                new UltimaLectura(
+                    rs.getLong("id"),
+                    instante(rs.getTimestamp("momento")),
+                    rs.getBoolean("ok"),
+                    rs.getBoolean("en_puesto")))
+        .optional();
+  }
+
   public Optional<UltimaLectura> ultimaLectura(long agenteId) {
     return jdbc.sql(
             """
@@ -185,7 +270,11 @@ public class ReporteRepositorio {
         .optional();
   }
 
-  /** Guarda el reporte (aceptado o no). Un reintento con el mismo identificador no se duplica. */
+  /**
+   * Guarda el reporte (aceptado o no). Un reintento con el mismo identificador no se duplica.
+   *
+   * @param edadMs cuánto tardó en llegar desde que se hizo (solo la app; null si no se sabe)
+   */
   public int guardar(
       UUID uuid,
       long agenteId,
@@ -197,13 +286,14 @@ public class ReporteRepositorio {
       Instant horaRecepcion,
       Long lecturaId,
       String motivoRechazo,
-      String origen) {
+      String origen,
+      Integer edadMs) {
     return jdbc.sql(
             """
             INSERT INTO pulso (uuid, agente_id, sede_id, fecha_operativa, turno, ronda,
                                hora_celular, hora_recepcion, lectura_id, aceptado,
-                               motivo_rechazo, origen)
-            VALUES (:u, :a, :s, :f, :t, :r, :hc, :hr, :l, :ok, :m, :o)
+                               motivo_rechazo, origen, edad_envio_ms)
+            VALUES (:u, :a, :s, :f, :t, :r, :hc, :hr, :l, :ok, :m, :o, :e)
             ON CONFLICT (uuid) DO NOTHING
             """)
         .param("u", uuid)
@@ -218,6 +308,7 @@ public class ReporteRepositorio {
         .param("ok", motivoRechazo == null)
         .param("m", motivoRechazo, java.sql.Types.VARCHAR)
         .param("o", origen)
+        .param("e", edadMs, java.sql.Types.INTEGER)
         .update();
   }
 
@@ -254,12 +345,21 @@ public class ReporteRepositorio {
             """
             SELECT al.id, ag.apellidos || ', ' || ag.nombres AS agente, s.id AS sede_id,
                    s.codigo || ' · ' || s.nombre AS sede, z.codigo AS zona, al.ronda, al.inicio,
-                   al.silenciada_en, u.nombre AS por, al.nota
+                   al.silenciada_en, u.nombre AS por, al.nota,
+                   t.hora_recepcion - make_interval(secs => t.edad_envio_ms / 1000.0)
+                     AS tardio_hecho,
+                   t.hora_recepcion AS tardio_recibido
               FROM alerta al
               JOIN agente ag ON ag.id = al.agente_id
               JOIN sede s ON s.id = al.sede_id
               JOIN zona z ON z.id = s.zona_id
               LEFT JOIN usuario u ON u.id = al.silenciada_por
+              LEFT JOIN LATERAL (SELECT p.hora_recepcion, p.edad_envio_ms FROM pulso p
+                                  WHERE p.agente_id = al.agente_id
+                                    AND p.fecha_operativa = al.fecha_operativa
+                                    AND p.turno = al.turno AND p.ronda = al.ronda
+                                    AND p.motivo_rechazo = 'LLEGO_TARDE'
+                                  ORDER BY p.id DESC LIMIT 1) t ON true
              WHERE al.tipo = 'PULSO_OMITIDO' AND al.fecha_operativa = :f AND al.turno = :t
              ORDER BY (al.silenciada_en IS NOT NULL), al.inicio DESC, al.id DESC
             """)
@@ -274,12 +374,21 @@ public class ReporteRepositorio {
             """
             SELECT al.id, ag.apellidos || ', ' || ag.nombres AS agente, s.id AS sede_id,
                    s.codigo || ' · ' || s.nombre AS sede, z.codigo AS zona, al.ronda, al.inicio,
-                   al.silenciada_en, u.nombre AS por, al.nota
+                   al.silenciada_en, u.nombre AS por, al.nota,
+                   t.hora_recepcion - make_interval(secs => t.edad_envio_ms / 1000.0)
+                     AS tardio_hecho,
+                   t.hora_recepcion AS tardio_recibido
               FROM alerta al
               JOIN agente ag ON ag.id = al.agente_id
               JOIN sede s ON s.id = al.sede_id
               JOIN zona z ON z.id = s.zona_id
               LEFT JOIN usuario u ON u.id = al.silenciada_por
+              LEFT JOIN LATERAL (SELECT p.hora_recepcion, p.edad_envio_ms FROM pulso p
+                                  WHERE p.agente_id = al.agente_id
+                                    AND p.fecha_operativa = al.fecha_operativa
+                                    AND p.turno = al.turno AND p.ronda = al.ronda
+                                    AND p.motivo_rechazo = 'LLEGO_TARDE'
+                                  ORDER BY p.id DESC LIMIT 1) t ON true
              WHERE al.tipo = 'PULSO_OMITIDO' AND al.id = :id
             """)
         .param("id", id)
@@ -298,7 +407,9 @@ public class ReporteRepositorio {
         instante(rs.getTimestamp("inicio")),
         instante(rs.getTimestamp("silenciada_en")),
         rs.getString("por"),
-        rs.getString("nota"));
+        rs.getString("nota"),
+        instante(rs.getTimestamp("tardio_hecho")),
+        instante(rs.getTimestamp("tardio_recibido")));
   }
 
   /** Marca la alarma como atendida. Devuelve 0 si otra persona ya la había atendido. */

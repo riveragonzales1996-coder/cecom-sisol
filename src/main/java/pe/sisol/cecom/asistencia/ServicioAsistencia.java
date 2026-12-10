@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,6 +74,25 @@ public class ServicioAsistencia {
       boolean puedoConfigurar) {}
 
   public record Resultado(boolean registrado, String mensaje) {}
+
+  /**
+   * La confirmación del próximo turno de un agente, para su app (F2.3): cuándo se abre, cuándo
+   * salta la alerta y lo que respondió. Sin ubicación (regla 8).
+   *
+   * @param abierta si ya puede responder (desde que se abre hasta que empieza el turno)
+   * @param respuesta CONFIRMO, NO_IRA o null si todavía no respondió
+   */
+  public record DelAgente(
+      String fecha,
+      String turno,
+      Instant inicio,
+      String puesto,
+      Instant abre,
+      Instant alerta,
+      boolean abierta,
+      String respuesta,
+      Instant respondida,
+      String motivo) {}
 
   private final AsistenciaRepositorio repo;
   private final ReporteRepositorio config;
@@ -204,6 +224,27 @@ public class ServicioAsistencia {
   public int alertasSinAtender(UsuarioActual quien) {
     exigirVer(quien);
     return repo.sinAtender();
+  }
+
+  /** La confirmación del próximo turno del agente (null si no tiene ninguno programado). */
+  @Transactional(readOnly = true)
+  public Optional<DelAgente> delAgente(long agenteId, Instant ahora) {
+    return repo.proximoDe(agenteId, ahora)
+        .map(
+            p -> {
+              Instant abre = p.inicio().minus(Duration.ofMinutes(confirmarAntes()));
+              return new DelAgente(
+                  p.fecha().toString(),
+                  p.turno(),
+                  p.inicio(),
+                  p.puesto(),
+                  abre,
+                  p.inicio().minus(Duration.ofMinutes(alertaAntes())),
+                  !ahora.isBefore(abre) && ahora.isBefore(p.inicio()),
+                  p.asistira() == null ? null : p.asistira() ? "CONFIRMO" : "NO_IRA",
+                  p.respondioEn(),
+                  p.asistira() != null && !p.asistira() ? p.motivo() : null);
+            });
   }
 
   // ------------------------------------------------------------------ respuesta del agente
