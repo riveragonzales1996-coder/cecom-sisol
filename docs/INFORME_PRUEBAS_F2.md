@@ -574,4 +574,8 @@ Los 14 de lógica también corren sin internet: `bash herramientas/probar_logica
 
 **¿Lista para datos reales?** No hay hallazgos críticos ni altos abiertos. Aun así, **todavía no**: faltan el despliegue con HTTPS, los pendientes 130, 131 y 133, la revisión técnica externa y la del abogado. Hasta entonces, en la PC de pruebas siguen solo datos ficticios.
 
+**Instalado en la PC** (10/12, 17:58): servidor con la V30 y modo Wi-Fi encendido; la app 0.5.2 está en la página de descarga.
+
+**Para la prueba del usuario** (en su celular): instalar la app 0.5.2 encima de la 0.5.1 desde la página de descarga del modo Wi-Fi, abrirla y ver que todo sigue igual (inicio, «Mi semana», «Mis horas»). Si quiere, una ocurrencia con el Wi-Fi apagado: ahora dice «Tu ocurrencia quedó guardada en el celular y se enviará sola» y llega sola al volver el Wi-Fi.
+
 **Esta revisión no reemplaza una auditoría independiente.**
