@@ -470,6 +470,27 @@ Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a 
 
 **Importante.** Sin abrir la app, el envío no puede empezar: Android no lo permite con el permiso «mientras se usa la app», el único que pide la app (nunca «todo el tiempo»). Si un agente no la abre, la base lo ve sin ubicación y lo resuelve como siempre (llamada o excepción con motivo).
 
+## 7.12 Reportes y confirmación de asistencia en la app (F2.3)
+
+**Reporte en cada ronda.** Las rondas son las de siempre (de día 10:00, 13:00 y 16:00; de noche 21:30, 00:00, 02:30 y 05:00; las cambia el administrador en «Reportes y alertas»). Le tocan a quien está en servicio: desde que su llegada queda registrada (D141).
+
+1. A la hora de la ronda **el celular suena como despertador**, aunque esté en silencio o en vibración (D199), y aunque la app esté cerrada o la pantalla apagada. Suena unos 30 segundos y vuelve a sonar cada minuto hasta que el agente envía su reporte o se cierra la ronda (10 minutos).
+2. El agente abre la app y toca **«Enviar mi reporte»** desde su puesto. La app manda su ubicación de ese momento y **el servidor decide** si vale: dentro de la geocerca y con el GPS preciso. Si no vale, la app dice por qué («Estás fuera de la zona de la sede», «Tu GPS no está preciso») y ofrece **«Intentar de nuevo»** mientras la ronda siga abierta.
+3. **Sin señal:** el reporte queda guardado con la hora en que lo hizo y se envía solo cuando vuelve la señal. Si llega con la ronda ya cerrada, no se acepta solo: la consola lo muestra junto a la alarma («Reporte tardío: lo hizo a las 13:04 sin señal; llegó a las 13:16») y **decide quien la atiende** (D198).
+
+En la consola, en «Reportes y alertas», el reporte aparece con ✔ como con el Simulador; el tardío aparece con ⏱.
+
+**Confirmación de asistencia.** Dos horas antes de su turno (editable en «Reportes y alertas»), **el celular suena aunque la app esté cerrada**: «¿Asistirás a tu turno?». En la app responde:
+
+- **«Sí, asistiré»**.
+- **«No asistiré»**: escribe el motivo (al menos 5 letras). El centro de control lo ve de inmediato; no reemplaza el permiso formal.
+
+Si no responde, el celular vuelve a sonar cada 15 minutos hasta que salta la alerta del centro de control (50 minutos antes del turno, D200). Puede cambiar su respuesta hasta que empieza el turno. La confirmación **no usa la ubicación** y funciona aunque el agente no haya aceptado el aviso de ubicación.
+
+**Para que suene bien** (Revisión del celular): notificaciones permitidas, «Alarmas y recordatorios» permitido, **sonido de «Reportes y asistencia»** activado y el **volumen de alarma** del celular por encima de cero. En los Xiaomi, además, «Inicio automático» activado y la app con candado en las apps recientes. Android muestra el ícono del despertador con la hora de la próxima alarma de la app: es normal.
+
+**Límite conocido.** Si el celular se reinicia sin internet, la app no puede saber la hora del servidor y no suena hasta que vuelva a conectarse (D201). Para eso están la alarma por reporte omitido y la alerta de los 50 minutos en la consola.
+
 ## 8. Solicitudes y bitácora
 
 **Solicitudes:** los dobles turnos, los cambios de sede y las coberturas de puestos sin asignar (7.2.5), pendientes y resueltos en las últimas 24 horas. Quien debe decidir ve **Autorizar** y **Rechazar** (el motivo es opcional al rechazar). Quien pidió puede **Retirar** mientras siga pendiente.

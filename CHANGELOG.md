@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [0.11.0-F2.3] · 2026-12-10 (F2.3: reportes y confirmación de asistencia en la app)
+### Añadido
+- **App de pruebas 0.3.0:** la alarma de cada ronda suena como despertador (aunque el celular esté en silencio, D199) y vuelve a sonar cada minuto hasta que el agente toca **«Enviar mi reporte»**; la confirmación de asistencia suena 2 horas antes del turno aunque la app esté cerrada, y cada 15 minutos hasta la alerta (D200), con **«Sí, asistiré»** y **«No asistiré»** (con motivo).
+- **Reporte sin señal** (D198): se guarda con la hora en que se hizo y se envía solo; si llega con la ronda cerrada, lo decide el operador y la consola lo muestra con la alarma («Reporte tardío…», ⏱ en la tabla).
+- Rutas `POST /api/app/v1/reportes` y `POST /api/app/v1/asistencia`; el inicio de la app y cada envío de ubicaciones dicen las rondas que le tocan y la confirmación de su próximo turno.
+- Revisión del celular: sonido de las alarmas y volumen de alarma.
+### Base de datos
+- V28: motivo «llegó tarde» (nunca cuenta como aceptado) y demora medida por el celular en cada reporte.
+
 ## [0.10.2-F2.2e] · 2026-12-10 (F2.2: botones de la app según el servidor)
 ### Corregido
 - **App de pruebas 0.2.2:** «Reportar mi llegada» desaparece del inicio cuando la llegada ya está registrada, y no aparece si el agente no tiene un puesto al que llegar (por ejemplo, su puesto ya lo cubrió otro). «Relevo de equipos» aparece solo después de llegar y hasta registrarlo. Lo decide el servidor (D197): la pantalla de inicio de la app (`GET /api/app/v1/inicio`) trae dos datos nuevos del turno, `llegada` (PENDIENTE, REGISTRADA o vacío) y `equiposPendientes`. Pedido del usuario en la prueba de campo.

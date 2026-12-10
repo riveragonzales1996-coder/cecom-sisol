@@ -355,3 +355,50 @@ Los 14 de lógica también corren sin internet: `bash herramientas/probar_logica
 | 107 | Con la llegada ya registrada, el inicio de la app seguía mostrando «Reportar mi llegada» (al tocarlo, el servidor respondía que ya estaba registrada). Tampoco tenía sentido para un titular cuyo puesto ya cubrió otro. Lo notó el usuario en la prueba de campo. | Baja | App y servidor | El servidor dice en el inicio de la app si falta llegar y si faltan los equipos; la app muestra cada botón solo cuando toca (D197, app 0.2.2, versión 0.10.2-F2.2e). | Cerrado |
 
 **Botones según el servidor (D197), pruebas automáticas.** `AppUbicacionIT`: el titular ve «falta llegar» antes de llegar y «llegada registrada, faltan los equipos» después. `AppCoberturaIT`: el retén en espera no ve ningún botón; enviado, ve «falta llegar»; al llegar, «llegada registrada, faltan los equipos»; registrados los equipos, ya no los ve. App: `Botones` (lógica) y la lectura de los dos datos nuevos (si un servidor anterior no los manda, no se muestra ningún botón). Resultado en GitHub: Java 89 unitarias y 74 del sistema completo, app 42 de 42, los 7 filtros en verde. Instalada en la PC a las 13:16 (versión 0.10.2-F2.2e); el celular del usuario siguió enviando después del reinicio del servidor (en puesto, a 9 m).
+
+## 7. F2.3: reportes y confirmación de asistencia en la app · 2026-12-10
+
+**Lo construido** (D198 a D201; servidor 0.11.0-F2.3, app de pruebas 0.3.0):
+
+- **Servidor.** Rutas `POST /api/app/v1/reportes` (`{uuid, horaCelular, edadMs}`) y `POST /api/app/v1/asistencia` (`{uuid, asistira, motivo, horaCelular}`). Usan las mismas reglas de la F1.7 que el Simulador. El inicio de la app trae `reportes` (las rondas que le tocan: solo en servicio, D141, y con el aviso aceptado, D173) y `asistencia` (la confirmación de su próximo turno: cuándo se abre, cuándo salta la alerta y su respuesta); cada envío de ubicaciones trae también `reportes`. Un reporte hecho a tiempo sin señal que llega con la ronda cerrada se guarda como «llegó tarde» (V28) y la consola lo muestra con la alarma (D198).
+- **App.** Alarma de cada ronda (suena como despertador, aunque el celular esté en silencio, D199; vuelve a sonar cada minuto hasta el reporte o el cierre de la ronda); alarma de la confirmación (2 horas antes del turno y cada 15 minutos hasta la alerta, D200), aunque la app esté cerrada; «Enviar mi reporte» con una ubicación de ese momento; «Sí, asistiré» y «No asistiré» con motivo; reportes guardados sin señal; refresco cada hora (sin ubicación) y al encender el celular (D201); en la revisión del celular, el sonido de las alarmas y el volumen de alarma.
+
+**Pruebas automáticas.**
+
+| Prueba | Resultado |
+|---|---|
+| Java: 89 unitarias y 77 del sistema completo | Todas pasan. Nueva `AppReportesIT` (3 pruebas). **Reportes:** antes de llegar no le toca ninguna ronda; ya en servicio, sus rondas (10:00, 13:00, 16:00); antes de la ronda, «todavía no toca»; con una ubicación de ese momento dentro de la geocerca, aceptado (origen app y demora guardada) y el celular deja de sonar; repetirlo no duplica; fuera de la geocerca no vale; hecho a las 13:04 sin señal y llegado a las 13:16, «lo decide el operador», guardado como «llegó tarde» y mostrado con la alarma («lo hizo a las 13:04 sin señal; llegó a las 13:16») y con ⏱ en la tabla; sin hora comprobable no se trata como hecho a tiempo. **Asistencia:** su próximo turno, cuándo se abre (05:00) y la alerta (06:10); antes de abrirse no se puede; «sí»; «no» exige motivo y avisa al centro de control; empezado el turno ya no hay nada que confirmar. **Rutas:** sin registro, 401; sin el aviso aceptado no hay reportes (409) pero sí la confirmación; datos incompletos, 400; fuera de servicio, «no le toca»; el inicio trae la confirmación de mañana y ninguna ronda. `ReportesIT` (Simulador) sigue igual. |
+| Base de datos: 552 | Todas pasan, con 6 nuevas de V28 («llegó tarde» nunca cuenta como aceptado; motivo y demora válidos). |
+| App: 55 pruebas de lógica y datos | Todas pasan. Nuevas: cuándo suena cada alarma (`AgendaTest`) y lo que la app recibe, envía y guarda (`ReportesTest`). Análisis de Android sin errores. |
+| Los otros filtros | En verde. |
+
+**Revisión de seguridad (doble filtro) de la F2.3.**
+
+| # | Punto | Resultado |
+|---|---|---|
+| 1 | Permisos | OK. Las dos rutas solo responden al celular registrado y actúan sobre su propio agente (el agente nunca se elige desde el celular). La consola, con los permisos de siempre. |
+| 2 | Autenticación | OK. La misma de la app (secreto del celular), con el límite de 120 pedidos por minuto por celular. |
+| 3 | Inyección | OK. Consultas con parámetros; el motivo se limpia antes de guardarse; la consola muestra todo como texto. |
+| 4 | Geocerca | OK. Decide el servidor con su hora y la ubicación de ese momento; la app nunca mueve una ubicación; lo que llega tarde no se acepta solo (D198). |
+| 5 | Bitácora | OK. Reportes y respuestas en tablas de solo agregar; la atención de las alarmas y alertas va a la bitácora, como antes. |
+| 6 | Excepciones | No aplica. |
+| 7 | Secretos | OK. Nada nuevo. |
+| 8 | Datos personales | OK. La confirmación no usa la ubicación (regla 8) y funciona sin el aviso aceptado (D173); los reportes, solo con el aviso aceptado y en servicio. El celular guarda solo horas (nada de ubicaciones) y lo borra al quitar la cuenta. |
+| 9 | Transporte | Sin cambios: HTTPS en el servidor real; el modo Wi-Fi es solo para pruebas. |
+| 10 | Casos límite | Revisados: sin señal, celular reiniciado, hora del celular cambiada, turno terminado, fuera de servicio, sin aviso, celular en silencio, volumen de alarma en cero, sin permiso de alarmas exactas. Ver hallazgos. |
+| 11 | Dependencias | Sin librerías nuevas (alarmas y trabajos de Android). |
+| 12 | Exportaciones | No aplica. |
+
+**Hallazgos.**
+
+| # | Hallazgo | Severidad | Dónde | Qué se hizo | Estado |
+|---|---|---|---|---|---|
+| 108 | Si el celular se reinicia y no tiene internet, la app no sabe la hora del servidor y sus alarmas no suenan hasta que vuelva a conectarse. | Media | App | Aceptado en el diseño (§9.3, D201): al encender, la app vuelve a programarlas apenas hay internet; la consola tiene la alarma por reporte omitido y la alerta de los 50 minutos. | Aceptado |
+| 109 | Una app alterada podría declarar una demora falsa para que un reporte parezca hecho antes. | Baja | Servidor | Lo que llega con la ronda cerrada nunca se acepta solo (decide el operador) y dentro de la ronda sigue exigiendo una ubicación dentro de la geocerca de ese momento. La comprobación de que la app es la oficial queda para la revisión de la F2.5. | Abierto |
+| 110 | Un celular podría enviar muchos intentos rechazados en una misma ronda (cada uno queda guardado). | Baja | Servidor | Lo limita el tope de 120 pedidos por minuto por celular; la app oficial envía uno a la vez. Revisar un tope por ronda en la F2.5. | Abierto |
+| 111 | Sin el permiso «Alarmas y recordatorios», las alarmas pueden sonar con minutos de retraso; sin volumen de alarma o con el sonido del canal apagado, no suenan. | Media | Celular | La revisión del celular lo marca y lleva al ajuste. Comprobarlo en cada marca en el campo (Xiaomi: «Inicio automático» y candado en recientes). | Abierto (prueba de campo) |
+
+**Para la prueba del usuario** (en su celular, con la app 0.3.0): que la alarma de la ronda suene con la pantalla apagada y con la app cerrada desde recientes; enviar el reporte y verlo con ✔ en la consola; un reporte sin Wi-Fi que llegue después; la confirmación de asistencia («sí» y «no» con motivo) y verla en la consola.
+
+**Esta revisión no reemplaza una auditoría independiente.** Antes de usar datos reales de personal, una persona técnica externa debe revisar la app y el servidor, y el abogado, el texto del aviso y el uso de las alarmas (Ley 29733).
+
