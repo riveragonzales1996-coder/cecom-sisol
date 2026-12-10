@@ -321,7 +321,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($f in 'instalar.ps1', 'modo-wifi.ps1') {
+          foreach ($f in 'instalar.ps1', 'modo-wifi.ps1', 'crear-llave-pruebas.ps1') {
             $tokens = $null; $errores = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\$f", [ref]$tokens, [ref]$errores)
             if ($errores.Count -gt 0) { $errores | ForEach-Object { Write-Host $_ }; throw "$f tiene errores de sintaxis para PowerShell 5.1" }
@@ -397,7 +397,7 @@ jobs:
         env:
           FIRMA: ${{ secrets.FIRMA_PRUEBAS_P12 }}
           CLAVE_LLAVE: solo-pruebas
-          HUELLA_ESPERADA: e327ab45fa984a086d3c38f2c1439e37c3f88b5d3d539784311a65261d9faaec
+          HUELLA_ESPERADA: pendiente   # se anota al crear la llave (crear-llave-pruebas.bat)
         run: |
           if [ -z "$FIRMA" ]; then
             echo "::notice::Sin la llave de pruebas: la app queda firmada para depuración y no se entrega."

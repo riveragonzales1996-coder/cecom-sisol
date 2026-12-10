@@ -9,14 +9,16 @@ que cada versión nueva se instale encima de la anterior sin borrar nada en el c
   proyecto (D186). Sin el secreto, la app queda con la llave de depuración y no se entrega.
 - Por qué importa: con la llave, alguien podría fabricar una «actualización» falsa que el celular de
   un agente aceptaría encima de la app de pruebas, con sus permisos y su registro.
-- Huella SHA-256 del certificado de pruebas actual (EC P-256, válido 30 años, alias `pruebas`, creado
-  el 2026-12-10; el filtro la comprueba en cada entrega):
-  `E3:27:AB:45:FA:98:4A:08:6D:3C:38:F2:C1:43:9E:37:C3:F8:8B:5D:3D:53:97:84:31:1A:65:26:1D:9F:AA:EC`
+- **Cómo se crea:** con doble clic en `crear-llave-pruebas.bat` (en la PC con Docker). La llave se
+  crea en esa PC, dentro de Docker y sin internet, y queda solo en el portapapeles para pegarla en
+  GitHub como el secreto `FIRMA_PRUEBAS_P12`; no se guarda en ningún archivo ni pasa por Claude. Solo
+  deja su huella (no es secreta) en `huella-llave-pruebas.txt`, que se copia aquí y en
+  `HUELLA_ESPERADA` del filtro: el filtro la comprueba en cada entrega.
+- Huella SHA-256 del certificado de pruebas actual: **pendiente** (se anota al crear la llave).
 - **Llave antigua, retirada** (huella `DA:CB:A0:3E:99:9E:6E:6D:8F:F0:97:33:4B:4B:F9:6C:1E:9A:D5:EB:C2:B4:CF:C4:A0:CA:C0:56:19:14:87:77`):
   quedó a la vista en el historial. Toda app de pruebas firmada con ella se **desinstala** antes de
   instalar la nueva (el celular no acepta la nueva encima de la antigua).
 - La app real (`pe.cecom.agente`) se firmará con otra llave que crea y guarda el responsable, fuera
   de GitHub (docs/DISENO_F2.md §13). Esa llave nunca se sube a GitHub ni se manda por chat.
-- Para cambiar la llave de pruebas: crear otra con `keytool` (PKCS12, alias `pruebas`, clave
-  `solo-pruebas`: la clave no es secreta, el archivo sí), guardar su base64 como el secreto
-  `FIRMA_PRUEBAS_P12` y poner la huella nueva aquí y en `HUELLA_ESPERADA` del filtro.
+- Para cambiar la llave de pruebas: repetir `crear-llave-pruebas.bat`, reemplazar el secreto y
+  anotar la huella nueva aquí y en el filtro. La app instalada con la llave anterior se desinstala.
