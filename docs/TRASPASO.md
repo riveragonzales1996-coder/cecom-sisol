@@ -4,6 +4,8 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+**2026-12-10, 09:00: F2.1 terminada y en `main`** (el usuario probó la app en su Xiaomi y dio su visto bueno). Sigue la F2.2; sus tres preguntas ya están respondidas (D177 a D179).
+
 **Guardado el 2026-12-08, 17:10, a pedido del usuario, para continuar al día siguiente** (primera vez a las 16:50; después se preparó la prueba del celular, ver abajo). Todo está subido a GitHub (rama `f2.1-app`, commit `6c16d70`, siete filtros en verde) y copiado en `C:\cecom-sisol`.
 
 > **Para retomar:** este archivo está al día **en la rama `f2.1-app`** (en `main` todavía está la versión anterior, porque nada pasa a `main` sin el visto bueno del usuario). Mensaje sugerido para abrir la conversación: «Continúo el proyecto CECOM SISOL. Conecta el repositorio riveragonzales1996-coder/cecom-sisol, cambia a la rama f2.1-app y lee docs/TRASPASO.md, docs/INFORME_PRUEBAS_F2.md y DECISIONES.md. Te cuento cómo me fue con la app en mi Xiaomi: … No pases nada a main sin mi visto bueno.»
