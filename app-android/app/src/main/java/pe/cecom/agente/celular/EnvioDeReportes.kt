@@ -64,8 +64,9 @@ object EnvioDeReportes {
                         Modelos.resultadoReporte(r.cuerpo)?.let { Avisos.reporteEnviado(c, it.mensaje) }
                     is Api.Respuesta.Rechazo -> when {
                         r.estado == 401 -> registrado = false
-                        // Falta aceptar el aviso o el servidor está ocupado: se intenta después.
-                        r.estado == 409 || r.estado >= 500 -> quedan.add(p)
+                        // Falta aceptar el aviso, el servidor está ocupado o pidió esperar (tope de
+                        // reportes seguidos, hallazgo 110): se intenta después.
+                        r.estado == 409 || r.estado == 429 || r.estado >= 500 -> quedan.add(p)
                         // Lo demás no se arregla reenviándolo.
                         else -> Unit
                     }

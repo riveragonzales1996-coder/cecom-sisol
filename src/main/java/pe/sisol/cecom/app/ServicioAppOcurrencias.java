@@ -33,6 +33,12 @@ public class ServicioAppOcurrencias {
   static final int MOSTRAR_MAX = 5;
 
   /**
+   * Tope de ocurrencias por agente: 10 en una hora. Una más se rechaza (la app la guarda y la
+   * vuelve a enviar después): así nadie llena la consola de ocurrencias.
+   */
+  static final int MAXIMO_POR_HORA = 10;
+
+  /**
    * Una ocurrencia del agente, como la ve en su celular (D205).
    *
    * @param estado RECIBIDA o ATENDIDA
@@ -96,7 +102,7 @@ public class ServicioAppOcurrencias {
     }
     Fotos.Imagen limpia;
     try {
-      limpia = Fotos.normalizar(cuerpo);
+      limpia = Fotos.normalizar(cuerpo, Fotos.LADO_MAXIMO_APP);
     } catch (Fotos.FotoInvalida e) {
       throw new ErrorDeApp(400, "FOTO_INVALIDA", "Foto " + orden + ": " + e.getMessage());
     }
@@ -139,6 +145,14 @@ public class ServicioAppOcurrencias {
           "Esa ocurrencia ya había llegado al centro de control.",
           List.of(),
           vistas(quien.agenteId(), ahora));
+    }
+    if (repo.ocurrenciasDesde(quien.agenteId(), ahora.minus(Duration.ofHours(1)))
+        >= MAXIMO_POR_HORA) {
+      throw new ErrorDeApp(
+          429,
+          "DEMASIADAS_OCURRENCIAS",
+          "Enviaste muchas ocurrencias en la última hora: esta se enviará sola más tarde. Si es"
+              + " urgente, llama a la central.");
     }
     Map<Integer, Fotos.Imagen> subidas = new TreeMap<>();
     for (OcurrenciaRepositorio.Subida s : repo.subidas(quien.agenteId(), uuid)) {

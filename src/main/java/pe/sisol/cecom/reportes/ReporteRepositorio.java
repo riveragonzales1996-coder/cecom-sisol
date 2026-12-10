@@ -275,6 +275,15 @@ public class ReporteRepositorio {
    *
    * @param edadMs cuánto tardó en llegar desde que se hizo (solo la app; null si no se sabe)
    */
+  /** Cuántos reportes de un agente llegaron desde esa hora (aceptados o no). */
+  public int reportesDesde(long agenteId, Instant desde) {
+    return jdbc.sql("SELECT count(*) FROM pulso WHERE agente_id = :a AND hora_recepcion >= :d")
+        .param("a", agenteId)
+        .param("d", utc(desde))
+        .query(Integer.class)
+        .single();
+  }
+
   public int guardar(
       UUID uuid,
       long agenteId,

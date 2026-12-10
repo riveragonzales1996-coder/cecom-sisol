@@ -22,13 +22,20 @@ class ProhibicionesTest {
 
   static final Path MAIN = Path.of("src", "main");
 
+  /** El código de la app Android del agente (F2). */
+  static final Path APP = Path.of("app-android", "app", "src", "main");
+
   static List<String> buscar(Pattern patron, String... extensiones) {
+    return buscarEn(MAIN, patron, extensiones);
+  }
+
+  static List<String> buscarEn(Path raiz, Pattern patron, String... extensiones) {
     List<String> hallazgos = new ArrayList<>();
-    if (!Files.isDirectory(MAIN)) {
+    if (!Files.isDirectory(raiz)) {
       throw new IllegalStateException(
-          "Ejecutar desde la raíz del proyecto (no se encontró src/main)");
+          "Ejecutar desde la raíz del proyecto (no se encontró " + raiz + ")");
     }
-    try (Stream<Path> archivos = Files.walk(MAIN)) {
+    try (Stream<Path> archivos = Files.walk(raiz)) {
       archivos
           .filter(Files::isRegularFile)
           .filter(
@@ -72,6 +79,21 @@ class ProhibicionesTest {
             ".js",
             ".html"));
     assertTrue(h.isEmpty(), "Código que modifica ubicaciones: " + h);
+  }
+
+  @Test
+  @DisplayName(
+      "Regla 2 en la app del agente: el celular envía la ubicación tal como la dio Android, sin cambiarla")
+  void sinMoverUbicacionesEnLaApp() {
+    // Cambiar una ubicación de Android, o sumar o restar a una latitud o longitud.
+    List<String> h =
+        buscarEn(
+            APP,
+            Pattern.compile(
+                "(?i)\\.set(Latitude|Longitude|Accuracy)\\s*\\(|\\.(latitude|longitude|accuracy)\\s*=(?!=)"
+                    + "|\\b(latitud|longitud|latitude|longitude)\\w*\\s*[-+*/]="),
+            ".kt");
+    assertTrue(h.isEmpty(), "La app modifica ubicaciones: " + h);
   }
 
   @Test

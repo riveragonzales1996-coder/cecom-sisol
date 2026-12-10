@@ -343,6 +343,12 @@ public class ServicioReportes {
    * @param edadMs cuánto tardó desde que el agente lo hizo (null si el celular se reinició)
    */
   @Transactional
+  /** Cuántos reportes de un agente llegaron desde esa hora (para el tope de la app). */
+  @Transactional(readOnly = true)
+  public int reportesDesde(long agenteId, Instant desde) {
+    return repo.reportesDesde(agenteId, desde);
+  }
+
   public Evaluacion registrarDesdeApp(
       long agenteId, UUID uuid, Instant horaCelular, Integer edadMs, Instant ahora) {
     return procesar(agenteId, uuid, horaCelular, edadMs, "APP", ahora);

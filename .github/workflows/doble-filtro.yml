@@ -368,9 +368,24 @@ jobs:
             || { echo "Huella publicada: $(curl -sSfL "https://services.gradle.org/distributions/gradle-$V-bin.zip.sha256")"; exit 1; }
           unzip -q /tmp/gradle.zip -d /tmp
           echo "/tmp/gradle-$V/bin" >> "$GITHUB_PATH"
+      # Huellas de las dependencias (F2.5): Gradle comprueba cada librería y cada plugin que
+      # descarga contra app-android/gradle/verification-metadata.xml; si una cambió, se detiene.
+      # Si el archivo no existe (la primera vez, o después de cambiar a propósito una versión), se
+      # genera en esta corrida sin comprobar y se muestra en el registro, comprimido, para revisarlo
+      # y guardarlo en el repositorio. Desde entonces se comprueba en cada corrida.
       - name: Compilar, pruebas de lógica, análisis de Android (lint) y archivo instalable
         working-directory: app-android
-        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:lintPruebas :app:assemblePruebas
+        run: |
+          TAREAS=":app:testDebugUnitTest :app:lintPruebas :app:assemblePruebas"
+          if [ -f gradle/verification-metadata.xml ]; then
+            gradle --no-daemon --stacktrace $TAREAS
+          else
+            echo "::warning::Sin lista de huellas de las dependencias: se genera en esta corrida."
+            gradle --no-daemon --stacktrace --write-verification-metadata sha256 $TAREAS
+            echo "=== HUELLAS-INICIO ==="
+            gzip -9c gradle/verification-metadata.xml | base64 -w 76
+            echo "=== HUELLAS-FIN ==="
+          fi
       # Los informes completos quedan como archivo de GitHub; aquí se ven sin descargarlos.
       - name: Resumen de las pruebas de la app
         if: always()

@@ -26,6 +26,12 @@ public final class Fotos {
   public static final int MAXIMO_ENTRADA = 700_000;
 
   static final int LADO_MAXIMO_ENTRADA = 4096;
+
+  /**
+   * Las fotos de la app llegan achicadas a 1600 píxeles: no se abre nada más grande que esto (una
+   * imagen enorme de pocos bytes ocupa mucha memoria al abrirla).
+   */
+  public static final int LADO_MAXIMO_APP = 2048;
   static final int LADO_MAXIMO_GUARDADO = 1600;
   private static final float CALIDAD = 0.8f;
 
@@ -54,13 +60,18 @@ public final class Fotos {
 
   /** Comprueba y reescribe la foto. Lanza FotoInvalida si no es una imagen aceptable. */
   public static Imagen normalizar(byte[] original) throws FotoInvalida {
+    return normalizar(original, LADO_MAXIMO_ENTRADA);
+  }
+
+  /** Igual, sin abrir imágenes con un lado de más de ladoMaximo píxeles. */
+  public static Imagen normalizar(byte[] original, int ladoMaximo) throws FotoInvalida {
     if (original == null || original.length == 0) {
       throw new FotoInvalida("La foto llegó vacía.");
     }
     if (original.length > MAXIMO_ENTRADA) {
       throw new FotoInvalida("La foto es demasiado grande (máximo 700 KB).");
     }
-    BufferedImage imagen = leer(original);
+    BufferedImage imagen = leer(original, Math.min(ladoMaximo, LADO_MAXIMO_ENTRADA));
     int ancho = imagen.getWidth();
     int alto = imagen.getHeight();
     double escala = Math.min(1.0, (double) LADO_MAXIMO_GUARDADO / Math.max(ancho, alto));
@@ -81,7 +92,7 @@ public final class Fotos {
     return new Imagen(escribir(limpia), w, h);
   }
 
-  private static BufferedImage leer(byte[] original) throws FotoInvalida {
+  private static BufferedImage leer(byte[] original, int ladoMaximo) throws FotoInvalida {
     try (ImageInputStream entrada =
         ImageIO.createImageInputStream(new ByteArrayInputStream(original))) {
       Iterator<ImageReader> lectores = ImageIO.getImageReaders(entrada);
@@ -98,7 +109,7 @@ public final class Fotos {
         // Las medidas se miran ANTES de abrir la imagen entera (una imagen enorme no se abre).
         int ancho = lector.getWidth(0);
         int alto = lector.getHeight(0);
-        if (ancho < 1 || alto < 1 || ancho > LADO_MAXIMO_ENTRADA || alto > LADO_MAXIMO_ENTRADA) {
+        if (ancho < 1 || alto < 1 || ancho > ladoMaximo || alto > ladoMaximo) {
           throw new FotoInvalida("La foto tiene unas medidas que no se aceptan.");
         }
         BufferedImage imagen = lector.read(0);

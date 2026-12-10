@@ -308,8 +308,13 @@ public class OperacionRepositorio {
               JOIN sede s ON s.id = r.sede_id
               JOIN zona z ON z.id = s.zona_id
               LEFT JOIN usuario uv ON uv.id = r.validado_por
+              -- Solo la última lectura de ESTE turno (hallazgo 105, regla 8), como el mapa.
               LEFT JOIN LATERAL (
-                SELECT %s FROM lectura_ubicacion l WHERE l.agente_id = ag.id
+                SELECT %s FROM lectura_ubicacion l
+                 WHERE l.agente_id = ag.id
+                   AND l.hora_recepcion >= a.inicio - interval '10 minutes'
+                   AND coalesce(l.hora_toma, l.hora_celular)
+                       BETWEEN a.inicio - interval '10 minutes' AND a.fin
                  ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1) lu ON true
               LEFT JOIN LATERAL (
                 SELECT * FROM solicitud x WHERE x.relevo_id = r.id

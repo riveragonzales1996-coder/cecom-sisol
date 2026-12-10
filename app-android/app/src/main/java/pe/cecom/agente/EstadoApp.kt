@@ -896,7 +896,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                 }
                 val sigue = EnvioDeOcurrencias.pendientes(contexto).any { it.uuid == uuid }
                 mensaje = when {
-                    sigue -> Mensaje("Sin señal: tu ocurrencia quedó guardada en el celular y se enviará sola.", esError = false)
+                    // Sin señal, o el servidor pidió esperar (tope de ocurrencias por hora).
+                    sigue -> Mensaje("Tu ocurrencia quedó guardada en el celular y se enviará sola.", esError = false)
                     envio.recibidas.isEmpty() && envio.rechazadas.isNotEmpty() -> Mensaje(envio.rechazadas.last(), esError = true)
                     else -> Mensaje("Tu ocurrencia llegó al centro de control.", esError = false)
                 }

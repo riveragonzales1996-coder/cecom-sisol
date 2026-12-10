@@ -1,5 +1,6 @@
 package pe.sisol.cecom.app;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -22,6 +23,14 @@ public class ServicioAppReportes {
 
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
   private static final long EDAD_MAX_MS = 86_400_000L;
+
+  /**
+   * Tope de reportes seguidos de un agente (hallazgo 110): cada intento queda guardado, y uno sano
+   * hace pocos por ronda. Con 20 en 15 minutos, el siguiente se rechaza sin guardarse.
+   */
+  static final int MAXIMO_EN_15_MIN = 20;
+
+  private static final Duration VENTANA_TOPE = Duration.ofMinutes(15);
 
   /** La ronda abierta: hasta cuándo puede reportarse y si ya tiene su reporte aceptado. */
   public record RondaVista(String hora, String cierra, boolean hecha) {}
@@ -140,6 +149,13 @@ public class ServicioAppReportes {
         edadMs == null || edadMs < 0 || edadMs > EDAD_MAX_MS
             ? null
             : Integer.valueOf(edadMs.intValue());
+    if (reportes.reportesDesde(quien.agenteId(), ahora.minus(VENTANA_TOPE)) >= MAXIMO_EN_15_MIN) {
+      throw new ErrorDeApp(
+          429,
+          "DEMASIADOS_REPORTES",
+          "Enviaste muchos reportes seguidos. Espera unos minutos; si no se acepta, avisa al"
+              + " operador.");
+    }
     ServicioReportes.Evaluacion e =
         reportes.registrarDesdeApp(quien.agenteId(), uuid, horaCelular, edad, ahora);
     ReportesVista vista = reportes(quien.agenteId(), ahora).orElse(null);
