@@ -412,9 +412,10 @@ jobs:
             --ks-key-alias pruebas --out "$RUNNER_TEMP/firmada.apk" "$APK"
           rm -f "$RUNNER_TEMP/llave.p12"
           "$BT/apksigner" verify --print-certs "$RUNNER_TEMP/firmada.apk" | tee "$RUNNER_TEMP/firma.txt"
-          # Debe ser exactamente la llave de pruebas (huella publicada en app-android/firma-pruebas/LEEME.md).
-          grep -q "certificate SHA-256 digest: $HUELLA_ESPERADA" "$RUNNER_TEMP/firma.txt"
-          test "$(grep -o '^Signer #[0-9]*' "$RUNNER_TEMP/firma.txt" | sort -u | wc -l)" = 1   # una sola firma
+          # Debe haber UNA sola llave y ser exactamente la de pruebas (huella publicada en
+          # app-android/firma-pruebas/LEEME.md). apksigner la lista una vez por esquema de firma.
+          HUELLAS="$(grep 'certificate SHA-256 digest:' "$RUNNER_TEMP/firma.txt" | sed 's/.*digest: //' | sort -u)"
+          test "$HUELLAS" = "$HUELLA_ESPERADA" || { echo "::error::La app no quedó firmada con la llave de pruebas"; exit 1; }
           mv "$RUNNER_TEMP/firmada.apk" "$APK"
           echo "firmada=si" >> "$GITHUB_OUTPUT"
       - name: Huella del archivo instalable
