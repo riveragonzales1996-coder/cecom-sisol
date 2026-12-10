@@ -13,8 +13,10 @@ import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import pe.cecom.agente.celular.Celular
 import pe.cecom.agente.celular.ServicioTurno
@@ -376,6 +378,11 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         mensaje = null
         alcance.launch {
             try {
+                if (!ServicioTurno.activo) {
+                    // Si el envío no estaba funcionando, se empieza (la app está a la vista).
+                    revisarTurno(avisar = true)
+                    withTimeoutOrNull(ESPERA_INICIO_MS) { while (!ServicioTurno.activo) delay(200) }
+                }
                 ServicioTurno.enviarAhora(ESPERA_UBICACION_MS)
                 when (val r = pedir { Api(base, secreto).post(RUTA_LLEGADA, JSONObject()) }) {
                     is Api.Respuesta.Bien -> {
@@ -646,5 +653,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
         /** Cuánto esperar una ubicación de este momento antes de reportar la llegada. */
         const val ESPERA_UBICACION_MS = 25_000L
+
+        /** Cuánto esperar a que empiece el envío, si no estaba funcionando. */
+        const val ESPERA_INICIO_MS = 3_000L
     }
 }

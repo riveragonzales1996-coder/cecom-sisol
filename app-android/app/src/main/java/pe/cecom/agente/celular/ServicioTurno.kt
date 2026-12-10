@@ -443,22 +443,26 @@ class ServicioTurno : Service() {
         val precision = if (ubicacion.hasAccuracy()) ubicacion.accuracy.toDouble() else SIN_PRECISION
         // Una ubicación con números imposibles no se guarda (el servidor tampoco la aceptaría).
         if (!Cola.valida(ubicacion.latitude, ubicacion.longitude, precision)) return
-        val p = Pendiente(
-            uuid = UUID.randomUUID().toString(),
-            latitud = ubicacion.latitude,
-            longitud = ubicacion.longitude,
-            precision = precision,
-            bateria = Celular.bateria(this),
-            horaCelularMs = if (ubicacion.time > 0) ubicacion.time else System.currentTimeMillis(),
-            relojInternoMs = reloj,
-            arranque = Celular.arranque(this),
-            secuencia = almacen.siguienteSecuencia(),
-            simulada = LocationCompat.isMock(ubicacion),
-            proveedor = ubicacion.provider?.lowercase()?.takeIf { PROVEEDOR.matches(it) },
-        )
+        val bateria = Celular.bateria(this)
+        val arranque = Celular.arranque(this)
         synchronized(cola) {
             if (!permitido || terminado) return
-            cola.agregar(p)
+            cola.agregar(
+                Pendiente(
+                    uuid = UUID.randomUUID().toString(),
+                    latitud = ubicacion.latitude,
+                    longitud = ubicacion.longitude,
+                    precision = precision,
+                    bateria = bateria,
+                    horaCelularMs = if (ubicacion.time > 0) ubicacion.time else System.currentTimeMillis(),
+                    relojInternoMs = reloj,
+                    arranque = arranque,
+                    // El número se da solo a lo que se guarda: un salto le dice al servidor que algo se perdió.
+                    secuencia = almacen.siguienteSecuencia(),
+                    simulada = LocationCompat.isMock(ubicacion),
+                    proveedor = ubicacion.provider?.lowercase()?.takeIf { PROVEEDOR.matches(it) },
+                ),
+            )
         }
         ultimaGuardadaReloj = reloj
     }
