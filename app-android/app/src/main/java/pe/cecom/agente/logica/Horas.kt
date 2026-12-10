@@ -34,6 +34,28 @@ object Horas {
     fun desfaseMinutos(servidor: Instant, celular: Instant): Long =
         Duration.between(servidor, celular).toMinutes()
 
+    /**
+     * El servidor abre el turno 10 minutos antes del inicio (ventana de relevo). La app empieza 15
+     * segundos después, para no adelantarse a él por la pequeña diferencia entre los dos relojes: si
+     * se adelanta, el servidor le responde que todavía no hay turno y el envío se detiene.
+     */
+    val ANTES_DEL_TURNO: Duration = Duration.ofMinutes(10).minusSeconds(15)
+
+    /** El recordatorio del próximo turno suena cuando la app ya puede empezar el envío. */
+    val RECORDATORIO_ANTES: Duration = Duration.ofMinutes(9)
+
+    /**
+     * Si con esta hora del servidor toca enviar la ubicación del turno (regla 8): desde poco antes
+     * del inicio ([ANTES_DEL_TURNO]) hasta el fin. Un turno que ya terminó nunca cuenta (por ejemplo,
+     * con datos viejos guardados sin señal).
+     */
+    fun enTurno(ahora: Instant, inicio: Instant, fin: Instant): Boolean =
+        ahora.isBefore(fin) && Duration.between(ahora, inicio) <= ANTES_DEL_TURNO
+
+    /** Cuánto falta para el recordatorio del próximo turno; null si ese momento ya pasó. */
+    fun faltaParaRecordar(ahora: Instant, inicio: Instant): Duration? =
+        Duration.between(ahora, inicio.minus(RECORDATORIO_ANTES)).takeUnless { it.isNegative }
+
     /** Aviso para el agente si su celular tiene la hora cambiada en 2 minutos o más. */
     fun textoDesfase(minutos: Long): String? = when {
         minutos >= 2 -> "La hora de tu celular está adelantada $minutos minutos."

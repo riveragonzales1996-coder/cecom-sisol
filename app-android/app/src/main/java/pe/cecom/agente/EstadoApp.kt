@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +26,7 @@ import pe.cecom.agente.datos.Inicio
 import pe.cecom.agente.datos.Modelos
 import pe.cecom.agente.datos.ResultadoLlegada
 import pe.cecom.agente.logica.Equipos
+import pe.cecom.agente.logica.Horas
 import pe.cecom.agente.logica.RelojServidor
 import pe.cecom.agente.logica.Validacion
 
@@ -284,17 +284,13 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     /**
      * Si es momento de enviar la ubicación (regla 8): el aviso aceptado y el turno en curso, o el
-     * que empieza dentro de 10 minutos (la hora es la del servidor; ver [ANTES_DEL_TURNO]).
+     * que empieza dentro de 10 minutos (con la hora del servidor; ver [Horas.enTurno]).
      */
     fun turnoActivo(): Boolean {
         val datos = inicio ?: return false
         if (datos.aviso?.respuesta != "ACEPTO") return false
         val t = datos.turno ?: return false
-        val ahora = horaServidor() ?: datos.ahora
-        // Datos viejos (sin señal): un turno que ya terminó no se muestra como activo.
-        if (!ahora.isBefore(t.fin)) return false
-        if (t.estado == "EN_CURSO") return true
-        return Duration.between(ahora, t.inicio) <= ANTES_DEL_TURNO
+        return Horas.enTurno(horaServidor() ?: datos.ahora, t.inicio, t.fin)
     }
 
     fun ubicacionPermitida(): Boolean = Celular.tienePrecisa(contexto)
@@ -364,9 +360,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             Vigia.cancelarRecordatorio(contexto)
             return
         }
-        val ahoraServidor = horaServidor() ?: datos.ahora
-        val falta = Duration.between(ahoraServidor, t.inicio.minus(RECORDATORIO_ANTES))
-        if (falta.isNegative) return
+        val falta = Horas.faltaParaRecordar(horaServidor() ?: datos.ahora, t.inicio) ?: return
         Vigia.recordarInicio(contexto, falta.toMillis())
     }
 
@@ -664,15 +658,5 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
         /** Cuánto esperar a que empiece el envío, si no estaba funcionando. */
         const val ESPERA_INICIO_MS = 3_000L
-
-        /**
-         * El servidor abre el turno 10 minutos antes del inicio. La app empieza 15 segundos después,
-         * para no adelantarse a él por la pequeña diferencia entre los dos relojes (si se adelanta,
-         * el servidor le responde que todavía no hay turno y el envío se detiene).
-         */
-        val ANTES_DEL_TURNO: Duration = Duration.ofMinutes(10).minusSeconds(15)
-
-        /** El recordatorio suena cuando la app ya puede empezar el envío. */
-        val RECORDATORIO_ANTES: Duration = Duration.ofMinutes(9)
     }
 }

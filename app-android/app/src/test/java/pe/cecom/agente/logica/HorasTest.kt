@@ -1,9 +1,12 @@
 package pe.cecom.agente.logica
 
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HorasTest {
@@ -38,5 +41,30 @@ class HorasTest {
     fun relojDelServidorConElRelojInterno() {
         val reloj = RelojServidor(Instant.parse("2026-12-08T20:00:00Z"), 1_000_000)
         assertEquals(Instant.parse("2026-12-08T20:01:30Z"), reloj.ahora(1_090_000))
+    }
+
+    @Test
+    fun elEnvioEmpiezaPocoDespuesDeQueElServidorAbreElTurno() {
+        // Turno de 07:00 a 19:00 en Lima (12:00 a 00:00 UTC).
+        val inicio = Instant.parse("2026-12-10T12:00:00Z")
+        val fin = Instant.parse("2026-12-11T00:00:00Z")
+        // El servidor abre el turno a las 06:50:00; la app espera 15 segundos más.
+        assertFalse(Horas.enTurno(Instant.parse("2026-12-10T11:50:00Z"), inicio, fin))
+        assertFalse(Horas.enTurno(Instant.parse("2026-12-10T11:50:14Z"), inicio, fin))
+        assertTrue(Horas.enTurno(Instant.parse("2026-12-10T11:50:15Z"), inicio, fin))
+        assertTrue(Horas.enTurno(Instant.parse("2026-12-10T15:00:00Z"), inicio, fin))
+        // Al fin del turno, y con datos viejos de un turno ya terminado, no se envía nada.
+        assertFalse(Horas.enTurno(fin, inicio, fin))
+        assertFalse(Horas.enTurno(Instant.parse("2026-12-11T03:00:00Z"), inicio, fin))
+    }
+
+    @Test
+    fun recordatorioNueveMinutosAntes() {
+        val inicio = Instant.parse("2026-12-10T12:00:00Z")
+        assertEquals(Duration.ofMinutes(21), Horas.faltaParaRecordar(Instant.parse("2026-12-10T11:30:00Z"), inicio))
+        assertEquals(Duration.ZERO, Horas.faltaParaRecordar(Instant.parse("2026-12-10T11:51:00Z"), inicio))
+        assertNull(Horas.faltaParaRecordar(Instant.parse("2026-12-10T11:52:00Z"), inicio))
+        // A las 06:51 la app ya puede empezar: el recordatorio llega cuando abrirla sirve.
+        assertTrue(Horas.enTurno(inicio.minus(Horas.RECORDATORIO_ANTES), inicio, Instant.parse("2026-12-11T00:00:00Z")))
     }
 }
