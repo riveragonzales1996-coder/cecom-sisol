@@ -1,0 +1,87 @@
+package pe.cecom.agente.logica
+
+/**
+ * Una ubicación tomada en el turno que todavía no llegó al servidor (envío sin señal, D168).
+ *
+ * @param horaCelularMs la hora que dice el celular al tomarla (se envía tal cual, regla 4)
+ * @param relojInternoMs el reloj interno (SystemClock.elapsedRealtime) al tomarla: con él el
+ *     servidor sabe cuánto tiempo pasó, aunque alguien cambie la hora del celular
+ * @param arranque número de arranque del celular al tomarla; si el celular se reinició, el reloj
+ *     interno empezó de cero y la edad ya no se puede medir
+ */
+data class Pendiente(
+    val uuid: String,
+    val latitud: Double,
+    val longitud: Double,
+    val precision: Double,
+    val bateria: Int?,
+    val horaCelularMs: Long,
+    val relojInternoMs: Long,
+    val arranque: Int?,
+    val secuencia: Int,
+    val simulada: Boolean,
+    val proveedor: String?,
+)
+
+/** Reglas del envío de ubicaciones, sin Android: se prueban en la PC. */
+object Cola {
+
+    /** Como máximo se envían estas ubicaciones por vez (el servidor no acepta más). */
+    const val MAXIMO_POR_ENVIO = 50
+
+    /** Lo que el celular guarda sin señal: unas 66 horas a una ubicación cada 2 minutos. */
+    const val MAXIMO_GUARDADAS = 2000
+
+    /** Lo guardado de más de un día ya no se envía (el servidor tampoco acepta edades mayores). */
+    const val EDAD_MAXIMA_MS = 24L * 60 * 60 * 1000
+
+    const val INTERVALO_POR_DEFECTO_SEG = 120
+    private const val INTERVALO_MINIMO_SEG = 30
+    private const val INTERVALO_MAXIMO_SEG = 240
+
+    /**
+     * Cuánto tiempo pasó desde que se tomó la ubicación, medido con el reloj interno. null si no se
+     * puede saber con certeza (el celular se reinició, o falta el número de arranque).
+     */
+    fun edadMs(p: Pendiente, relojInternoAhoraMs: Long, arranqueAhora: Int?): Long? {
+        if (p.arranque == null || arranqueAhora == null || p.arranque != arranqueAhora) return null
+        val edad = relojInternoAhoraMs - p.relojInternoMs
+        if (edad < 0 || edad > EDAD_MAXIMA_MS) return null
+        return edad
+    }
+
+    /** Las más antiguas primero, hasta el máximo por envío. */
+    fun lote(pendientes: List<Pendiente>): List<Pendiente> =
+        pendientes.sortedWith(compareBy({ it.relojInternoMs }, { it.secuencia })).take(MAXIMO_POR_ENVIO)
+
+    /**
+     * Las que ya no tiene sentido enviar: tomadas hace más de un día (por el reloj interno si el
+     * celular no se reinició; si no, por la hora del celular).
+     */
+    fun vencidas(
+        pendientes: List<Pendiente>,
+        relojInternoAhoraMs: Long,
+        arranqueAhora: Int?,
+        horaCelularAhoraMs: Long,
+    ): List<Pendiente> = pendientes.filter { p ->
+        val edad = edadMs(p, relojInternoAhoraMs, arranqueAhora)
+        if (edad != null) {
+            false
+        } else if (p.arranque != null && p.arranque == arranqueAhora) {
+            true // mismo arranque y edad fuera de rango: más de un día
+        } else {
+            horaCelularAhoraMs - p.horaCelularMs > EDAD_MAXIMA_MS
+        }
+    }
+
+    /** Cada cuántos segundos enviar: lo dice el servidor, siempre entre 30 y 240 (D168). */
+    fun intervaloSeg(delServidor: Int?): Int =
+        (delServidor ?: INTERVALO_POR_DEFECTO_SEG).coerceIn(INTERVALO_MINIMO_SEG, INTERVALO_MAXIMO_SEG)
+
+    /**
+     * Si una ubicación nueva vale la pena guardarla: la primera, o la que llega pasado el 80 % del
+     * intervalo desde la última guardada (el GPS a veces entrega varias seguidas).
+     */
+    fun conviene(ultimaGuardadaRelojMs: Long?, nuevaRelojMs: Long, intervaloSeg: Int): Boolean =
+        ultimaGuardadaRelojMs == null || nuevaRelojMs - ultimaGuardadaRelojMs >= intervaloSeg * 800L
+}

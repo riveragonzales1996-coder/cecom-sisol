@@ -1,0 +1,121 @@
+package pe.cecom.agente.datos
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import pe.cecom.agente.logica.Cola
+import pe.cecom.agente.logica.Pendiente
+
+/**
+ * Ubicaciones tomadas en el turno que todavía no llegaron al servidor (envío sin señal). Viven solo
+ * en este celular, dentro del espacio privado de la app (sin copias en la nube), y se borran apenas
+ * el servidor las recibe, al pasar un día o al quitar la cuenta.
+ */
+class ColaUbicaciones(contexto: Context) :
+    SQLiteOpenHelper(contexto.applicationContext, "cola_ubicaciones.db", null, 1) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE pendiente (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                uuid TEXT NOT NULL UNIQUE,
+                latitud REAL NOT NULL,
+                longitud REAL NOT NULL,
+                precision_m REAL NOT NULL,
+                bateria INTEGER,
+                hora_celular_ms INTEGER NOT NULL,
+                reloj_interno_ms INTEGER NOT NULL,
+                arranque INTEGER,
+                secuencia INTEGER NOT NULL,
+                simulada INTEGER NOT NULL,
+                proveedor TEXT
+            )
+            """.trimIndent(),
+        )
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, antes: Int, ahora: Int) {
+        // Versión 1: nada que migrar todavía.
+    }
+
+    @Synchronized
+    fun agregar(p: Pendiente) {
+        val valores = ContentValues().apply {
+            put("uuid", p.uuid)
+            put("latitud", p.latitud)
+            put("longitud", p.longitud)
+            put("precision_m", p.precision)
+            if (p.bateria != null) put("bateria", p.bateria) else putNull("bateria")
+            put("hora_celular_ms", p.horaCelularMs)
+            put("reloj_interno_ms", p.relojInternoMs)
+            if (p.arranque != null) put("arranque", p.arranque) else putNull("arranque")
+            put("secuencia", p.secuencia)
+            put("simulada", if (p.simulada) 1 else 0)
+            if (p.proveedor != null) put("proveedor", p.proveedor) else putNull("proveedor")
+        }
+        val db = writableDatabase
+        db.insertWithOnConflict("pendiente", null, valores, SQLiteDatabase.CONFLICT_IGNORE)
+        // Con demasiadas guardadas (días sin señal), se descartan las más antiguas.
+        db.execSQL(
+            "DELETE FROM pendiente WHERE id NOT IN (SELECT id FROM pendiente ORDER BY id DESC LIMIT ?)",
+            arrayOf<Any>(Cola.MAXIMO_GUARDADAS),
+        )
+    }
+
+    /** Todas las guardadas (como máximo [Cola.MAXIMO_GUARDADAS]). */
+    @Synchronized
+    fun todas(): List<Pendiente> {
+        val lista = mutableListOf<Pendiente>()
+        readableDatabase.query("pendiente", null, null, null, null, null, "id").use { c ->
+            while (c.moveToNext()) lista.add(leer(c))
+        }
+        return lista
+    }
+
+    @Synchronized
+    fun cuantas(): Int =
+        readableDatabase.rawQuery("SELECT count(*) FROM pendiente", null).use { c ->
+            if (c.moveToFirst()) c.getInt(0) else 0
+        }
+
+    /** Quita las que el servidor ya recibió (o descartó, o que ya no conviene enviar). */
+    @Synchronized
+    fun quitar(uuids: Collection<String>) {
+        if (uuids.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (uuid in uuids) db.delete("pendiente", "uuid = ?", arrayOf(uuid))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Synchronized
+    fun vaciar() {
+        writableDatabase.delete("pendiente", null, null)
+    }
+
+    private fun leer(c: Cursor): Pendiente {
+        val iBateria = c.getColumnIndexOrThrow("bateria")
+        val iArranque = c.getColumnIndexOrThrow("arranque")
+        val iProveedor = c.getColumnIndexOrThrow("proveedor")
+        return Pendiente(
+            uuid = c.getString(c.getColumnIndexOrThrow("uuid")),
+            latitud = c.getDouble(c.getColumnIndexOrThrow("latitud")),
+            longitud = c.getDouble(c.getColumnIndexOrThrow("longitud")),
+            precision = c.getDouble(c.getColumnIndexOrThrow("precision_m")),
+            bateria = if (c.isNull(iBateria)) null else c.getInt(iBateria),
+            horaCelularMs = c.getLong(c.getColumnIndexOrThrow("hora_celular_ms")),
+            relojInternoMs = c.getLong(c.getColumnIndexOrThrow("reloj_interno_ms")),
+            arranque = if (c.isNull(iArranque)) null else c.getInt(iArranque),
+            secuencia = c.getInt(c.getColumnIndexOrThrow("secuencia")),
+            simulada = c.getInt(c.getColumnIndexOrThrow("simulada")) == 1,
+            proveedor = if (c.isNull(iProveedor)) null else c.getString(iProveedor),
+        )
+    }
+}

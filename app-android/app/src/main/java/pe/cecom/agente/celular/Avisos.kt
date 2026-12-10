@@ -1,0 +1,115 @@
+package pe.cecom.agente.celular
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import pe.cecom.agente.MainActivity
+import pe.cecom.agente.R
+
+/** Notificaciones de la app: la del turno en curso y los avisos al agente. */
+object Avisos {
+
+    private const val CANAL_TURNO = "turno"
+    private const val CANAL_AVISOS = "avisos"
+
+    const val ID_TURNO = 1001
+    private const val ID_CONTINUAR = 1002
+    private const val ID_LLEGADA = 1003
+
+    /** Crea los canales (Android los conserva; crearlos otra vez no cambia nada). */
+    fun crearCanales(c: Context) {
+        val gestor = c.getSystemService(NotificationManager::class.java) ?: return
+        gestor.createNotificationChannel(
+            NotificationChannel(CANAL_TURNO, "Turno en curso", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Se muestra mientras la app envía tu ubicación durante el turno."
+                setShowBadge(false)
+            },
+        )
+        gestor.createNotificationChannel(
+            NotificationChannel(CANAL_AVISOS, "Avisos del turno", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Tu llegada validada y los avisos para continuar tu turno."
+            },
+        )
+    }
+
+    private fun abrirApp(c: Context): PendingIntent = PendingIntent.getActivity(
+        c,
+        0,
+        Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /** La notificación fija mientras se envía la ubicación (la exige Android y avisa al agente). */
+    fun turno(c: Context, texto: String): Notification =
+        NotificationCompat.Builder(c, CANAL_TURNO)
+            .setSmallIcon(R.drawable.ic_notificacion)
+            .setContentTitle("CECOM · Turno en curso")
+            .setContentText(texto)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(abrirApp(c))
+            .build()
+
+    fun actualizarTurno(c: Context, texto: String) = publicar(c, ID_TURNO, turno(c, texto))
+
+    /** Tras reiniciar el celular o si Android cerró la app en pleno turno. */
+    fun continuarTurno(c: Context) = publicar(
+        c,
+        ID_CONTINUAR,
+        NotificationCompat.Builder(c, CANAL_AVISOS)
+            .setSmallIcon(R.drawable.ic_notificacion)
+            .setContentTitle("Tu turno sigue")
+            .setContentText("Toca para continuar el envío de tu ubicación.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(abrirApp(c))
+            .build(),
+    )
+
+    fun quitarContinuar(c: Context) = NotificationManagerCompat.from(c).cancel(ID_CONTINUAR)
+
+    fun llegada(c: Context, mensaje: String) = publicar(
+        c,
+        ID_LLEGADA,
+        NotificationCompat.Builder(c, CANAL_AVISOS)
+            .setSmallIcon(R.drawable.ic_notificacion)
+            .setContentTitle("Llegada validada")
+            .setContentText(mensaje)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(mensaje))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(abrirApp(c))
+            .build(),
+    )
+
+    // El permiso se comprueba justo antes: sin él, simplemente no se muestra.
+    @SuppressLint("MissingPermission")
+    private fun publicar(c: Context, id: Int, n: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        try {
+            NotificationManagerCompat.from(c).notify(id, n)
+        } catch (e: SecurityException) {
+            // El agente quitó el permiso justo ahora: no se muestra.
+        }
+    }
+}

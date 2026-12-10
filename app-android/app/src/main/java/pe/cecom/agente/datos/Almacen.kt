@@ -57,9 +57,61 @@ class Almacen(contexto: Context) {
 
     /** Quita el registro del celular: el secreto y la llave que lo cifraba. */
     fun borrarSesion(): Boolean {
-        val hecho = preferencias.edit().remove(SECRETO).remove(NOMBRES).remove(APELLIDOS).commit()
+        val hecho = preferencias.edit().remove(SECRETO).remove(NOMBRES).remove(APELLIDOS)
+            .remove(FIN_TURNO).remove(EQUIPOS).commit()
         Cifrado.borrarLlave()
         return hecho
+    }
+
+    // ------------------------------------------------------------------ turno (F2.2)
+
+    /** Hasta cuándo dura el turno en curso, según el servidor (milisegundos); 0 si no hay. */
+    var finTurnoMs: Long
+        get() = preferencias.getLong(FIN_TURNO, 0L)
+        set(valor) {
+            preferencias.edit().putLong(FIN_TURNO, valor).apply()
+        }
+
+    /** Cada cuántos segundos enviar la ubicación (lo dice el servidor). */
+    var intervaloSeg: Int
+        get() = preferencias.getInt(INTERVALO, 0)
+        set(valor) {
+            preferencias.edit().putInt(INTERVALO, valor).apply()
+        }
+
+    /** Número de cada ubicación tomada: así el servidor ve si alguna se perdió en el camino. */
+    @Synchronized
+    fun siguienteSecuencia(): Int {
+        val siguiente = (preferencias.getInt(SECUENCIA, 0) + 1).coerceAtLeast(1)
+        preferencias.edit().putInt(SECUENCIA, siguiente).apply()
+        return siguiente
+    }
+
+    /**
+     * Guarda la hora del servidor junto con el reloj interno del celular en ese momento, para
+     * contar la hora del servidor sin depender de la hora del celular (D168).
+     */
+    fun guardarRelojServidor(horaServidorMs: Long, relojInternoMs: Long, arranque: Int?) {
+        preferencias.edit()
+            .putLong(RELOJ_SERVIDOR, horaServidorMs)
+            .putLong(RELOJ_INTERNO, relojInternoMs)
+            .putInt(RELOJ_ARRANQUE, arranque ?: -1)
+            .apply()
+    }
+
+    /** La hora del servidor ahora; null si no se sabe (por ejemplo, el celular se reinició). */
+    fun horaServidorMs(relojInternoAhoraMs: Long, arranqueAhora: Int?): Long? {
+        val base = preferencias.getLong(RELOJ_SERVIDOR, 0L)
+        val arranque = preferencias.getInt(RELOJ_ARRANQUE, -1)
+        if (base == 0L || arranqueAhora == null || arranque != arranqueAhora) return null
+        return base + (relojInternoAhoraMs - preferencias.getLong(RELOJ_INTERNO, 0L))
+    }
+
+    /** Si el agente ya envió el relevo de equipos de ese turno (clave: fecha y turno). */
+    fun equiposEnviados(clave: String): Boolean = preferencias.getString(EQUIPOS, null) == clave
+
+    fun anotarEquipos(clave: String) {
+        preferencias.edit().putString(EQUIPOS, clave).apply()
     }
 
     /** Para saber si ya se pidió un permiso (si se negó dos veces, hay que ir a los ajustes). */
@@ -76,5 +128,12 @@ class Almacen(contexto: Context) {
         const val APELLIDOS = "apellidos"
         const val REVISION_VISTA = "revision_vista"
         const val PEDIDO = "pedido_"
+        const val FIN_TURNO = "fin_turno_ms"
+        const val INTERVALO = "intervalo_seg"
+        const val SECUENCIA = "secuencia"
+        const val RELOJ_SERVIDOR = "reloj_servidor_ms"
+        const val RELOJ_INTERNO = "reloj_interno_ms"
+        const val RELOJ_ARRANQUE = "reloj_arranque"
+        const val EQUIPOS = "equipos_turno"
     }
 }

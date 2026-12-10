@@ -8,20 +8,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import pe.cecom.agente.celular.Celular
+import pe.cecom.agente.celular.ServicioTurno
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.Api
+import pe.cecom.agente.datos.ColaUbicaciones
 import pe.cecom.agente.datos.Inicio
 import pe.cecom.agente.datos.Modelos
+import pe.cecom.agente.datos.ResultadoLlegada
+import pe.cecom.agente.logica.Equipos
 import pe.cecom.agente.logica.RelojServidor
 import pe.cecom.agente.logica.Validacion
 
-/** Las pantallas de la app (F2.1). */
+/** Las pantallas de la app (F2.1 y F2.2). */
 sealed interface Pantalla {
     data object Cargando : Pantalla
 
@@ -39,6 +46,12 @@ sealed interface Pantalla {
     data object Revision : Pantalla
 
     data object Inicio : Pantalla
+
+    /** Respuesta de «Reportar mi llegada» (F2.2). */
+    data class Llegada(val resultado: ResultadoLlegada) : Pantalla
+
+    /** Relevo de equipos (D51). [uuid] evita registrarlo dos veces si hay que reintentar. */
+    data class RelevoEquipos(val uuid: String) : Pantalla
 }
 
 data class Mensaje(val texto: String, val esError: Boolean)
@@ -53,6 +66,7 @@ data class Mensaje(val texto: String, val esError: Boolean)
 class EstadoApp(private val contexto: Context, private val alcance: CoroutineScope) {
 
     val almacen = Almacen(contexto)
+    private val cola = ColaUbicaciones(contexto)
     val modoPruebas: Boolean = BuildConfig.MODO_PRUEBAS
     val nombreApp: String = contexto.getString(R.string.app_name)
 
@@ -207,7 +221,13 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         }
     }
 
-    private suspend fun cargarInicio(trasActivar: Boolean) {
+    /** Vuelve a leer el inicio sin mostrar errores de conexión (la pantalla se actualiza sola). */
+    fun refrescar() {
+        if (ocupado || inicio == null || pantalla != Pantalla.Inicio) return
+        alcance.launch { cargarInicio(trasActivar = false, silencioso = true) }
+    }
+
+    private suspend fun cargarInicio(trasActivar: Boolean, silencioso: Boolean = false) {
         val base = servidor ?: return
         val secreto = almacen.secreto()
         if (secreto == null) {
@@ -222,22 +242,184 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     return
                 }
                 inicio = datos
-                reloj = RelojServidor(datos.ahora, SystemClock.elapsedRealtime())
+                val relojInterno = SystemClock.elapsedRealtime()
+                reloj = RelojServidor(datos.ahora, relojInterno)
+                almacen.guardarRelojServidor(datos.ahora.toEpochMilli(), relojInterno, Celular.arranque(contexto))
                 pantalla = when {
                     datos.versionMinima > BuildConfig.VERSION_CODE -> Pantalla.Actualizar(datos.versionMinima)
                     datos.aviso?.respuesta == "PENDIENTE" -> Pantalla.Aviso
                     trasActivar || !almacen.revisionVista -> Pantalla.Revision
                     pantalla == Pantalla.Aviso || pantalla == Pantalla.Revision -> pantalla
+                    pantalla is Pantalla.Llegada || pantalla is Pantalla.RelevoEquipos -> pantalla
                     else -> Pantalla.Inicio
                 }
+                revisarTurno(avisar = false)
             }
-            is Api.Respuesta.Rechazo -> manejarRechazo(r)
+            is Api.Respuesta.Rechazo ->
+                if (!silencioso || r.estado == 401) manejarRechazo(r)
             is Api.Respuesta.SinConexion ->
                 if (inicio == null) {
                     pantalla = Pantalla.SinConexion(textoSinConexion(base))
-                } else {
+                } else if (!silencioso) {
                     mostrarError(textoSinConexion(base))
                 }
+        }
+    }
+
+    // ------------------------------------------------------------------ turno (F2.2)
+
+    /**
+     * Si es momento de enviar la ubicación (regla 8): el aviso aceptado y el turno en curso, o el
+     * que empieza dentro de 10 minutos (la hora es la del servidor).
+     */
+    fun turnoActivo(): Boolean {
+        val datos = inicio ?: return false
+        if (datos.aviso?.respuesta != "ACEPTO") return false
+        val t = datos.turno ?: return false
+        if (t.estado == "EN_CURSO") return true
+        val ahora = horaServidor() ?: datos.ahora
+        return Duration.between(ahora, t.inicio) <= Duration.ofMinutes(10)
+    }
+
+    fun ubicacionPermitida(): Boolean = Celular.tienePrecisa(contexto)
+
+    private fun claveTurno(): String? = inicio?.turno?.let { "${it.fecha}|${it.turno}" }
+
+    /** Si falta el relevo de equipos de este turno (se registra una vez, después de llegar). */
+    fun equiposPendientes(): Boolean {
+        val clave = claveTurno() ?: return false
+        return turnoActivo() && !almacen.equiposEnviados(clave)
+    }
+
+    /** El agente toca «Empezar a enviar mi ubicación» (por ejemplo, tras reiniciar el celular). */
+    fun empezarEnvio() {
+        mensaje = null
+        revisarTurno(avisar = true)
+    }
+
+    /**
+     * Empieza el envío si toca, o lo detiene si el agente no aceptó el aviso. Solo se puede empezar
+     * con la app a la vista (Android lo exige para usar la ubicación).
+     */
+    private fun revisarTurno(avisar: Boolean) {
+        val datos = inicio ?: return
+        if (datos.aviso?.respuesta != "ACEPTO") {
+            if (ServicioTurno.activo) ServicioTurno.detener(contexto)
+            return
+        }
+        if (!turnoActivo()) return
+        datos.turno?.let { almacen.finTurnoMs = it.fin.toEpochMilli() }
+        if (ServicioTurno.activo) return
+        if (!Celular.tienePrecisa(contexto)) {
+            if (avisar) mostrarError("Falta el permiso de ubicación precisa: actívalo en «Revisión del celular».")
+            return
+        }
+        if (!ServicioTurno.iniciar(contexto) && avisar) {
+            mostrarError("No se pudo empezar el envío de tu ubicación. Cierra la app y vuelve a abrirla.")
+        }
+    }
+
+    /**
+     * «Reportar mi llegada»: primero toma y envía una ubicación de este momento; después el servidor
+     * decide con sus reglas y su hora (D164). La app nunca decide si el agente llegó.
+     */
+    fun reportarLlegada() {
+        val base = servidor ?: return
+        val secreto = almacen.secreto()
+        if (secreto == null) {
+            perderRegistro(null)
+            return
+        }
+        if (ocupado) return
+        ocupado = true
+        mensaje = null
+        alcance.launch {
+            try {
+                ServicioTurno.enviarAhora(ESPERA_UBICACION_MS)
+                when (val r = pedir { Api(base, secreto).post(RUTA_LLEGADA, JSONObject()) }) {
+                    is Api.Respuesta.Bien -> {
+                        val resultado = Modelos.llegada(r.cuerpo)
+                            ?: ResultadoLlegada("RESPUESTA_INVALIDA", "El servidor respondió algo que la app no entiende.", null)
+                        if (resultado.codigo == "DENTRO") ServicioTurno.olvidarLlegada()
+                        pantalla = Pantalla.Llegada(resultado)
+                    }
+                    is Api.Respuesta.Rechazo -> when {
+                        r.estado == 401 -> perderRegistro(r.mensaje.ifBlank { null })
+                        r.codigo == "AVISO_PENDIENTE" -> {
+                            mostrarError(r.mensaje)
+                            pantalla = Pantalla.Aviso
+                        }
+                        else -> pantalla = Pantalla.Llegada(
+                            ResultadoLlegada(
+                                r.codigo.ifBlank { "ERROR" },
+                                r.mensaje.ifBlank { "El servidor respondió con un error (código ${r.estado})." },
+                                null,
+                            ),
+                        )
+                    }
+                    is Api.Respuesta.SinConexion -> pantalla = Pantalla.Llegada(
+                        ResultadoLlegada(
+                            "SIN_CONEXION",
+                            textoSinConexion(base) + " Tus ubicaciones quedan guardadas y se envían " +
+                                "solas al volver la señal. Después vuelve a tocar «Reportar mi llegada».",
+                            null,
+                        ),
+                    )
+                }
+            } finally {
+                ocupado = false
+            }
+        }
+    }
+
+    fun abrirEquipos() {
+        mensaje = null
+        pantalla = Pantalla.RelevoEquipos(UUID.randomUUID().toString())
+    }
+
+    /** Envía el relevo de equipos (D51, D70). Lo no marcado queda como faltante; el relevo sigue. */
+    fun enviarEquipos(uuid: String, recibidos: Set<String>, arma: Boolean, armaRecibidos: Set<String>, comentario: String) {
+        val base = servidor ?: return
+        val secreto = almacen.secreto()
+        if (secreto == null) {
+            perderRegistro(null)
+            return
+        }
+        if (ocupado) return
+        ocupado = true
+        mensaje = null
+        alcance.launch {
+            try {
+                val cuerpo = Modelos.cuerpoEquipos(
+                    uuid,
+                    Equipos.marcados(Equipos.EQUIPOS, recibidos),
+                    arma,
+                    Equipos.marcados(Equipos.DEL_ARMA, armaRecibidos),
+                    comentario,
+                    Instant.now(),
+                )
+                when (val r = pedir { Api(base, secreto).post(RUTA_EQUIPOS, cuerpo) }) {
+                    is Api.Respuesta.Bien -> {
+                        claveTurno()?.let { almacen.anotarEquipos(it) }
+                        val registro = Modelos.equipos(r.cuerpo)
+                        mensaje = Mensaje(registro?.mensaje?.ifBlank { null } ?: "Relevo de equipos registrado.", esError = false)
+                        pantalla = Pantalla.Inicio
+                    }
+                    is Api.Respuesta.Rechazo ->
+                        if (r.estado == 401) {
+                            perderRegistro(r.mensaje.ifBlank { null })
+                        } else {
+                            mostrarError(r.mensaje.ifBlank { "No se pudo registrar (código ${r.estado})." })
+                        }
+                    is Api.Respuesta.SinConexion ->
+                        mostrarError(
+                            textoSinConexion(base) + " Tu relevo de equipos no se envió: vuelve a tocar " +
+                                "«Enviar» cuando tengas señal (no se registrará dos veces).",
+                        )
+                }
+            } finally {
+                ocupado = false
+            }
         }
     }
 
@@ -276,6 +458,14 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                             esError = false,
                         )
                         pantalla = if (almacen.revisionVista) Pantalla.Inicio else Pantalla.Revision
+                        if (aceptado) {
+                            revisarTurno(avisar = false)
+                        } else {
+                            // Sin el aviso aceptado no se usa la ubicación: se detiene y se borra lo
+                            // que quedaba por enviar (regla 8).
+                            ServicioTurno.detener(contexto)
+                            cola.vaciar()
+                        }
                     }
                     is Api.Respuesta.Rechazo ->
                         if (r.codigo == "AVISO_DESACTUALIZADO") {
@@ -301,7 +491,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         almacen.revisionVista = true
         mensaje = null
         pantalla = if (inicio != null) Pantalla.Inicio else Pantalla.Cargando
-        if (inicio == null) arrancar()
+        if (inicio == null) arrancar() else revisarTurno(avisar = false)
     }
 
     fun irAlInicio() {
@@ -325,6 +515,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             try {
                 when (val r = pedir { Api(base, secreto).post(RUTA_SALIR, JSONObject()) }) {
                     is Api.Respuesta.Bien -> {
+                        ServicioTurno.detener(contexto)
+                        cola.vaciar()
                         almacen.borrarSesion()
                         inicio = null
                         pantalla = Pantalla.Activar
@@ -349,6 +541,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     fun alVolver() {
         vueltas++
+        refrescar()
     }
 
     fun cerrarMensaje() {
@@ -370,6 +563,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     /** El servidor ya no reconoce este celular (bloqueado, vencido o con otro celular activo). */
     private fun perderRegistro(texto: String?) {
+        ServicioTurno.detener(contexto)
+        cola.vaciar()
         almacen.borrarSesion()
         inicio = null
         reloj = null
@@ -408,5 +603,10 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         const val RUTA_INICIO = "/api/app/v1/inicio"
         const val RUTA_AVISO = "/api/app/v1/consentimiento"
         const val RUTA_SALIR = "/api/app/v1/salir"
+        const val RUTA_LLEGADA = "/api/app/v1/llegada"
+        const val RUTA_EQUIPOS = "/api/app/v1/equipos"
+
+        /** Cuánto esperar una ubicación de este momento antes de reportar la llegada. */
+        const val ESPERA_UBICACION_MS = 25_000L
     }
 }

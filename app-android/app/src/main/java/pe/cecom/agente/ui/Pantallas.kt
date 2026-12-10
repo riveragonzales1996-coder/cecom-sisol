@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,8 +53,11 @@ import pe.cecom.agente.celular.Accion
 import pe.cecom.agente.celular.EstadoPunto
 import pe.cecom.agente.celular.Punto
 import pe.cecom.agente.celular.Revision
+import pe.cecom.agente.celular.ServicioTurno
 import pe.cecom.agente.datos.Aviso
+import pe.cecom.agente.datos.ResultadoLlegada
 import pe.cecom.agente.datos.Turno
+import pe.cecom.agente.logica.Equipos
 import pe.cecom.agente.logica.Horas
 import pe.cecom.agente.logica.Textos
 import pe.cecom.agente.logica.Validacion
@@ -82,6 +86,8 @@ fun AppAgente(estado: EstadoApp) {
                 Pantalla.Aviso -> PantallaAviso(estado)
                 Pantalla.Revision -> PantallaRevision(estado)
                 Pantalla.Inicio -> PantallaInicio(estado)
+                is Pantalla.Llegada -> PantallaLlegada(estado, p.resultado)
+                is Pantalla.RelevoEquipos -> PantallaEquipos(estado, p.uuid)
             }
             Spacer(Modifier.heightIn(min = 24.dp))
         }
@@ -351,6 +357,13 @@ private fun PantallaInicio(estado: EstadoApp) {
             delay(10_000)
         }
     }
+    // Con la pantalla a la vista, el inicio se vuelve a leer solo (por ejemplo, el estado de la llegada).
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(90_000)
+            estado.refrescar()
+        }
+    }
     var confirmarSalida by remember { mutableStateOf(false) }
 
     Titulo("Hola, ${datos.nombres}")
@@ -371,14 +384,10 @@ private fun PantallaInicio(estado: EstadoApp) {
         }
     }
     TarjetaTurno(datos.turno)
-    TarjetaAviso(datos.aviso, estado::verAviso)
-    Tarjeta {
-        Subtitulo("Lo que viene")
-        Parrafo(
-            "En esta versión de prueba la app todavía no reporta tu llegada ni envía tu ubicación. " +
-                "Eso llega en la siguiente versión.",
-        )
+    if (estado.turnoActivo()) {
+        TarjetaEnvio(estado)
     }
+    TarjetaAviso(datos.aviso, estado::verAviso)
     BotonSecundario(if (estado.ocupado) "Actualizando…" else "Actualizar", estado::recargar, habilitado = !estado.ocupado)
     BotonSecundario("Revisión del celular", estado::abrirRevision)
     BotonTexto("Quitar mi cuenta de este celular") { confirmarSalida = true }
@@ -445,5 +454,150 @@ private fun TarjetaAviso(aviso: Aviso?, alVer: () -> Unit) {
             )
             BotonSecundario("Ver o cambiar mi respuesta", alVer)
         }
+    }
+}
+
+// ---------------------------------------------------------------------- turno: ubicación y llegada (F2.2)
+
+@Composable
+private fun TarjetaEnvio(estado: EstadoApp) {
+    val envio by ServicioTurno.estado.collectAsState()
+    Tarjeta {
+        Subtitulo("Tu ubicación en el turno")
+        when {
+            !estado.ubicacionPermitida() -> {
+                Etiqueta("Falta el permiso de ubicación precisa", Colores.faltaFondo, Colores.faltaTexto)
+                Parrafo("Sin ese permiso la app no puede enviar tu ubicación ni validar tu llegada.")
+                BotonSecundario("Revisión del celular", estado::abrirRevision)
+            }
+            !envio.activo -> {
+                Etiqueta("Detenido", Colores.faltaFondo, Colores.faltaTexto)
+                Parrafo("El envío de tu ubicación no está funcionando (por ejemplo, después de reiniciar el celular).")
+                BotonSecundario("Empezar a enviar mi ubicación", estado::empezarEnvio, habilitado = !estado.ocupado)
+            }
+            else -> {
+                when (envio.modo) {
+                    Textos.Envio.ENVIANDO -> Etiqueta("Enviando", Colores.bienFondo, Colores.bienTexto)
+                    Textos.Envio.ESPERA -> Etiqueta("En espera", Colores.neutroFondo, Colores.neutroTexto)
+                    else -> Etiqueta("Atención", Colores.revisarFondo, Colores.revisarTexto)
+                }
+                Parrafo(Textos.envio(envio.modo, envio.guardadas, envio.intervaloSeg))
+                envio.ultimoEnvioMs?.let { Nota("Último envío: " + Horas.hora(Instant.ofEpochMilli(it))) }
+            }
+        }
+    }
+    envio.llegada?.let { llegada ->
+        Tarjeta {
+            Etiqueta("Llegada validada", Colores.bienFondo, Colores.bienTexto)
+            Parrafo(llegada.mensaje)
+            BotonTexto("Entendido") { ServicioTurno.olvidarLlegada() }
+        }
+    }
+    BotonPrincipal(
+        if (estado.ocupado) "Revisando tu ubicación…" else "Reportar mi llegada",
+        estado::reportarLlegada,
+        habilitado = !estado.ocupado,
+    )
+    if (estado.equiposPendientes()) {
+        BotonSecundario("Relevo de equipos", estado::abrirEquipos, habilitado = !estado.ocupado)
+    }
+}
+
+@Composable
+private fun PantallaLlegada(estado: EstadoApp, resultado: ResultadoLlegada) {
+    val tono = Textos.tonoLlegada(resultado.codigo)
+    Titulo(Textos.tituloLlegada(resultado.codigo))
+    when (tono) {
+        Textos.Tono.BIEN -> Etiqueta("Listo", Colores.bienFondo, Colores.bienTexto)
+        Textos.Tono.ATENCION -> Etiqueta("Atención", Colores.revisarFondo, Colores.revisarTexto)
+        Textos.Tono.MAL -> Etiqueta("No se puede validar", Colores.faltaFondo, Colores.faltaTexto)
+        Textos.Tono.NEUTRO -> Etiqueta("Información", Colores.neutroFondo, Colores.neutroTexto)
+    }
+    Tarjeta { Parrafo(resultado.mensaje) }
+    Nota("Lo decide el servidor con su hora y la ubicación de tu celular. La app nunca mueve tu ubicación.")
+    if (tono == Textos.Tono.BIEN && estado.equiposPendientes()) {
+        BotonPrincipal("Relevo de equipos", estado::abrirEquipos, habilitado = !estado.ocupado)
+    }
+    if (tono == Textos.Tono.ATENCION) {
+        BotonPrincipal(
+            if (estado.ocupado) "Revisando tu ubicación…" else "Intentar de nuevo",
+            estado::reportarLlegada,
+            habilitado = !estado.ocupado,
+        )
+    }
+    BotonSecundario("Volver al inicio", estado::irAlInicio, habilitado = !estado.ocupado)
+}
+
+@Composable
+private fun PantallaEquipos(estado: EstadoApp, uuid: String) {
+    var recibidos by remember(uuid) { mutableStateOf(setOf<String>()) }
+    var arma by remember(uuid) { mutableStateOf<Boolean?>(null) }
+    var armaRecibidos by remember(uuid) { mutableStateOf(setOf<String>()) }
+    var comentario by rememberSaveable(uuid) { mutableStateOf("") }
+
+    Titulo("Relevo de equipos")
+    Parrafo(
+        "Marca lo que recibiste al llegar. Lo que no marques se avisará a la base como faltante; " +
+            "tu relevo sigue normal.",
+    )
+    Tarjeta {
+        Subtitulo("Equipos")
+        for (e in Equipos.EQUIPOS) {
+            FilaMarca(e.nombre, e.codigo in recibidos) { marcado ->
+                recibidos = if (marcado) recibidos + e.codigo else recibidos - e.codigo
+            }
+        }
+    }
+    Tarjeta {
+        Subtitulo("¿Recibes arma?")
+        if (arma == true) {
+            BotonPrincipal("Sí, recibo arma", { arma = true })
+            BotonSecundario("No recibo arma", { arma = false })
+        } else if (arma == false) {
+            BotonSecundario("Sí, recibo arma", { arma = true })
+            BotonPrincipal("No recibo arma", { arma = false })
+        } else {
+            BotonSecundario("Sí, recibo arma", { arma = true })
+            BotonSecundario("No recibo arma", { arma = false })
+        }
+        if (arma == true) {
+            for (e in Equipos.DEL_ARMA) {
+                FilaMarca(e.nombre, e.codigo in armaRecibidos) { marcado ->
+                    armaRecibidos = if (marcado) armaRecibidos + e.codigo else armaRecibidos - e.codigo
+                }
+            }
+        }
+        Nota("Es un dato informativo: no reemplaza el control de SUCAMEC.")
+    }
+    OutlinedTextField(
+        value = comentario,
+        onValueChange = { comentario = it.take(Equipos.MAXIMO_COMENTARIO) },
+        label = { Text("Comentario (opcional)") },
+        minLines = 2,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    val faltan = Equipos.faltantes(recibidos, arma == true, armaRecibidos)
+    Nota(if (faltan.isEmpty()) "Recibiste todo." else "Se avisará como faltante: " + Equipos.nombres(faltan) + ".")
+    BotonPrincipal(
+        if (estado.ocupado) "Enviando…" else "Enviar relevo de equipos",
+        { estado.enviarEquipos(uuid, recibidos, arma == true, armaRecibidos, comentario) },
+        habilitado = arma != null && !estado.ocupado,
+    )
+    if (arma == null) Nota("Responde si recibes arma para poder enviar.")
+    BotonTexto("Volver sin enviar", estado::irAlInicio)
+}
+
+@Composable
+private fun FilaMarca(texto: String, marcado: Boolean, alCambiar: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .toggleable(value = marcado, onValueChange = alCambiar, role = Role.Checkbox),
+    ) {
+        Checkbox(checked = marcado, onCheckedChange = null)
+        Spacer(Modifier.width(10.dp))
+        Parrafo(texto)
     }
 }

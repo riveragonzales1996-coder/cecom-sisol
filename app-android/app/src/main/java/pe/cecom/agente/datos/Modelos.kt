@@ -3,8 +3,12 @@ package pe.cecom.agente.datos
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import pe.cecom.agente.logica.Cola
+import pe.cecom.agente.logica.Equipos
+import pe.cecom.agente.logica.Pendiente
 
 /** Aviso de uso de la ubicación y la última respuesta del agente (ACEPTO, NO_ACEPTO o PENDIENTE). */
 data class Aviso(
@@ -39,8 +43,136 @@ data class Inicio(
     val versionMinima: Int,
 )
 
+/**
+ * Respuesta a un envío de ubicaciones (POST /api/app/v1/lecturas).
+ *
+ * @param seguir si hay que seguir enviando (el agente está en su turno y tiene a dónde ir)
+ * @param finTurno cuándo termina su turno, según el servidor; null si no tiene turno ahora
+ */
+data class Recibido(
+    val aceptadas: Int,
+    val repetidas: Int,
+    val descartadas: Int,
+    val seguir: Boolean,
+    val intervaloSeg: Int,
+    val finTurno: Instant?,
+)
+
+/** Respuesta de «Reportar mi llegada» (o de un envío que validó la llegada). */
+data class ResultadoLlegada(val codigo: String, val mensaje: String, val distanciaM: Double?)
+
+data class RespuestaEnvio(val recibido: Recibido, val llegada: ResultadoLlegada?)
+
+/** Respuesta del relevo de equipos: lo que faltó (códigos de logica/Equipos.kt). */
+data class RegistroEquipos(val codigo: String, val faltantes: List<String>, val mensaje: String)
+
+/**
+ * Estado del celular que se envía con las ubicaciones (D189).
+ *
+ * @param permiso PRECISA, APROXIMADA o NINGUNO
+ */
+data class EstadoDelCelular(
+    val gpsActivo: Boolean,
+    val permiso: String,
+    val ahorroBateria: Boolean,
+    val version: String,
+)
+
 /** Lectura de lo que envía el servidor. Si falta algo obligatorio, devuelve null. */
 object Modelos {
+
+    fun respuestaEnvio(o: JSONObject): RespuestaEnvio? = try {
+        val r = o.getJSONObject("recibido")
+        RespuestaEnvio(
+            recibido = Recibido(
+                aceptadas = r.optInt("aceptadas", 0),
+                repetidas = r.optInt("repetidas", 0),
+                descartadas = r.optInt("descartadas", 0),
+                seguir = r.getBoolean("seguir"),
+                intervaloSeg = r.optInt("intervaloSeg", Cola.INTERVALO_POR_DEFECTO_SEG),
+                finTurno = r.texto("finTurno")?.let { Instant.parse(it) },
+            ),
+            llegada = if (o.isNull("llegada")) null else o.optJSONObject("llegada")?.let { leerLlegada(it) },
+        )
+    } catch (e: JSONException) {
+        null
+    } catch (e: DateTimeParseException) {
+        null
+    }
+
+    fun llegada(o: JSONObject): ResultadoLlegada? = try {
+        leerLlegada(o)
+    } catch (e: JSONException) {
+        null
+    }
+
+    fun equipos(o: JSONObject): RegistroEquipos? = try {
+        val lista = o.getJSONArray("faltantes")
+        RegistroEquipos(
+            codigo = o.getString("codigo"),
+            faltantes = (0 until lista.length()).map { lista.getString(it) },
+            mensaje = o.optString("mensaje", ""),
+        )
+    } catch (e: JSONException) {
+        null
+    }
+
+    private fun leerLlegada(o: JSONObject) = ResultadoLlegada(
+        codigo = o.getString("codigo"),
+        mensaje = o.optString("mensaje", ""),
+        distanciaM = if (o.isNull("distanciaM") || !o.has("distanciaM")) null else o.optDouble("distanciaM"),
+    )
+
+    /** Cuerpo de POST /lecturas: el lote de ubicaciones y, si se tiene, el estado del celular. */
+    fun cuerpoLecturas(lote: List<Pendiente>, edadMs: (Pendiente) -> Long?, celular: EstadoDelCelular?): JSONObject {
+        val lecturas = JSONArray()
+        for (p in lote) {
+            val l = JSONObject()
+                .put("uuid", p.uuid)
+                .put("latitud", p.latitud)
+                .put("longitud", p.longitud)
+                .put("precision", p.precision)
+                .put("horaCelular", Instant.ofEpochMilli(p.horaCelularMs).toString())
+                .put("secuencia", p.secuencia)
+                .put("simulada", p.simulada)
+            p.bateria?.let { l.put("bateria", it) }
+            edadMs(p)?.let { l.put("edadMs", it) }
+            p.proveedor?.let { l.put("proveedor", it) }
+            lecturas.put(l)
+        }
+        val cuerpo = JSONObject().put("lecturas", lecturas)
+        if (celular != null) {
+            cuerpo.put(
+                "celular",
+                JSONObject()
+                    .put("gpsActivo", celular.gpsActivo)
+                    .put("permiso", celular.permiso)
+                    .put("ahorroBateria", celular.ahorroBateria)
+                    .put("version", celular.version),
+            )
+        }
+        return cuerpo
+    }
+
+    /** Cuerpo de POST /equipos. El mismo [uuid] en un reintento evita registrarlo dos veces. */
+    fun cuerpoEquipos(
+        uuid: String,
+        recibidos: List<String>,
+        arma: Boolean,
+        armaRecibidos: List<String>,
+        comentario: String,
+        horaCelular: Instant,
+    ): JSONObject {
+        val cuerpo = JSONObject()
+            .put("uuid", uuid)
+            .put("recibidos", JSONArray(recibidos))
+            .put("arma", arma)
+            .put("armaRecibidos", JSONArray(if (arma) armaRecibidos else emptyList<String>()))
+            .put("horaCelular", horaCelular.toString())
+        val texto = comentario.trim().take(Equipos.MAXIMO_COMENTARIO)
+        if (texto.isNotEmpty()) cuerpo.put("comentario", texto)
+        return cuerpo
+    }
 
     fun inicio(o: JSONObject): Inicio? = try {
         val agente = o.getJSONObject("agente")

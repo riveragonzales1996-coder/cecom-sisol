@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Permisos de la F2.1: solo los que la app ya usa o revisa. Nunca ubicación «todo el tiempo»
-  (ACCESS_BACKGROUND_LOCATION), cámara, almacenamiento ni contactos (docs/DISENO_F2.md §9).
-  La ubicación se pide «mientras se usa la app»; se empieza a usar en la F2.2.
+  Solo los permisos que la app usa. Nunca ubicación «todo el tiempo» (ACCESS_BACKGROUND_LOCATION),
+  cámara, almacenamiento ni contactos (docs/DISENO_F2.md §9). La ubicación se pide «mientras se usa
+  la app»: el envío durante el turno corre en primer plano, con su notificación fija (F2.2).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -13,6 +13,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- F2.2: envío de la ubicación en primer plano durante el turno. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Sin copias en la nube ni traspaso a otro celular: el secreto no debe salir del equipo. -->
     <application
@@ -38,5 +43,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Envío de la ubicación durante el turno: solo lo empieza la propia app, a la vista. -->
+        <service
+            android:name=".celular.ServicioTurno"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <!-- Vigía del turno: lo despierta solo la alarma de la propia app. -->
+        <receiver
+            android:name=".celular.ReceptorVigia"
+            android:exported="false" />
+
+        <!-- Al encender el celular: si el turno sigue, avisa al agente (no envía nada solo). -->
+        <receiver
+            android:name=".celular.ReceptorArranque"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
