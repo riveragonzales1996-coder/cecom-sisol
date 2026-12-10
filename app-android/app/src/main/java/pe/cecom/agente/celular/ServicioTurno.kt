@@ -337,6 +337,13 @@ class ServicioTurno : Service() {
                     intervaloSeg = Cola.intervaloSeg(r.intervaloSeg)
                     almacen.intervaloSeg = intervaloSeg
                     almacen.finTurnoMs = r.finTurno?.toEpochMilli() ?: 0L
+                    // Las rondas que le tocan (F2.3): para que la alarma suene a tiempo.
+                    Alarmas.guardarRondas(this, salida.respuesta.reportes, r.finTurno)
+                    // Los reportes hechos sin señal, después de las ubicaciones (D198).
+                    if (!EnvioDeReportes.enviarPendientes(this, base, secreto)) {
+                        perderRegistro()
+                        return null
+                    }
                     // Sin turno ahora (regla 8): se termina, apenas no quede nada por enviar.
                     if (!r.seguir && r.finTurno == null && cola.cuantas() == 0) return null
                     seguir = r.seguir
@@ -395,6 +402,8 @@ class ServicioTurno : Service() {
      */
     private fun perderRegistro() {
         detenerYBorrar(this)
+        Alarmas.cancelarTodo(this)
+        TrabajoRefresco.cancelar(this)
         almacen.borrarSesion()
         Avisos.registroPerdido(this)
     }

@@ -55,10 +55,12 @@ class Almacen(contexto: Context) {
             .commit()
     }
 
-    /** Quita el registro del celular: el secreto y la llave que lo cifraba. */
+    /** Quita el registro del celular: el secreto y la llave que lo cifraba (y lo de las alarmas). */
     fun borrarSesion(): Boolean {
         val hecho = preferencias.edit().remove(SECRETO).remove(NOMBRES).remove(APELLIDOS)
-            .remove(FIN_TURNO).remove(EQUIPOS).commit()
+            .remove(FIN_TURNO).remove(EQUIPOS)
+            .remove(AGENDA_RONDAS).remove(AGENDA_ASISTENCIA).remove(REPORTES_PENDIENTES)
+            .commit()
         Cifrado.borrarLlave()
         return hecho
     }
@@ -114,6 +116,29 @@ class Almacen(contexto: Context) {
         preferencias.edit().putString(EQUIPOS, clave).apply()
     }
 
+    // ------------------------------------------------------------------ alarmas (F2.3)
+
+    /** Las rondas que le tocan (lo dijo el servidor), para sonar aunque la app esté cerrada. */
+    var agendaRondas: String?
+        get() = preferencias.getString(AGENDA_RONDAS, null)
+        set(valor) {
+            preferencias.edit().putString(AGENDA_RONDAS, valor).apply()
+        }
+
+    /** La confirmación de asistencia de su próximo turno. */
+    var agendaAsistencia: String?
+        get() = preferencias.getString(AGENDA_ASISTENCIA, null)
+        set(valor) {
+            preferencias.edit().putString(AGENDA_ASISTENCIA, valor).apply()
+        }
+
+    /** Reportes hechos sin señal, para enviarlos al volver la señal (D198). */
+    var reportesPendientes: String?
+        get() = preferencias.getString(REPORTES_PENDIENTES, null)
+        set(valor) {
+            preferencias.edit().putString(REPORTES_PENDIENTES, valor).commit()
+        }
+
     /** Para saber si ya se pidió un permiso (si se negó dos veces, hay que ir a los ajustes). */
     fun yaSePidio(permiso: String): Boolean = preferencias.getBoolean(PEDIDO + permiso, false)
 
@@ -135,5 +160,8 @@ class Almacen(contexto: Context) {
         const val RELOJ_INTERNO = "reloj_interno_ms"
         const val RELOJ_ARRANQUE = "reloj_arranque"
         const val EQUIPOS = "equipos_turno"
+        const val AGENDA_RONDAS = "agenda_rondas"
+        const val AGENDA_ASISTENCIA = "agenda_asistencia"
+        const val REPORTES_PENDIENTES = "reportes_pendientes"
     }
 }

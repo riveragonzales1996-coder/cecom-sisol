@@ -39,6 +39,19 @@ class EquiposYLlegadaTest {
     }
 
     @Test
+    fun respuestasDelReporte() {
+        assertEquals(Textos.Tono.BIEN, Textos.tonoReporte("ACEPTADO"))
+        assertEquals(Textos.Tono.ATENCION, Textos.tonoReporte("FUERA_GEOCERCA"))
+        assertEquals(Textos.Tono.ATENCION, Textos.tonoReporte("LO_DECIDE_EL_OPERADOR"))
+        assertEquals(Textos.Tono.NEUTRO, Textos.tonoReporte("SIN_SERVICIO"))
+        assertEquals("Reporte registrado", Textos.tituloReporte("ACEPTADO"))
+        // Solo vale la pena volver a intentar lo que se arregla en la misma ronda.
+        assertTrue(Textos.reintentarReporte("FUERA_GEOCERCA"))
+        assertFalse(Textos.reintentarReporte("LO_DECIDE_EL_OPERADOR"))
+        assertFalse(Textos.reintentarReporte("ACEPTADO"))
+    }
+
+    @Test
     fun respuestasDeLaLlegada() {
         assertEquals(Textos.Tono.BIEN, Textos.tonoLlegada("DENTRO"))
         assertEquals(Textos.Tono.ATENCION, Textos.tonoLlegada("FUERA"))

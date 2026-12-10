@@ -55,13 +55,29 @@
             android:name=".celular.ReceptorVigia"
             android:exported="false" />
 
-        <!-- Al encender el celular: si el turno sigue, avisa al agente (no envía nada solo). -->
+        <!-- Al encender el celular: si el turno sigue, avisa al agente (no envía nada solo) y
+             vuelve a programar las alarmas. También si cambian la hora o la zona del celular.
+             Solo Android envía estos avisos. -->
         <receiver
             android:name=".celular.ReceptorArranque"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- Alarmas de las rondas y de la asistencia (F2.3): las despierta solo la propia app. -->
+        <receiver
+            android:name=".celular.ReceptorAlarmas"
+            android:exported="false" />
+
+        <!-- Cada hora, con internet: el próximo turno y las rondas, para que las alarmas suenen a
+             tiempo con la app cerrada (F2.3). Sin ubicación. -->
+        <service
+            android:name=".celular.TrabajoRefresco"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

@@ -168,11 +168,7 @@ public class ServicioAppReportes {
           new ResultadoReporte(e.motivo().name(), false, textoRechazo(e), ronda, vista);
       case LLEGO_TARDE ->
           new ResultadoReporte(
-              "LO_DECIDE_EL_OPERADOR",
-              false,
-              ServicioReportes.textoRechazo(e),
-              ronda,
-              vista);
+              "LO_DECIDE_EL_OPERADOR", false, ServicioReportes.textoRechazo(e), ronda, vista);
       case SIN_SERVICIO ->
           new ResultadoReporte(
               "SIN_SERVICIO",

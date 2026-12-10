@@ -272,8 +272,7 @@ class AppReportesIT extends ConBaseDeDatos {
 
   ServicioAppReportes.ResultadoReporte reportar(AgenteActual q, String hora, Long edadMs) {
     Instant ahora = a(hora);
-    return appReportes.reportar(
-        q, UUID.randomUUID().toString(), ahora.toString(), edadMs, ahora);
+    return appReportes.reportar(q, UUID.randomUUID().toString(), ahora.toString(), edadMs, ahora);
   }
 
   ServicioAppReportes.ResultadoAsistencia confirmar(
@@ -381,8 +380,7 @@ class AppReportesIT extends ConBaseDeDatos {
     assertThat(reportes.revisarOmitidos(a("13:17"))).isGreaterThanOrEqualTo(2);
     ServicioReportes.Panel p =
         reportes.panel(
-            persona("ADMIN", Set.of("PULSO_VER", "ALERTA_SILENCIAR", "CONFIG_EDITAR")),
-            a("13:18"));
+            persona("ADMIN", Set.of("PULSO_VER", "ALERTA_SILENCIAR", "CONFIG_EDITAR")), a("13:18"));
     assertThat(p.alarmas())
         .filteredOn(x -> x.agente().contains(dniDos) && "13:00".equals(x.ronda()))
         .singleElement()

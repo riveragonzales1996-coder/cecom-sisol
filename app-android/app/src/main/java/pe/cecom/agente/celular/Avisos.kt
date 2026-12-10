@@ -16,17 +16,18 @@ import androidx.core.content.ContextCompat
 import pe.cecom.agente.MainActivity
 import pe.cecom.agente.R
 
-/** Notificaciones de la app: la del turno en curso y los avisos al agente. */
+/** Notificaciones de la app: la del turno en curso y los avisos al agente (las alarmas, en Alarmas.kt). */
 object Avisos {
 
     private const val CANAL_TURNO = "turno"
-    private const val CANAL_AVISOS = "avisos"
+    internal const val CANAL_AVISOS = "avisos"
 
     const val ID_TURNO = 1001
     private const val ID_CONTINUAR = 1002
     private const val ID_LLEGADA = 1003
     private const val ID_PRONTO = 1004
     private const val ID_REGISTRO = 1005
+    private const val ID_REPORTE = 1009
 
     /** Crea los canales (Android los conserva; crearlos otra vez no cambia nada). */
     fun crearCanales(c: Context) {
@@ -42,6 +43,7 @@ object Avisos {
                 description = "Tu llegada validada y los avisos para continuar tu turno."
             },
         )
+        Alarmas.crearCanal(c)
     }
 
     private fun abrirApp(c: Context): PendingIntent = PendingIntent.getActivity(
@@ -136,9 +138,24 @@ object Avisos {
             .build(),
     )
 
+    /** Un reporte guardado sin señal ya llegó al servidor: lo que respondió (D198). */
+    fun reporteEnviado(c: Context, mensaje: String) = publicar(
+        c,
+        ID_REPORTE,
+        NotificationCompat.Builder(c, CANAL_AVISOS)
+            .setSmallIcon(R.drawable.ic_notificacion)
+            .setContentTitle("Tu reporte guardado se envió")
+            .setContentText(mensaje)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(mensaje))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(abrirApp(c))
+            .build(),
+    )
+
     // El permiso se comprueba justo antes: sin él, simplemente no se muestra.
     @SuppressLint("MissingPermission")
-    private fun publicar(c: Context, id: Int, n: Notification) {
+    internal fun publicar(c: Context, id: Int, n: Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED

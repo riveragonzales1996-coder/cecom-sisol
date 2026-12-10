@@ -56,6 +56,31 @@ object Textos {
         else -> "Respuesta del servidor"
     }
 
+    /** Cómo se ve la respuesta de «Enviar mi reporte» (F2.3). */
+    fun tonoReporte(codigo: String): Tono = when (codigo) {
+        "ACEPTADO", "YA_REGISTRADO" -> Tono.BIEN
+        "FUERA_GEOCERCA", "LECTURA_ANTIGUA", "SIN_LECTURA", "BAJA_PRECISION", "SIN_CONEXION",
+        "LO_DECIDE_EL_OPERADOR", "SIN_RONDA" -> Tono.ATENCION
+        else -> Tono.NEUTRO
+    }
+
+    fun tituloReporte(codigo: String): String = when (codigo) {
+        "ACEPTADO" -> "Reporte registrado"
+        "YA_REGISTRADO" -> "Tu reporte ya estaba registrado"
+        "FUERA_GEOCERCA" -> "Estás fuera de la zona de la sede"
+        "LECTURA_ANTIGUA", "SIN_LECTURA" -> "Falta tu ubicación"
+        "BAJA_PRECISION" -> "Tu GPS no está preciso"
+        "SIN_CONEXION" -> "Reporte guardado sin señal"
+        "LO_DECIDE_EL_OPERADOR" -> "Tu reporte llegó tarde"
+        "SIN_RONDA" -> "Todavía no toca reportarse"
+        "SIN_SERVICIO" -> "Todavía no estás en servicio"
+        else -> "Respuesta del servidor"
+    }
+
+    /** Si «Intentar de nuevo» puede arreglarlo en la misma ronda (volver al puesto, esperar el GPS). */
+    fun reintentarReporte(codigo: String): Boolean =
+        codigo in setOf("FUERA_GEOCERCA", "LECTURA_ANTIGUA", "SIN_LECTURA", "BAJA_PRECISION")
+
     /** Cómo va el envío de la ubicación durante el turno (pantalla y notificación). */
     enum class Envio { ENVIANDO, SIN_SENAL, SIN_GPS, ESPERA, DETENIDO }
 

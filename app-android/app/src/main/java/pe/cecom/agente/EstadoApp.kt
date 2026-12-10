@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -17,21 +18,28 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import pe.cecom.agente.celular.Alarmas
 import pe.cecom.agente.celular.Celular
+import pe.cecom.agente.celular.EnvioDeReportes
+import pe.cecom.agente.celular.Refresco
 import pe.cecom.agente.celular.ServicioTurno
+import pe.cecom.agente.celular.TrabajoRefresco
 import pe.cecom.agente.celular.Vigia
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.Api
+import pe.cecom.agente.datos.Asistencia
 import pe.cecom.agente.datos.Inicio
 import pe.cecom.agente.datos.Modelos
 import pe.cecom.agente.datos.ResultadoLlegada
+import pe.cecom.agente.datos.ResultadoReporte
+import pe.cecom.agente.datos.RondaAbierta
 import pe.cecom.agente.logica.Botones
 import pe.cecom.agente.logica.Equipos
 import pe.cecom.agente.logica.Horas
 import pe.cecom.agente.logica.RelojServidor
 import pe.cecom.agente.logica.Validacion
 
-/** Las pantallas de la app (F2.1 y F2.2). */
+/** Las pantallas de la app (F2.1 a F2.3). */
 sealed interface Pantalla {
     data object Cargando : Pantalla
 
@@ -55,6 +63,12 @@ sealed interface Pantalla {
 
     /** Relevo de equipos (D51). [uuid] evita registrarlo dos veces si hay que reintentar. */
     data class RelevoEquipos(val uuid: String) : Pantalla
+
+    /** Respuesta de «Enviar mi reporte» (F2.3). */
+    data class Reporte(val resultado: ResultadoReporte) : Pantalla
+
+    /** «No asistiré»: el motivo (D62). [uuid] evita registrarlo dos veces si hay que reintentar. */
+    data class NoAsistire(val uuid: String) : Pantalla
 }
 
 data class Mensaje(val texto: String, val esError: Boolean)
@@ -261,13 +275,20 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     trasActivar || !almacen.revisionVista -> Pantalla.Revision
                     pantalla == Pantalla.Aviso || pantalla == Pantalla.Revision -> pantalla
                     pantalla is Pantalla.Llegada || pantalla is Pantalla.RelevoEquipos -> pantalla
+                    pantalla is Pantalla.Reporte || pantalla is Pantalla.NoAsistire -> pantalla
                     else -> Pantalla.Inicio
                 }
                 if (pantalla is Pantalla.Actualizar) {
                     // Una versión que el servidor ya no acepta no sigue enviando.
                     ServicioTurno.detener(contexto)
+                    Alarmas.cancelarTodo(contexto)
                 } else {
                     revisarTurno(avisar = false)
+                    // Las alarmas de las rondas y de la asistencia (F2.3), y el refresco de cada hora
+                    // para que suenen aunque la app esté cerrada.
+                    Refresco.guardar(contexto, datos)
+                    TrabajoRefresco.programar(contexto)
+                    enviarReportesGuardados(base, secreto)
                 }
             }
             is Api.Respuesta.Rechazo ->
@@ -487,6 +508,201 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         }
     }
 
+    // ------------------------------------------------------------------ reportes y asistencia (F2.3)
+
+    /**
+     * La ronda abierta ahora que le toca (lo dijo el servidor), con su cierre: también una de las
+     * próximas que se abrió con la app a la vista. null si no hay ninguna.
+     */
+    fun rondaAbierta(ahora: Instant? = horaServidor()): RondaAbierta? {
+        val r = inicio?.reportes ?: return null
+        if (ahora == null) return null
+        r.abierta?.let { if (!ahora.isBefore(it.hora) && ahora.isBefore(it.cierra)) return it }
+        val tolerancia = Duration.ofMinutes(r.toleranciaMin.toLong())
+        return r.proximas.firstOrNull { !ahora.isBefore(it) && ahora.isBefore(it.plus(tolerancia)) }
+            ?.let { RondaAbierta(it, it.plus(tolerancia), hecha = false) }
+    }
+
+    /** Si ya tiene su reporte en esa ronda (lo dijo el servidor, o este celular ya lo envió). */
+    fun rondaHecha(ronda: RondaAbierta): Boolean =
+        ronda.hecha || Alarmas.rondaHecha(contexto, ronda.hora.toEpochMilli())
+
+    /** La próxima ronda que le toca, para decirle a qué hora sonará. */
+    fun proximaRonda(ahora: Instant? = horaServidor()): Instant? {
+        if (ahora == null) return null
+        return inicio?.reportes?.proximas?.firstOrNull { it.isAfter(ahora) }
+    }
+
+    /**
+     * El agente tocó «Enviar mi reporte». Como con la llegada, primero se envía una ubicación de
+     * ese momento: el servidor decide con ella y con su hora (regla 1). Sin señal, se guarda con la
+     * hora en que lo hizo y se envía solo después (D198).
+     */
+    fun enviarReporte() {
+        val base = servidor ?: return
+        val secreto = almacen.secreto()
+        if (secreto == null) {
+            perderRegistro(null)
+            return
+        }
+        val ronda = rondaAbierta() ?: return
+        if (ocupado) return
+        ocupado = true
+        mensaje = null
+        Alarmas.callar(contexto)
+        alcance.launch {
+            try {
+                if (!ServicioTurno.activo) {
+                    // Si el envío no estaba funcionando, se empieza (la app está a la vista).
+                    revisarTurno(avisar = true)
+                    withTimeoutOrNull(ESPERA_INICIO_MS) { while (!ServicioTurno.activo) delay(200) }
+                }
+                ServicioTurno.enviarAhora(ESPERA_UBICACION_MS)
+                val uuid = UUID.randomUUID().toString()
+                val hecho = SystemClock.elapsedRealtime()
+                val horaCelular = Instant.now()
+                val respuesta = pedir {
+                    Api(base, secreto).post(
+                        RUTA_REPORTES,
+                        Modelos.cuerpoReporte(uuid, horaCelular, SystemClock.elapsedRealtime() - hecho),
+                    )
+                }
+                when (respuesta) {
+                    is Api.Respuesta.Bien -> {
+                        val resultado = Modelos.resultadoReporte(respuesta.cuerpo)
+                            ?: ResultadoReporte("RESPUESTA_INVALIDA", false, "El servidor respondió algo que la app no entiende.", null, null)
+                        if (resultado.aceptado) Alarmas.marcarRondaHecha(contexto, ronda.hora.toEpochMilli())
+                        resultado.reportes?.let { Alarmas.guardarRondas(contexto, it, inicio?.turno?.fin) }
+                        pantalla = Pantalla.Reporte(resultado)
+                        cargarInicio(trasActivar = false, silencioso = true)
+                    }
+                    is Api.Respuesta.Rechazo -> when {
+                        respuesta.estado == 401 -> perderRegistro(respuesta.mensaje.ifBlank { null })
+                        respuesta.codigo == "AVISO_PENDIENTE" -> {
+                            mostrarError(respuesta.mensaje)
+                            pantalla = Pantalla.Aviso
+                        }
+                        else -> pantalla = Pantalla.Reporte(
+                            ResultadoReporte(
+                                respuesta.codigo.ifBlank { "ERROR" },
+                                false,
+                                respuesta.mensaje.ifBlank { "El servidor respondió con un error (código ${respuesta.estado})." },
+                                null,
+                                null,
+                            ),
+                        )
+                    }
+                    is Api.Respuesta.SinConexion -> {
+                        EnvioDeReportes.guardar(contexto, uuid, horaCelular, hecho, ronda.hora.toEpochMilli())
+                        // Ya respondió: deja de sonar.
+                        Alarmas.marcarRondaHecha(contexto, ronda.hora.toEpochMilli())
+                        pantalla = Pantalla.Reporte(
+                            ResultadoReporte(
+                                "SIN_CONEXION",
+                                false,
+                                "Sin señal: tu reporte quedó guardado con la hora en que lo hiciste y se " +
+                                    "enviará solo cuando vuelva la señal. Si llega después de las " +
+                                    "${Horas.hora(ronda.cierra)}, lo revisa el centro de control.",
+                                null,
+                                null,
+                            ),
+                        )
+                    }
+                }
+            } finally {
+                ocupado = false
+            }
+        }
+    }
+
+    /** La confirmación de su próximo turno, si ya puede responder (o cambiar su respuesta). */
+    fun asistenciaAbierta(ahora: Instant? = horaServidor()): Asistencia? {
+        val a = inicio?.asistencia ?: return null
+        if (ahora == null) return null
+        return a.takeIf { !ahora.isBefore(it.abre) && ahora.isBefore(it.inicio) }
+    }
+
+    /** La confirmación que todavía no se abre, para decirle a qué hora le preguntarán. */
+    fun asistenciaPorAbrir(ahora: Instant? = horaServidor()): Asistencia? {
+        val a = inicio?.asistencia ?: return null
+        if (ahora == null) return null
+        return a.takeIf { ahora.isBefore(it.abre) && it.respuesta == null }
+    }
+
+    /** «Sí, asistiré» (D62). */
+    fun confirmarAsistencia() {
+        responderAsistencia(UUID.randomUUID().toString(), asistira = true, motivo = null)
+    }
+
+    /** «No asistiré»: pide el motivo. */
+    fun abrirNoAsistire() {
+        mensaje = null
+        pantalla = Pantalla.NoAsistire(UUID.randomUUID().toString())
+    }
+
+    fun enviarNoAsistire(uuid: String, motivo: String) {
+        responderAsistencia(uuid, asistira = false, motivo = motivo)
+    }
+
+    /** Envía la respuesta. No usa la ubicación (regla 8): funciona aunque no haya aceptado el aviso. */
+    private fun responderAsistencia(uuid: String, asistira: Boolean, motivo: String?) {
+        val base = servidor ?: return
+        val secreto = almacen.secreto()
+        if (secreto == null) {
+            perderRegistro(null)
+            return
+        }
+        if (ocupado) return
+        val texto = motivo?.trim().orEmpty()
+        if (!asistira && texto.codePointCount(0, texto.length) < MINIMO_MOTIVO) {
+            mostrarError("Escribe por qué no asistirás (al menos $MINIMO_MOTIVO letras).")
+            return
+        }
+        ocupado = true
+        mensaje = null
+        Alarmas.callar(contexto)
+        alcance.launch {
+            try {
+                val cuerpo = Modelos.cuerpoAsistencia(uuid, asistira, texto, Instant.now())
+                when (val r = pedir { Api(base, secreto).post(RUTA_ASISTENCIA, cuerpo) }) {
+                    is Api.Respuesta.Bien -> {
+                        val resultado = Modelos.resultadoAsistencia(r.cuerpo)
+                        Alarmas.marcarAsistenciaRespondida(contexto)
+                        resultado?.asistencia?.let { a ->
+                            inicio = inicio?.copy(asistencia = a)
+                            Alarmas.guardarAsistencia(contexto, a)
+                        }
+                        mensaje = Mensaje(resultado?.mensaje?.ifBlank { null } ?: "Tu respuesta quedó registrada.", esError = false)
+                        pantalla = Pantalla.Inicio
+                        cargarInicio(trasActivar = false, silencioso = true)
+                    }
+                    is Api.Respuesta.Rechazo -> when {
+                        r.estado == 401 -> perderRegistro(r.mensaje.ifBlank { null })
+                        r.codigo == "MOTIVO_CORTO" -> mostrarError(r.mensaje)
+                        else -> {
+                            mostrarError(r.mensaje.ifBlank { "No se pudo registrar (código ${r.estado})." })
+                            pantalla = Pantalla.Inicio
+                            cargarInicio(trasActivar = false, silencioso = true)
+                        }
+                    }
+                    is Api.Respuesta.SinConexion ->
+                        mostrarError(textoSinConexion(base) + " Tu respuesta no se envió: vuelve a intentarlo cuando tengas señal.")
+                }
+            } finally {
+                ocupado = false
+            }
+        }
+    }
+
+    /** Los reportes que quedaron guardados sin señal (D198): se envían después de las ubicaciones. */
+    private fun enviarReportesGuardados(base: String, secreto: String) {
+        if (!EnvioDeReportes.hayPendientes(contexto)) return
+        alcance.launch {
+            val registrado = withContext(Dispatchers.IO) { EnvioDeReportes.enviarPendientes(contexto, base, secreto) }
+            if (!registrado) perderRegistro(null)
+        }
+    }
+
     /** La hora del servidor ahora, contada con el reloj interno desde la última respuesta. */
     fun horaServidor(): Instant? = reloj?.ahora(SystemClock.elapsedRealtime())
 
@@ -579,6 +795,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                 when (val r = pedir { Api(base, secreto).post(RUTA_SALIR, JSONObject()) }) {
                     is Api.Respuesta.Bien -> {
                         ServicioTurno.detenerYBorrar(contexto)
+                        Alarmas.cancelarTodo(contexto)
+                        TrabajoRefresco.cancelar(contexto)
                         almacen.borrarSesion()
                         inicio = null
                         pantalla = Pantalla.Activar
@@ -603,6 +821,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     fun alVolver() {
         vueltas++
+        // Con la app a la vista, la alarma deja de sonar (el aviso queda mientras falte responder).
+        Alarmas.callar(contexto)
         refrescar()
     }
 
@@ -626,6 +846,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     /** El servidor ya no reconoce este celular (bloqueado, vencido o con otro celular activo). */
     private fun perderRegistro(texto: String?) {
         ServicioTurno.detenerYBorrar(contexto)
+        Alarmas.cancelarTodo(contexto)
+        TrabajoRefresco.cancelar(contexto)
         almacen.borrarSesion()
         inicio = null
         reloj = null
@@ -666,11 +888,16 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         const val RUTA_SALIR = "/api/app/v1/salir"
         const val RUTA_LLEGADA = "/api/app/v1/llegada"
         const val RUTA_EQUIPOS = "/api/app/v1/equipos"
+        const val RUTA_REPORTES = "/api/app/v1/reportes"
+        const val RUTA_ASISTENCIA = "/api/app/v1/asistencia"
 
         /** Cuánto esperar una ubicación de este momento antes de reportar la llegada. */
         const val ESPERA_UBICACION_MS = 25_000L
 
         /** Cuánto esperar a que empiece el envío, si no estaba funcionando. */
         const val ESPERA_INICIO_MS = 3_000L
+
+        /** Letras mínimas del motivo de «No asistiré» (lo exige el servidor, D62). */
+        const val MINIMO_MOTIVO = 5
     }
 }

@@ -55,7 +55,9 @@ import pe.cecom.agente.celular.Punto
 import pe.cecom.agente.celular.Revision
 import pe.cecom.agente.celular.ServicioTurno
 import pe.cecom.agente.datos.Aviso
+import pe.cecom.agente.datos.Modelos
 import pe.cecom.agente.datos.ResultadoLlegada
+import pe.cecom.agente.datos.ResultadoReporte
 import pe.cecom.agente.datos.Turno
 import pe.cecom.agente.logica.Equipos
 import pe.cecom.agente.logica.Horas
@@ -88,6 +90,8 @@ fun AppAgente(estado: EstadoApp) {
                 Pantalla.Inicio -> PantallaInicio(estado)
                 is Pantalla.Llegada -> PantallaLlegada(estado, p.resultado)
                 is Pantalla.RelevoEquipos -> PantallaEquipos(estado, p.uuid)
+                is Pantalla.Reporte -> PantallaReporte(estado, p.resultado)
+                is Pantalla.NoAsistire -> PantallaNoAsistire(estado, p.uuid)
             }
             Spacer(Modifier.heightIn(min = 24.dp))
         }
@@ -383,6 +387,9 @@ private fun PantallaInicio(estado: EstadoApp) {
             )
         }
     }
+    // Lo que hay que responder ahora va primero (F2.3).
+    TarjetaReporte(estado, horaServidor)
+    TarjetaAsistencia(estado, horaServidor)
     TarjetaTurno(datos.turno)
     if (estado.turnoActivo()) {
         TarjetaEnvio(estado)
@@ -545,6 +552,131 @@ private fun PantallaLlegada(estado: EstadoApp, resultado: ResultadoLlegada) {
         )
     }
     BotonSecundario("Volver al inicio", estado::irAlInicio, habilitado = !estado.ocupado)
+}
+
+/** El reporte de la ronda abierta (F2.3). Sin ronda, solo dice a qué hora será la próxima. */
+@Composable
+private fun TarjetaReporte(estado: EstadoApp, ahora: Instant?) {
+    val ronda = estado.rondaAbierta(ahora)
+    if (ronda == null) {
+        estado.proximaRonda(ahora)?.let {
+            Tarjeta {
+                Subtitulo("Reportes")
+                Nota("Tu próximo reporte es a las ${Horas.hora(it)}. A esa hora sonará una alarma.")
+            }
+        }
+        return
+    }
+    Tarjeta {
+        Subtitulo("Ronda de las ${Horas.hora(ronda.hora)}")
+        if (estado.rondaHecha(ronda)) {
+            Etiqueta("Reporte enviado", Colores.bienFondo, Colores.bienTexto)
+            estado.proximaRonda(ahora)?.let { Nota("Tu próximo reporte es a las ${Horas.hora(it)}.") }
+        } else {
+            Etiqueta("Falta tu reporte", Colores.revisarFondo, Colores.revisarTexto)
+            Parrafo(
+                "Envíalo antes de las ${Horas.hora(ronda.cierra)}, desde tu puesto: el servidor revisa " +
+                    "tu ubicación de ese momento.",
+            )
+            BotonPrincipal(
+                if (estado.ocupado) "Enviando tu reporte…" else "Enviar mi reporte",
+                estado::enviarReporte,
+                habilitado = !estado.ocupado,
+            )
+        }
+    }
+}
+
+/** La confirmación de asistencia de su próximo turno (D62). No usa la ubicación. */
+@Composable
+private fun TarjetaAsistencia(estado: EstadoApp, ahora: Instant?) {
+    val abierta = estado.asistenciaAbierta(ahora)
+    if (abierta == null) {
+        estado.asistenciaPorAbrir(ahora)?.let {
+            Tarjeta {
+                Subtitulo("Confirmación de asistencia")
+                Nota(
+                    "El ${Horas.dia(it.fecha)} a las ${Horas.hora(it.abre)} te pediremos confirmar si " +
+                        "asistirás a tu turno de las ${Horas.hora(it.inicio)}. A esa hora sonará una alarma.",
+                )
+            }
+        }
+        return
+    }
+    val turno = "tu turno de las ${Horas.hora(abierta.inicio)}" + (abierta.puesto?.let { " ($it)" } ?: "")
+    Tarjeta {
+        Subtitulo("¿Asistirás a $turno?")
+        when (abierta.respuesta) {
+            "CONFIRMO" -> {
+                Etiqueta("Confirmaste que asistirás", Colores.bienFondo, Colores.bienTexto)
+                abierta.respondida?.let { Nota("Respondiste a las ${Horas.hora(it)}.") }
+                BotonTexto("Cambiar mi respuesta", estado::abrirNoAsistire)
+            }
+            "NO_IRA" -> {
+                Etiqueta("Avisaste que no asistirás", Colores.revisarFondo, Colores.revisarTexto)
+                abierta.motivo?.let { Parrafo("Motivo: $it") }
+                Nota("El centro de control ya lo ve. Esto no reemplaza el permiso formal.")
+                BotonSecundario("Sí asistiré", estado::confirmarAsistencia, habilitado = !estado.ocupado)
+            }
+            else -> {
+                Etiqueta("Falta tu respuesta", Colores.revisarFondo, Colores.revisarTexto)
+                Parrafo("Responde antes de las ${Horas.hora(abierta.inicio)}.")
+                BotonPrincipal(
+                    if (estado.ocupado) "Enviando…" else "Sí, asistiré",
+                    estado::confirmarAsistencia,
+                    habilitado = !estado.ocupado,
+                )
+                BotonSecundario("No asistiré", estado::abrirNoAsistire, habilitado = !estado.ocupado)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PantallaReporte(estado: EstadoApp, resultado: ResultadoReporte) {
+    val tono = Textos.tonoReporte(resultado.codigo)
+    Titulo(Textos.tituloReporte(resultado.codigo))
+    when (tono) {
+        Textos.Tono.BIEN -> Etiqueta("Listo", Colores.bienFondo, Colores.bienTexto)
+        Textos.Tono.ATENCION -> Etiqueta("Atención", Colores.revisarFondo, Colores.revisarTexto)
+        Textos.Tono.MAL -> Etiqueta("No se aceptó", Colores.faltaFondo, Colores.faltaTexto)
+        Textos.Tono.NEUTRO -> Etiqueta("Información", Colores.neutroFondo, Colores.neutroTexto)
+    }
+    Tarjeta { Parrafo(resultado.mensaje) }
+    Nota("Lo decide el servidor con su hora y la ubicación de tu celular. La app nunca mueve tu ubicación.")
+    if (Textos.reintentarReporte(resultado.codigo) && estado.rondaAbierta() != null) {
+        BotonPrincipal(
+            if (estado.ocupado) "Enviando tu reporte…" else "Intentar de nuevo",
+            estado::enviarReporte,
+            habilitado = !estado.ocupado,
+        )
+    }
+    BotonSecundario("Volver al inicio", estado::irAlInicio, habilitado = !estado.ocupado)
+}
+
+/** «No asistiré»: el motivo es obligatorio (al menos 5 letras) y el centro de control lo ve. */
+@Composable
+private fun PantallaNoAsistire(estado: EstadoApp, uuid: String) {
+    var motivo by rememberSaveable(uuid) { mutableStateOf("") }
+    Titulo("No asistiré")
+    Parrafo(
+        "Escribe por qué no asistirás a tu turno. El centro de control lo verá de inmediato para " +
+            "cubrir tu puesto. Este aviso no reemplaza el permiso formal.",
+    )
+    OutlinedTextField(
+        value = motivo,
+        onValueChange = { motivo = it.take(Modelos.MAXIMO_MOTIVO) },
+        label = { Text("Motivo") },
+        minLines = 3,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    BotonPrincipal(
+        if (estado.ocupado) "Enviando…" else "Enviar mi aviso",
+        { estado.enviarNoAsistire(uuid, motivo) },
+        habilitado = !estado.ocupado && motivo.isNotBlank(),
+    )
+    BotonTexto("Volver sin enviar", estado::irAlInicio)
 }
 
 @Composable

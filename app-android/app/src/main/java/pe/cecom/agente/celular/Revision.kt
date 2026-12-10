@@ -3,11 +3,13 @@ package pe.cecom.agente.celular
 import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -52,6 +54,7 @@ object Revision {
             gps(actividad, usaUbicacion),
             bateria(actividad),
             alarmas(actividad),
+            sonidoDeLasAlarmas(actividad),
             horaAutomatica(actividad),
         )
         val pasos = Marcas.pasos(familia, nombreApp)
@@ -211,6 +214,35 @@ object Revision {
             }
         }
         return Punto(titulo, EstadoPunto.BIEN, "Permitidas: las alertas sonarán a su hora.")
+    }
+
+    /** Que las alarmas de las rondas y de la asistencia suenen de verdad (F2.3, D199). */
+    private fun sonidoDeLasAlarmas(a: Activity): Punto {
+        val titulo = "Sonido de las alarmas"
+        Alarmas.crearCanal(a)
+        val canal = a.getSystemService(NotificationManager::class.java)?.getNotificationChannel(Alarmas.CANAL)
+        if (canal == null || canal.importance < NotificationManager.IMPORTANCE_DEFAULT || canal.sound == null) {
+            val ajuste = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, a.packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, Alarmas.CANAL)
+            return Punto(
+                titulo, EstadoPunto.FALTA,
+                "Las alarmas de tus reportes y de tu asistencia están silenciadas. Activa el sonido de " +
+                    "«Reportes y asistencia».",
+                "Abrir ajustes",
+                Accion.AbrirAjustes(listOf(ajuste, detallesDeLaApp(a))),
+            )
+        }
+        val audio = a.getSystemService(AudioManager::class.java)
+        if (audio != null && audio.getStreamVolume(AudioManager.STREAM_ALARM) == 0) {
+            return Punto(
+                titulo, EstadoPunto.FALTA,
+                "El volumen de alarma de tu celular está en cero: súbelo, o no escucharás tus reportes.",
+                "Abrir sonido",
+                Accion.AbrirAjustes(listOf(Intent(Settings.ACTION_SOUND_SETTINGS))),
+            )
+        }
+        return Punto(titulo, EstadoPunto.BIEN, "Suenan como despertador, aunque el celular esté en silencio.")
     }
 
     private fun horaAutomatica(a: Activity): Punto {

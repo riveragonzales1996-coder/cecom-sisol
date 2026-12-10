@@ -37,6 +37,46 @@ data class Turno(
     val equiposPendientes: Boolean = false,
 )
 
+/** La ronda abierta (F2.3): desde cuándo, hasta cuándo puede reportarse y si ya lo hizo. */
+data class RondaAbierta(val hora: Instant, val cierra: Instant, val hecha: Boolean)
+
+/**
+ * Las rondas de su turno que le tocan. Lo dice el servidor, y solo si está en servicio (D141) y
+ * aceptó el aviso de ubicación (D173).
+ */
+data class Reportes(val abierta: RondaAbierta?, val proximas: List<Instant>, val toleranciaMin: Int)
+
+/**
+ * La confirmación de asistencia de su próximo turno (D62). No usa la ubicación.
+ *
+ * @param abierta si ya puede responder (desde que se abre hasta que empieza el turno)
+ * @param respuesta CONFIRMO, NO_IRA o null si todavía no respondió
+ */
+data class Asistencia(
+    val fecha: LocalDate,
+    val turno: String,
+    val inicio: Instant,
+    val puesto: String?,
+    val abre: Instant,
+    val alerta: Instant,
+    val abierta: Boolean,
+    val respuesta: String?,
+    val respondida: Instant?,
+    val motivo: String?,
+)
+
+/** Respuesta de «Enviar mi reporte» (F2.3). */
+data class ResultadoReporte(
+    val codigo: String,
+    val aceptado: Boolean,
+    val mensaje: String,
+    val ronda: String?,
+    val reportes: Reportes?,
+)
+
+/** Respuesta de la confirmación de asistencia (F2.3). */
+data class ResultadoAsistencia(val codigo: String, val mensaje: String, val asistencia: Asistencia?)
+
 /** Todo lo que muestra la pantalla de inicio (GET /api/app/v1/inicio). */
 data class Inicio(
     val ahora: Instant,
@@ -45,6 +85,8 @@ data class Inicio(
     val aviso: Aviso?,
     val turno: Turno?,
     val versionMinima: Int,
+    val reportes: Reportes? = null,
+    val asistencia: Asistencia? = null,
 )
 
 /**
@@ -65,7 +107,7 @@ data class Recibido(
 /** Respuesta de «Reportar mi llegada» (o de un envío que validó la llegada). */
 data class ResultadoLlegada(val codigo: String, val mensaje: String, val distanciaM: Double?)
 
-data class RespuestaEnvio(val recibido: Recibido, val llegada: ResultadoLlegada?)
+data class RespuestaEnvio(val recibido: Recibido, val llegada: ResultadoLlegada?, val reportes: Reportes? = null)
 
 /** Respuesta del relevo de equipos: lo que faltó (códigos de logica/Equipos.kt). */
 data class RegistroEquipos(val codigo: String, val faltantes: List<String>, val mensaje: String)
@@ -97,6 +139,7 @@ object Modelos {
                 finTurno = r.texto("finTurno")?.let { Instant.parse(it) },
             ),
             llegada = if (o.isNull("llegada")) null else o.optJSONObject("llegada")?.let { leerLlegada(it) },
+            reportes = opcional { o.optJSONObject("reportes")?.let { leerReportes(it) } },
         )
     } catch (e: JSONException) {
         null
@@ -187,6 +230,9 @@ object Modelos {
             aviso = o.optJSONObject("aviso")?.let { leerAviso(it) },
             turno = o.optJSONObject("turno")?.let { leerTurno(it) },
             versionMinima = o.optJSONObject("parametros")?.optInt("versionMinima", 1) ?: 1,
+            // Si una parte nueva llega mal, la app sigue funcionando sin ella (no suena, pero entra).
+            reportes = opcional { o.optJSONObject("reportes")?.let { leerReportes(it) } },
+            asistencia = opcional { o.optJSONObject("asistencia")?.let { leerAsistencia(it) } },
         )
     } catch (e: JSONException) {
         null
@@ -224,6 +270,85 @@ object Modelos {
         llegada = o.texto("llegada"),
         equiposPendientes = o.optBoolean("equiposPendientes", false),
     )
+
+    fun resultadoReporte(o: JSONObject): ResultadoReporte? = try {
+        ResultadoReporte(
+            codigo = o.getString("codigo"),
+            aceptado = o.optBoolean("aceptado", false),
+            mensaje = o.optString("mensaje", ""),
+            ronda = o.texto("ronda"),
+            reportes = opcional { o.optJSONObject("reportes")?.let { leerReportes(it) } },
+        )
+    } catch (e: JSONException) {
+        null
+    }
+
+    fun resultadoAsistencia(o: JSONObject): ResultadoAsistencia? = try {
+        ResultadoAsistencia(
+            codigo = o.getString("codigo"),
+            mensaje = o.optString("mensaje", ""),
+            asistencia = opcional { o.optJSONObject("asistencia")?.let { leerAsistencia(it) } },
+        )
+    } catch (e: JSONException) {
+        null
+    }
+
+    /**
+     * Cuerpo de POST /reportes. [edadMs]: cuánto tardó desde que el agente lo hizo, medido con el
+     * reloj interno (D168); null si el celular se reinició entre medias.
+     */
+    fun cuerpoReporte(uuid: String, horaCelular: Instant, edadMs: Long?): JSONObject {
+        val cuerpo = JSONObject().put("uuid", uuid).put("horaCelular", horaCelular.toString())
+        if (edadMs != null) cuerpo.put("edadMs", edadMs)
+        return cuerpo
+    }
+
+    /** Cuerpo de POST /asistencia. Sin ubicación (regla 8). */
+    fun cuerpoAsistencia(uuid: String, asistira: Boolean, motivo: String?, horaCelular: Instant): JSONObject {
+        val cuerpo = JSONObject()
+            .put("uuid", uuid)
+            .put("asistira", asistira)
+            .put("horaCelular", horaCelular.toString())
+        val texto = motivo?.trim()?.take(MAXIMO_MOTIVO)
+        if (!asistira && !texto.isNullOrEmpty()) cuerpo.put("motivo", texto)
+        return cuerpo
+    }
+
+    /** Lo que dice el servidor (300 letras): el resto no se envía. */
+    const val MAXIMO_MOTIVO = 300
+
+    private fun leerReportes(o: JSONObject): Reportes {
+        val lista = o.optJSONArray("proximas")
+        return Reportes(
+            abierta = o.optJSONObject("abierta")?.let {
+                RondaAbierta(Instant.parse(it.getString("hora")), Instant.parse(it.getString("cierra")), it.optBoolean("hecha", false))
+            },
+            proximas = if (lista == null) emptyList() else (0 until lista.length()).map { Instant.parse(lista.getString(it)) },
+            toleranciaMin = o.optInt("toleranciaMin", 10),
+        )
+    }
+
+    private fun leerAsistencia(o: JSONObject) = Asistencia(
+        fecha = LocalDate.parse(o.getString("fecha")),
+        turno = o.getString("turno"),
+        inicio = Instant.parse(o.getString("inicio")),
+        puesto = o.texto("puesto"),
+        abre = Instant.parse(o.getString("abre")),
+        alerta = Instant.parse(o.getString("alerta")),
+        abierta = o.optBoolean("abierta", false),
+        respuesta = o.texto("respuesta"),
+        respondida = o.texto("respondida")?.let { Instant.parse(it) },
+        motivo = o.texto("motivo"),
+    )
+
+    /** Una parte que, si llega mal, se ignora sin perder el resto. */
+    private fun <T> opcional(leer: () -> T?): T? = try {
+        leer()
+    } catch (e: JSONException) {
+        null
+    } catch (e: DateTimeParseException) {
+        null
+    }
 
     /** El texto de un campo; null si falta, es nulo o está vacío (org.json convierte el nulo en "null"). */
     private fun JSONObject.texto(clave: String): String? =

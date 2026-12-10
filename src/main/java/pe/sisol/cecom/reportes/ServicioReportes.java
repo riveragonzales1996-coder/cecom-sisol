@@ -349,12 +349,7 @@ public class ServicioReportes {
   }
 
   private Evaluacion procesar(
-      long agenteId,
-      UUID uuid,
-      Instant horaCelular,
-      Integer edadMs,
-      String origen,
-      Instant ahora) {
+      long agenteId, UUID uuid, Instant horaCelular, Integer edadMs, String origen, Instant ahora) {
     // Cuándo lo hizo: la hora del servidor menos la demora que midió el celular con su reloj
     // interno. Sin esa demora (celular reiniciado), vale la hora en que llegó.
     Instant hecho = edadMs == null ? ahora : ahora.minusMillis(edadMs);
@@ -362,8 +357,7 @@ public class ServicioReportes {
     Instant inicio = turnos.inicio(t);
     Instant fin = turnos.fin(t);
     EnServicio e =
-        repo.enServicioDe(agenteId, t.fechaOperativa(), t.turno().name(), inicio, fin)
-            .orElse(null);
+        repo.enServicioDe(agenteId, t.fechaOperativa(), t.turno().name(), inicio, fin).orElse(null);
     if (e == null) {
       return new Evaluacion(Desenlace.SIN_SERVICIO, null, null, hecho, null);
     }
@@ -445,8 +439,7 @@ public class ServicioReportes {
     Instant inicio = turnos.inicio(t);
     Instant fin = turnos.fin(t);
     EnServicio e =
-        repo.enServicioDe(agenteId, t.fechaOperativa(), t.turno().name(), inicio, fin)
-            .orElse(null);
+        repo.enServicioDe(agenteId, t.fechaOperativa(), t.turno().name(), inicio, fin).orElse(null);
     if (e == null) {
       return Optional.empty();
     }
