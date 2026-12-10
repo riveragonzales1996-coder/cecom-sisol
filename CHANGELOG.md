@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [0.10.1-F2.2d] · 2026-12-10 (F2.2, cuarta parte: prueba de campo y agentes en el mapa)
+### Añadido
+- **Los agentes con turno en el Mapa** (D196): cada uno en la última ubicación que mandó su celular en ese turno, con el color de su estado y la precisión del GPS. Solo para quien puede ver ubicaciones; cada consulta queda registrada (regla 8). Ruta nueva `GET /api/v1/mapa/agentes`.
+### Corregido
+- **App de pruebas 0.2.1:** la tarjeta del turno se actualiza apenas se valida la llegada o se registra el relevo de equipos (antes seguía diciendo «Tu llegada todavía no está registrada» hasta la siguiente actualización). Encontrado en la prueba de campo.
+- La ayuda del Mapa decía que se veían los agentes, pero no se mostraban.
+
 ## [0.10.0-F2.2c] · 2026-12-10 (F2.2, tercera parte: la app en el turno)
 ### Añadido
 - **App de pruebas 0.2.0: envía la ubicación durante el turno** (D190), en primer plano y con la notificación fija «CECOM · Turno en curso». Empieza con la app a la vista (durante el turno o desde 10 minutos antes) y termina sola al acabar el turno. Cada 2 minutos, junto con el estado del celular.

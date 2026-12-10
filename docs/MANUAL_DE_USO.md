@@ -147,6 +147,15 @@ La pestaña **Mapa** muestra las sedes sobre el mapa de calles de Lima. Cada mar
 
 Pulsa un marcador o elige la sede en la lista para ver su punto, su radio y el **historial de cambios**.
 
+**Agentes en el mapa (F2.2).** Con la casilla **«Agentes del turno»** marcada, el mapa muestra a cada agente con turno en la **última ubicación que mandó su celular en este turno**, tal como llegó (nunca se mueve ni se corrige):
+
+- **Verde:** en su puesto. **Ámbar:** en tránsito (cerca de su sede). **Rojo:** fuera de rango. **Gris:** sin señal; el punto es su última ubicación. **Celeste:** retén en espera (todavía sin puesto).
+- El **círculo claro** alrededor del punto es la precisión del GPS: el agente está en algún lugar dentro de él.
+- Pasa el mouse sobre el punto para ver quién es, su sede, a cuántos metros está del punto, la precisión y hace cuántos minutos se tomó. Una ubicación que el celular marcó como simulada se avisa.
+- Encima del mapa dice cuántos agentes se ven y cuántos tienen turno pero **todavía no mandaron su ubicación** (por ejemplo, no abrieron la app).
+- Se actualiza solo cada 30 segundos. El filtro de zona también filtra a los agentes.
+- Lo ven el administrador, el operador y los supervisores (todas las zonas). **Nunca se muestra una ubicación de fuera del turno** ni el recorrido del día, y **cada consulta queda registrada** con quién y cuándo (regla 8).
+
 **Mover el punto o cambiar el radio** (solo el administrador):
 
 1. Pulsa **Mover punto o cambiar radio…**.

@@ -300,7 +300,7 @@ Los 14 de lógica también corren sin internet: `bash herramientas/probar_logica
 | 97 | Los lotes se ordenaban por el reloj interno (después de un reinicio se mezclaba el orden), y el número de cada ubicación se gastaba también en las no guardadas (saltos falsos para el servidor). | Baja | Cola y envío | Orden por número; el número solo se da a lo guardado. Prueba nueva. | Cerrado |
 | 98 | La ubicación de la red podía guardarse antes que la del GPS en el mismo intervalo; recién encendido el GPS, la app decía «sin GPS». | Baja | Envío | Solo el GPS dispara el envío inmediato (la red es respaldo); un intervalo de gracia al encender. | Cerrado |
 | 99 | El recordatorio del turno usaba la hora del celular: si el agente la cambiaba, se corría. | Baja | Vigía | Se cuenta con el reloj interno. | Cerrado |
-| 100 | La edad de cada ubicación depende del número de arranque que informa Android (desde la versión 7). Si un celular no lo informara, sus ubicaciones llegarían sin edad y la llegada no se validaría sola (decide el operador). | Baja | Celular | Se comprueba en la prueba de campo. | Abierto (campo) |
+| 100 | La edad de cada ubicación depende del número de arranque que informa Android (desde la versión 7). Si un celular no lo informara, sus ubicaciones llegarían sin edad y la llegada no se validaría sola (decide el operador). | Baja | Celular | Se comprueba en la prueba de campo. | Cerrado en §6 (funciona en el Xiaomi) |
 | 101 | Gasto de batería con el GPS cada 2 minutos y el celular despierto todo el turno. | — | Envío | Se mide en la prueba de campo (D167, D192). | Abierto (campo) |
 | 102 | Algunas marcas (Xiaomi entre ellas) cierran apps aunque Android las deje: el vigía avisa, pero el celular debe quedar configurado (Revisión del celular). | — | Celular | Se comprueba en la prueba de campo. | Abierto (campo) |
 
@@ -309,3 +309,45 @@ Los 14 de lógica también corren sin internet: `bash herramientas/probar_logica
 **Prueba de campo que falta (la hace el usuario).** En la PC: instalar esta versión y encender el modo Wi-Fi; programar un turno para un agente ficticio en una sede de prueba con un pin en el lugar de la PC (el celular debe estar en el mismo Wi-Fi). En el Xiaomi: desinstalar la app de pruebas anterior (la llave cambió, D186), instalar la nueva, activarla con un código nuevo, aceptar el aviso y completar la revisión del celular. Revisar: que empiece sola al abrirla en el turno, la notificación fija, la llegada validada sola o con el botón, el relevo de equipos, el envío con el celular bloqueado en el bolsillo, el modo avión (se guarda y se envía al volver), el aviso después de cerrar la app a la fuerza y el gasto de batería.
 
 **Esta revisión no reemplaza una auditoría independiente.** Antes de usar datos reales de personal, una persona técnica externa debe revisar la app y el servidor.
+
+## 6. F2.2, cuarta parte: prueba de campo y agentes en el mapa · 2026-12-10
+
+**Prueba de campo (primera parte), con el usuario.** Celular del usuario: Redmi Note 15 Pro (Xiaomi), Android 17, app de pruebas 0.2.0, en el Wi-Fi de su oficina (modo Wi-Fi de la PC). Agente ficticio con turno de día en una sede de prueba (S35 · PRUEBA APP (OFICINA)), cuyo punto el usuario puso en su oficina.
+
+| Qué se probó | Resultado |
+|---|---|
+| Activar con DNI y código, aviso aceptado, revisión del celular | Bien. La consola reconoce el celular: «REDMI Note 15 Pro (Xiaomi 25100RA69G) · Android 17». |
+| El envío empieza solo al abrir la app en el turno | Bien: «Enviando», cada 2 minutos, con la notificación fija «CECOM · Turno en curso». |
+| La llegada se valida sola | Bien: 12:01:23, «por sistema (app)», a 10.1 m del punto con precisión ±13.2 m (fase 3: llegada tardía del turno de 07:00). Llegó la notificación «Llegada validada: estás a 10.1 m del punto». |
+| Hora de la toma de cada ubicación | Bien: el celular informa su número de arranque, así que cada ubicación llega con la hora en que se tomó (cierra el hallazgo 100). |
+| Relevo de equipos | Bien: 12:01:43, sin faltantes, sin arma, con comentario; en el tablero y en la bitácora. |
+| Estado del celular en la consola | Bien: «GPS encendido · ubicación precisa · sin ahorro de batería · app 0.2.0-pruebas». |
+| Celular bloqueado, sin Wi-Fi, app cerrada y batería | En curso (las hace el usuario). |
+
+**Lo que se construyó después** (D196): los agentes con turno en el Mapa de la consola, que el usuario pidió al no verse en él. Ruta `GET /api/v1/mapa/agentes` (exige ver el mapa y ver ubicaciones). La última lectura de cada agente se busca solo dentro de su turno; el estado se calcula igual que en el tablero (el mismo código, con los pines de la sede). Cada consulta queda en `acceso_ubicacion_log` (recurso `MAPA_AGENTES`, una vez cada 30 minutos por persona). App de pruebas 0.2.1 con la corrección del hallazgo 103.
+
+**Pruebas automáticas.**
+
+| Prueba | Resultado |
+|---|---|
+| Java: 89 unitarias y 74 del sistema completo | Todas pasan. Nueva `AppUbicacionIT.mapaDeAgentes`: con turno y sin ubicación no aparece (se cuenta aparte); una ubicación de ayer nunca aparece; la del turno aparece tal como llegó (mismas coordenadas, precisión y distancia) y en puesto; la más nueva manda (a 400 m, fuera de rango); el retén en espera se ve sin sede ni distancia; la consulta queda registrada una sola vez; el operador y un supervisor de otra zona la ven; el televisor no (403) y sin sesión tampoco (401). |
+| App: lógica y datos | 40 de 40. |
+| Los otros filtros | En verde. |
+
+**Revisión de seguridad del mapa de agentes.**
+
+| # | Punto | Resultado |
+|---|---|---|
+| 1 | Permisos | OK. El servidor exige ver el mapa y ver ubicaciones, y el servicio lo vuelve a comprobar. El televisor no lo ve. |
+| 3 | Texto en pantalla | OK. Nombres y sedes entran como texto (nunca como HTML). |
+| 4 | Ubicación | OK. Se muestra tal como llegó; tocar un agente no mueve una geocerca que se esté editando. |
+| 8 | Datos personales | OK. Solo ubicaciones del turno en curso, sin recorridos; cada consulta queda registrada. **Revisión legal:** quién puede ver el punto del agente y el plazo del registro de consultas (hallazgo 55). |
+| 11 | Dependencias | Sin librerías nuevas. |
+
+**Hallazgos.**
+
+| # | Hallazgo | Severidad | Dónde | Qué se hizo | Estado |
+|---|---|---|---|---|---|
+| 103 | Después de validarse la llegada (o de enviar los equipos), la tarjeta del turno seguía diciendo «Tu llegada todavía no está registrada» hasta la siguiente actualización (hasta 90 segundos). Encontrado en la prueba de campo. | Baja | App | La tarjeta se actualiza en el acto (app 0.2.1). | Cerrado |
+| 104 | La ayuda del Mapa decía que se veían los agentes, pero el mapa no los mostraba. | Baja | Consola | Construido (D196). | Cerrado |
+| 105 | El tablero, para un agente sin lecturas en este turno, dice «última lectura hace N min» contando también lecturas de turnos anteriores (sin mostrar distancia ni punto). El mapa ya usa solo las del turno. | Baja | Tablero | Alinear el tablero con el mapa en una próxima parte. | Abierto |
