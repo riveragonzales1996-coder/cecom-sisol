@@ -179,4 +179,39 @@ class RetencionIT extends ConBaseDeDatos {
     retencion.borrarVencidas(Instant.now());
     assertThat(existe(cien)).as("vuelta a 90: ya venció").isFalse();
   }
+
+  long intento(String ip, int diasAtras) {
+    return jdbc.sql(
+            "INSERT INTO app_intento (ip, resultado, hora) VALUES (CAST(:ip AS inet), 'FALLO',"
+                + " now() - make_interval(days => :d)) RETURNING id")
+        .param("ip", ip)
+        .param("d", diasAtras)
+        .query(Long.class)
+        .single();
+  }
+
+  boolean intentoExiste(long id) {
+    return jdbc.sql("SELECT count(*) FROM app_intento WHERE id = :i")
+            .param("i", id)
+            .query(Integer.class)
+            .single()
+        == 1;
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 124: los intentos de activación de la app (con la IP) se borran a los 90 días; los recientes se quedan")
+  void intentosDeActivacion() {
+    long viejo = intento("10.124.0.1", 100);
+    long reciente = intento("10.124.0.2", 5);
+    int borrados = retencion.borrarIntentosDeActivacionVencidos(Instant.now());
+    assertThat(borrados).isGreaterThanOrEqualTo(1);
+    assertThat(intentoExiste(viejo)).isFalse();
+    assertThat(intentoExiste(reciente)).isTrue();
+    // La base no deja borrar uno reciente, aunque se lo pida directamente (V30).
+    assertThatThrownBy(
+            () ->
+                jdbc.sql("DELETE FROM app_intento WHERE id = :i").param("i", reciente).update())
+        .hasMessageContaining("RETENCION_VIGENTE");
+  }
 }

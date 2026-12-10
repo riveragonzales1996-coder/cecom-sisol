@@ -117,6 +117,28 @@ public class ServicioRetencion {
     return new Resultado(total, dias, quedan);
   }
 
+  /** Los intentos de activación de la app (con la IP de la conexión) se guardan 90 días (V30). */
+  static final int DIAS_INTENTOS = 90;
+
+  /**
+   * Borra los intentos de activación de la app con más de 90 días (hallazgo 124): guardan la IP de
+   * la conexión, un dato personal. La base vuelve a comprobar cada uno (V30). Devuelve cuántos.
+   */
+  public int borrarIntentosDeActivacionVencidos(Instant ahora) {
+    OffsetDateTime hasta = OffsetDateTime.ofInstant(limite(ahora, DIAS_INTENTOS), ZoneOffset.UTC);
+    int borrados =
+        jdbc.sql("DELETE FROM app_intento WHERE hora < :hasta").param("hasta", hasta).update();
+    if (borrados > 0) {
+      bitacora.delSistema(
+          "INTENTOS_DE_ACTIVACION_BORRADOS_POR_RETENCION",
+          Map.of(
+              "intentos", String.valueOf(borrados),
+              "dias", String.valueOf(DIAS_INTENTOS),
+              "antesDe", hasta.toString()));
+    }
+    return borrados;
+  }
+
   /**
    * Borra las ubicaciones enviadas con una emergencia que ya cumplieron el mismo plazo (F2.4,
    * D204). Son pocas: se borran de una vez. La base vuelve a comprobar cada una (V29). Devuelve

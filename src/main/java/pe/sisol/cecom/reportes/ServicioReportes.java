@@ -334,6 +334,12 @@ public class ServicioReportes {
         };
   }
 
+  /** Cuántos reportes de un agente llegaron desde esa hora (para el tope de la app). */
+  @Transactional(readOnly = true)
+  public int reportesDesde(long agenteId, Instant desde) {
+    return repo.reportesDesde(agenteId, desde);
+  }
+
   /**
    * Registra el reporte que envía la app del agente (F2.3). Igual que el del Simulador, pero el
    * celular dice cuánto tardó en llegar (su reloj interno, D168): si lo hizo a tiempo sin señal y
@@ -343,12 +349,6 @@ public class ServicioReportes {
    * @param edadMs cuánto tardó desde que el agente lo hizo (null si el celular se reinició)
    */
   @Transactional
-  /** Cuántos reportes de un agente llegaron desde esa hora (para el tope de la app). */
-  @Transactional(readOnly = true)
-  public int reportesDesde(long agenteId, Instant desde) {
-    return repo.reportesDesde(agenteId, desde);
-  }
-
   public Evaluacion registrarDesdeApp(
       long agenteId, UUID uuid, Instant horaCelular, Integer edadMs, Instant ahora) {
     return procesar(agenteId, uuid, horaCelular, edadMs, "APP", ahora);

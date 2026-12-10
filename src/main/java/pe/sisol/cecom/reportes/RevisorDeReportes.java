@@ -113,5 +113,15 @@ public class RevisorDeReportes {
           "No se pudo borrar las ubicaciones de emergencia vencidas: {}",
           e.getClass().getSimpleName());
     }
+    try {
+      int borrados = retencion.borrarIntentosDeActivacionVencidos(reloj.instant());
+      if (borrados > 0) {
+        LOG.info("Intentos de activación de la app borrados por retención: {}", borrados);
+      }
+    } catch (RuntimeException e) {
+      LOG.warn(
+          "No se pudo borrar los intentos de activación vencidos: {}",
+          e.getClass().getSimpleName());
+    }
   }
 }

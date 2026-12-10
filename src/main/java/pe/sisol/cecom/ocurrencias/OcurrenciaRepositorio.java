@@ -220,7 +220,6 @@ public class OcurrenciaRepositorio {
   public record DelAgente(
       UUID uuid, Instant recibida, String texto, int fotos, Instant atendida, String respuesta) {}
 
-  /** Si ya existe una ocurrencia con ese número (la app la envió antes). */
   /** Cuántas ocurrencias de un agente llegaron desde esa hora (en la base, tipo NOVEDAD). */
   public int ocurrenciasDesde(long agenteId, Instant desde) {
     return jdbc.sql(
@@ -232,6 +231,7 @@ public class OcurrenciaRepositorio {
         .single();
   }
 
+  /** Si ya existe una ocurrencia con ese número (la app la envió antes). */
   public boolean existe(UUID uuid) {
     return jdbc.sql("SELECT EXISTS (SELECT 1 FROM novedad WHERE uuid = :u)")
         .param("u", uuid)

@@ -143,6 +143,14 @@ jobs:
         with:
           scan-args: |-
             --lockfile=pom.xml
+      # La app Android (F2.5): sus librerías, leídas de la lista de huellas de Gradle. Por ahora
+      # solo informa (no detiene): muchas son herramientas de compilación que no van en la app.
+      - name: Dependencias de la app Android con vulnerabilidades conocidas (OSV-Scanner, informa)
+        continue-on-error: true
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        with:
+          scan-args: |-
+            --lockfile=app-android/gradle/verification-metadata.xml
 
   imagen:
     name: Filtro instalación (Docker, igual que la guía)

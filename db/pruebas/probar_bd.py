@@ -1297,7 +1297,8 @@ PRUEBAS += [
    "INSERT INTO app_intento (ip, resultado) VALUES ('10.0.0.9', 'FALLO')", ("ok", None)),
   ("app: los intentos no se cambian (ni el dueño)", "cecom_owner",
    "UPDATE app_intento SET resultado='EXITO'", ("error", "SOLO_AGREGAR")),
-  ("app: la aplicación no borra intentos", "cecom_app", "DELETE FROM app_intento", ("error", "permission denied")),
+  # Desde V30 la aplicación borra solo los intentos de más de 90 días (retención, hallazgo 124).
+  ("app: la aplicación no borra intentos recientes", "cecom_app", "DELETE FROM app_intento", ("error", "RETENCION_VIGENTE")),
 ]
 
 # --- Ubicación desde la app y llegada validada por el sistema (V26, F2.2) ---
@@ -1576,6 +1577,20 @@ PRUEBAS += [
    "SELECT count(*) FROM emergencia_ubicacion, ocurrencia_foto_subida", ("ok", None)),
   ("configuración (V29): el teléfono de la central empieza vacío", "cecom_app",
    "SELECT tipo||'|'||valor||'|' FROM configuracion WHERE clave='app.telefono_central'", ("valor", "TEXTO||")),
+  # --- Revisión de seguridad de la F2 (V30): retención de los intentos de activación ---
+  ("activación (V30): la app no cambia un intento", "cecom_app",
+   "INSERT INTO app_intento (ip, resultado) VALUES ('10.30.0.1','FALLO'); UPDATE app_intento SET resultado='EXITO'",
+   ("error", "permission denied")),
+  ("activación (V30): nadie cambia un intento, ni el dueño de la base", "cecom_owner",
+   "INSERT INTO app_intento (ip, resultado) VALUES ('10.30.0.2','FALLO'); UPDATE app_intento SET resultado='EXITO'",
+   ("error", "SOLO_AGREGAR")),
+  ("activación (V30): un intento reciente no se borra (sirve para el tope por conexión)", "cecom_app",
+   "INSERT INTO app_intento (ip, resultado) VALUES ('10.30.0.3','FALLO'); DELETE FROM app_intento",
+   ("error", "RETENCION_VIGENTE")),
+  ("activación (V30): uno de más de 90 días sí se borra (guarda una IP)", "cecom_app",
+   "INSERT INTO app_intento (ip, resultado, hora) VALUES ('10.30.0.4','FALLO', now() - interval '100 days'); "
+   "DELETE FROM app_intento WHERE hora < now() - interval '95 days'; "
+   "SELECT count(*) FROM app_intento WHERE hora < now() - interval '95 days'", ("valor", "0")),
 ]
 
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---
