@@ -493,6 +493,8 @@ private fun TarjetaEnvio(estado: EstadoApp) {
             BotonTexto("Entendido") { ServicioTurno.olvidarLlegada() }
         }
     }
+    // En espera (por ejemplo, un retén al que todavía no envían) no hay puesto al que llegar.
+    if (envio.activo && envio.modo == Textos.Envio.ESPERA) return
     BotonPrincipal(
         if (estado.ocupado) "Revisando tu ubicación…" else "Reportar mi llegada",
         estado::reportarLlegada,
@@ -500,6 +502,7 @@ private fun TarjetaEnvio(estado: EstadoApp) {
     )
     if (estado.equiposPendientes()) {
         BotonSecundario("Relevo de equipos", estado::abrirEquipos, habilitado = !estado.ocupado)
+        Nota("Regístralo cuando tu llegada ya esté validada.")
     }
 }
 

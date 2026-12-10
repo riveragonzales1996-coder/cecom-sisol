@@ -17,6 +17,7 @@ import pe.cecom.agente.datos.Almacen
 object Vigia {
 
     private const val CADA_MS = 5L * 60 * 1000
+    private const val RECORDAR = "pe.cecom.agente.RECORDAR_TURNO"
 
     /** Programa la próxima revisión (el envío la vuelve a programar en cada vuelta). */
     fun programar(c: Context) {
@@ -38,15 +39,54 @@ object Vigia {
         c.getSystemService(AlarmManager::class.java)?.cancel(pendiente(c))
     }
 
+    /**
+     * Recordatorio 10 minutos antes del próximo turno, para que el agente abra la app (sin la app a
+     * la vista no puede empezar el envío de su ubicación).
+     *
+     * @param cuandoMs hora del celular en que debe sonar
+     */
+    fun recordarInicio(c: Context, cuandoMs: Long) {
+        if (cuandoMs <= System.currentTimeMillis()) return
+        val gestor = c.getSystemService(AlarmManager::class.java) ?: return
+        val pendiente = recordatorio(c)
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || gestor.canScheduleExactAlarms()) {
+                gestor.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cuandoMs, pendiente)
+            } else {
+                gestor.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cuandoMs, pendiente)
+            }
+        } catch (e: SecurityException) {
+            gestor.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cuandoMs, pendiente)
+        }
+    }
+
+    fun cancelarRecordatorio(c: Context) {
+        c.getSystemService(AlarmManager::class.java)?.cancel(recordatorio(c))
+    }
+
+    /** Suena el recordatorio: si el envío no empezó todavía, se avisa al agente. */
+    fun recordar(c: Context) {
+        if (ServicioTurno.activo || !Almacen(c).tieneSesion()) return
+        Avisos.crearCanales(c)
+        Avisos.turnoPronto(c)
+    }
+
     /** Si hay un turno en curso guardado (con la hora del celular: solo sirve para avisar). */
     fun turnoVigente(c: Context): Boolean {
         val almacen = Almacen(c)
         return almacen.tieneSesion() && almacen.finTurnoMs > System.currentTimeMillis()
     }
 
-    /** Si el turno sigue y el envío no está funcionando, avisa al agente y vuelve a revisar. */
+    /**
+     * Si el envío está funcionando, le pide una vuelta (en espera el celular puede dormirse). Si no
+     * está funcionando y el turno sigue, avisa al agente y vuelve a revisar.
+     */
     fun revisar(c: Context) {
-        if (ServicioTurno.activo || !turnoVigente(c)) return
+        if (ServicioTurno.activo) {
+            ServicioTurno.despertar()
+            return
+        }
+        if (!turnoVigente(c)) return
         Avisos.crearCanales(c)
         Avisos.continuarTurno(c)
         programar(c)
@@ -58,12 +98,21 @@ object Vigia {
         Intent(c, ReceptorVigia::class.java),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
+
+    private fun recordatorio(c: Context): PendingIntent = PendingIntent.getBroadcast(
+        c,
+        1,
+        Intent(c, ReceptorVigia::class.java).setAction(RECORDAR),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    fun esRecordatorio(intent: Intent): Boolean = intent.action == RECORDAR
 }
 
-/** Lo despierta la alarma del vigía (solo la propia app puede enviarle esto). */
+/** Lo despiertan las alarmas del vigía (solo la propia app puede enviarle esto). */
 class ReceptorVigia : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
-        Vigia.revisar(c)
+        if (Vigia.esRecordatorio(intent)) Vigia.recordar(c) else Vigia.revisar(c)
     }
 }
 

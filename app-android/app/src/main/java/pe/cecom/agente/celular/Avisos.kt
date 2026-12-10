@@ -25,6 +25,7 @@ object Avisos {
     const val ID_TURNO = 1001
     private const val ID_CONTINUAR = 1002
     private const val ID_LLEGADA = 1003
+    private const val ID_PRONTO = 1004
 
     /** Crea los canales (Android los conserva; crearlos otra vez no cambia nada). */
     fun crearCanales(c: Context) {
@@ -81,7 +82,26 @@ object Avisos {
             .build(),
     )
 
-    fun quitarContinuar(c: Context) = NotificationManagerCompat.from(c).cancel(ID_CONTINUAR)
+    fun quitarContinuar(c: Context) {
+        val gestor = NotificationManagerCompat.from(c)
+        gestor.cancel(ID_CONTINUAR)
+        gestor.cancel(ID_PRONTO)
+    }
+
+    /** 10 minutos antes del turno: abrir la app para empezar el envío. */
+    fun turnoPronto(c: Context) = publicar(
+        c,
+        ID_PRONTO,
+        NotificationCompat.Builder(c, CANAL_AVISOS)
+            .setSmallIcon(R.drawable.ic_notificacion)
+            .setContentTitle("Tu turno empieza pronto")
+            .setContentText("Abre la app para enviar tu ubicación y reportar tu llegada.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(abrirApp(c))
+            .build(),
+    )
 
     fun llegada(c: Context, mensaje: String) = publicar(
         c,

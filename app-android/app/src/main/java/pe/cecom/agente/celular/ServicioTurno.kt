@@ -18,6 +18,7 @@ import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.location.LocationRequestCompat
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +76,7 @@ class ServicioTurno : Service() {
         /** Sin precisión informada, la lectura queda como de baja confianza en el servidor. */
         private const val SIN_PRECISION = 9999.0
         private const val ESPERA_SIN_SEGUIR_MS = 180_000L
+        private const val ESPERA_TRAS_ERROR_MS = 60_000L
         private const val MARGEN_FIN_MS = 15L * 60 * 1000
         private const val MAXIMO_TRAS_FIN_MS = 60L * 60 * 1000
         private const val BLOQUEO_MS = 10L * 60 * 1000
@@ -93,17 +95,47 @@ class ServicioTurno : Service() {
         @Volatile
         private var instancia: ServicioTurno? = null
 
+        /**
+         * Si se puede guardar la ubicación. Lo abre [iniciar] (aviso aceptado y turno en curso) y lo
+         * cierran [detener] y [detenerYBorrar]: con esto cerrado ninguna ubicación se guarda, ni
+         * siquiera la de una vuelta que ya estaba en camino (regla 8).
+         */
+        @Volatile
+        private var permitido = false
+
         /** Empieza el envío. Solo con la app a la vista: Android lo exige para usar la ubicación. */
-        fun iniciar(c: Context): Boolean = try {
-            ContextCompat.startForegroundService(c, Intent(c, ServicioTurno::class.java))
-            true
-        } catch (e: IllegalStateException) {
-            false
-        } catch (e: SecurityException) {
-            false
+        fun iniciar(c: Context): Boolean {
+            permitido = true
+            return try {
+                ContextCompat.startForegroundService(c, Intent(c, ServicioTurno::class.java))
+                true
+            } catch (e: IllegalStateException) {
+                false
+            } catch (e: SecurityException) {
+                false
+            }
         }
 
+        /** Detiene el envío y conserva lo guardado (por ejemplo, falta responder un aviso nuevo). */
         fun detener(c: Context) {
+            permitido = false
+            c.stopService(Intent(c, ServicioTurno::class.java))
+        }
+
+        /**
+         * Detiene el envío y borra lo que quedaba por enviar: el agente no aceptó el aviso, quitó su
+         * cuenta o el celular dejó de estar registrado (regla 8). Tampoco quedan avisos del turno.
+         */
+        fun detenerYBorrar(c: Context) {
+            val cola = ColaUbicaciones.de(c)
+            synchronized(cola) {
+                permitido = false
+                cola.vaciar()
+            }
+            Almacen(c).finTurnoMs = 0L
+            Vigia.cancelar(c)
+            Vigia.cancelarRecordatorio(c)
+            Avisos.quitarContinuar(c)
             c.stopService(Intent(c, ServicioTurno::class.java))
         }
 
@@ -112,6 +144,11 @@ class ServicioTurno : Service() {
          * envío no está funcionando o si no hubo ubicación a tiempo.
          */
         suspend fun enviarAhora(esperaMs: Long): Boolean = instancia?.ahora(esperaMs) ?: false
+
+        /** La app volvió a la vista o sonó el vigía: una vuelta ahora (por ejemplo, para salir de la espera). */
+        fun despertar() {
+            instancia?.pedirVuelta()
+        }
 
         /** El agente ya vio el aviso de su llegada validada. */
         fun olvidarLlegada() {
@@ -126,6 +163,9 @@ class ServicioTurno : Service() {
     private var gestor: LocationManager? = null
     private var bloqueo: PowerManager.WakeLock? = null
     private var empezado = false
+
+    /** Se marca al cerrar el servicio (en el hilo de la pantalla): desde ahí nada vuelve a escuchar ni a avisar. */
+    @Volatile private var terminado = false
 
     @Volatile private var ultimaGps: Location? = null
 
@@ -151,21 +191,20 @@ class ServicioTurno : Service() {
     override fun onCreate() {
         super.onCreate()
         almacen = Almacen(this)
-        cola = ColaUbicaciones(this)
+        cola = ColaUbicaciones.de(this)
         gestor = getSystemService(LocationManager::class.java)
         Avisos.crearCanales(this)
         intervaloSeg = Cola.intervaloSeg(almacen.intervaloSeg.takeIf { it > 0 })
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Android exige mostrar la notificación de inmediato. Sin el permiso de ubicación no se
-        // puede: el envío no empieza.
+        // Android exige mostrar la notificación de inmediato, aunque después el envío no empiece.
         val enPrimerPlano = try {
             ServiceCompat.startForeground(
                 this,
                 Avisos.ID_TURNO,
                 Avisos.turno(this, Textos.envio(Textos.Envio.ENVIANDO, cola.cuantas(), intervaloSeg)),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+                tipoUbicacion(),
             )
             true
         } catch (e: SecurityException) {
@@ -173,7 +212,9 @@ class ServicioTurno : Service() {
         } catch (e: IllegalStateException) {
             false
         }
-        if (!enPrimerPlano || !Celular.tienePrecisa(this)) {
+        if (!enPrimerPlano || !permitido || !Celular.tienePrecisa(this)) {
+            // Si el turno sigue, el vigía le avisará al agente que abra la app.
+            if (permitido) Vigia.programar(this)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -181,11 +222,16 @@ class ServicioTurno : Service() {
             empezado = true
             activo = true
             instancia = this
+            estadoInterno.update {
+                it.copy(activo = true, modo = Textos.Envio.ENVIANDO, guardadas = cola.cuantas(), intervaloSeg = intervaloSeg)
+            }
             Avisos.quitarContinuar(this)
             bloqueo = getSystemService(PowerManager::class.java)
                 ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cecom:turno")
                 ?.apply { setReferenceCounted(false) }
             alcance.launch { bucle() }
+        } else {
+            pedirVuelta()
         }
         // Si Android cierra la app, no se reinicia sola: sin estar a la vista no podría usar la
         // ubicación. El vigía avisa al agente para que la abra (Vigia.kt).
@@ -193,49 +239,78 @@ class ServicioTurno : Service() {
     }
 
     override fun onDestroy() {
+        terminado = true
         dejarDeEscuchar()
         bloqueo?.let { if (it.isHeld) it.release() }
-        Vigia.cancelar(this)
         activo = false
-        instancia = null
+        if (instancia === this) instancia = null
         estadoInterno.update { it.copy(activo = false, modo = Textos.Envio.DETENIDO) }
         alcance.cancel()
         super.onDestroy()
     }
 
+    // ServiceCompat no usa el tipo antes de Android 10: la constante sirve en todas las versiones.
+    @SuppressLint("InlinedApi")
+    private fun tipoUbicacion(): Int = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+
     // ------------------------------------------------------------------ vueltas
 
     private suspend fun bucle() {
         while (currentCoroutineContext().isActive) {
-            val espera = turnoUnico.withLock { vuelta(forzado = false) }
+            val espera = vueltaSegura(forzado = false)
             if (espera == null) {
-                withContext(Dispatchers.Main) {
-                    ServiceCompat.stopForeground(this@ServicioTurno, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                    stopSelf()
-                }
+                terminar()
                 return
             }
             delay(espera)
         }
     }
 
-    private suspend fun ahora(esperaMs: Long): Boolean = withContext(Dispatchers.IO) {
+    /** Una vuelta fuera de turno (llegó una ubicación del GPS, la app volvió a la vista o sonó el vigía). */
+    private fun pedirVuelta() {
+        if (terminado) return
+        bloqueo?.acquire(BLOQUEO_MS) // que el celular no se duerma antes de terminar la vuelta
+        alcance.launch { if (vueltaSegura(forzado = false) == null) terminar() }
+    }
+
+    private suspend fun ahora(esperaMs: Long): Boolean {
+        if (terminado) return false
         val fresca = withTimeoutOrNull(esperaMs) { ubicacionActual() }
-        turnoUnico.withLock {
-            if (fresca != null) guardar(fresca, forzar = true)
-            vuelta(forzado = true) != null && fresca != null
+        val espera = withContext(Dispatchers.IO) { vueltaSegura(forzado = true, nueva = fresca) }
+        if (espera == null) terminar()
+        return fresca != null
+    }
+
+    /** Una vuelta, sin que un error inesperado (por ejemplo, memoria del celular llena) detenga el turno. */
+    private suspend fun vueltaSegura(forzado: Boolean, nueva: Location? = null): Long? = try {
+        turnoUnico.withLock { vuelta(forzado, nueva) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ESPERA_TRAS_ERROR_MS
+    }
+
+    private suspend fun terminar() {
+        withContext(Dispatchers.Main) {
+            if (!terminado) {
+                ServiceCompat.stopForeground(this@ServicioTurno, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
         }
     }
 
     /**
      * Una vuelta: guarda la mejor ubicación reciente, envía lo guardado y decide qué sigue.
      *
+     * @param nueva una ubicación de este momento que hay que guardar sí o sí («Reportar mi llegada»)
      * @return cuánto esperar hasta la siguiente vuelta, o null para terminar el envío
      */
-    private fun vuelta(forzado: Boolean): Long? {
+    private suspend fun vuelta(forzado: Boolean, nueva: Location?): Long? {
+        if (terminado) return null
         bloqueo?.acquire(BLOQUEO_MS)
         val base = almacen.servidor ?: BuildConfig.SERVIDOR.ifEmpty { null } ?: return null
         val secreto = almacen.secreto() ?: return null
+        if (nueva != null) guardar(nueva, forzar = true)
         mejorUbicacion()?.let { guardar(it, forzar = false) }
 
         val relojAhora = SystemClock.elapsedRealtime()
@@ -264,22 +339,33 @@ class ServicioTurno : Service() {
 
         // Pasado el fin del turno (hora del servidor si se conoce), se termina.
         val fin = almacen.finTurnoMs
-        val ahoraServidor = almacen.horaServidorMs(relojAhora, arranque) ?: System.currentTimeMillis()
+        val ahoraServidor = almacen.horaServidorMs(SystemClock.elapsedRealtime(), arranque)
+            ?: System.currentTimeMillis()
         if (fin > 0 && ahoraServidor > fin + MAXIMO_TRAS_FIN_MS) return null
         if (fin > 0 && ahoraServidor > fin + MARGEN_FIN_MS && cola.cuantas() == 0) return null
 
-        if (seguir) escuchar() else dejarDeEscuchar()
+        val sigueSeguir = seguir
         val modo = when {
             sinSenal -> Textos.Envio.SIN_SENAL
-            !seguir -> Textos.Envio.ESPERA
+            !sigueSeguir -> Textos.Envio.ESPERA
             mejorUbicacion() == null -> Textos.Envio.SIN_GPS
             else -> Textos.Envio.ENVIANDO
         }
         val guardadas = cola.cuantas()
-        estadoInterno.update { it.copy(activo = true, modo = modo, guardadas = guardadas, intervaloSeg = intervaloSeg) }
-        Avisos.actualizarTurno(this, Textos.envio(modo, guardadas, intervaloSeg))
-        Vigia.programar(this)
-        return if (seguir) intervaloSeg * 1000L else ESPERA_SIN_SEGUIR_MS
+        // En el hilo de la pantalla, igual que el cierre del servicio: así nada se cruza con él.
+        val sigue = withContext(Dispatchers.Main) {
+            if (terminado) return@withContext false
+            if (sigueSeguir) escuchar() else dejarDeEscuchar()
+            estadoInterno.update { it.copy(activo = true, modo = modo, guardadas = guardadas, intervaloSeg = intervaloSeg) }
+            Avisos.actualizarTurno(this@ServicioTurno, Textos.envio(modo, guardadas, intervaloSeg))
+            Vigia.programar(this@ServicioTurno)
+            true
+        }
+        if (!sigue) return null
+        if (sigueSeguir) return intervaloSeg * 1000L
+        // En espera no hace falta tener el celular despierto: el vigía despierta la siguiente vuelta.
+        bloqueo?.let { if (it.isHeld) it.release() }
+        return ESPERA_SIN_SEGUIR_MS
     }
 
     private sealed interface Salida {
@@ -306,7 +392,7 @@ class ServicioTurno : Service() {
                     cola.quitar(lote.map { it.uuid })
                     ultimoEnvioReloj = SystemClock.elapsedRealtime()
                     estadoInterno.update { it.copy(ultimoEnvioMs = System.currentTimeMillis()) }
-                    datos.llegada?.takeIf { it.codigo == "DENTRO" }?.let { llegada ->
+                    datos.llegada?.takeIf { it.codigo == "DENTRO" && !terminado }?.let { llegada ->
                         Avisos.llegada(this, llegada.mensaje)
                         estadoInterno.update { it.copy(llegada = llegada) }
                     }
@@ -331,10 +417,14 @@ class ServicioTurno : Service() {
     // ------------------------------------------------------------------ ubicaciones
 
     private fun recibir(ubicacion: Location) {
-        if (ubicacion.provider == LocationManager.GPS_PROVIDER) ultimaGps = ubicacion else ultimaRed = ubicacion
-        val reloj = ubicacion.elapsedRealtimeNanos / 1_000_000
-        if (Cola.conviene(ultimaGuardadaReloj, reloj, intervaloSeg)) {
-            alcance.launch { turnoUnico.withLock { vuelta(forzado = false) } }
+        if (ubicacion.provider == LocationManager.GPS_PROVIDER) {
+            ultimaGps = ubicacion
+            // Cada ubicación del GPS se envía apenas llega. La de la red solo sirve si el GPS no
+            // responde: la toma la vuelta siguiente.
+            val reloj = ubicacion.elapsedRealtimeNanos / 1_000_000
+            if (Cola.conviene(ultimaGuardadaReloj, reloj, intervaloSeg)) pedirVuelta()
+        } else {
+            ultimaRed = ubicacion
         }
     }
 
@@ -350,25 +440,31 @@ class ServicioTurno : Service() {
         val reloj = ubicacion.elapsedRealtimeNanos / 1_000_000
         if (reloj == ultimaGuardadaReloj) return
         if (!forzar && !Cola.conviene(ultimaGuardadaReloj, reloj, intervaloSeg)) return
-        cola.agregar(
-            Pendiente(
-                uuid = UUID.randomUUID().toString(),
-                latitud = ubicacion.latitude,
-                longitud = ubicacion.longitude,
-                precision = if (ubicacion.hasAccuracy()) ubicacion.accuracy.toDouble() else SIN_PRECISION,
-                bateria = Celular.bateria(this),
-                horaCelularMs = if (ubicacion.time > 0) ubicacion.time else System.currentTimeMillis(),
-                relojInternoMs = reloj,
-                arranque = Celular.arranque(this),
-                secuencia = almacen.siguienteSecuencia(),
-                simulada = LocationCompat.isMock(ubicacion),
-                proveedor = ubicacion.provider?.lowercase()?.takeIf { PROVEEDOR.matches(it) },
-            ),
+        val precision = if (ubicacion.hasAccuracy()) ubicacion.accuracy.toDouble() else SIN_PRECISION
+        // Una ubicación con números imposibles no se guarda (el servidor tampoco la aceptaría).
+        if (!Cola.valida(ubicacion.latitude, ubicacion.longitude, precision)) return
+        val p = Pendiente(
+            uuid = UUID.randomUUID().toString(),
+            latitud = ubicacion.latitude,
+            longitud = ubicacion.longitude,
+            precision = precision,
+            bateria = Celular.bateria(this),
+            horaCelularMs = if (ubicacion.time > 0) ubicacion.time else System.currentTimeMillis(),
+            relojInternoMs = reloj,
+            arranque = Celular.arranque(this),
+            secuencia = almacen.siguienteSecuencia(),
+            simulada = LocationCompat.isMock(ubicacion),
+            proveedor = ubicacion.provider?.lowercase()?.takeIf { PROVEEDOR.matches(it) },
         )
+        synchronized(cola) {
+            if (!permitido || terminado) return
+            cola.agregar(p)
+        }
         ultimaGuardadaReloj = reloj
     }
 
-    // El permiso se comprueba justo antes (Celular.tienePrecisa); si lo quitan, se atrapa el error.
+    // Siempre en el hilo de la pantalla. El permiso se comprueba justo antes (Celular.tienePrecisa);
+    // si lo quitan en ese instante, se atrapa el error.
     @SuppressLint("MissingPermission")
     private fun escuchar() {
         val g = gestor ?: return
@@ -399,12 +495,16 @@ class ServicioTurno : Service() {
 
     private fun dejarDeEscuchar() {
         val g = gestor ?: return
-        LocationManagerCompat.removeUpdates(g, oyenteGps)
-        LocationManagerCompat.removeUpdates(g, oyenteRed)
+        try {
+            LocationManagerCompat.removeUpdates(g, oyenteGps)
+            LocationManagerCompat.removeUpdates(g, oyenteRed)
+        } catch (e: SecurityException) {
+            // Sin el permiso ya no hay nada que escuchar.
+        }
         escuchando = false
     }
 
-    /** Una ubicación de este momento (del GPS, o de la red si el GPS no responde). */
+    /** Una ubicación de este momento (del GPS, o de la red si el GPS no está encendido). */
     @SuppressLint("MissingPermission")
     private suspend fun ubicacionActual(): Location? {
         val g = gestor ?: return null

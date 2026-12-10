@@ -11,10 +11,24 @@ import pe.cecom.agente.logica.Pendiente
 /**
  * Ubicaciones tomadas en el turno que todavía no llegaron al servidor (envío sin señal). Viven solo
  * en este celular, dentro del espacio privado de la app (sin copias en la nube), y se borran apenas
- * el servidor las recibe, al pasar un día o al quitar la cuenta.
+ * el servidor las recibe, al pasar un día, al quitar la cuenta o al no aceptar el aviso.
+ *
+ * Una sola por app ([de]): la pantalla y el envío usan la misma, así nunca se pisan.
  */
-class ColaUbicaciones(contexto: Context) :
+class ColaUbicaciones private constructor(contexto: Context) :
     SQLiteOpenHelper(contexto.applicationContext, "cola_ubicaciones.db", null, 1) {
+
+    companion object {
+        @Volatile private var unica: ColaUbicaciones? = null
+
+        fun de(c: Context): ColaUbicaciones =
+            unica ?: synchronized(this) { unica ?: ColaUbicaciones(c).also { unica = it } }
+    }
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        // Lo que se borra se sobrescribe con ceros (no queda rastro de ubicaciones en el archivo).
+        db.rawQuery("PRAGMA secure_delete = ON", null).use { it.moveToFirst() }
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(

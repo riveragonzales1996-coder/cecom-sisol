@@ -41,11 +41,32 @@ class ColaTest {
 
     @Test
     fun loteLasMasAntiguasPrimeroYHastaCincuenta() {
-        val muchas = (1..80).map { p(reloj = 100_000L - it, secuencia = it) }
+        val muchas = (1..80).reversed().map { p(reloj = 1_000L + it, secuencia = it) }
         val lote = Cola.lote(muchas)
         assertEquals(Cola.MAXIMO_POR_ENVIO, lote.size)
-        assertEquals(80, lote.first().secuencia) // la de reloj más bajo
-        assertTrue(lote.zipWithNext().all { (a, b) -> a.relojInternoMs <= b.relojInternoMs })
+        assertEquals((1..50).toList(), lote.map { it.secuencia })
+    }
+
+    @Test
+    fun loteEnOrdenAunqueElCelularSeHayaReiniciado() {
+        // Antes del reinicio el reloj interno iba alto; después volvió a empezar de cero.
+        val antes = p(reloj = 9_000_000, arranque = 6, secuencia = 10)
+        val despues = p(reloj = 5_000, arranque = 7, secuencia = 11)
+        assertEquals(listOf(10, 11), Cola.lote(listOf(despues, antes)).map { it.secuencia })
+    }
+
+    @Test
+    fun ubicacionesConNumerosImposiblesNoSeGuardan() {
+        assertTrue(Cola.valida(-12.1285, -76.8642, 8.5))
+        assertTrue(Cola.valida(90.0, -180.0, 0.0))
+        assertTrue(Cola.valida(-12.0, -77.0, Cola.PRECISION_MAXIMA_M))
+        assertFalse(Cola.valida(Double.NaN, -77.0, 5.0))
+        assertFalse(Cola.valida(-12.0, Double.POSITIVE_INFINITY, 5.0))
+        assertFalse(Cola.valida(-91.0, -77.0, 5.0))
+        assertFalse(Cola.valida(-12.0, 181.0, 5.0))
+        assertFalse(Cola.valida(-12.0, -77.0, -1.0))
+        assertFalse(Cola.valida(-12.0, -77.0, Double.NaN))
+        assertFalse(Cola.valida(-12.0, -77.0, Cola.PRECISION_MAXIMA_M + 1))
     }
 
     @Test

@@ -50,9 +50,12 @@ object Cola {
         return edad
     }
 
-    /** Las más antiguas primero, hasta el máximo por envío. */
+    /**
+     * Las más antiguas primero, hasta el máximo por envío. El orden es el de la [Pendiente.secuencia]
+     * (el reloj interno vuelve a cero si el celular se reinicia).
+     */
     fun lote(pendientes: List<Pendiente>): List<Pendiente> =
-        pendientes.sortedWith(compareBy({ it.relojInternoMs }, { it.secuencia })).take(MAXIMO_POR_ENVIO)
+        pendientes.sortedBy { it.secuencia }.take(MAXIMO_POR_ENVIO)
 
     /**
      * Las que ya no tiene sentido enviar: tomadas hace más de un día (por el reloj interno si el
@@ -73,6 +76,17 @@ object Cola {
             horaCelularAhoraMs - p.horaCelularMs > EDAD_MAXIMA_MS
         }
     }
+
+    /** La precisión más grande que acepta el servidor (metros). */
+    const val PRECISION_MAXIMA_M = 100_000.0
+
+    /**
+     * Si los números de una ubicación tienen sentido (los mismos límites que el servidor). Una que
+     * no los cumple no se guarda: nunca se corrige ni se mueve (regla 2).
+     */
+    fun valida(latitud: Double, longitud: Double, precisionM: Double): Boolean =
+        latitud.isFinite() && longitud.isFinite() && precisionM.isFinite() &&
+            latitud in -90.0..90.0 && longitud in -180.0..180.0 && precisionM in 0.0..PRECISION_MAXIMA_M
 
     /** Cada cuántos segundos enviar: lo dice el servidor, siempre entre 30 y 240 (D168). */
     fun intervaloSeg(delServidor: Int?): Int =

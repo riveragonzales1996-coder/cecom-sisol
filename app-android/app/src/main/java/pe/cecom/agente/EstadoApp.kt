@@ -18,9 +18,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import pe.cecom.agente.celular.Celular
 import pe.cecom.agente.celular.ServicioTurno
+import pe.cecom.agente.celular.Vigia
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.Api
-import pe.cecom.agente.datos.ColaUbicaciones
 import pe.cecom.agente.datos.Inicio
 import pe.cecom.agente.datos.Modelos
 import pe.cecom.agente.datos.ResultadoLlegada
@@ -66,7 +66,6 @@ data class Mensaje(val texto: String, val esError: Boolean)
 class EstadoApp(private val contexto: Context, private val alcance: CoroutineScope) {
 
     val almacen = Almacen(contexto)
-    private val cola = ColaUbicaciones(contexto)
     val modoPruebas: Boolean = BuildConfig.MODO_PRUEBAS
     val nombreApp: String = contexto.getString(R.string.app_name)
 
@@ -253,7 +252,12 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     pantalla is Pantalla.Llegada || pantalla is Pantalla.RelevoEquipos -> pantalla
                     else -> Pantalla.Inicio
                 }
-                revisarTurno(avisar = false)
+                if (pantalla is Pantalla.Actualizar) {
+                    // Una versión que el servidor ya no acepta no sigue enviando.
+                    ServicioTurno.detener(contexto)
+                } else {
+                    revisarTurno(avisar = false)
+                }
             }
             is Api.Respuesta.Rechazo ->
                 if (!silencioso || r.estado == 401) manejarRechazo(r)
@@ -276,8 +280,10 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         val datos = inicio ?: return false
         if (datos.aviso?.respuesta != "ACEPTO") return false
         val t = datos.turno ?: return false
-        if (t.estado == "EN_CURSO") return true
         val ahora = horaServidor() ?: datos.ahora
+        // Datos viejos (sin señal): un turno que ya terminó no se muestra como activo.
+        if (!ahora.isBefore(t.fin)) return false
+        if (t.estado == "EN_CURSO") return true
         return Duration.between(ahora, t.inicio) <= Duration.ofMinutes(10)
     }
 
@@ -303,20 +309,55 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
      */
     private fun revisarTurno(avisar: Boolean) {
         val datos = inicio ?: return
-        if (datos.aviso?.respuesta != "ACEPTO") {
-            if (ServicioTurno.activo) ServicioTurno.detener(contexto)
+        when (datos.aviso?.respuesta) {
+            "ACEPTO" -> Unit
+            // No acepta: se detiene y se borra lo que quedaba por enviar (regla 8).
+            "NO_ACEPTO" -> {
+                ServicioTurno.detenerYBorrar(contexto)
+                return
+            }
+            // Falta responder un aviso nuevo (o no hay aviso): se detiene hasta que responda.
+            else -> {
+                ServicioTurno.detener(contexto)
+                Vigia.cancelarRecordatorio(contexto)
+                return
+            }
+        }
+        if (!turnoActivo()) {
+            recordarProximo(datos)
             return
         }
-        if (!turnoActivo()) return
         datos.turno?.let { almacen.finTurnoMs = it.fin.toEpochMilli() }
-        if (ServicioTurno.activo) return
+        if (ServicioTurno.activo) {
+            // La app volvió a la vista: una vuelta ahora (por ejemplo, un retén al que acaban de enviar).
+            ServicioTurno.despertar()
+            return
+        }
         if (!Celular.tienePrecisa(contexto)) {
             if (avisar) mostrarError("Falta el permiso de ubicación precisa: actívalo en «Revisión del celular».")
             return
         }
-        if (!ServicioTurno.iniciar(contexto) && avisar) {
-            mostrarError("No se pudo empezar el envío de tu ubicación. Cierra la app y vuelve a abrirla.")
+        if (!ServicioTurno.iniciar(contexto)) {
+            // Por ejemplo, la app dejó de estar a la vista justo antes: el vigía le avisará al agente.
+            Vigia.programar(contexto)
+            if (avisar) mostrarError("No se pudo empezar el envío de tu ubicación. Cierra la app y vuelve a abrirla.")
         }
+    }
+
+    /**
+     * Programa el recordatorio de 10 minutos antes del próximo turno (contado con la hora del
+     * servidor). Si ya no hay un turno próximo, lo quita.
+     */
+    private fun recordarProximo(datos: Inicio) {
+        val t = datos.turno
+        if (t == null || t.estado != "PROXIMO") {
+            Vigia.cancelarRecordatorio(contexto)
+            return
+        }
+        val ahoraServidor = horaServidor() ?: datos.ahora
+        val falta = Duration.between(ahoraServidor, t.inicio.minus(Duration.ofMinutes(10)))
+        if (falta.isNegative) return
+        Vigia.recordarInicio(contexto, System.currentTimeMillis() + falta.toMillis())
     }
 
     /**
@@ -463,8 +504,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                         } else {
                             // Sin el aviso aceptado no se usa la ubicación: se detiene y se borra lo
                             // que quedaba por enviar (regla 8).
-                            ServicioTurno.detener(contexto)
-                            cola.vaciar()
+                            ServicioTurno.detenerYBorrar(contexto)
                         }
                     }
                     is Api.Respuesta.Rechazo ->
@@ -515,8 +555,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             try {
                 when (val r = pedir { Api(base, secreto).post(RUTA_SALIR, JSONObject()) }) {
                     is Api.Respuesta.Bien -> {
-                        ServicioTurno.detener(contexto)
-                        cola.vaciar()
+                        ServicioTurno.detenerYBorrar(contexto)
                         almacen.borrarSesion()
                         inicio = null
                         pantalla = Pantalla.Activar
@@ -563,8 +602,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     /** El servidor ya no reconoce este celular (bloqueado, vencido o con otro celular activo). */
     private fun perderRegistro(texto: String?) {
-        ServicioTurno.detener(contexto)
-        cola.vaciar()
+        ServicioTurno.detenerYBorrar(contexto)
         almacen.borrarSesion()
         inicio = null
         reloj = null
