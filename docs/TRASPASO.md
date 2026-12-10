@@ -4,6 +4,8 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+**2026-12-10, 15:40: la alarma de la app 0.3.3 sonó fuerte en vibrador.** El usuario pidió seguir con la F2.4. Reportes de día devueltos a 180 min; **falta devolver la confirmación de asistencia a 120 y la alerta a 50** (siguen en 720 y 690 para la prueba de las 19:00) y, al final de las pruebas, apagar el modo Wi-Fi y dar de baja S35. `f2.2-ajustes` y `f2.3-reportes` **no están en `main`**: pasarlas solo con un «sí» explícito del usuario. Antes de programar la F2.4: aviso de modelo y esfuerzo y máximo 3 preguntas.
+
 **2026-12-10, 15:40: app de pruebas 0.3.3** en la rama `f2.3-reportes` (D203: la alarma la toca la propia app con sonido fuerte y vibración, porque en el Xiaomi del usuario en vibrador solo salía la notificación; hallazgo 114). Falta: que el usuario la instale encima, pruebe «Probar la alarma» en la revisión del celular y la oiga en la ronda siguiente con la app cerrada y el celular en vibrador.
 
 **2026-12-10, 14:55: app de pruebas 0.3.2** en la rama `f2.3-reportes` (D202: el aviso de ubicación sale solo la primera vez; hallazgo 113). El servidor no cambia. El celular del usuario quedó activo con la 0.3.1 a las 14:34 y su primer reporte (ronda de 14:30) se aceptó a las 14:35. Falta: copiar el APK 0.3.2 a `C:\cecom-sisol\app-pruebas` cuando lo entreguen los filtros, que el usuario lo instale encima (no pierde la sesión) y seguir con sus pruebas (§ siguiente).
