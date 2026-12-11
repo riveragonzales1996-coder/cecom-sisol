@@ -20,6 +20,9 @@ public class AsistenciaController {
 
   public record Nota(String nota) {}
 
+  /** D216: varias marcadas, una sola nota. */
+  public record Varias(java.util.List<Long> ids, String nota) {}
+
   public record Tiempos(Integer confirmar, Integer alerta) {}
 
   private final ServicioAsistencia asistencia;
@@ -32,6 +35,13 @@ public class AsistenciaController {
   @PreAuthorize("hasAuthority('PULSO_VER')")
   public ServicioAsistencia.Panel panel(@AuthenticationPrincipal UsuarioActual quien) {
     return asistencia.panel(quien);
+  }
+
+  @PostMapping("/api/v1/asistencia/alertas/atender-varias")
+  @PreAuthorize("hasAuthority('ASISTENCIA_ATENDER')")
+  public Map<String, String> atenderVarias(
+      @AuthenticationPrincipal UsuarioActual quien, @RequestBody Varias v) {
+    return Map.of("mensaje", asistencia.atenderVarias(quien, v.ids(), v.nota()));
   }
 
   @PostMapping("/api/v1/asistencia/alertas/{id}/atender")

@@ -116,8 +116,7 @@ public class ServicioCoberturas {
         programacion
             .sede(sedeId)
             .orElseThrow(() -> ErrorDeNegocio.noExiste("Esa sede no existe o está dada de baja."));
-    Short z = quien.zonaLimitada();
-    if (z != null && z.shortValue() != sede.zonaId()) {
+    if (!quien.esDeSuZona(sede.zonaId())) {
       throw new ErrorDeNegocio(403, "Esa sede no es de tu zona.");
     }
     return sede;
@@ -216,8 +215,7 @@ public class ServicioCoberturas {
   // ------------------------------------------------------------------ decidir
 
   private static boolean decide(UsuarioActual quien, Solicitud s) {
-    Short z = quien.zonaLimitada();
-    return quien.puede("COBERTURA_AUTORIZAR") && (z == null || z.shortValue() == s.zonaId());
+    return quien.puede("COBERTURA_AUTORIZAR") && quien.esDeSuZona(s.zonaId());
   }
 
   private Solicitud pendiente(long id) {

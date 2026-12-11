@@ -386,6 +386,43 @@ class ReportesIT extends ConBaseDeDatos {
                 .query(Integer.class)
                 .single())
         .isEqualTo(1);
+    // D216: las tres alarmas de las 16:00 se atienden juntas con una sola nota; la de las 10:00,
+    // ya atendida, se salta y se avisa.
+    List<Long> de16 =
+        jdbc.sql(
+                "SELECT id FROM alerta WHERE tipo = 'PULSO_OMITIDO' AND fecha_operativa = :f"
+                    + " AND ronda = '16:00' ORDER BY id")
+            .param("f", DIA)
+            .query(Long.class)
+            .list();
+    assertThat(de16).hasSize(3);
+    String varias = "/api/v1/reportes/alarmas/atender-varias";
+    String cuerpoVarias =
+        "{\"ids\":["
+            + de16.get(0)
+            + ","
+            + de16.get(1)
+            + ","
+            + de16.get(2)
+            + ","
+            + alarma
+            + ","
+            + de16.get(0)
+            + "],\"nota\":\"Cayó la señal en la zona: se llamó a las tres sedes\"}";
+    assertThat(enviar(sesion("PANTALLA", null), varias, cuerpoVarias).estado()).isEqualTo(403);
+    assertThat(enviar(operador, varias, "{\"ids\":[],\"nota\":\"Se llamó a todos\"}").estado())
+        .isEqualTo(400);
+    Respuesta rv = enviar(operador, varias, cuerpoVarias);
+    assertThat(rv.estado()).as(rv.cuerpo()).isEqualTo(200);
+    assertThat(rv.<String>json("$.mensaje")).startsWith("3 alarmas atendidas (1 ya estaba");
+    assertThat(enviar(operador, varias, cuerpoVarias).estado()).as("ya atendidas").isEqualTo(409);
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM bitacora WHERE accion = 'ALARMA_REPORTE_ATENDIDA'"
+                        + " AND detalle->>'atendidas_juntas' = '4'")
+                .query(Integer.class)
+                .single())
+        .isEqualTo(3);
     // Las alarmas de un turno que ya terminó dejan de estar activas, aunque nadie las atendiera.
     assertThat(reportes.revisarOmitidos(a("19:30"))).isZero();
     assertThat(

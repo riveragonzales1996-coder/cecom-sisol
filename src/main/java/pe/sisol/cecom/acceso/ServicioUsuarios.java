@@ -52,6 +52,17 @@ public class ServicioUsuarios {
   @Transactional
   public ClaveEntregada crear(
       UsuarioActual quien, String usuario, String nombre, String rol, String zona) {
+    return crear(quien, usuario, nombre, rol, zona, List.of());
+  }
+
+  @Transactional
+  public ClaveEntregada crear(
+      UsuarioActual quien,
+      String usuario,
+      String nombre,
+      String rol,
+      String zona,
+      List<String> otrasZonas) {
     String u = usuario == null ? "" : usuario.trim().toLowerCase(Locale.ROOT);
     if (!FORMATO_USUARIO.matcher(u).matches()) {
       throw ErrorDeNegocio.invalido(
@@ -63,15 +74,28 @@ public class ServicioUsuarios {
       throw ErrorDeNegocio.invalido("Escribe el nombre completo de la persona.");
     }
     String z = validarRolYZona(rol, zona);
+    List<String> otras = validarOtrasZonas(z, otrasZonas);
     int minutos = usuarios.entero("seguridad.clave_temporal_min", 60);
     String temporal = ingreso.claveAlAzar(14);
+    long nuevo;
     try {
-      usuarios.crear(u, n, rol, z, ingreso.huella(temporal), minutos);
+      nuevo = usuarios.crear(u, n, rol, z, ingreso.huella(temporal), minutos);
     } catch (DuplicateKeyException e) {
       throw ErrorDeNegocio.conflicto("Ya existe un usuario con ese nombre.");
     }
+    usuarios.reemplazarOtrasZonas(nuevo, otras);
     bitacora.deUsuario(
-        quien, "USUARIO_CREADO", Map.of("usuario", u, "rol", rol, "zona", z == null ? "" : z));
+        quien,
+        "USUARIO_CREADO",
+        Map.of(
+            "usuario",
+            u,
+            "rol",
+            rol,
+            "zona",
+            z == null ? "" : z,
+            "otras_zonas",
+            String.join(",", otras)));
     return new ClaveEntregada(u, temporal, minutos);
   }
 
@@ -118,17 +142,33 @@ public class ServicioUsuarios {
 
   @Transactional
   public void cambiarRol(UsuarioActual quien, long id, String rol, String zona) {
+    cambiarRol(quien, id, rol, zona, List.of());
+  }
+
+  @Transactional
+  public void cambiarRol(
+      UsuarioActual quien, long id, String rol, String zona, List<String> otrasZonas) {
     UsuarioActual otro = buscar(id);
     String z = validarRolYZona(rol, zona);
+    List<String> otras = validarOtrasZonas(z, otrasZonas);
     if (!"ADMIN".equals(rol)) {
       protegerAccesoPropioYUltimoAdmin(quien, otro, "quitar el rol de administrador a");
     }
     usuarios.cambiarRol(id, rol, z);
+    usuarios.reemplazarOtrasZonas(id, otras);
     cerrarSesiones(otro.usuario());
     bitacora.deUsuario(
         quien,
         "USUARIO_ROL_CAMBIADO",
-        Map.of("usuario", otro.usuario(), "rol", rol, "zona", z == null ? "" : z));
+        Map.of(
+            "usuario",
+            otro.usuario(),
+            "rol",
+            rol,
+            "zona",
+            z == null ? "" : z,
+            "otras_zonas",
+            String.join(",", otras)));
   }
 
   /** Cierra todas las sesiones abiertas de una persona, salvo (si se indica) la actual. */
@@ -149,6 +189,26 @@ public class ServicioUsuarios {
         .porId(id)
         .orElseThrow(() -> ErrorDeNegocio.noExiste("Ese usuario no existe."))
         .usuario();
+  }
+
+  /**
+   * D217: zonas adicionales de un supervisor (el de noche, las otras tres). Sin repetir ni incluir
+   * la principal. Quien no es supervisor (zona principal null) no lleva ninguna.
+   */
+  private static List<String> validarOtrasZonas(String principal, List<String> otras) {
+    if (principal == null || otras == null) {
+      return List.of();
+    }
+    List<String> r = new java.util.ArrayList<>();
+    for (String o : otras) {
+      if (o == null || !ZONAS.contains(o)) {
+        throw ErrorDeNegocio.invalido("Elige zonas válidas.");
+      }
+      if (!o.equals(principal) && !r.contains(o)) {
+        r.add(o);
+      }
+    }
+    return List.copyOf(r);
   }
 
   /** Devuelve la zona validada (o null si el rol no lleva zona). */

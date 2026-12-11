@@ -522,6 +522,57 @@ public class ServicioReportes {
   /** Quien atiende una alarma escribe qué pasó. La alarma no se borra: queda como atendida. */
   @Transactional
   public String atender(UsuarioActual quien, long id, String texto) {
+    String nota = notaValida(quien, texto);
+    if (!atenderUna(quien, id, nota, null)) {
+      throw ErrorDeNegocio.conflicto("Esa alarma ya fue atendida.");
+    }
+    return "Alarma atendida. Quedó anotado en la bitácora.";
+  }
+
+  /**
+   * D216: varias alarmas marcadas, una sola nota. Cada una queda en la bitácora con esa nota. Las
+   * que alguien atendió mientras tanto se saltan y se cuentan en el mensaje.
+   */
+  @Transactional
+  public String atenderVarias(UsuarioActual quien, List<Long> ids, String texto) {
+    String nota = notaValida(quien, texto);
+    List<Long> lista = idsValidos(ids);
+    int hechas = 0;
+    for (Long id : lista) {
+      if (atenderUna(quien, id, nota, lista.size())) {
+        hechas++;
+      }
+    }
+    int saltadas = lista.size() - hechas;
+    if (hechas == 0) {
+      throw ErrorDeNegocio.conflicto("Esas alarmas ya fueron atendidas.");
+    }
+    return (hechas == 1 ? "1 alarma atendida" : hechas + " alarmas atendidas")
+        + (saltadas == 0
+            ? ""
+            : " (" + saltadas + (saltadas == 1 ? " ya estaba atendida" : " ya estaban atendidas")
+                + ")")
+        + ". Quedó anotado en la bitácora.";
+  }
+
+  /** Máximo de alarmas que se atienden de una vez (todas las de un turno caben con holgura). */
+  static final int MAX_VARIAS = 300;
+
+  static List<Long> idsValidos(List<Long> ids) {
+    if (ids == null || ids.isEmpty()) {
+      throw ErrorDeNegocio.invalido("Marca al menos una.");
+    }
+    List<Long> lista = ids.stream().filter(java.util.Objects::nonNull).distinct().toList();
+    if (lista.isEmpty()) {
+      throw ErrorDeNegocio.invalido("Marca al menos una.");
+    }
+    if (lista.size() > MAX_VARIAS) {
+      throw ErrorDeNegocio.invalido("Se pueden atender hasta " + MAX_VARIAS + " de una vez.");
+    }
+    return lista;
+  }
+
+  private String notaValida(UsuarioActual quien, String texto) {
     if (!quien.puede("ALERTA_SILENCIAR")) {
       throw new ErrorDeNegocio(403, "No tienes permiso para atender alarmas.");
     }
@@ -531,17 +582,25 @@ public class ServicioReportes {
           "Escribe qué pasó con el agente (al menos 5 letras): por ejemplo, «Se le llamó y"
               + " contestó, está en su puesto».");
     }
+    return nota;
+  }
+
+  /** Atiende una alarma; falso si ya estaba atendida. {@code grupo}: cuántas se atendieron juntas. */
+  private boolean atenderUna(UsuarioActual quien, long id, String nota, Integer grupo) {
     AlarmaFila a =
         repo.alarma(id).orElseThrow(() -> ErrorDeNegocio.noExiste("Esa alarma no existe."));
     if (a.atendidaEn() != null || repo.atender(id, quien.id(), nota, reloj.instant()) == 0) {
-      throw ErrorDeNegocio.conflicto("Esa alarma ya fue atendida.");
+      return false;
     }
     Map<String, String> d = new LinkedHashMap<>();
     d.put("agente", a.agente());
     d.put("ronda", a.ronda().toString());
     d.put("nota", nota);
+    if (grupo != null) {
+      d.put("atendidas_juntas", String.valueOf(grupo));
+    }
     bitacora.deUsuario(quien, a.sedeId(), "ALARMA_REPORTE_ATENDIDA", d);
-    return "Alarma atendida. Quedó anotado en la bitácora.";
+    return true;
   }
 
   // ------------------------------------------------------------------ configuración

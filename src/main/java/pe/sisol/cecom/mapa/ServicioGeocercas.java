@@ -101,8 +101,7 @@ public class ServicioGeocercas {
   // ------------------------------------------------------------------ ver
 
   static boolean esDeSuZona(UsuarioActual quien, short zonaId) {
-    Short z = quien.zonaLimitada();
-    return z == null || z.shortValue() == zonaId;
+    return quien.esDeSuZona(zonaId);
   }
 
   private static boolean puedeEditar(UsuarioActual quien, GeocercaRepositorio.Sede s) {

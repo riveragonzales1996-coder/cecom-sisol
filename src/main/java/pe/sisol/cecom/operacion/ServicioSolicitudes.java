@@ -186,17 +186,15 @@ public class ServicioSolicitudes {
 
   /** ¿Puede decidirla como responsable (sin urgencia)? */
   static boolean decideNormal(UsuarioActual quien, OperacionRepositorio.Solicitud s) {
-    Short z = quien.zonaLimitada();
-    return quien.puede(permisoNormal(s)) && (z == null || z.shortValue() == s.zonaId());
+    return quien.puede(permisoNormal(s)) && quien.esDeSuZona(s.zonaId());
   }
 
   /** ¿Puede autorizarla por urgencia (supervisor de otra zona, D69)? */
   static boolean decideUrgente(UsuarioActual quien, OperacionRepositorio.Solicitud s) {
-    Short z = quien.zonaLimitada();
     return quien.puede("AUTORIZACION_URGENTE")
         && "SUPERVISOR".equals(quien.rol())
-        && z != null
-        && z.shortValue() != s.zonaId();
+        && !quien.todasSusZonas().isEmpty()
+        && !quien.esDeSuZona(s.zonaId());
   }
 
   private OperacionRepositorio.Solicitud pendiente(long id) {
@@ -376,10 +374,12 @@ public class ServicioSolicitudes {
     }
     int espera = repo.configEntero("autorizacion.urgente_min", 10);
     List<Item> urgentes = new ArrayList<>();
-    Short z = quien.zonaLimitada();
-    if (z != null && quien.puede("AUTORIZACION_URGENTE")) {
+    if (quien.limitadoASusZonas()
+        && !quien.todasSusZonas().isEmpty()
+        && quien.puede("AUTORIZACION_URGENTE")) {
       // D69: solo ve estas solicitudes, no el resto de la otra zona.
-      for (OperacionRepositorio.Solicitud s : repo.urgentesDeOtrasZonas(z, espera)) {
+      for (OperacionRepositorio.Solicitud s :
+          repo.urgentesDeOtrasZonas(quien.todasSusZonas(), espera)) {
         urgentes.add(new Item(s, decideUrgente(quien, s), false, true));
       }
     }

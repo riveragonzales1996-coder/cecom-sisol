@@ -26,7 +26,7 @@
     <h2>Inicio</h2>
     <p id="saludo"></p>
     <p class="nota">Esta versión tiene el ingreso seguro, la administración de usuarios, la operación de relevos (tablero de sedes en vivo, validación con la geocerca que calcula el servidor, excepciones con motivo, dobles turnos, cambios de sede y retenes con confirmación de llegada) el mapa de sedes con sus geocercas, que se pueden ajustar con historial, y la programación (la semana de cada persona, los descanseros, el personal, los agentes por sede, los supervisores y los feriados). El tareo ya se puede ver; sus correcciones, el Excel, los reportes y las ocurrencias se agregan en las partes siguientes.</p>
-    <p class="nota">La sesión se cierra sola a los 15 minutos sin uso. Al terminar, pulsa «Salir».</p>
+    <p class="nota">La sesión no se cierra sola. Si dejas la PC, bloquéala (tecla Windows + L); para salir del todo, pulsa «Salir».</p>
   </section>
 
   <section class="caja" id="vista-relevos" hidden>
@@ -392,14 +392,15 @@
           <option value="PANTALLA">Pantalla (televisor)</option>
         </select>
       </label>
-      <label class="campo" id="nuevo-zona-campo" hidden>Zona del supervisor
-        <select id="nuevo-zona">
-          <option value="NORTE">Norte</option>
-          <option value="SUR">Sur</option>
-          <option value="ESTE">Este</option>
-          <option value="CENTRO">Centro</option>
-        </select>
-      </label>
+      <fieldset class="campo" id="nuevo-zona-campo" hidden>
+        <legend>Zonas del supervisor (el de noche: las cuatro)</legend>
+        <span id="nuevo-zonas">
+          <label><input type="checkbox" value="NORTE"> Norte</label>
+          <label><input type="checkbox" value="SUR"> Sur</label>
+          <label><input type="checkbox" value="ESTE"> Este</label>
+          <label><input type="checkbox" value="CENTRO"> Centro</label>
+        </span>
+      </fieldset>
       <button type="submit" class="boton">Crear usuario</button>
     </form>
     <div id="usuarios-aviso" role="alert" hidden></div>

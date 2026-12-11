@@ -21,6 +21,51 @@ const REPORTES = (function () {
   let configurando = false;
   let reloj = null;
   let filtroZona = '';
+  /* D216: varias alarmas o alertas marcadas se atienden con una sola nota. */
+  const marcadas = new Set();      // ids de alarmas por reporte omitido
+  const marcadasAsis = new Set();  // ids de alertas de asistencia
+  let notaVarias = null;           // 'REP' o 'ASIS' mientras se escribe la nota común
+
+  /* Casilla de una fila: queda marcada aunque la tabla se vuelva a pintar. */
+  function casilla(conjunto, id, etiqueta) {
+    const x = N('input', { type: 'checkbox', 'aria-label': etiqueta });
+    x.checked = conjunto.has(id);
+    x.addEventListener('change', function () { if (x.checked) { conjunto.add(id); } else { conjunto.delete(id); } pintar(); });
+    return x;
+  }
+
+  /* Barra para atender las marcadas: «Marcar todas», «Quitar marcas» y la nota común. */
+  function barraVarias(tipo, conjunto, pendientes, ruta, palabra) {
+    const vivos = new Set(pendientes.map(function (a) { return a.id; }));
+    for (const id of Array.from(conjunto)) { if (!vivos.has(id)) { conjunto.delete(id); } }
+    const caja = N('div', { clase: 'formulario' });
+    const n = conjunto.size;
+    caja.appendChild(N('div', { clase: 'acciones' }, [
+      boton('Marcar todas (' + pendientes.length + ')', function () { pendientes.forEach(function (a) { conjunto.add(a.id); }); pintar(); }),
+      boton('Quitar marcas', function () { conjunto.clear(); notaVarias = null; pintar(); }),
+      n && notaVarias !== tipo ? boton('Atender las ' + n + ' marcadas…', function () { notaVarias = tipo; atendiendo = null; atendiendoAsis = null; pintar(); }, 'boton') : null
+    ].filter(Boolean)));
+    if (n && notaVarias === tipo) {
+      const nota = N('textarea', { rows: '2', maxlength: '300', 'aria-label': 'Qué se hizo' });
+      const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
+      const f = N('form', { clase: 'formulario', novalidate: '' }, [
+        N('label', { clase: 'campo campo-ancho' }, ['Una sola nota para las ' + n + ' ' + palabra + ' marcadas (queda en la bitácora de cada una)', nota]),
+        N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Marcar las ' + n + ' como atendidas' }), boton('Cancelar', function () { notaVarias = null; pintar(); })]),
+        error
+      ]);
+      f.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const r = await ctx.pedir('POST', ruta, { ids: Array.from(conjunto), nota: nota.value });
+        if (!r.bien) { error.textContent = mensaje(r, 'No se pudieron atender.'); error.hidden = false; return; }
+        conjunto.clear();
+        notaVarias = null;
+        avisar(mensaje(r, 'Atendidas.'), 'aviso-bien');
+        if (await cargar()) { pintar(); }
+      });
+      caja.appendChild(f);
+    }
+    return caja;
+  }
 
   function porId(id) { return document.getElementById(id); }
   function puede(p) { const yo = ctx.yo(); return !!yo && yo.permisos.indexOf(p) >= 0; }
@@ -123,6 +168,9 @@ const REPORTES = (function () {
     }
     if (!asis.alertas.length) { c.appendChild(N('p', { clase: 'nota', texto: 'No hay alertas de asistencia para el próximo turno.' })); }
     else {
+      const pendAsis = asis.alertas.filter(function (a) { return a.estado === 'SIN_ATENDER' && a.puedoAtender; });
+      const conCasillas = pendAsis.length > 1;
+      if (conCasillas) { c.appendChild(barraVarias('ASIS', marcadasAsis, pendAsis, '/api/v1/asistencia/alertas/atender-varias', 'alertas')); }
       const cuerpo = N('tbody', {});
       for (const a of asis.alertas) {
         const e = ESTADOS_ALERTA[a.estado] || [a.estado, 'chip-baja'];
@@ -134,19 +182,20 @@ const REPORTES = (function () {
           accion.appendChild(N('span', { clase: 'nota', texto: 'El agente respondió después.' }));
         } else if (a.puedoAtender) {
           if (atendiendoAsis === a.id) { accion.appendChild(formularioAtenderAsis(a)); }
-          else { accion.appendChild(boton('Atender…', function () { atendiendoAsis = a.id; pintar(); }, 'boton')); }
+          else { accion.appendChild(boton('Atender…', function () { atendiendoAsis = a.id; notaVarias = null; pintar(); }, 'boton')); }
         } else {
           accion.appendChild(N('span', { clase: 'nota', texto: 'No tienes permiso para atenderla.' }));
         }
-        cuerpo.appendChild(N('tr', {}, [
+        const marca = N('td', {}, conCasillas && a.estado === 'SIN_ATENDER' && a.puedoAtender ? [casilla(marcadasAsis, a.id, 'Marcar la alerta de ' + a.agente)] : []);
+        cuerpo.appendChild(N('tr', {}, (conCasillas ? [marca] : []).concat([
           N('td', {}, [N('span', { clase: 'chip ' + e[1], texto: e[0] })]),
           N('td', { texto: TIPOS_ALERTA[a.tipo] || a.tipo }), N('td', {}, [N('strong', { texto: a.agente })]),
           N('td', { texto: a.puesto + ' (' + (ZONAS[a.zona] || a.zona || '—') + ')' }),
           N('td', { texto: a.detalle || '' }), N('td', { texto: a.estado === 'SIN_ATENDER' ? 'hace ' + a.minutos + ' min' : '' }), accion
-        ]));
+        ])));
       }
       c.appendChild(N('div', { clase: 'rollo' }, [N('table', {}, [
-        N('thead', {}, [N('tr', {}, ['Estado', 'Alerta', 'Agente', 'Puesto', 'Motivo del agente', 'Desde', 'Qué se hizo'].map(function (t) { return N('th', { texto: t }); }))]), cuerpo])]));
+        N('thead', {}, [N('tr', {}, (conCasillas ? ['✓'] : []).concat(['Estado', 'Alerta', 'Agente', 'Puesto', 'Motivo del agente', 'Desde', 'Qué se hizo']).map(function (t) { return N('th', { texto: t }); }))]), cuerpo])]));
     }
     const detalle = N('details', { clase: 'ayuda' }, [N('summary', { texto: 'Ver a todos los programados del próximo turno (' + r.programados + ')' })]);
     detalle.open = verTodos;
@@ -192,6 +241,8 @@ const REPORTES = (function () {
     if (sin.length) {
       c.appendChild(N('p', { clase: 'aviso-error', texto: sin.length === 1 ? 'Hay 1 alarma sin atender: llama al agente o a su sede.' : 'Hay ' + sin.length + ' alarmas sin atender: llama a los agentes o a sus sedes.' }));
     }
+    const conCasillas = datos.puedoAtender && sin.length > 1;
+    if (conCasillas) { c.appendChild(barraVarias('REP', marcadas, sin, '/api/v1/reportes/alarmas/atender-varias', 'alarmas')); }
     const cuerpo = N('tbody', {});
     for (const a of sin.concat(con)) {
       const accion = N('td', {});
@@ -200,20 +251,21 @@ const REPORTES = (function () {
         accion.appendChild(N('div', { clase: 'nota', texto: a.nota || '' }));
       } else if (datos.puedoAtender) {
         if (atendiendo === a.id) { accion.appendChild(formularioAtender(a)); }
-        else { accion.appendChild(boton('Atender…', function () { atendiendo = a.id; pintar(); }, 'boton')); }
+        else { accion.appendChild(boton('Atender…', function () { atendiendo = a.id; notaVarias = null; pintar(); }, 'boton')); }
       } else {
         accion.appendChild(N('span', { clase: 'nota', texto: 'No tienes permiso para atenderla.' }));
       }
-      cuerpo.appendChild(N('tr', {}, [
+      const marca = N('td', {}, conCasillas && !a.atendida ? [casilla(marcadas, a.id, 'Marcar la alarma de ' + a.agente)] : []);
+      cuerpo.appendChild(N('tr', {}, (conCasillas ? [marca] : []).concat([
         N('td', {}, [N('span', { clase: 'chip ' + (a.atendida ? 'chip-baja' : 'chip-bloqueado'), texto: a.atendida ? 'Atendida' : 'Sin atender' })]),
         N('td', { texto: a.ronda }),
         N('td', {}, [N('strong', { texto: a.agente })].concat(a.tardio ? [N('div', { clase: 'nota', texto: 'Reporte tardío: ' + a.tardio + '.' })] : [])),
         N('td', { texto: a.sede + ' (' + (ZONAS[a.zona] || a.zona) + ')' }),
         N('td', { texto: a.atendida ? '' : 'hace ' + a.minutos + ' min' }), accion
-      ]));
+      ])));
     }
     c.appendChild(N('div', { clase: 'rollo' }, [N('table', {}, [
-      N('thead', {}, [N('tr', {}, ['Estado', 'Ronda', 'Agente', 'Sede', 'Desde', 'Qué se hizo'].map(function (t) { return N('th', { texto: t }); }))]), cuerpo])]));
+      N('thead', {}, [N('tr', {}, (conCasillas ? ['✓'] : []).concat(['Estado', 'Ronda', 'Agente', 'Sede', 'Desde', 'Qué se hizo']).map(function (t) { return N('th', { texto: t }); }))]), cuerpo])]));
   }
 
   function formularioConfig() {
@@ -304,7 +356,7 @@ const REPORTES = (function () {
   async function refrescar() {
     // Con un formulario abierto no se repinta: se perdería lo que la persona está escribiendo.
     if (!visible) { await contar(); return; }
-    if (atendiendo !== null || configurando || atendiendoAsis !== null || configurandoAsis) { await contar(); return; }
+    if (atendiendo !== null || configurando || atendiendoAsis !== null || configurandoAsis || notaVarias !== null) { await contar(); return; }
     if (await cargar()) { pintar(); }
   }
 
@@ -315,6 +367,7 @@ const REPORTES = (function () {
     configurando = false;
     atendiendoAsis = null;
     configurandoAsis = false;
+    notaVarias = null;
     avisar('');
     if (await cargar()) { pintar(); }
   }

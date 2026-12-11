@@ -126,8 +126,7 @@ public class BitacoraController {
               .query(Short.class)
               .optional()
               .orElseThrow(() -> ErrorDeNegocio.invalido("Esa sede no existe."));
-      Short z = quien.zonaLimitada();
-      if (z != null && !z.equals(zonaSede)) {
+      if (!quien.esDeSuZona(zonaSede)) {
         throw new ErrorDeNegocio(403, "Esa sede no es de tu zona.");
       }
     }
@@ -166,9 +165,10 @@ public class BitacoraController {
     if (Boolean.TRUE.equals(original.get("ya_anulado"))) {
       throw ErrorDeNegocio.conflicto("Ese registro ya fue anulado.");
     }
-    Short z = quien.zonaLimitada();
     Object zonaOriginal = original.get("zona_id");
-    if (z != null && (zonaOriginal == null || ((Number) zonaOriginal).shortValue() != z)) {
+    if (quien.limitadoASusZonas()
+        && (zonaOriginal == null
+            || !quien.esDeSuZona(((Number) zonaOriginal).shortValue()))) {
       throw new ErrorDeNegocio(403, "Ese registro no es de tu zona.");
     }
     Object sedeOriginal = original.get("sede_id");

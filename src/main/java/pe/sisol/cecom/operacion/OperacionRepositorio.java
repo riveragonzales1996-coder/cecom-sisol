@@ -792,13 +792,13 @@ public class OperacionRepositorio {
   }
 
   /** Pendientes de OTRAS zonas que llevan al menos esos minutos sin respuesta (D69). */
-  public List<Solicitud> urgentesDeOtrasZonas(short miZona, int minutos) {
+  public List<Solicitud> urgentesDeOtrasZonas(java.util.Set<Short> misZonas, int minutos) {
     return jdbc.sql(
             CAMPOS_SOLICITUD
-                + " WHERE x.estado = 'PENDIENTE' AND x.zona_id <> :z"
+                + " WHERE x.estado = 'PENDIENTE' AND x.zona_id NOT IN (:z)"
                 + " AND x.solicitado_en <= now() - make_interval(mins => CAST(:m AS integer))"
                 + " ORDER BY x.solicitado_en")
-        .param("z", miZona)
+        .param("z", misZonas)
         .param("m", minutos)
         .query((rs, n) -> leerSolicitud(rs))
         .list();

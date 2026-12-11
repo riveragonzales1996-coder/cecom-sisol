@@ -20,9 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasAuthority('USUARIOS_GESTIONAR')")
 public class UsuariosController {
 
-  public record Nuevo(String usuario, String nombre, String rol, String zona) {}
+  /** {@code otrasZonas}: zonas adicionales del supervisor (D217); puede faltar. */
+  public record Nuevo(
+      String usuario, String nombre, String rol, String zona, List<String> otrasZonas) {}
 
-  public record RolYZona(String rol, String zona) {}
+  public record RolYZona(String rol, String zona, List<String> otrasZonas) {}
 
   private final ServicioUsuarios servicio;
 
@@ -39,7 +41,7 @@ public class UsuariosController {
   @ResponseStatus(HttpStatus.CREATED)
   public ServicioUsuarios.ClaveEntregada crear(
       @AuthenticationPrincipal UsuarioActual quien, @RequestBody Nuevo n) {
-    return servicio.crear(quien, n.usuario(), n.nombre(), n.rol(), n.zona());
+    return servicio.crear(quien, n.usuario(), n.nombre(), n.rol(), n.zona(), n.otrasZonas());
   }
 
   @PostMapping("/{id}/bloquear")
@@ -74,7 +76,7 @@ public class UsuariosController {
       @AuthenticationPrincipal UsuarioActual quien,
       @PathVariable long id,
       @RequestBody RolYZona r) {
-    servicio.cambiarRol(quien, id, r.rol(), r.zona());
+    servicio.cambiarRol(quien, id, r.rol(), r.zona(), r.otrasZonas());
     return Map.of("mensaje", "Rol actualizado. Debe volver a ingresar.");
   }
 }

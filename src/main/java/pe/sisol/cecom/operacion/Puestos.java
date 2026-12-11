@@ -35,8 +35,7 @@ public class Puestos {
   }
 
   public static void verificarZona(UsuarioActual quien, short zonaId) {
-    Short z = quien.zonaLimitada();
-    if (z != null && z.shortValue() != zonaId) {
+    if (!quien.esDeSuZona(zonaId)) {
       throw new ErrorDeNegocio(403, "Ese puesto no es de tu zona.");
     }
   }

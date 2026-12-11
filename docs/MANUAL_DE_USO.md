@@ -52,7 +52,7 @@ Reglas de una clave propia:
 - Al entrar se abre **Sedes y relevos**.
 - **Salir:** cierra tu sesión. Úsalo siempre al terminar, sobre todo en una computadora compartida.
 
-La sesión se cierra sola a los **15 minutos sin uso**. Si pasa, el sistema te devuelve a la pantalla de ingreso.
+La sesión **no se cierra sola** (D215): sigue abierta aunque cierres el navegador o reinicies la PC. Se cierra solo con «Salir» o si el administrador te bloquea o da de baja. Por eso, **si te alejas de la PC, bloquéala con la tecla Windows + L**: cualquiera que se siente frente a ella entra con tu usuario.
 
 ## 5. Cambiar tu clave cuando quieras
 

@@ -228,3 +228,8 @@ td.permiso-no { color: #94a3b8; }
   .caja { border: 0; box-shadow: none; padding: 0; }
   .rollo { overflow: visible; }
 }
+
+/* D217: casillas de zonas del supervisor */
+.zonas { display: inline-flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+.zonas label, #nuevo-zonas label { display: inline-flex; gap: .25rem; align-items: center; margin-right: .6rem; }
+fieldset.campo { border: 0; padding: 0; margin: 0; }

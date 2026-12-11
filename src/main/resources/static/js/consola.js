@@ -129,6 +129,28 @@
     return s;
   }
 
+  /* D217: un supervisor puede tener varias zonas (el de noche, las cuatro). La primera marcada, en
+     el orden Norte, Sur, Este, Centro, queda como principal. */
+  function zonasMarcadas(caja) {
+    return Array.from(caja.querySelectorAll('input[type=checkbox]')).filter(function (x) { return x.checked; }).map(function (x) { return x.value; });
+  }
+  function cuerpoZonas(lista) { return { zona: lista.length ? lista[0] : null, otrasZonas: lista.slice(1) }; }
+  function casillasZonas(elegidas, etiqueta) {
+    const caja = N('span', { clase: 'zonas', role: 'group', 'aria-label': etiqueta });
+    for (const k of Object.keys(ZONAS)) {
+      const x = N('input', { type: 'checkbox', value: k });
+      x.checked = elegidas.indexOf(k) >= 0;
+      caja.appendChild(N('label', {}, [x, ' ' + ZONAS[k]]));
+    }
+    return caja;
+  }
+  function textoZonas(u) {
+    const todas = (u.zona ? [u.zona] : []).concat(u.otrasZonas || []);
+    if (!todas.length) { return '—'; }
+    if (todas.length === 4) { return 'Las cuatro'; }
+    return todas.map(function (z) { return ZONAS[z] || z; }).join(', ');
+  }
+
   function filaUsuario(u) {
     const acciones = N('div', { clase: 'acciones' });
     const esYo = u.usuario === yo.usuario;
@@ -142,15 +164,15 @@
       acciones.appendChild(N('button', { type: 'button', clase: 'boton-2', texto: 'Clave temporal', alClic: function () { accion('/api/v1/usuarios/' + u.id + '/clave-temporal', '¿Crear una clave temporal para ' + u.usuario + '? La clave que tiene ahora dejará de servir.'); } }));
       if (!esYo) {
         const rol = selector(ROLES, u.rol);
-        const zona = selector(ZONAS, u.zona || 'NORTE');
+        const zona = casillasZonas((u.zona ? [u.zona] : ['NORTE']).concat(u.otrasZonas || []), 'Zonas de ' + u.usuario);
         zona.hidden = u.rol !== 'SUPERVISOR';
         rol.setAttribute('aria-label', 'Rol de ' + u.usuario);
-        zona.setAttribute('aria-label', 'Zona de ' + u.usuario);
         rol.addEventListener('change', function () { zona.hidden = rol.value !== 'SUPERVISOR'; });
         acciones.appendChild(rol);
         acciones.appendChild(zona);
         acciones.appendChild(N('button', { type: 'button', clase: 'boton-2', texto: 'Guardar rol', alClic: async function () {
-          const r = await pedir('PUT', '/api/v1/usuarios/' + u.id + '/rol', { rol: rol.value, zona: rol.value === 'SUPERVISOR' ? zona.value : null });
+          const z = rol.value === 'SUPERVISOR' ? cuerpoZonas(zonasMarcadas(zona)) : { zona: null, otrasZonas: [] };
+          const r = await pedir('PUT', '/api/v1/usuarios/' + u.id + '/rol', { rol: rol.value, zona: z.zona, otrasZonas: z.otrasZonas });
           avisar('usuarios-aviso', (r.datos && r.datos.mensaje) || (r.bien ? 'Hecho.' : 'No se pudo cambiar el rol.'), r.bien ? 'aviso-bien' : 'aviso-error');
           await cargarUsuarios();
         } }));
@@ -161,7 +183,7 @@
       N('td', {}, [N('strong', { texto: u.usuario })]),
       N('td', { texto: u.nombre }),
       N('td', { texto: ROLES[u.rol] || u.rol }),
-      N('td', { texto: u.zona ? ZONAS[u.zona] : '—' }),
+      N('td', { texto: textoZonas(u) }),
       N('td', {}, [chipEstado(u)]),
       N('td', { texto: u.ultimoIngreso || 'Nunca' }),
       N('td', {}, [acciones])
@@ -179,11 +201,13 @@
   async function crearUsuario(evento) {
     evento.preventDefault();
     const rol = porId('nuevo-rol').value;
+    const z = rol === 'SUPERVISOR' ? cuerpoZonas(zonasMarcadas(porId('nuevo-zonas'))) : { zona: null, otrasZonas: [] };
     const r = await pedir('POST', '/api/v1/usuarios', {
       usuario: porId('nuevo-usuario').value.trim().toLowerCase(),
       nombre: porId('nuevo-nombre').value.trim(),
       rol: rol,
-      zona: rol === 'SUPERVISOR' ? porId('nuevo-zona').value : null
+      zona: z.zona,
+      otrasZonas: z.otrasZonas
     });
     if (!r.bien) { avisar('usuarios-aviso', (r.datos && r.datos.mensaje) || 'No se pudo crear el usuario.', 'aviso-error'); return; }
     porId('form-usuario').reset();

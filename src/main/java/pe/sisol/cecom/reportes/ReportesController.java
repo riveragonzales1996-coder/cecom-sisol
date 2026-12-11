@@ -21,6 +21,9 @@ public class ReportesController {
 
   public record Nota(String nota) {}
 
+  /** D216: varias marcadas, una sola nota. */
+  public record Varias(java.util.List<Long> ids, String nota) {}
+
   public record Minutos(Integer dia, Integer noche, Integer tolerancia) {}
 
   private final ServicioReportes reportes;
@@ -43,6 +46,13 @@ public class ReportesController {
     // La pestaña muestra un solo número: reportes omitidos más alertas de asistencia.
     return Map.of(
         "sinAtender", reportes.alarmasSinAtender(quien) + asistencia.alertasSinAtender(quien));
+  }
+
+  @PostMapping("/api/v1/reportes/alarmas/atender-varias")
+  @PreAuthorize("hasAuthority('ALERTA_SILENCIAR')")
+  public Map<String, String> atenderVarias(
+      @AuthenticationPrincipal UsuarioActual quien, @RequestBody Varias v) {
+    return Map.of("mensaje", reportes.atenderVarias(quien, v.ids(), v.nota()));
   }
 
   @PostMapping("/api/v1/reportes/alarmas/{id}/atender")

@@ -305,14 +305,13 @@ public class ServicioTablero {
             : null;
     SolicitudVista sv = null;
     if (f.solicitudId() != null) {
-      Short z = quien.zonaLimitada();
       boolean puedo =
           "PENDIENTE".equals(f.solicitudEstado())
               && quien.puede(
                   "DOBLE_TURNO".equals(f.solicitudTipo())
                       ? "DOBLE_TURNO_AUTORIZAR"
                       : "CAMBIO_SEDE_AUTORIZAR")
-              && (z == null || z.shortValue() == f.zonaId());
+              && quien.esDeSuZona(f.zonaId());
       sv =
           new SolicitudVista(
               f.solicitudId(),

@@ -338,6 +338,36 @@ public class ServicioAsistencia {
   /** Quien atiende una alerta escribe qué se hizo. La alerta no se borra: queda como atendida. */
   @Transactional
   public String atender(UsuarioActual quien, long id, String texto) {
+    String nota = notaValida(quien, texto);
+    if (!atenderUna(quien, id, nota, null)) {
+      throw ErrorDeNegocio.conflicto(
+          "Esa alerta ya no está activa: alguien la atendió o el agente ya respondió.");
+    }
+    return "Alerta atendida. Quedó anotado en la bitácora.";
+  }
+
+  /** D216: varias alertas marcadas, una sola nota (las que ya no están activas se saltan). */
+  @Transactional
+  public String atenderVarias(UsuarioActual quien, List<Long> ids, String texto) {
+    String nota = notaValida(quien, texto);
+    List<Long> lista = pe.sisol.cecom.reportes.ServicioReportes.idsValidos(ids);
+    int hechas = 0;
+    for (Long id : lista) {
+      if (atenderUna(quien, id, nota, lista.size())) {
+        hechas++;
+      }
+    }
+    int saltadas = lista.size() - hechas;
+    if (hechas == 0) {
+      throw ErrorDeNegocio.conflicto(
+          "Esas alertas ya no están activas: alguien las atendió o los agentes respondieron.");
+    }
+    return (hechas == 1 ? "1 alerta atendida" : hechas + " alertas atendidas")
+        + (saltadas == 0 ? "" : " (" + saltadas + " ya no estaban activas)")
+        + ". Quedó anotado en la bitácora.";
+  }
+
+  private String notaValida(UsuarioActual quien, String texto) {
     if (!quien.puede("ASISTENCIA_ATENDER")) {
       throw new ErrorDeNegocio(403, "No tienes permiso para atender alertas de asistencia.");
     }
@@ -347,23 +377,29 @@ public class ServicioAsistencia {
           "Escribe qué se hizo (al menos 5 letras): por ejemplo, «Se le llamó: confirma que"
               + " viene» o «Se pidió un retén».");
     }
+    return nota;
+  }
+
+  private boolean atenderUna(UsuarioActual quien, long id, String nota, Integer grupo) {
     AlertaFila a =
         repo.alerta(id).orElseThrow(() -> ErrorDeNegocio.noExiste("Esa alerta no existe."));
     if (a.fin() != null || repo.atender(id, quien.id(), nota, reloj.instant()) == 0) {
-      throw ErrorDeNegocio.conflicto(
-          "Esa alerta ya no está activa: alguien la atendió o el agente ya respondió.");
+      return false;
     }
     Map<String, String> d = new LinkedHashMap<>();
     d.put("alerta", NO_ASISTIRA.equals(a.tipo()) ? "avisó que no asistirá" : "no confirmó");
     d.put("agente", a.agente());
     d.put("puesto", a.puesto());
     d.put("nota", nota);
+    if (grupo != null) {
+      d.put("atendidas_juntas", String.valueOf(grupo));
+    }
     if (a.sedeId() == null) {
       bitacora.deUsuario(quien, "ALERTA_ASISTENCIA_ATENDIDA", d);
     } else {
       bitacora.deUsuario(quien, a.sedeId(), "ALERTA_ASISTENCIA_ATENDIDA", d);
     }
-    return "Alerta atendida. Quedó anotado en la bitácora.";
+    return true;
   }
 
   // ------------------------------------------------------------------ configuración

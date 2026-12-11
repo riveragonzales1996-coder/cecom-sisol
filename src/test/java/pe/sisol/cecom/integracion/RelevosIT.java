@@ -1,6 +1,7 @@
 package pe.sisol.cecom.integracion;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -403,6 +404,52 @@ class RelevosIT extends ConBaseDeDatos {
     // Ya resuelta: no se decide otra vez.
     assertThat(enviar(norte, "/api/v1/solicitudes/" + sol + "/rechazar", null).estado())
         .isEqualTo(409);
+  }
+
+  @Test
+  @DisplayName(
+      "D217: el supervisor de noche, con las cuatro zonas, autoriza en cualquiera; el de una sola"
+          + " zona, no")
+  void supervisorConVariasZonas() throws Exception {
+    Puesto p = puesto("S12"); // zona Sur
+    long saliente = agente("S12");
+    asignar(saliente, "TITULAR", "S12", "SUR", Turnos.anterior(turno()));
+    Cookie op = sesion("OPERADOR", null);
+    Cookie soloNorte = sesion("SUPERVISOR", "NORTE");
+    Cookie noche = sesion("SUPERVISOR", "NORTE");
+    long idNoche =
+        jdbc.sql(
+                "SELECT max(u.id) FROM usuario u JOIN rol r ON r.id = u.rol_id"
+                    + " WHERE r.codigo = 'SUPERVISOR'")
+            .query(Long.class)
+            .single();
+    jdbc.sql(
+            "INSERT INTO usuario_zona (usuario_id, zona_id)"
+                + " SELECT :u, id FROM zona WHERE codigo <> 'NORTE'")
+        .param("u", idNoche)
+        .update();
+    // La base no acepta repetir la zona principal ni zonas para quien no es supervisor.
+    assertThatThrownBy(
+            () ->
+                jdbc.sql(
+                        "INSERT INTO usuario_zona (usuario_id, zona_id)"
+                            + " SELECT :u, id FROM zona WHERE codigo = 'NORTE'")
+                    .param("u", idNoche)
+                    .update())
+        .hasMessageContaining("ZONA_INVALIDA");
+    Respuesta r =
+        enviar(
+            op,
+            "/api/v1/relevos/" + p.relevo() + "/doble-turno",
+            "{\"agenteId\":" + saliente + ",\"horas\":4}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    long sol = ultimaSolicitud(p.relevo());
+    // El de una sola zona (Norte) no la decide sin urgencia.
+    assertThat(enviar(soloNorte, "/api/v1/solicitudes/" + sol + "/autorizar", null).estado())
+        .isNotEqualTo(200);
+    r = enviar(noche, "/api/v1/solicitudes/" + sol + "/autorizar", null);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(estadoRelevo(p.relevo())).isEqualTo("CUBIERTO_DOBLE_TURNO");
   }
 
   @Test

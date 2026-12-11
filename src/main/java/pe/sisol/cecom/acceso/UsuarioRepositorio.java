@@ -28,6 +28,7 @@ public class UsuarioRepositorio {
       String nombre,
       String rol,
       String zona,
+      List<String> otrasZonas,
       String estado,
       boolean debeCambiarClave,
       boolean bloqueadoPorIntentos,
@@ -40,7 +41,9 @@ public class UsuarioRepositorio {
           + "(u.clave_temporal_vence IS NOT NULL AND u.clave_temporal_vence < now()) "
           + "AS temporal_vencida, "
           + "(SELECT string_agg(p.codigo, ',') FROM rol_permiso rp "
-          + "JOIN permiso p ON p.id = rp.permiso_id WHERE rp.rol_id = u.rol_id) AS permisos "
+          + "JOIN permiso p ON p.id = rp.permiso_id WHERE rp.rol_id = u.rol_id) AS permisos, "
+          + "(SELECT string_agg(uz.zona_id::text, ',') FROM usuario_zona uz "
+          + "WHERE uz.usuario_id = u.id) AS otras_zonas "
           + "FROM usuario u JOIN rol r ON r.id = u.rol_id LEFT JOIN zona z ON z.id = u.zona_id ";
 
   private final JdbcClient jdbc;
@@ -53,6 +56,13 @@ public class UsuarioRepositorio {
     short zonaId = rs.getShort("zona_id");
     Short zona = rs.wasNull() ? null : zonaId;
     String permisos = rs.getString("permisos");
+    String otras = rs.getString("otras_zonas");
+    Set<Short> otrasZonas =
+        otras == null || otras.isEmpty()
+            ? Set.of()
+            : java.util.Arrays.stream(otras.split(","))
+                .map(Short::valueOf)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
     UsuarioActual u =
         new UsuarioActual(
             rs.getLong("id"),
@@ -62,7 +72,8 @@ public class UsuarioRepositorio {
             zona,
             rs.getString("zona"),
             rs.getBoolean("debe_cambiar_clave"),
-            permisos == null || permisos.isEmpty() ? Set.of() : Set.of(permisos.split(",")));
+            permisos == null || permisos.isEmpty() ? Set.of() : Set.of(permisos.split(",")),
+            otrasZonas);
     return new ParaIngresar(
         u,
         rs.getString("estado"),
@@ -209,6 +220,22 @@ public class UsuarioRepositorio {
         .update();
   }
 
+  /**
+   * D217: zonas adicionales de un supervisor (además de la principal). Reemplaza las anteriores;
+   * con una lista vacía no le queda ninguna adicional.
+   */
+  public void reemplazarOtrasZonas(long id, List<String> zonas) {
+    jdbc.sql("DELETE FROM usuario_zona WHERE usuario_id = :id").param("id", id).update();
+    for (String z : zonas) {
+      jdbc.sql(
+              "INSERT INTO usuario_zona (usuario_id, zona_id) "
+                  + "SELECT :id, id FROM zona WHERE codigo = :z")
+          .param("id", id)
+          .param("z", z)
+          .update();
+    }
+  }
+
   /** Administradores activos distintos de la persona indicada. */
   public long otrosAdministradoresActivos(long exceptoId) {
     return jdbc.sql(
@@ -234,7 +261,9 @@ public class UsuarioRepositorio {
                 + "(u.bloqueado_hasta IS NOT NULL AND u.bloqueado_hasta > now()) AS bloqueado, "
                 + "(SELECT to_char(max(h.hora) AT TIME ZONE 'America/Lima', 'DD/MM/YYYY HH24:MI') "
                 + "FROM ingreso_historial h WHERE h.usuario_id = u.id AND h.resultado = 'EXITO') "
-                + "AS ultimo FROM usuario u JOIN rol r ON r.id = u.rol_id "
+                + "AS ultimo, (SELECT string_agg(z2.codigo, ',' ORDER BY z2.id) FROM usuario_zona uz "
+                + "JOIN zona z2 ON z2.id = uz.zona_id WHERE uz.usuario_id = u.id) AS otras "
+                + "FROM usuario u JOIN rol r ON r.id = u.rol_id "
                 + "LEFT JOIN zona z ON z.id = u.zona_id "
                 + "WHERE r.codigo <> 'AGENTE' ORDER BY u.estado, lower(u.usuario)")
         .query(
@@ -245,6 +274,9 @@ public class UsuarioRepositorio {
                     rs.getString("nombre"),
                     rs.getString("rol"),
                     rs.getString("zona"),
+                    rs.getString("otras") == null
+                        ? List.of()
+                        : List.of(rs.getString("otras").split(",")),
                     rs.getString("estado"),
                     rs.getBoolean("debe_cambiar_clave"),
                     rs.getBoolean("bloqueado"),
