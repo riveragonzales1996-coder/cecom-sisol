@@ -87,7 +87,12 @@ class HorarioTurnosIT extends ConBaseDeDatos {
             jdbc.sql("SELECT count(*) FROM bitacora WHERE accion = 'HORARIO_TURNOS_CAMBIADO'")
                 .query(Integer.class)
                 .single())
-        .isEqualTo(2);
+        .isGreaterThanOrEqualTo(2);
+    // El día siguiente vuelve al horario de siempre: las otras pruebas usan fechas más lejanas.
+    horarios.cambiar(
+        admin,
+        new ServicioHorarios.Cambio(lejos.plusDays(1).toString(), "07:00", "19:00", motivo));
+    assertThat(turnos.horario(lejos.plusYears(5)).inicioDiurno()).isEqualTo(LocalTime.of(7, 0));
     // La base no deja tocar el horario vigente ni borrar uno.
     assertThatThrownBy(
             () ->

@@ -119,7 +119,7 @@ public class ServicioExportacion {
     return jdbc.sql(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
                 + " AND table_type = 'BASE TABLE'"
-                + " AND has_table_privilege(current_user, quote_ident(table_name), 'SELECT')"
+                + " AND has_table_privilege(current_user, quote_ident(table_name::text), 'SELECT')"
                 + " ORDER BY table_name")
         .query(String.class)
         .list()
