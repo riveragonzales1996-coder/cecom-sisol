@@ -120,6 +120,12 @@ const CONFIGURACION = (function () {
     CECOM.vaciar(c);
     if (!datos) { return; }
     if (horario) { pintarHorario(c); }
+    if (ctx.yo() && ctx.yo().rol === 'ADMIN') {
+      /* D220: copia de todo el sistema (solo el administrador). */
+      c.appendChild(N('h3', { texto: 'Copia de todo el sistema' }));
+      c.appendChild(N('p', { clase: 'nota', texto: 'Un ZIP con un Excel por cada parte del sistema (personal, sedes, programación, relevos, bitácora, reportes, ocurrencias, alarmas…), el tareo de cada mes y las fotos que aún se guardan. No lleva claves. Contiene datos personales: guárdalo en un lugar seguro. Puede tardar unos minutos.' }));
+      c.appendChild(N('div', { clase: 'fila' }, [N('a', { clase: 'boton', href: '/api/v1/exportar/todo', download: '', texto: 'Descargar todo el sistema (ZIP)' })]));
+    }
     for (const g of datos.grupos) { c.appendChild(N('h3', { texto: g.nombre })); c.appendChild(tabla(g.valores)); }
     c.appendChild(N('h3', { texto: 'Valores que se cambian en otra pantalla, o que son fijos' }));
     c.appendChild(tabla(datos.otros));
