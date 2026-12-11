@@ -116,9 +116,10 @@ public class ServicioExportacion {
   private List<String> tablas() {
     return jdbc
         .sql(
-            "SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = 'public'"
-                + " AND has_table_privilege(current_user, 'public.' || quote_ident(tablename),"
-                + " 'SELECT') ORDER BY tablename")
+            "SELECT c.relname FROM pg_catalog.pg_class c"
+                + " JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace"
+                + " WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')"
+                + " AND has_table_privilege(c.oid, 'SELECT') ORDER BY c.relname")
         .query(String.class)
         .list()
         .stream()
