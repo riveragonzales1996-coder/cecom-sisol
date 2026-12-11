@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [Sin publicar] F1.9 servidor en internet (primera parte)
+
+### Agregado
+- `despliegue/crear-servidor-gcp.sh`: en Cloud Shell, crea en Google Cloud (Santiago) la IP fija, el cortafuegos, la copia diaria del disco y el servidor, e instala el sistema (D214).
+- `despliegue/instalar-servidor.sh`: instala o actualiza el sistema en un servidor Debian 12: producción, HTTPS automático con Caddy, claves al azar en el servidor, respaldo diario con prueba de restauración, parches de seguridad automáticos y registros con tope.
+- `despliegue/respaldar.sh` y `despliegue/probar-restauracion.sh` (respaldo con el usuario de solo lectura; la restauración se comprueba con la bitácora).
+- Filtro nuevo en GitHub: «Filtro servidor», que instala como en el servidor y prueba HTTPS, el ingreso con cookie segura, el respaldo y la reinstalación.
+- Guía para el usuario: `docs/GUIA_SERVIDOR.md`.
+
 ## [0.13.0-F2.5] · 2026-12-10 (F2.5: mi semana, mis horas y ayuda en la app)
 ### Añadido
 - **App de pruebas 0.5.0:** **«Mi semana»**, su programación de hoy y los 7 días siguientes (turno de día o de noche con sede, dirección y horario, retén, días libres y feriados; D209), y **«Mis horas»**, su mes en curso del 1 a hoy, semana por semana, con ingreso, salida, faltas y días libres como en el tareo, 12 horas normales por día trabajado y las extras de sus dobles turnos (D210). Ve solo lo suyo y, de un día corregido, que lo corrigió el centro de control, sin quién ni por qué (D211).

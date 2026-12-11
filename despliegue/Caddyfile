@@ -1,0 +1,18 @@
+# CECOM SISOL: puerta HTTPS del servidor en internet (F1.9, D214).
+# CECOM_DOMINIO y CECOM_TLS vienen del archivo .env del servidor. CECOM_TLS es el correo para el
+# certificado (Let's Encrypt, automático) o «internal» en las pruebas automáticas.
+{
+	# El certificado interno de las pruebas no se instala en el contenedor (es de solo lectura).
+	skip_install_trust
+}
+
+{$CECOM_DOMINIO} {
+	tls {$CECOM_TLS}
+	encode zstd gzip
+	# Lo más grande que se sube es un Excel de importación (2 MB, D11); el sistema limita lo demás.
+	request_body {
+		max_size 3MB
+	}
+	header -Server
+	reverse_proxy app:8080
+}

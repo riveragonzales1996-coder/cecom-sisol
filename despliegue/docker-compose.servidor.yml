@@ -1,0 +1,56 @@
+# =====================================================================
+# Servidor en internet (F1.9, D214). Se suma a docker-compose.yml: el archivo .env que crea
+# despliegue/instalar-servidor.sh trae COMPOSE_FILE con los dos archivos, así que en el servidor
+# basta con «docker compose ...» dentro de /opt/cecom-sisol.
+#   - El sistema arranca en producción (sin datos ficticios ni simulador; cookie segura).
+#   - Caddy es la única puerta hacia internet: pide y renueva solo el certificado HTTPS, redirige
+#     HTTP a HTTPS y pasa todo al sistema por la red interna de Docker. El sistema sigue sin
+#     publicarse hacia internet (solo 127.0.0.1:8080, para las comprobaciones del servidor).
+#   - Registros con tope de tamaño. Caddy no guarda registro de visitas (regla 8: menos datos).
+# =====================================================================
+services:
+  bd:
+    logging: &registros
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  roles:
+    logging: *registros
+
+  app:
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+    logging: *registros
+
+  web:
+    image: caddy:2
+    depends_on:
+      app: { condition: service_started }
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      CECOM_DOMINIO: ${CECOM_DOMINIO:?Falta CECOM_DOMINIO en .env}
+      CECOM_TLS: ${CECOM_TLS:?Falta CECOM_TLS en .env}
+    volumes:
+      - ./despliegue/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_datos:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    logging: *registros
+
+volumes:
+  caddy_datos:
+  caddy_config:

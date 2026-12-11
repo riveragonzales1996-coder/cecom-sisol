@@ -4,6 +4,8 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+**2026-12-11, 09:00: F1.9 (servidor en internet) en la rama `f1.9-servidor`.** El usuario siguió en la misma conversación. Respuestas: no tiene dominio (lo compra), la prueba de Google Cloud ya está activa, los avisos por n8n van después de la prueba en campo (D214). Hecho: `despliegue/` (crear el servidor en Google Cloud con un comando en Cloud Shell, instalar o actualizar con HTTPS de Caddy, respaldo diario con prueba de restauración) y la guía `docs/GUIA_SERVIDOR.md`. **Sigue:** filtros en verde; que el usuario compre el dominio y pegue el comando de la guía; apuntar el dominio; entrar con la clave temporal (que no la escriba en el chat); después, la carga de sedes y su visto bueno para `main`. Las tres preguntas de los acabados siguen sin responder.
+
 **Guardado el 2026-12-10, 18:35, a pedido del usuario, para seguir mañana (11/12)** («GUARDA TODO MAÑANA SEGUIMOS»). Todo está en GitHub: la F2 completa en `main` (acb483f, siete filtros en verde); esta entrada, en la rama **`acabados`** (sale de `main`, solo documentos). Copiado en `C:\cecom-sisol`.
 
 > **Para retomar:** mensaje sugerido para abrir la conversación: «Continúo el proyecto CECOM SISOL. Conecta el repositorio riveragonzales1996-coder/cecom-sisol, cambia a la rama acabados y lee docs/TRASPASO.md (la primera entrada), DECISIONES.md (sección Estado) y docs/INFORME_PRUEBAS_F2.md §10. Mis respuestas a las tres preguntas de los acabados: 1…, 2…, 3…. Después vemos el dominio y el servidor en Google Cloud. No pases nada a main sin mi visto bueno.»

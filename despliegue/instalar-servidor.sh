@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# =====================================================================
+# CECOM SISOL: instala (o actualiza) el sistema en un servidor Linux en internet (F1.9, D214).
+# Probado con Debian 12. Deja:
+#   - el sistema en modo producción (sin datos ficticios ni simulador);
+#   - HTTPS con certificado automático (Caddy) para el dominio;
+#   - respaldo diario de la base (03:15, se guardan 14 días) y prueba semanal de restauración;
+#   - actualizaciones de seguridad automáticas y registros de Docker con tope de tamaño.
+#
+# Uso, como administrador del servidor:
+#   sudo bash instalar-servidor.sh DOMINIO CORREO
+# Volver a ejecutarlo ACTUALIZA el sistema a la última versión de la rama y conserva las claves.
+#
+# Las claves se crean aquí, al azar, en /opt/cecom-sisol/.env (solo las lee root). Nunca pasan
+# por el chat ni por GitHub.
+# Variables para las pruebas automáticas: CECOM_DIR (usar un código ya descargado),
+# CECOM_SIN_PAQUETES=1 (no instalar paquetes), CECOM_TLS_INTERNO=1 (certificado interno).
+# =====================================================================
+set -euo pipefail
+
+DOMINIO="${1:-}"
+CORREO="${2:-}"
+REPO="https://github.com/riveragonzales1996-coder/cecom-sisol.git"
+RAMA="${CECOM_RAMA:-main}"
+DIR="${CECOM_DIR:-/opt/cecom-sisol}"
+
+decir() { printf '\n== %s\n' "$*"; }
+fallar() {
+  printf '\nERROR: %s\n' "$*" >&2
+  printf '== FIN CON ERROR ==\n'
+  exit 1
+}
+
+[[ $EUID -eq 0 ]] || fallar "ejecútalo con sudo."
+DOMINIO="${DOMINIO,,}"
+[[ "$DOMINIO" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$ ]] ||
+  fallar "el dominio «$DOMINIO» no es válido (ejemplo: cecom-miempresa.com)."
+[[ "$CORREO" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] ||
+  fallar "el correo «$CORREO» no es válido."
+TLS="$CORREO"
+if [[ "${CECOM_TLS_INTERNO:-0}" == 1 ]]; then TLS=internal; fi
+
+# ------------------------------------------------------------------ 1. Paquetes
+decir "1/6 Paquetes, Docker y actualizaciones automáticas de seguridad"
+if [[ "${CECOM_SIN_PAQUETES:-0}" != 1 ]]; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -q
+  apt-get install -y -q ca-certificates curl git python3 unattended-upgrades
+  if ! command -v docker >/dev/null 2>&1; then
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL "https://download.docker.com/linux/${ID}/gpg" -o /etc/apt/keyrings/docker.asc
+    chmod a+r /etc/apt/keyrings/docker.asc
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/${ID} ${VERSION_CODENAME} stable" \
+      >/etc/apt/sources.list.d/docker.list
+    apt-get update -q
+    apt-get install -y -q docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  fi
+  # Parches de seguridad del sistema operativo, todos los días, sin intervención.
+  printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' \
+    >/etc/apt/apt.conf.d/20auto-upgrades
+  # Registros de Docker con tope de tamaño: no llenan el disco.
+  if [[ ! -f /etc/docker/daemon.json ]]; then
+    printf '{\n  "log-driver": "json-file",\n  "log-opts": { "max-size": "10m", "max-file": "5" }\n}\n' \
+      >/etc/docker/daemon.json
+    systemctl restart docker
+  fi
+  timedatectl set-timezone America/Lima 2>/dev/null || true
+fi
+if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
+  fallar "falta Docker con «docker compose»."
+fi
+
+# ------------------------------------------------------------------ 2. Código
+decir "2/6 Código del sistema (rama $RAMA)"
+if [[ -n "${CECOM_DIR:-}" ]]; then
+  [[ -f "$DIR/docker-compose.yml" ]] || fallar "no encuentro el sistema en $DIR."
+  echo "Se usa el código que ya está en $DIR."
+elif [[ -d "$DIR/.git" ]]; then
+  git -C "$DIR" fetch -q --depth 1 origin "$RAMA"
+  git -C "$DIR" checkout -q -f -B "$RAMA" FETCH_HEAD
+  echo "Versión: $(git -C "$DIR" log -1 --format='%h %s' | cut -c1-90)"
+else
+  git clone -q --depth 1 --branch "$RAMA" "$REPO" "$DIR"
+  echo "Versión: $(git -C "$DIR" log -1 --format='%h %s' | cut -c1-90)"
+fi
+cd "$DIR"
+
+# ------------------------------------------------------------------ 3. Claves
+decir "3/6 Claves (archivo .env: solo lo lee el administrador del servidor)"
+# Letras y números al azar con el generador seguro del sistema (sin 0/O ni 1/l/I, que se confunden).
+clave() {
+  python3 -c 'import secrets, sys
+a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+print("".join(secrets.choice(a) for _ in range(int(sys.argv[1]))))' "${1:-40}"
+}
+NUEVO=0
+if [[ ! -f .env ]]; then
+  NUEVO=1
+  (
+    umask 077
+    {
+      echo "# Creado por instalar-servidor.sh el $(date '+%F %T'). NO lo subas a GitHub ni lo envíes por"
+      echo "# chat, WhatsApp o correo. Sin estas claves no se puede abrir la base de datos."
+      echo "COMPOSE_FILE=docker-compose.yml:despliegue/docker-compose.servidor.yml"
+      echo "SPRING_PROFILES_ACTIVE=prod"
+      echo "CECOM_DOMINIO=$DOMINIO"
+      echo "CECOM_TLS=$TLS"
+      echo "POSTGRES_SUPERUSUARIO_CLAVE=$(clave)"
+      echo "CECOM_DB_OWNER_CLAVE=$(clave)"
+      echo "CECOM_DB_APP_CLAVE=$(clave)"
+      echo "CECOM_DB_BACKUP_CLAVE=$(clave)"
+      echo "# Primer administrador: su clave es temporal y el sistema obliga a cambiarla al entrar."
+      echo "CECOM_ADMIN_USUARIO=admin.cecom"
+      echo "CECOM_ADMIN_CLAVE_INICIAL=$(clave 16)"
+      echo "CECOM_ESRI_CLAVE="
+    } >.env
+  )
+  echo "Se creó el archivo .env con claves nuevas, largas y distintas."
+else
+  sed -i -e "s|^CECOM_DOMINIO=.*|CECOM_DOMINIO=$DOMINIO|" -e "s|^CECOM_TLS=.*|CECOM_TLS=$TLS|" .env
+  echo "Ya existe el archivo .env: se conservan sus claves."
+fi
+chown root:root .env
+chmod 600 .env
+for k in POSTGRES_SUPERUSUARIO_CLAVE CECOM_DB_OWNER_CLAVE CECOM_DB_APP_CLAVE CECOM_DB_BACKUP_CLAVE CECOM_ADMIN_CLAVE_INICIAL; do
+  v="$(grep -E "^$k=" .env | cut -d= -f2-)"
+  [[ ${#v} -ge 12 ]] || fallar "la clave $k del archivo .env está vacía o es muy corta."
+done
+
+# ------------------------------------------------------------------ 4. Encender
+decir "4/6 Encendiendo el sistema (la primera vez tarda de 5 a 15 minutos)"
+docker compose up -d --build --remove-orphans
+LISTO=0
+for _ in $(seq 1 90); do
+  if curl -fsS -m 5 http://127.0.0.1:8080/actuator/health 2>/dev/null | grep -q '"UP"'; then
+    LISTO=1
+    break
+  fi
+  sleep 10
+done
+if [[ $LISTO != 1 ]]; then
+  docker compose logs --tail 60 app || true
+  fallar "el sistema no respondió en 15 minutos."
+fi
+echo "El sistema responde."
+
+# ------------------------------------------------------------------ 5. Respaldo
+decir "5/6 Respaldo diario de la base y prueba de restauración"
+install -m 0755 despliegue/respaldar.sh /usr/local/sbin/cecom-respaldar
+install -m 0755 despliegue/probar-restauracion.sh /usr/local/sbin/cecom-probar-restauracion
+cat >/etc/cron.d/cecom <<EOF
+# CECOM SISOL (instalar-servidor.sh): respaldo diario y prueba semanal de restauración.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+CECOM_DIR=$DIR
+15 3 * * * root /usr/local/sbin/cecom-respaldar >> /var/log/cecom-respaldo.log 2>&1
+45 4 * * 0 root /usr/local/sbin/cecom-probar-restauracion >> /var/log/cecom-respaldo.log 2>&1
+EOF
+chmod 644 /etc/cron.d/cecom
+CECOM_DIR="$DIR" /usr/local/sbin/cecom-respaldar
+CECOM_DIR="$DIR" /usr/local/sbin/cecom-probar-restauracion
+
+# ------------------------------------------------------------------ 6. HTTPS
+decir "6/6 Conexión segura (HTTPS)"
+IP="$(curl -fsS -m 3 -H 'Metadata-Flavor: Google' \
+  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip \
+  2>/dev/null || true)"
+APUNTA="$(getent ahostsv4 "$DOMINIO" 2>/dev/null | awk 'NR == 1 { print $1 }' || true)"
+HTTPS=0
+if [[ "$TLS" != internal ]]; then
+  for _ in $(seq 1 12); do
+    if curl -fsS -m 10 "https://$DOMINIO/actuator/health" 2>/dev/null | grep -q '"UP"'; then
+      HTTPS=1
+      break
+    fi
+    if [[ -n "$IP" && "$APUNTA" != "$IP" ]]; then break; fi
+    sleep 10
+  done
+fi
+
+echo
+echo "=========================================================="
+echo " CECOM SISOL instalado."
+echo "  - Dirección: https://$DOMINIO"
+if [[ $HTTPS == 1 ]]; then
+  echo "  - HTTPS: funcionando, con certificado válido."
+elif [[ "$TLS" == internal ]]; then
+  echo "  - HTTPS: con certificado interno (solo para pruebas)."
+else
+  echo "  - HTTPS: todavía no. Falta que el dominio apunte a este servidor. En la página"
+  echo "    donde compraste el dominio, crea un registro A:  nombre @ (o vacío)  ->  ${IP:-la IP del servidor}"
+  if [[ -n "$APUNTA" ]]; then echo "    Hoy $DOMINIO apunta a $APUNTA."; fi
+  echo "    Cuando apunte, el certificado se pide solo en unos minutos: no hay que volver a instalar."
+fi
+if [[ $NUEVO == 1 ]]; then
+  echo "  - Usuario:        $(grep '^CECOM_ADMIN_USUARIO=' .env | cut -d= -f2-)"
+  echo "  - Clave temporal: $(grep '^CECOM_ADMIN_CLAVE_INICIAL=' .env | cut -d= -f2-)"
+  echo "    Anótala ahora: solo sirve la primera vez y el sistema te pedirá cambiarla."
+  echo "    No la escribas en el chat."
+else
+  echo "  - El administrador ya existía: entra con tu propia clave."
+fi
+echo "  - Respaldo diario a las 03:15 en /var/backups/cecom (14 días) y prueba de"
+echo "    restauración los domingos (registro: /var/log/cecom-respaldo.log)."
+echo "=========================================================="
+echo "== FIN OK =="

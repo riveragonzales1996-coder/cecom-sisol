@@ -349,6 +349,55 @@ jobs:
           Write-Host 'Claves debiles rechazadas, como debe ser'
           exit 0   # el codigo 1 del instalador era lo esperado: este paso termina bien
 
+  servidor:
+    name: Filtro servidor (instalador de Linux, HTTPS y respaldo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Revisión de los scripts del servidor (shellcheck)
+        run: shellcheck -S warning despliegue/*.sh
+      # Hace lo mismo que en el servidor de Google Cloud (despliegue/instalar-servidor.sh), con un
+      # certificado interno porque aquí no hay un dominio real.
+      - name: Instalar como en el servidor
+        run: |
+          sudo env CECOM_DIR="$PWD" CECOM_SIN_PAQUETES=1 CECOM_TLS_INTERNO=1 \
+            bash despliegue/instalar-servidor.sh cecom.prueba.test correo@ejemplo.com | tee instalacion.log
+          grep -q '^== FIN OK ==$' instalacion.log
+          grep -q 'RESTAURACIÓN COMPROBADA' instalacion.log
+      - name: HTTPS, producción, ingreso seguro y respaldo
+        run: |
+          R="-k --resolve cecom.prueba.test:443:127.0.0.1 --resolve cecom.prueba.test:80:127.0.0.1"
+          B=https://cecom.prueba.test
+          # HTTP lleva a HTTPS; la pantalla de ingreso es pública; la consola no se entrega sin sesión.
+          test "$(curl -s $R -o /dev/null -w '%{http_code}' http://cecom.prueba.test/ingreso.html)" = "308"
+          test "$(curl -s $R -o /dev/null -w '%{http_code}' $B/ingreso.html)" = "200"
+          test "$(curl -s $R -o /dev/null -w '%{http_code}' $B/js/consola.js)" = "401"
+          curl -fsS $R $B/api/app/v1/version | grep -q '"minima"'
+          # Ingreso del administrador por HTTPS: la cookie es la de producción (__Host-, Secure).
+          U=$(sudo grep '^CECOM_ADMIN_USUARIO=' .env | cut -d= -f2)
+          C=$(sudo grep '^CECOM_ADMIN_CLAVE_INICIAL=' .env | cut -d= -f2)
+          F=$(curl -fsS $R -c /tmp/g -b /tmp/g $B/api/v1/sesion/csrf | python3 -c 'import sys,json; print(json.load(sys.stdin)["ficha"])')
+          test "$(curl -s $R -D /tmp/cab -o /tmp/r.json -w '%{http_code}' -c /tmp/g -b /tmp/g -H "X-XSRF-TOKEN: $F" -H 'Content-Type: application/json' -d "{\"usuario\":\"$U\",\"clave\":\"$C\"}" $B/api/v1/sesion/ingresar)" = "200"
+          grep -i '^set-cookie: __Host-CECOM=' /tmp/cab | grep -qi 'secure'
+          grep -i '^set-cookie: __Host-CECOM=' /tmp/cab | grep -qi 'httponly'
+          # Producción: sin agentes ficticios.
+          test "$(sudo docker compose exec -T bd psql -U postgres -d cecom -Atc 'SELECT count(*) FROM agente')" = "0"
+          # El respaldo existe, solo lo lee root y el servidor lo repite cada día.
+          A=$(sudo sh -c 'ls -1 /var/backups/cecom/cecom-*.dump | head -1')
+          test "$(sudo stat -c '%a' "$A")" = "600"
+          grep -q 'cecom-respaldar' /etc/cron.d/cecom
+          grep -q 'cecom-probar-restauracion' /etc/cron.d/cecom
+          # Volver a ejecutar el instalador actualiza y conserva las claves (no muestra otra clave).
+          sudo sha256sum .env > /tmp/env1
+          sudo env CECOM_DIR="$PWD" CECOM_SIN_PAQUETES=1 CECOM_TLS_INTERNO=1 \
+            bash despliegue/instalar-servidor.sh cecom.prueba.test correo@ejemplo.com | tee instalacion2.log
+          grep -q '^== FIN OK ==$' instalacion2.log
+          grep -q 'administrador ya existía' instalacion2.log
+          sudo sha256sum .env | diff - /tmp/env1
+
   app-android:
     name: Filtro App Android (compila, pruebas, análisis)
     runs-on: ubuntu-latest
