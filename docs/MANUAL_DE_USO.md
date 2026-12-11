@@ -96,7 +96,9 @@ Crea una clave nueva de un solo uso para quien olvidó la suya. La clave anterio
 
 ### 6.4 Cambiar rol o zona
 
-En la fila de la persona, elige el rol (y la zona si es supervisor) y pulsa **Guardar rol**. La persona debe volver a ingresar.
+En la fila de la persona, elige el rol (y las zonas si es supervisor) y pulsa **Guardar rol**. La persona debe volver a ingresar.
+
+**Supervisores con varias zonas (D217).** Un supervisor puede tener una o varias zonas: marca sus casillas. Al **supervisor de noche** márcale **las cuatro**; a los de día, las que se reparten. Autoriza dobles turnos, cambios de sede y coberturas en todas sus zonas. Ve siempre todas las sedes y todo el personal.
 
 ### 6.5 Dar de baja
 
@@ -320,6 +322,7 @@ La pestaña **Reportes y alertas** muestra el reporte periódico que todos los a
 - **Cuándo vale un reporte.** Tiene que llegar dentro de los **10 minutos** siguientes a la hora de la ronda, y el celular del agente tiene que estar dentro de la geocerca de su sede, con una ubicación reciente (3 minutos o menos) y confiable. La hora que cuenta es la del servidor.
 - **Quién debe reportarse.** Quien está en servicio: el agente con el relevo validado, el retén cuya llegada se confirmó y quien hace doble turno. Las rondas anteriores a su llegada no le tocan (aparecen con «—»).
 - **Alarmas.** Si pasan los 10 minutos sin el reporte, aparece una **alarma** y la pestaña se pone roja con el número de alarmas sin atender. El supervisor, el operador o el administrador llaman al agente o a la sede, pulsan **Atender…** y escriben qué pasó. La alarma no se borra: queda como atendida, con quién y a qué hora, y pasa a la bitácora.
+- **Varias alarmas a la vez (D216).** Si hay dos o más sin atender (por ejemplo, se cayó la señal en una zona), márcalas con su casilla o con **«Marcar todas»**, pulsa **«Atender las N marcadas…»** y escribe una sola nota. Cada alarma queda en la bitácora con esa nota. Lo mismo vale para las alertas de asistencia.
 - **Quién ve y quién hace.** Administrador, operador y supervisor ven la pantalla (de todas las zonas). Atienden alarmas el supervisor, el operador y el administrador. Solo el administrador cambia los minutos.
 - La pantalla se actualiza sola cada medio minuto.
 
@@ -374,7 +377,9 @@ La pestaña **Configuración** reúne los valores con los que trabaja el sistema
 - Cada valor tiene límites y el sistema no acepta un número fuera de ellos.
 - Los de **«Ubicación del celular»** deciden cuándo una ubicación es confiable: cámbialos solo por indicación de una persona técnica y después de probar en campo.
 - Algunos valores se cambian en su propia pantalla (los minutos de los reportes y los tiempos de la asistencia, en «Reportes y alertas»; los supervisores requeridos, en «Programación»). Aquí aparecen abajo, solo para verlos.
-- Unos pocos son fijos por ahora (por ejemplo, la hora de inicio de los turnos).
+- **Horario de los turnos (D219).** Arriba de todo. «Cambiar el horario…»: elige desde qué día (mañana o después), a qué hora empieza el turno de día y a qué hora el de noche, y el motivo. Cada turno dura de 8 a 16 horas. Los turnos de hoy y los pasados no cambian, y tampoco su tareo. Hasta esa fecha puedes corregirlo.
+- **Copia de todo el sistema (D220).** «Descargar todo el sistema (ZIP)»: un Excel por cada parte (personal, sedes, programación, relevos, bitácora, reportes, ocurrencias, alarmas…), el tareo de cada mes y las fotos que aún se guardan. No lleva claves, pero sí datos personales: guárdalo en un lugar seguro. Puede tardar unos minutos.
+- **Qué se borra solo (D218).** A los 3 meses, solo las **ubicaciones** de los celulares y las **fotos** de las ocurrencias. El tareo se guarda 5 años (lo pide la ley); la bitácora, los reportes, las ocurrencias y las alarmas se quedan.
 - **Las ubicaciones de los celulares se guardan 90 días** y después el sistema las borra solo, una vez por hora. Ese plazo es fijo: lo pide la ley y lo dice el texto de consentimiento. Lo que pasó (relevos, reportes, excepciones) se conserva con su distancia; solo se pierde el punto exacto en el mapa.
 - Al final, **«Qué puede hacer cada rol»** muestra los permisos de cada rol. Es solo para mirar.
 

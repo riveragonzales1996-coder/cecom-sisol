@@ -550,7 +550,9 @@ public class ServicioReportes {
     return (hechas == 1 ? "1 alarma atendida" : hechas + " alarmas atendidas")
         + (saltadas == 0
             ? ""
-            : " (" + saltadas + (saltadas == 1 ? " ya estaba atendida" : " ya estaban atendidas")
+            : " ("
+                + saltadas
+                + (saltadas == 1 ? " ya estaba atendida" : " ya estaban atendidas")
                 + ")")
         + ". Quedó anotado en la bitácora.";
   }
@@ -585,7 +587,9 @@ public class ServicioReportes {
     return nota;
   }
 
-  /** Atiende una alarma; falso si ya estaba atendida. {@code grupo}: cuántas se atendieron juntas. */
+  /**
+   * Atiende una alarma; falso si ya estaba atendida. {@code grupo}: cuántas se atendieron juntas.
+   */
   private boolean atenderUna(UsuarioActual quien, long id, String nota, Integer grupo) {
     AlarmaFila a =
         repo.alarma(id).orElseThrow(() -> ErrorDeNegocio.noExiste("Esa alarma no existe."));

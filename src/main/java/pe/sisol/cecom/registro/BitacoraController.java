@@ -167,8 +167,7 @@ public class BitacoraController {
     }
     Object zonaOriginal = original.get("zona_id");
     if (quien.limitadoASusZonas()
-        && (zonaOriginal == null
-            || !quien.esDeSuZona(((Number) zonaOriginal).shortValue()))) {
+        && (zonaOriginal == null || !quien.esDeSuZona(((Number) zonaOriginal).shortValue()))) {
       throw new ErrorDeNegocio(403, "Ese registro no es de tu zona.");
     }
     Object sedeOriginal = original.get("sede_id");

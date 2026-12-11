@@ -39,7 +39,11 @@ public class ServicioHorarios {
   public record Vigente(String desde, String dia, String noche, String porQuien, String motivo) {}
 
   public record Pantalla(
-      String dia, String noche, List<Vigente> horarios, String primeraFecha, boolean puedoCambiar) {}
+      String dia,
+      String noche,
+      List<Vigente> horarios,
+      String primeraFecha,
+      boolean puedoCambiar) {}
 
   public record Cambio(String desde, String dia, String noche, String motivo) {}
 

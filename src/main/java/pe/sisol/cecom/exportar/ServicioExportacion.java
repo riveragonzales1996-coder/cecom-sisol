@@ -66,18 +66,16 @@ public class ServicioExportacion {
       DateTimeFormatter.ofPattern("yyyy-MM-dd'_'HHmm").withZone(Turnos.LIMA);
 
   private final JdbcClient jdbc;
+
   /** Para las tablas grandes: lee de a 2000 filas, sin cargarlas todas en memoria. */
   private final JdbcTemplate porPartes;
+
   private final ServicioTareo tareo;
   private final Bitacora bitacora;
   private final Clock reloj;
 
   public ServicioExportacion(
-      JdbcClient jdbc,
-      DataSource fuente,
-      ServicioTareo tareo,
-      Bitacora bitacora,
-      Clock reloj) {
+      JdbcClient jdbc, DataSource fuente, ServicioTareo tareo, Bitacora bitacora, Clock reloj) {
     this.jdbc = jdbc;
     this.porPartes = new JdbcTemplate(fuente);
     this.porPartes.setFetchSize(2000);
@@ -116,11 +114,11 @@ public class ServicioExportacion {
   }
 
   private List<String> tablas() {
-    return jdbc.sql(
-            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
-                + " AND table_type = 'BASE TABLE'"
-                + " AND has_table_privilege(current_user, quote_ident(table_name::text), 'SELECT')"
-                + " ORDER BY table_name")
+    return jdbc
+        .sql(
+            "SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = 'public'"
+                + " AND has_table_privilege(current_user, 'public.' || quote_ident(tablename),"
+                + " 'SELECT') ORDER BY tablename")
         .query(String.class)
         .list()
         .stream()
@@ -135,14 +133,14 @@ public class ServicioExportacion {
     }
     // El nombre sale de information_schema y se comprobó arriba: no viene del usuario.
     String sql = "SELECT * FROM \"" + tabla + "\"";
-    long cuantas =
-        jdbc.sql("SELECT count(*) FROM \"" + tabla + "\"").query(Long.class).single();
+    long cuantas = jdbc.sql("SELECT count(*) FROM \"" + tabla + "\"").query(Long.class).single();
     List<String> nombres = new ArrayList<>();
     List<Integer> usar = new ArrayList<>();
     int[] total = {0};
     if (cuantas > MAX_FILAS_EXCEL) {
       zip.putNextEntry(new ZipEntry("tablas/" + tabla + ".csv"));
-      zip.write(new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF}); // para que Excel lea las tildes
+      zip.write(
+          new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF}); // para que Excel lea las tildes
       porPartes.query(
           sql,
           (RowCallbackHandler)
@@ -237,7 +235,10 @@ public class ServicioExportacion {
     if (o instanceof Integer || o instanceof Short || o instanceof Long) {
       return ((Number) o).longValue();
     }
-    String t = o instanceof java.sql.Array a ? java.util.Arrays.toString((Object[]) a.getArray()) : o.toString();
+    String t =
+        o instanceof java.sql.Array a
+            ? java.util.Arrays.toString((Object[]) a.getArray())
+            : o.toString();
     return t.length() > 32_000 ? t.substring(0, 32_000) : t;
   }
 
