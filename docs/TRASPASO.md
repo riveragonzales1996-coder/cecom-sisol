@@ -4,6 +4,25 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+**2026-12-11, 18:50: guardado a pedido del usuario para seguir mañana (12/12)** («ya guárdalo para mañana continuar»). **El sistema ya está en internet: https://cecomcontrol.com**, con la rama `f1.10-acabados` (hoy en la tarde no cambió el código).
+
+- **Dominio:** `cecomcontrol.com`, comprado por el usuario en Porkbun; vence el 11/12/2027 y tiene la renovación automática activa. Los primeros tres pedidos no se procesaron por una falla de Porkbun (14:26 a 15:11, hora del Pacífico) y no se cobraron; el banco ya devolvió dos retenciones y falta la tercera. La cuenta de Porkbun todavía no tiene la verificación en dos pasos: recomendársela.
+- **DNS en Porkbun:** el registro raíz quedó `A @ → 34.176.36.144` (antes era un ALIAS a la página de estacionamiento de Porkbun). Siguen los registros que trae Porkbun: `CNAME *` al estacionamiento (por eso `www.cecomcontrol.com` todavía muestra la página de Porkbun: decidir si se apunta al servidor), MX y SPF del reenvío de correo y dos TXT `_acme-challenge` de Porkbun.
+- **Google Cloud:** el usuario pagó el prepago de S/ 100 que Google pedía para activar la cuenta (queda como saldo a favor). Prueba gratuita activa: el 11/12 quedaban S/ 3 041,83 de crédito y **77 días (vence alrededor del 26/02/2027)**. Hay que pasar a cuenta pagada antes.
+- **Servidor:** lo creó Claude desde Cloud Shell con `CECOM_RAMA=f1.10-acabados` y `despliegue/crear-servidor-gcp.sh` para `cecomcontrol.com`: `cecom-servidor` en `southamerica-west1-a` (e2-medium, Debian 12, 30 GB), IP fija `cecom-ip` = 34.176.36.144, cortafuegos `cecom-web` y copia diaria del disco `cecom-copia-diaria`. La instalación terminó con «FIN OK» (18:40), el HTTPS tiene certificado válido y `/actuator/health` responde `UP`. La base está **vacía**.
+- **Clave temporal de `admin.cecom`:** salió en la ventana de Cloud Shell y pasó por la pantalla de Claude al revisar la instalación, así que el usuario debe entrar y cambiarla. Nunca escribirla ni pedirla por chat.
+- **Cloud Shell desde el navegador de la app:** el teclado simulado no llega a la terminal; sí funciona pegar el comando con un evento `paste` sobre `.xterm-helper-textarea` (JavaScript) y después pulsar Enter.
+
+> **Lo primero que sigue, en orden:**
+> 1. Preguntar si ya entró a https://cecomcontrol.com y cambió la clave temporal.
+> 2. **La app con el dominio fijo:** `SERVIDOR = https://cecomcontrol.com` en `app-android/app/build.gradle.kts`, más los pendientes 130 (Android Gradle Plugin y org.json de las pruebas), 131 (tope por dirección en el proxy: el Caddy estándar no lo trae; ver un módulo o hacerlo en el servidor) y 133 (R8 con sus reglas). Doble filtro e instalarla en su Xiaomi. Con Opus 5.5 en Máximo.
+> 3. Su visto bueno expreso para pasar `f1.10-acabados` a `main`.
+> 4. Cargar las sedes en el servidor (sus ubicaciones son públicas). El personal real, solo después de la revisión del abogado y de la persona técnica externa.
+> 5. Prueba en campo con 1 o 2 sedes reales.
+> 6. Pasar Google Cloud a cuenta pagada antes del 26/02/2027.
+>
+> El usuario prefiere que Claude haga él mismo lo que pueda (navegador, correo, servidor). Su uso semanal se reinicia el domingo 13/12 a las 7:00 y hoy se gastó bastante: ser económico.
+
 **2026-12-11, 11:30: acabados (F1.10) en la rama `f1.10-acabados`** (sale de `f1.9-servidor`). El usuario respondió las preguntas de los acabados (D215 a D220): la consola no se cierra sola; varias alarmas con una nota; supervisores con varias zonas (el de noche, las cuatro; V31); a los 3 meses solo se borran ubicaciones y fotos (ya estaba; el tareo, 5 años por ley); horario de los turnos editable desde mañana (tabla `horario_turno`); «Descargar todo el sistema» en un ZIP. Dominio: lo comprará en Porkbun (se le recomendó; DuckDNS gratis solo para la prueba). **Sigue:** filtros en verde; que diga el dominio y crear el servidor con `CECOM_RAMA=f1.10-acabados` (incluye todo lo de `f1.9-servidor`); su visto bueno para `main`. Pendientes de antes: 130, 131 y 133; la app real con el dominio fijo (`SERVIDOR` en `app-android/app/build.gradle.kts`).
 
 **2026-12-11, 09:00: F1.9 (servidor en internet) en la rama `f1.9-servidor`.** El usuario siguió en la misma conversación. Respuestas: no tiene dominio (lo compra), la prueba de Google Cloud ya está activa, los avisos por n8n van después de la prueba en campo (D214). Hecho: `despliegue/` (crear el servidor en Google Cloud con un comando en Cloud Shell, instalar o actualizar con HTTPS de Caddy, respaldo diario con prueba de restauración) y la guía `docs/GUIA_SERVIDOR.md`. **Sigue:** filtros en verde; que el usuario compre el dominio y pegue el comando de la guía; apuntar el dominio; entrar con la clave temporal (que no la escriba en el chat); después, la carga de sedes y su visto bueno para `main`. Las tres preguntas de los acabados siguen sin responder.
