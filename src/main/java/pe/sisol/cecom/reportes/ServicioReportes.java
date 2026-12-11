@@ -558,7 +558,7 @@ public class ServicioReportes {
   /** Máximo de alarmas que se atienden de una vez (todas las de un turno caben con holgura). */
   static final int MAX_VARIAS = 300;
 
-  static List<Long> idsValidos(List<Long> ids) {
+  public static List<Long> idsValidos(List<Long> ids) {
     if (ids == null || ids.isEmpty()) {
       throw ErrorDeNegocio.invalido("Marca al menos una.");
     }

@@ -346,7 +346,53 @@ BEGIN
 END $$;
 
 -- ---------- D215: la consola no se cierra sola ----------
+-- Este valor ya no se usa: la sesión dura hasta «Salir» (30 días sin uso como tope técnico).
 UPDATE configuracion
-   SET valor = '43200', minimo = 43200, maximo = 43200,
-       descripcion = 'La consola no se cierra sola (D215): solo con «Salir». 30 días sin uso es el tope técnico'
+   SET descripcion = 'Sin uso desde D215: la consola no se cierra sola, solo con «Salir»'
  WHERE clave = 'seguridad.inactividad_min';
+
+-- ---------- D219: horario de los turnos editable ----------
+-- Cada fila vale desde su fecha operativa hasta la siguiente. Solo se agregan o cambian horarios
+-- desde mañana: los de hoy y los pasados no se tocan (el tareo y la bitácora no cambian).
+CREATE TABLE horario_turno (
+    vigente_desde    date        PRIMARY KEY,
+    inicio_diurno    time(0)     NOT NULL CHECK (extract(minute FROM inicio_diurno)::int % 15 = 0),
+    inicio_nocturno  time(0)     NOT NULL CHECK (extract(minute FROM inicio_nocturno)::int % 15 = 0),
+    creado_por       bigint      REFERENCES usuario(id),
+    creado_en        timestamptz NOT NULL DEFAULT now(),
+    motivo           text        CHECK (motivo IS NULL OR length(motivo) BETWEEN 5 AND 300),
+    CHECK (inicio_diurno < inicio_nocturno),
+    CHECK (inicio_nocturno - inicio_diurno BETWEEN interval '8 hours' AND interval '16 hours')
+);
+INSERT INTO horario_turno (vigente_desde, inicio_diurno, inicio_nocturno)
+VALUES (DATE '2000-01-01', TIME '07:00', TIME '19:00');
+
+CREATE FUNCTION horario_turno_reglas() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+  hoy date := (now() AT TIME ZONE 'America/Lima')::date;
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'HORARIO_INMUTABLE: un horario no se borra' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF NEW.vigente_desde <= hoy OR (TG_OP = 'UPDATE' AND OLD.vigente_desde <= hoy) THEN
+    RAISE EXCEPTION 'HORARIO_INMUTABLE: el horario de hoy y de los días pasados no se cambia'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.creado_por IS NULL OR NOT tiene_permiso(NEW.creado_por, 'CONFIG_EDITAR') THEN
+    RAISE EXCEPTION 'HORARIO_SIN_PERMISO: solo el administrador cambia el horario'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER horario_turno_reglas_trg BEFORE INSERT OR UPDATE OR DELETE ON horario_turno
+  FOR EACH ROW EXECUTE FUNCTION horario_turno_reglas();
+
+GRANT SELECT, INSERT, UPDATE ON horario_turno TO cecom_app;
+GRANT SELECT ON horario_turno TO cecom_backup;
+
+-- Los valores viejos de configuración quedan solo como referencia.
+UPDATE configuracion SET descripcion = 'Inicio del turno diurno por defecto. El horario vigente se cambia en Configuración → Horario de los turnos (D219)'
+ WHERE clave = 'turno.diurno.inicio';
+UPDATE configuracion SET descripcion = 'Inicio del turno nocturno por defecto. El horario vigente se cambia en Configuración → Horario de los turnos (D219)'
+ WHERE clave = 'turno.nocturno.inicio';

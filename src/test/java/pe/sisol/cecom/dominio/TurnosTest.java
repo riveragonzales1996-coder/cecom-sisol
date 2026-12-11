@@ -99,4 +99,30 @@ class TurnosTest {
         new TurnoOperativo(LocalDate.of(2026, 12, 2), Turno.NOCTURNO),
         t.propuesto(lima("2026-12-03T06:49:59")));
   }
+
+  @Test
+  @DisplayName(
+      "D219: desde el 05/12 el día empieza a las 06:00 y la noche a las 18:00; lo anterior no"
+          + " cambia y la noche del 04/12 termina a las 06:00 del 05/12")
+  void horarioQueCambia() {
+    Turnos h = Turnos.porDefecto();
+    h.usar(
+        java.util.Map.of(
+            LocalDate.of(2000, 1, 1),
+            new Turnos.Horario(java.time.LocalTime.of(7, 0), java.time.LocalTime.of(19, 0)),
+            LocalDate.of(2026, 12, 5),
+            new Turnos.Horario(java.time.LocalTime.of(6, 0), java.time.LocalTime.of(18, 0))));
+    TurnoOperativo noche4 = new TurnoOperativo(LocalDate.of(2026, 12, 4), Turno.NOCTURNO);
+    TurnoOperativo dia5 = new TurnoOperativo(LocalDate.of(2026, 12, 5), Turno.DIURNO);
+    assertEquals(lima("2026-12-03T07:00"), h.inicio(DIURNO_3));
+    assertEquals(lima("2026-12-04T19:00"), h.inicio(noche4));
+    assertEquals(lima("2026-12-05T06:00"), h.fin(noche4));
+    assertEquals(lima("2026-12-05T18:00"), h.fin(dia5));
+    assertEquals(noche4, h.de(lima("2026-12-05T05:59:59")));
+    assertEquals(dia5, h.de(lima("2026-12-05T06:00")));
+    assertEquals(
+        new TurnoOperativo(LocalDate.of(2026, 12, 5), Turno.NOCTURNO),
+        h.de(lima("2026-12-05T18:00")));
+    assertEquals(NOCTURNO_3, h.de(lima("2026-12-04T06:59:59")));
+  }
 }

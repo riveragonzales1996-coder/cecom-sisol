@@ -280,7 +280,7 @@ const REPORTES = (function () {
         N('label', { clase: 'campo campo-corto' }, ['Minutos entre reportes, de noche', noche]),
         N('label', { clase: 'campo campo-corto' }, ['Minutos de espera antes de la alarma', espera])
       ]),
-      N('p', { clase: 'nota', texto: 'Las rondas se cuentan desde el inicio del turno (07:00 y 19:00). El cambio vale desde que lo guardas y queda en la bitácora.' }),
+      N('p', { clase: 'nota', texto: 'Las rondas se cuentan desde el inicio del turno (' + CECOM.horario.dia + ' y ' + CECOM.horario.noche + '). El cambio vale desde que lo guardas y queda en la bitácora.' }),
       N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Guardar' }), boton('Cancelar', function () { configurando = false; pintar(); })]),
       error
     ]);

@@ -3,7 +3,7 @@
    lo que ya está guardado. Todo texto entra con textContent (CECOM.nodo). */
 const PARTE = (function () {
   const N = CECOM.nodo;
-  const TURNOS = { DIURNO: 'Día (07:00 a 19:00)', NOCTURNO: 'Noche (19:00 a 07:00)' };
+  function textoTurno(t) { return t === 'DIURNO' ? 'Día (' + CECOM.tramo('DIURNO') + ')' : t === 'NOCTURNO' ? 'Noche (' + CECOM.tramo('NOCTURNO') + ')' : t; }
   const CORTO = { DIURNO: 'Día', NOCTURNO: 'Noche' };
 
   let ctx = null;
@@ -51,7 +51,7 @@ const PARTE = (function () {
       ['Confirmaron su asistencia', 'confirmaron'], ['Avisaron que no irían', 'avisaronQueNo'], ['Alertas por no confirmar', 'sinConfirmar']
     ];
     c.appendChild(N('h3', { texto: 'Resumen por turno' }));
-    c.appendChild(tabla([''].concat(datos.turnos.map(function (t) { return TURNOS[t.turno] || t.turno; })),
+    c.appendChild(tabla([''].concat(datos.turnos.map(function (t) { return textoTurno(t.turno); })),
       filas.map(function (f) { return [f[0]].concat(datos.turnos.map(function (t) { return t[f[1]]; })); })));
     c.appendChild(N('p', {}, [N('strong', { texto: 'Ocurrencias del día: ' + datos.ocurrencias + '. ' }), datos.ocurrenciasSinAtender ? 'Sin atender: ' + datos.ocurrenciasSinAtender + '.' : 'Todas atendidas.']));
     lista(c, 'Emergencias', datos.emergencias, 'No hubo emergencias.', ['Hora', 'Agente', 'Sede', 'Qué pasó y qué se hizo'], function (l) { return [l.hora, l.agente, l.sede, l.detalle]; });

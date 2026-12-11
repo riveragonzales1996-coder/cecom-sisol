@@ -221,6 +221,9 @@
     const r = await pedir('GET', '/api/v1/sesion/yo');
     if (!r.bien) { irAlIngreso(); return; }
     yo = r.datos;
+    // D219: horario de los turnos vigente hoy, para los textos de todas las pantallas.
+    const h = await pedir('GET', '/api/v1/horario-turnos');
+    if (h.bien) { CECOM.horario.dia = h.datos.dia; CECOM.horario.noche = h.datos.noche; }
     porId('quien').textContent = yo.usuario + ' · ' + (ROLES[yo.rol] || yo.rol) + (yo.zona ? ' · Zona ' + ZONAS[yo.zona] : '');
     porId('saludo').textContent = 'Hola, ' + yo.nombre + '. Entraste como ' + (ROLES[yo.rol] || yo.rol) + '.';
     if (yo.debeCambiarClave) {

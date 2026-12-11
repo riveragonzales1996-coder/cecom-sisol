@@ -136,7 +136,7 @@ const SEMANA = (function () {
     if (!f) { return null; }
     const c = f.dias[abierto.i];
     const d = datos.dias[abierto.i];
-    const opciones = [['DIURNO', 'Turno de día (07:00 a 19:00)'], ['NOCTURNO', 'Turno de noche (19:00 a 07:00)'], ['RETEN_DIURNO', 'Retén de día (de su zona, sin sede)'], ['RETEN_NOCTURNO', 'Retén de noche (de su zona, sin sede)'],
+    const opciones = [['DIURNO', 'Turno de día (' + CECOM.tramo('DIURNO') + ')'], ['NOCTURNO', 'Turno de noche (' + CECOM.tramo('NOCTURNO') + ')'], ['RETEN_DIURNO', 'Retén de día (de su zona, sin sede)'], ['RETEN_NOCTURNO', 'Retén de noche (de su zona, sin sede)'],
       ['DESCANSO', 'Descanso'], ['PERMISO', 'Permiso'], ['DESCANSO_MEDICO', 'Descanso médico'], ['VACACIONES', 'Vacaciones']];
     if (d.feriado) { opciones.push(['FERIADO', 'Feriado libre (no trabaja)']); }
     opciones.push(['SIN_PROGRAMAR', 'Sin programar (quitar lo que tenga)']);

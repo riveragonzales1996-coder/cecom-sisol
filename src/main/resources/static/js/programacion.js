@@ -110,7 +110,7 @@ const PROGRAMACION = (function () {
     const tipo = selector([['TITULAR', 'Titular (tiene sede y turno fijos)'], ['DESCANSERO', 'Descansero (cubre descansos, sin sede fija)']], a ? a.tipo : 'TITULAR', 'Tipo de agente');
     const sedes = [['', 'Elige la sede…']].concat(datos.sedes.map(function (s) { return [String(s.id), s.codigo + ' · ' + s.nombre + ' (' + ZONAS[s.zona] + ')']; }));
     const sede = selector(sedes, a && a.sedeId ? a.sedeId : '', 'Sede habitual');
-    const turno = selector([['DIURNO', 'Día (07:00 a 19:00)'], ['NOCTURNO', 'Noche (19:00 a 07:00)']], a && a.turno ? a.turno : 'DIURNO', 'Turno habitual');
+    const turno = selector([['DIURNO', 'Día (' + CECOM.tramo('DIURNO') + ')'], ['NOCTURNO', 'Noche (' + CECOM.tramo('NOCTURNO') + ')']], a && a.turno ? a.turno : 'DIURNO', 'Turno habitual');
     const zona = selector(Object.keys(ZONAS).map(function (z) { return [z, ZONAS[z]]; }), a ? a.zona : 'NORTE', 'Zona del descansero');
     const arma = casilla('Porta arma (dato informativo)', a && a.conArma);
     const dias = DIAS.map(function (d, i) { const c = casilla(d, a && a.descansos.indexOf(i + 1) >= 0); c.valor = i + 1; return c; });
@@ -374,7 +374,7 @@ const PROGRAMACION = (function () {
     const nombres = N('input', { type: 'text', maxlength: '80', autocomplete: 'off', value: s ? s.nombres : '' });
     const dni = N('input', { type: 'text', inputmode: 'numeric', maxlength: '8', autocomplete: 'off', value: s ? s.dni : '' });
     const celular = N('input', { type: 'text', inputmode: 'numeric', maxlength: '11', autocomplete: 'off', value: s && s.celular ? s.celular : '' });
-    const turno = selector([['DIURNO', 'Día (07:00 a 19:00)'], ['NOCTURNO', 'Noche (19:00 a 07:00)']], s ? s.turno : 'DIURNO', 'Turno');
+    const turno = selector([['DIURNO', 'Día (' + CECOM.tramo('DIURNO') + ')'], ['NOCTURNO', 'Noche (' + CECOM.tramo('NOCTURNO') + ')']], s ? s.turno : 'DIURNO', 'Turno');
     const zonas = Object.keys(ZONAS).map(function (z) { const c = casilla(ZONAS[z], s && s.zonas.indexOf(z) >= 0); c.valor = z; return c; });
     const dias = DIAS.map(function (d, i) { const c = casilla(d, s && s.descansos.indexOf(i + 1) >= 0); c.valor = i + 1; return c; });
     const error = parrafoError();

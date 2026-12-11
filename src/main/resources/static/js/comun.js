@@ -62,5 +62,9 @@ const CECOM = (function () {
     while (elemento.firstChild) { elemento.removeChild(elemento.firstChild); }
   }
 
-  return { api: api, nodo: nodo, vaciar: vaciar };
+  /* D219: horario de los turnos vigente hoy. La consola lo lee al iniciar (/api/v1/horario-turnos). */
+  const horario = { dia: '07:00', noche: '19:00' };
+  function tramo(turno) { return turno === 'NOCTURNO' ? horario.noche + ' a ' + horario.dia : horario.dia + ' a ' + horario.noche; }
+
+  return { api: api, nodo: nodo, vaciar: vaciar, horario: horario, tramo: tramo };
 })();
