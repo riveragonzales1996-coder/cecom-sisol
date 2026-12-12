@@ -7,6 +7,7 @@
 
 ### Cambiado
 - **App 0.6.0:** trae fijo el servidor `https://cecomcontrol.com` (D224). La de pruebas lo usa por defecto y deja cambiarlo.
+- **App 0.6.1:** sin conexión, la de pruebas ya no aconseja el Wi-Fi de la PC cuando apunta al servidor en internet; pide revisar los datos móviles y su permiso.
 - **R8 encendido** en la app real y en la de pruebas: la app se reduce y se ofusca (hallazgo 133). Se conservan el archivo y la línea de cada error.
 - El instalador del servidor tiene 7 pasos (el 6 es la página de la app).
 

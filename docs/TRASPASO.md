@@ -4,6 +4,14 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+**2026-12-12, 10:50: prueba en campo con el servidor real, en Mirones.** El usuario probó desde la sede Mirones.
+
+- **Funcionó:** activación, llegada validada por la app (S12, 09:51, a 195 m; el usuario subió el radio de Mirones a 215 m con el motivo «modo de prueba»; hay que volverlo a 105 m), GPS «en su puesto» y un reporte aceptado. La app 0.6.0 con R8 no dio problemas en lo que se probó.
+- **Agentes de prueba en el servidor** (todos se dan de baja al terminar): 1 «PRUEBA App» (DNI 00000001; su app quedó bloqueada y luego se le dio el código de las 10:14; desde el 13/12 su sede es Mirones), 2 «PRUEBA Mirones» (00000002, app activa en el Xiaomi del usuario), 3 a 6 «PRUEBA, Diana / Hugo / Luis» (día) y «PRUEBA, Juan» (noche) en S02 · CAMANA con celulares 900000003 a 900000006 (Diana tiene un código de las 10:16), 7 «PRUEBA Mirones Dos» (00000007, app activa en un segundo celular). Cantidades por sede que se pusieron para la prueba: S02 3 de día y 1 de noche, S12 2 de día, S03 0.
+- **Hallazgo de la prueba:** con el Wi-Fi apagado, el Xiaomi dejó de llegar al servidor (último contacto 10:06), mientras el segundo celular siguió. El servidor responde desde internet. Se le pidió probar cecomcontrol.com/app en el navegador con datos móviles y, si abre, permitir los datos móviles a la app en Ajustes de Xiaomi. **Falta su respuesta.** La app 0.6.1 corrige el mensaje (ya no aconseja el Wi-Fi de la PC cuando apunta al servidor en internet).
+- **Pedido nuevo del usuario (D226): cambio de sede por fuerza mayor** con el turno empezado. Respondió las cuatro preguntas (solo el administrador; vuelve a marcar llegada; el puesto queda sin asignar; todo el turno en la sede nueva en el tareo). **Por construir** en una sesión con uso suficiente: toca los candados de la base (`relevo_coherente_trg`, `asignacion_programacion_reglas_trg`, `relevo_asignacion_vigente_trg`) y el tareo (las horas antes del cambio deben contar en la sede nueva). Probablemente: tabla nueva de solo agregar con el cambio, que los candados acepten esa transición, y la hora de entrada del tareo tomada de la llegada original.
+- **Sin instalar en el servidor:** el tope del hallazgo 131 y la app 0.6.1. Actualizar (corta unos 5 minutos) cuando el usuario termine de probar.
+
 **2026-12-12, 09:40: rama `f1.11-dominio-app` (sale de `arreglo-relevos-hora`), instalada en el servidor.** El usuario siguió en la misma conversación.
 
 - **Sedes:** las 19 con punto ya estaban en el servidor (S01 a S19; el usuario las cargó con el Excel). S16 · SAN JUAN DE LURIGANCHO la movió el usuario el 11/12 a las 20:33 (motivo «Mariategui») con radio de **300 m**, el máximo: se le sugirió bajarlo a 80–120 m si es un solo local. Faltan las 13 sin punto (D94).

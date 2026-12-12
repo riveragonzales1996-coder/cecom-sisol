@@ -1299,10 +1299,12 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     private fun textoSinConexion(base: String): String =
         "No se pudo conectar con el servidor ($base). Revisa que el celular tenga internet" +
-            if (modoPruebas) {
+            if (modoPruebas && base.startsWith("http://")) {
+                // Solo cuando apunta a la PC (modo Wi-Fi). Con el servidor en internet (https), el
+                // consejo de la PC confundía al probar con datos móviles.
                 ", que esté en el mismo Wi-Fi que la PC y que el modo Wi-Fi esté encendido."
             } else {
-                "."
+                " (Wi-Fi o datos móviles) y que la app tenga permitido usar los datos móviles."
             }
 
     /** Nombre del celular para que el administrador lo reconozca en la consola. */
