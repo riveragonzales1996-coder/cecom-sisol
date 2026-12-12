@@ -14,5 +14,17 @@
 		max_size 3MB
 	}
 	header -Server
-	reverse_proxy app:8080
+	# Página para instalar la app de los agentes (D222): la arma instalar-servidor.sh en
+	# descarga-app/. Solo archivos fijos; todo lo demás va al sistema.
+	redir /app /app/ 308
+	handle_path /app/* {
+		root * /srv/app
+		header Cache-Control "no-cache"
+		header X-Content-Type-Options nosniff
+		header /cecom-agente-pruebas.apk Content-Type application/vnd.android.package-archive
+		file_server
+	}
+	handle {
+		reverse_proxy app:8080
+	}
 }

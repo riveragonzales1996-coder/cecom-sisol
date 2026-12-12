@@ -32,3 +32,6 @@ app-android/local.properties
 app-pruebas/
 # Huella de la llave de pruebas que deja crear-llave-pruebas.bat (no es secreta, es local)
 /huella-llave-pruebas.txt
+
+# Página de la app que arma el instalador del servidor (D222)
+descarga-app/

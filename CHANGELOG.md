@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
+
+### Agregado
+- **Página para instalar la app:** https://cecomcontrol.com/app/ (D222). La sirve Caddy desde `descarga-app/`; el instalador del servidor baja la app de la rama `apk-pruebas`, comprueba su huella SHA-256 y muestra la versión. El filtro del servidor comprueba la página y el tipo del archivo.
+
+### Cambiado
+- **App 0.6.0:** trae fijo el servidor `https://cecomcontrol.com` (D224). La de pruebas lo usa por defecto y deja cambiarlo.
+- **R8 encendido** en la app real y en la de pruebas: la app se reduce y se ofusca (hallazgo 133). Se conservan el archivo y la línea de cada error.
+- El instalador del servidor tiene 7 pasos (el 6 es la página de la app).
+
 ## [Sin publicar] F1.9 servidor en internet (primera parte)
 
 ### Agregado

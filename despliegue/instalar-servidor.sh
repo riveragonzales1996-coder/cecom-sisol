@@ -41,7 +41,7 @@ TLS="$CORREO"
 if [[ "${CECOM_TLS_INTERNO:-0}" == 1 ]]; then TLS=internal; fi
 
 # ------------------------------------------------------------------ 1. Paquetes
-decir "1/6 Paquetes, Docker y actualizaciones automáticas de seguridad"
+decir "1/7 Paquetes, Docker y actualizaciones automáticas de seguridad"
 if [[ "${CECOM_SIN_PAQUETES:-0}" != 1 ]]; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
@@ -73,7 +73,7 @@ if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>
 fi
 
 # ------------------------------------------------------------------ 2. Código
-decir "2/6 Código del sistema (rama $RAMA)"
+decir "2/7 Código del sistema (rama $RAMA)"
 if [[ -n "${CECOM_DIR:-}" ]]; then
   [[ -f "$DIR/docker-compose.yml" ]] || fallar "no encuentro el sistema en $DIR."
   echo "Se usa el código que ya está en $DIR."
@@ -88,7 +88,7 @@ fi
 cd "$DIR"
 
 # ------------------------------------------------------------------ 3. Claves
-decir "3/6 Claves (archivo .env: solo lo lee el administrador del servidor)"
+decir "3/7 Claves (archivo .env: solo lo lee el administrador del servidor)"
 # Letras y números al azar con el generador seguro del sistema (sin 0/O ni 1/l/I, que se confunden).
 clave() {
   python3 -c 'import secrets, sys
@@ -130,7 +130,7 @@ for k in POSTGRES_SUPERUSUARIO_CLAVE CECOM_DB_OWNER_CLAVE CECOM_DB_APP_CLAVE CEC
 done
 
 # ------------------------------------------------------------------ 4. Encender
-decir "4/6 Encendiendo el sistema (la primera vez tarda de 5 a 15 minutos)"
+decir "4/7 Encendiendo el sistema (la primera vez tarda de 5 a 15 minutos)"
 docker compose up -d --build --remove-orphans
 LISTO=0
 for _ in $(seq 1 90); do
@@ -147,7 +147,7 @@ fi
 echo "El sistema responde."
 
 # ------------------------------------------------------------------ 5. Respaldo
-decir "5/6 Respaldo diario de la base y prueba de restauración"
+decir "5/7 Respaldo diario de la base y prueba de restauración"
 install -m 0755 despliegue/respaldar.sh /usr/local/sbin/cecom-respaldar
 install -m 0755 despliegue/probar-restauracion.sh /usr/local/sbin/cecom-probar-restauracion
 cat >/etc/cron.d/cecom <<EOF
@@ -162,8 +162,43 @@ chmod 644 /etc/cron.d/cecom
 CECOM_DIR="$DIR" /usr/local/sbin/cecom-respaldar
 CECOM_DIR="$DIR" /usr/local/sbin/cecom-probar-restauracion
 
-# ------------------------------------------------------------------ 6. HTTPS
-decir "6/6 Conexión segura (HTTPS)"
+# ------------------------------------------------------------------ 6. Página de la app
+decir "6/7 Página para instalar la app de los agentes (https://$DOMINIO/app/)"
+# Mientras no exista la llave real de la app, se publica la app de pruebas de la rama apk-pruebas
+# (la deja el filtro de GitHub, firmada con la llave de pruebas). Se comprueba su huella. Si no se
+# puede bajar, la página queda como estaba y el sistema sigue funcionando (D222).
+APP_BASE="https://raw.githubusercontent.com/riveragonzales1996-coder/cecom-sisol/${CECOM_RAMA_APK:-apk-pruebas}"
+APP_DIR="$DIR/descarga-app"
+APP_TMP="$(mktemp -d)"
+install -d -m 0755 "$APP_DIR"
+APP_ESTADO="sin cambios"
+if curl -fsSL -m 180 "$APP_BASE/cecom-agente-pruebas.apk" -o "$APP_TMP/app.apk" &&
+  curl -fsSL -m 30 "$APP_BASE/cecom-agente-pruebas.apk.sha256" -o "$APP_TMP/app.sha256" &&
+  curl -fsSL -m 30 "$APP_BASE/ORIGEN.txt" -o "$APP_TMP/origen.txt"; then
+  ESPERADA="$(awk 'NR == 1 { print $1 }' "$APP_TMP/app.sha256")"
+  HUELLA="$(sha256sum "$APP_TMP/app.apk" | awk '{ print $1 }')"
+  if [[ "$ESPERADA" =~ ^[0-9a-f]{64}$ && "$HUELLA" == "$ESPERADA" ]]; then
+    ORIGEN="$(sed -n 's/^Commit: \([0-9a-f]\{7\}\).*/\1/p' "$APP_TMP/origen.txt" | head -1)"
+    ORIGEN="${ORIGEN:-?} · $(sed -n 's/^Compilada (UTC): //p' "$APP_TMP/origen.txt" | head -1 | tr -cd '0-9TZ:-')"
+    install -m 0644 "$APP_TMP/app.apk" "$APP_DIR/cecom-agente-pruebas.apk"
+    sed -e "s|__HUELLA__|$HUELLA|" -e "s|__ORIGEN__|$ORIGEN|" despliegue/descarga/index.html >"$APP_TMP/index.html"
+    install -m 0644 "$APP_TMP/index.html" "$APP_DIR/index.html"
+    APP_ESTADO="publicada ($ORIGEN)"
+  else
+    echo "AVISO: la huella de la app no coincide; no se publica."
+  fi
+else
+  echo "AVISO: no se pudo bajar la app de GitHub; la página queda como estaba."
+fi
+rm -rf "$APP_TMP"
+if [[ ! -f "$APP_DIR/index.html" ]]; then
+  sed -e "s|__HUELLA__|-|" -e "s|__ORIGEN__|todavía no publicada|" despliegue/descarga/index.html >"$APP_DIR/index.html"
+  chmod 644 "$APP_DIR/index.html"
+fi
+echo "App de los agentes: $APP_ESTADO"
+
+# ------------------------------------------------------------------ 7. HTTPS
+decir "7/7 Conexión segura (HTTPS)"
 IP="$(curl -fsS -m 3 -H 'Metadata-Flavor: Google' \
   http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip \
   2>/dev/null || true)"
@@ -202,6 +237,7 @@ if [[ $NUEVO == 1 ]]; then
 else
   echo "  - El administrador ya existía: entra con tu propia clave."
 fi
+  echo "  - App de los agentes: https://$DOMINIO/app/ ($APP_ESTADO)"
 echo "  - Respaldo diario a las 03:15 en /var/backups/cecom (14 días) y prueba de"
 echo "    restauración los domingos (registro: /var/log/cecom-respaldo.log)."
 echo "=========================================================="

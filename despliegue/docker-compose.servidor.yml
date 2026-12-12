@@ -37,6 +37,7 @@ services:
       CECOM_TLS: ${CECOM_TLS:?Falta CECOM_TLS en .env}
     volumes:
       - ./despliegue/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./descarga-app:/srv/app:ro
       - caddy_datos:/data
       - caddy_config:/config
     restart: unless-stopped

@@ -41,6 +41,12 @@ Abre `https://tu-dominio`, entra con **admin.cecom** y la clave temporal, y elig
 
 El servidor empieza **vacío**: sin agentes ficticios ni sedes. Los datos reales de personas se cargan **solo después** de la revisión del abogado y de la persona técnica externa.
 
+## La app de los agentes
+
+- Los agentes instalan la app desde **https://tu-dominio/app/** (en este sistema, https://cecomcontrol.com/app/): abren el enlace en su celular, tocan «Descargar la app» y la instalan. La app ya viene conectada a este servidor; el agente solo escribe su DNI y el código que le da el administrador.
+- La página la arma el instalador con la última app que dejó el filtro de GitHub (comprueba su huella). Para publicar una app nueva, pega otra vez el comando del paso 2.
+- Por ahora es la **versión de pruebas** (D222). Cuando exista la llave real de la app, la página pasará a la app real.
+
 ## Lo que deja funcionando
 
 - **HTTPS**: el certificado se pide y se renueva solo. Quien entra por `http://` pasa a `https://`.

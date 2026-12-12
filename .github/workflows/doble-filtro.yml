@@ -376,6 +376,12 @@ jobs:
           test "$(curl -s $R -o /dev/null -w '%{http_code}' $B/ingreso.html)" = "200"
           test "$(curl -s $R -o /dev/null -w '%{http_code}' $B/js/consola.js)" = "401"
           curl -fsS $R $B/api/app/v1/version | grep -q '"minima"'
+          # La página para instalar la app (D222): /app lleva a /app/ y el archivo sale con su tipo.
+          test "$(curl -s $R -o /dev/null -w '%{http_code}' $B/app)" = "308"
+          curl -fsS $R $B/app/ | grep -q 'Descargar la app'
+          curl -fsS $R -o /tmp/app.apk -D /tmp/cab-apk $B/app/cecom-agente-pruebas.apk
+          grep -qi '^content-type: application/vnd.android.package-archive' /tmp/cab-apk
+          test "$(head -c 2 /tmp/app.apk)" = "PK"
           # Ingreso del administrador por HTTPS: la cookie es la de producción (__Host-, Secure).
           U=$(sudo grep '^CECOM_ADMIN_USUARIO=' .env | cut -d= -f2)
           C=$(sudo grep '^CECOM_ADMIN_CLAVE_INICIAL=' .env | cut -d= -f2)

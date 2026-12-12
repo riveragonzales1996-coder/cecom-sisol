@@ -19,10 +19,11 @@ android {
         applicationId = "pe.cecom.agente" // D174: no se puede cambiar una vez repartida
         minSdk = 26 // Android 8.0 (D170)
         targetSdk = 36
-        versionCode = 12 // el servidor exige una versión mínima (GET /api/app/v1/version)
-        versionName = "0.5.2"
-        // Servidor de la app real (https). Se fija al desplegar (F1.9); vacío = sin servidor.
-        buildConfigField("String", "SERVIDOR", "\"\"")
+        versionCode = 13 // el servidor exige una versión mínima (GET /api/app/v1/version)
+        versionName = "0.6.0"
+        // Servidor de la app (https, D224). La app real solo habla con este; la de pruebas lo usa
+        // por defecto y deja cambiarlo (modo Wi-Fi). Cambiarlo obliga a reinstalar la app.
+        buildConfigField("String", "SERVIDOR", "\"https://cecomcontrol.com\"")
         buildConfigField("boolean", "MODO_PRUEBAS", "false")
     }
 
@@ -31,8 +32,12 @@ android {
             applicationIdSuffix = ".depuracion"
             buildConfigField("boolean", "MODO_PRUEBAS", "true")
         }
+        // R8 reduce y ofusca la app (hallazgo 133). No es una protección fuerte (el servidor decide
+        // todo), pero dificulta alterarla. La de pruebas lo hereda: así se prueba igual que la real.
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         // La que se instala en el celular para las pruebas: igual que la app real, pero acepta un
         // servidor de la red local por http (modo Wi-Fi, D165). Tiene otro identificador: puede
