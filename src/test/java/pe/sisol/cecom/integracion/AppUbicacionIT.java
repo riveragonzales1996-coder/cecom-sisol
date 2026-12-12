@@ -616,7 +616,8 @@ class AppUbicacionIT extends ConBaseDeDatos {
                 .content("{\"nota\":\"Se le llamó: fue a comprar agua, ya regresa\"}"));
     assertThat(atendida.estado()).as(atendida.cuerpo()).isEqualTo(200);
     assertThat(
-            jdbc.sql("SELECT count(*) FROM bitacora WHERE accion = 'ALERTA_FUERA_DE_PUESTO_ATENDIDA'")
+            jdbc.sql(
+                    "SELECT count(*) FROM bitacora WHERE accion = 'ALERTA_FUERA_DE_PUESTO_ATENDIDA'")
                 .query(Integer.class)
                 .single())
         .isGreaterThanOrEqualTo(1);

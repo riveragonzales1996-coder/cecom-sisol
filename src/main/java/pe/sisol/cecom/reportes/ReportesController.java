@@ -32,9 +32,7 @@ public class ReportesController {
   private final ServicioFueraDeZona fueraDeZona;
 
   public ReportesController(
-      ServicioReportes reportes,
-      ServicioAsistencia asistencia,
-      ServicioFueraDeZona fueraDeZona) {
+      ServicioReportes reportes, ServicioAsistencia asistencia, ServicioFueraDeZona fueraDeZona) {
     this.reportes = reportes;
     this.asistencia = asistencia;
     this.fueraDeZona = fueraDeZona;

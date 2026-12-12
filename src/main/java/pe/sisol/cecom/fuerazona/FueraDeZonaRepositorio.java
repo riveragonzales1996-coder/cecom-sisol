@@ -62,8 +62,7 @@ public class FueraDeZonaRepositorio {
             """)
         .param("a", agenteId)
         .query(
-            (rs, n) ->
-                new EnPuesto(rs.getShort("en_puesto_sede_id"), instante(rs.getTimestamp(2))))
+            (rs, n) -> new EnPuesto(rs.getShort("en_puesto_sede_id"), instante(rs.getTimestamp(2))))
         .optional();
   }
 

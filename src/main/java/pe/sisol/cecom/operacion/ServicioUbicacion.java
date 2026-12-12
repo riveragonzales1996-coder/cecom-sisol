@@ -204,8 +204,7 @@ public class ServicioUbicacion {
         bateria,
         fuera);
     // D227: si ya estuvo en su puesto y salió, alerta a la central y a su celular.
-    fueraDeZona.revisar(
-        agenteId, g.sedeId(), punto.radioM(), id.get(), horaReal, r, fuera, reglas);
+    fueraDeZona.revisar(agenteId, g.sedeId(), punto.radioM(), id.get(), horaReal, r, fuera, reglas);
     return Optional.of(
         new Registro(id.get(), g.sedeNombre(), r.distanciaM(), r.estado().name(), r.confiable()));
   }
