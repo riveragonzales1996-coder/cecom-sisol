@@ -1,0 +1,4 @@
+Rama: alerta-fuera-zona
+Commit: 77c861c5ef7efeb421a3197a12f9d3f95eb1fe6a
+Compilada (UTC): 2026-12-12T18:35:30Z
+Firmada con la llave de pruebas: si
