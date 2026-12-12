@@ -33,6 +33,7 @@ import pe.sisol.cecom.acceso.UsuarioRepositorio;
 import pe.sisol.cecom.app.FiltroAgenteApp;
 import pe.sisol.cecom.app.LimiteDeFrecuencia;
 import pe.sisol.cecom.app.ServicioAppSesion;
+import pe.sisol.cecom.app.TopePorDireccion;
 
 /**
  * Seguridad HTTP. Regla de oro: TODO está cerrado salvo lo que se abre aquí explícitamente. Cada
@@ -52,6 +53,9 @@ public class SeguridadConfig {
 
   /** Peticiones por minuto que se le aceptan a un mismo celular. */
   static final int PETICIONES_POR_MINUTO_Y_CELULAR = 120;
+
+  /** Secretos falsos por dirección de red en 10 minutos (hallazgo 131, D225). */
+  static final int SECRETOS_FALSOS_POR_DIRECCION = 30;
 
   /**
    * Rutas del celular ({@code /api/app/**}), separadas de la consola. No usan cookies ni sesión: en
@@ -91,7 +95,10 @@ public class SeguridadConfig {
         .logout(l -> l.disable())
         .addFilterBefore(
             new FiltroAgenteApp(
-                sesiones, new LimiteDeFrecuencia(PETICIONES_POR_MINUTO_Y_CELULAR), reloj),
+                sesiones,
+                new LimiteDeFrecuencia(PETICIONES_POR_MINUTO_Y_CELULAR),
+                new TopePorDireccion(SECRETOS_FALSOS_POR_DIRECCION),
+                reloj),
             AuthorizationFilter.class);
     return http.build();
   }

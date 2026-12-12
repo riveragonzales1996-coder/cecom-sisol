@@ -34,11 +34,17 @@ public class FiltroAgenteApp extends OncePerRequestFilter {
 
   private final ServicioAppSesion sesiones;
   private final LimiteDeFrecuencia limite;
+  private final TopePorDireccion topeDirecciones;
   private final Clock reloj;
 
-  public FiltroAgenteApp(ServicioAppSesion sesiones, LimiteDeFrecuencia limite, Clock reloj) {
+  public FiltroAgenteApp(
+      ServicioAppSesion sesiones,
+      LimiteDeFrecuencia limite,
+      TopePorDireccion topeDirecciones,
+      Clock reloj) {
     this.sesiones = sesiones;
     this.limite = limite;
+    this.topeDirecciones = topeDirecciones;
     this.reloj = reloj;
   }
 
@@ -56,6 +62,16 @@ public class FiltroAgenteApp extends OncePerRequestFilter {
             ? cabecera.substring(PREFIJO.length()).strip()
             : null;
     Instant ahora = reloj.instant();
+    // Detrás del proxy HTTPS, la dirección es la del celular (ver server.forward-headers-strategy).
+    String direccion = pedido.getRemoteAddr();
+    if (topeDirecciones.bloqueada(direccion, ahora)) {
+      responder(
+          respuesta,
+          429,
+          "DEMASIADOS_INTENTOS",
+          "Demasiados intentos desde esta conexión. Espera 10 minutos e intenta de nuevo.");
+      return;
+    }
     ServicioAppSesion.Resultado r = sesiones.reconocer(secreto, ahora);
     if (r.estado() == ServicioAppSesion.Estado.REVOCADO) {
       responder(
@@ -66,6 +82,10 @@ public class FiltroAgenteApp extends OncePerRequestFilter {
       return;
     }
     if (r.estado() != ServicioAppSesion.Estado.VIGENTE) {
+      // Solo cuenta lo que obligó a buscar en la base: un secreto bien formado que no existe.
+      if (Secretos.pareceSecreto(secreto)) {
+        topeDirecciones.fallo(direccion, ahora);
+      }
       responder(respuesta, 401, "SIN_REGISTRO", "Este celular no está registrado.");
       return;
     }

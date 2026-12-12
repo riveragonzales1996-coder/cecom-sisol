@@ -10,6 +10,9 @@
 - **R8 encendido** en la app real y en la de pruebas: la app se reduce y se ofusca (hallazgo 133). Se conservan el archivo y la línea de cada error.
 - El instalador del servidor tiene 7 pasos (el 6 es la página de la app).
 
+### Seguridad
+- **Tope de secretos falsos por dirección de red** en las rutas de la app: 30 en 10 minutos; después, 429 hasta que termine la ventana (hallazgo 131, D225).
+
 ## [Sin publicar] F1.9 servidor en internet (primera parte)
 
 ### Agregado
