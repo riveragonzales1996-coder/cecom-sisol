@@ -260,6 +260,12 @@ class ServicioTurno : Service() {
 
     private suspend fun bucle() {
         while (currentCoroutineContext().isActive) {
+            // D228: que lo que se envía sea de este momento. Si la última ubicación del GPS ya es
+            // vieja (por ejemplo, bajo techo), se pide una nueva; si no llega a tiempo, sirve la de
+            // la red, como antes.
+            if (seguir && !terminado && Cola.necesitaFresca(edadGpsMs())) {
+                withTimeoutOrNull(Cola.ESPERA_FRESCA_MS) { ubicacionActual() }
+            }
             val espera = vueltaSegura(forzado = false)
             if (espera == null) {
                 terminar()
@@ -469,6 +475,10 @@ class ServicioTurno : Service() {
             ultimaRed = ubicacion
         }
     }
+
+    /** Hace cuánto tomó el GPS su última ubicación (reloj interno); null si todavía no dio ninguna. */
+    private fun edadGpsMs(): Long? =
+        ultimaGps?.let { (SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos) / 1_000_000 }
 
     /** La del GPS si es reciente; si no, la de la red. null si ninguna es de este intervalo. */
     private fun mejorUbicacion(): Location? {

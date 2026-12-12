@@ -3,6 +3,7 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Agregado
+- **La alerta «salió de su puesto» se confirma en segundos** (D228): tras la primera lectura fuera, el celular envía cada 30 s (cada 60 s con la alerta abierta). La app pide una ubicación de este momento antes de enviar si la del GPS tiene más de 30 s (app 0.6.3). El intervalo normal de envío se cambia en Configuración.
 - **Alerta «salió de su puesto»** (D227): si un agente que ya estuvo en su puesto queda fuera de la geocerca en 2 lecturas confiables seguidas, salta en «Reportes y alertas» (operador, supervisores y administrador la atienden con nota) y le suena en su celular (app 0.6.2). Si vuelve, se cierra sola.
 - **Página para instalar la app:** https://cecomcontrol.com/app/ (D222). La sirve Caddy desde `descarga-app/`; el instalador del servidor baja la app de la rama `apk-pruebas`, comprueba su huella SHA-256 y muestra la versión. El filtro del servidor comprueba la página y el tipo del archivo.
 - **Cambio de sede por fuerza mayor** (D226): en Sedes y relevos, solo el administrador, con el turno empezado y a cualquier sede. El agente vuelve a marcar su llegada; su puesto queda sin asignar; el tareo cuenta el turno completo en la sede nueva.

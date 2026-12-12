@@ -42,6 +42,7 @@ public class ServicioConfiguracion {
     EDITABLES.put("autorizacion.urgente_min", relevos);
     EDITABLES.put("cambio_sede.otra_zona", relevos);
     String gps = "Ubicación del celular";
+    EDITABLES.put("gps.intervalo_envio_seg", gps);
     EDITABLES.put("gps.precision_max_m", gps);
     EDITABLES.put("gps.sin_senal_min", gps);
     EDITABLES.put("gps.lecturas_fuera_alerta", gps);

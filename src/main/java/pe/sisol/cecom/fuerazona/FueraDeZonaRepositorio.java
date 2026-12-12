@@ -79,6 +79,25 @@ public class FueraDeZonaRepositorio {
         .update();
   }
 
+  /**
+   * D228: el agente está fuera de la geocerca (al menos una lectura confiable fuera, seguida)
+   * después de haber estado dentro de ESA sede desde esa hora.
+   */
+  public boolean fueraTrasEstarEnPuesto(long agenteId, short sedeId, Instant desde) {
+    return jdbc.sql(
+            """
+            SELECT count(*) FROM estado_agente_actual
+             WHERE agente_id = :a AND lecturas_fuera_consecutivas >= 1
+               AND en_puesto_sede_id = :s AND en_puesto_en >= :d
+            """)
+        .param("a", agenteId)
+        .param("s", sedeId)
+        .param("d", utc(desde))
+        .query(Integer.class)
+        .single()
+        > 0;
+  }
+
   // ------------------------------------------------------------------ alertas
 
   /** Número de la alerta del agente que sigue abierta (no volvió) en ese turno, si hay. */

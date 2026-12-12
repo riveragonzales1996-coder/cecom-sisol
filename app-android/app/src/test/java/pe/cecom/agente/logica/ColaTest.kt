@@ -83,6 +83,16 @@ class ColaTest {
     }
 
     @Test
+    fun antesDeEnviarPideUnaUbicacionDeEsteMomento() {
+        // D228: sin ubicación del GPS, o con una de más de 30 segundos, se pide una nueva.
+        assertTrue(Cola.necesitaFresca(null))
+        assertTrue(Cola.necesitaFresca(30_001))
+        assertTrue(Cola.necesitaFresca(119_000))
+        assertFalse(Cola.necesitaFresca(30_000))
+        assertFalse(Cola.necesitaFresca(5_000))
+    }
+
+    @Test
     fun intervaloEntre30y240Segundos() {
         assertEquals(120, Cola.intervaloSeg(null))
         assertEquals(30, Cola.intervaloSeg(5))

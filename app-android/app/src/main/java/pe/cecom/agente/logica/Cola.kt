@@ -93,6 +93,18 @@ object Cola {
         (delServidor ?: INTERVALO_POR_DEFECTO_SEG).coerceIn(INTERVALO_MINIMO_SEG, INTERVALO_MAXIMO_SEG)
 
     /**
+     * D228: lo que se envía tiene que ser de este momento. Si la última ubicación del GPS tiene más
+     * de esto, antes de enviar se pide una nueva.
+     */
+    const val FRESCA_MAXIMA_MS = 30_000L
+
+    /** D228: cuánto se espera esa ubicación nueva (bajo techo el GPS puede no responder). */
+    const val ESPERA_FRESCA_MS = 20_000L
+
+    /** D228: si hay que pedir una ubicación de este momento antes de enviar. */
+    fun necesitaFresca(edadGpsMs: Long?): Boolean = edadGpsMs == null || edadGpsMs > FRESCA_MAXIMA_MS
+
+    /**
      * Si una ubicación nueva vale la pena guardarla: la primera, o la que llega pasado el 80 % del
      * intervalo desde la última guardada (el GPS a veces entrega varias seguidas).
      */

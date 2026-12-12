@@ -552,13 +552,17 @@ class AppUbicacionIT extends ConBaseDeDatos {
     Respuesta r = enviar(secreto, lectura(UUID.randomUUID().toString(), 400, 8, 170_000L, false));
     r = enviar(secreto, lectura(UUID.randomUUID().toString(), 400, 8, 160_000L, false));
     assertThat(r.<Object>json("$.recibido.fueraDeZona")).isNull();
+    assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(120);
     String alertas = "SELECT count(*) FROM alerta WHERE tipo = 'FUERA_GEOCERCA' AND agente_id = :a";
     assertThat(contar(alertas, id)).isZero();
 
     // Llega a su puesto y después sale: una sola lectura fuera todavía no alerta (regla 3)...
-    enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 100_000L, false));
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 100_000L, false));
+    assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(120);
     r = enviar(secreto, lectura(UUID.randomUUID().toString(), 300, 8, 80_000L, false));
     assertThat(r.<Object>json("$.recibido.fueraDeZona")).isNull();
+    // D228: con la primera lectura fuera, el celular pasa a enviar cada 30 s para confirmar pronto.
+    assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(30);
     // ...una lectura con mal GPS no cuenta...
     r = enviar(secreto, lectura(UUID.randomUUID().toString(), 300, 90, 75_000L, false));
     assertThat(r.<Object>json("$.recibido.fueraDeZona")).isNull();
@@ -567,6 +571,8 @@ class AppUbicacionIT extends ConBaseDeDatos {
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     assertThat(r.<String>json("$.recibido.fueraDeZona.sede")).startsWith(SEDE);
     assertThat(r.<String>json("$.recibido.fueraDeZona.desde")).isNotNull();
+    // Con la alerta abierta, cada 60 s: así se sabe pronto si volvió.
+    assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(60);
     assertThat(contar(alertas, id)).isEqualTo(1);
     // Sigue fuera: es la misma salida, no otra alerta.
     enviar(secreto, lectura(UUID.randomUUID().toString(), 320, 8, 65_000L, false));
@@ -581,6 +587,7 @@ class AppUbicacionIT extends ConBaseDeDatos {
     // Vuelve: la alerta anota la hora y, como nadie la atendió, se cierra sola.
     r = enviar(secreto, lectura(UUID.randomUUID().toString(), 15, 8, 50_000L, false));
     assertThat(r.<Object>json("$.recibido.fueraDeZona")).isNull();
+    assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(120);
     assertThat(
             contar(
                 "SELECT count(*) FROM alerta WHERE tipo = 'FUERA_GEOCERCA' AND agente_id = :a"

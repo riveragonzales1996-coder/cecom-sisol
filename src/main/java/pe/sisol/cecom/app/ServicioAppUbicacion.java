@@ -2,6 +2,7 @@ package pe.sisol.cecom.app;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
@@ -131,12 +132,17 @@ public class ServicioAppUbicacion {
         descartadas++;
       }
     }
+    Optional<OperacionRepositorio.Objetivo> objetivo = ubicacion.objetivo(quien.agenteId(), ahora);
+    int normal = repo.entero("gps.intervalo_envio_seg", 120);
     return new Recibido(
         aceptadas,
         repetidas,
         descartadas,
-        ubicacion.objetivo(quien.agenteId(), ahora).isPresent(),
-        repo.entero("gps.intervalo_envio_seg", 120),
+        objetivo.isPresent(),
+        // D228: si salió de su puesto, el celular envía más seguido hasta confirmar o volver.
+        objetivo
+            .map(o -> fueraDeZona.intervaloSeg(quien.agenteId(), o.sedeId(), ahora, normal))
+            .orElse(normal),
         repo.turno(quien.agenteId(), ahora)
             .filter(t -> !t.inicio().isAfter(ahora.plusSeconds(600)))
             .map(t -> t.fin().toString())

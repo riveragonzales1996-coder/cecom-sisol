@@ -35,6 +35,15 @@ public class ServicioFueraDeZona {
   /** Desde estos minutos antes del fin del turno ya no se abren alertas (se abre el relevo). */
   static final int SIN_ALERTA_ANTES_DEL_FIN_MIN = 10;
 
+  /**
+   * D228: cada cuántos segundos envía el celular mientras se confirma una salida (ya tiene una
+   * lectura fuera y falta la segunda): así la alerta llega en segundos, no en minutos.
+   */
+  public static final int INTERVALO_CONFIRMANDO_SEG = 30;
+
+  /** D228: mientras la alerta sigue abierta (para saber pronto si volvió). */
+  public static final int INTERVALO_ALERTA_ABIERTA_SEG = 60;
+
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
 
   /** Lo que la app necesita para sonar: la alerta abierta del agente en este turno. */
@@ -155,6 +164,29 @@ public class ServicioFueraDeZona {
     d.put("radio_m", String.valueOf(radioM));
     bitacora.delSistema(sedeId, "AGENTE_FUERA_DE_SU_PUESTO", d);
     return true;
+  }
+
+  /**
+   * D228: cada cuántos segundos debe enviar el celular. Si el agente ya estuvo en su puesto y salió,
+   * más seguido: 30 s hasta confirmar la salida (la segunda lectura fuera) y 60 s mientras la
+   * alerta siga abierta. En su puesto (o antes de llegar) vale el intervalo normal.
+   *
+   * @param sedeId la sede contra la que se mide al agente ahora
+   * @param normal el intervalo de Configuración
+   */
+  @Transactional(readOnly = true)
+  public int intervaloSeg(long agenteId, short sedeId, Instant ahora, int normal) {
+    Turnos.TurnoOperativo t = turnos.de(ahora);
+    if (repo.abierta(agenteId, t.fechaOperativa(), t.turno().name()).isPresent()) {
+      return Math.min(normal, INTERVALO_ALERTA_ABIERTA_SEG);
+    }
+    Instant fin = turnos.fin(t);
+    if (ahora.isBefore(fin.minus(Duration.ofMinutes(SIN_ALERTA_ANTES_DEL_FIN_MIN)))
+        && repo.fueraTrasEstarEnPuesto(
+            agenteId, sedeId, turnos.inicio(t).minus(Duration.ofMinutes(10)))) {
+      return Math.min(normal, INTERVALO_CONFIRMANDO_SEG);
+    }
+    return normal;
   }
 
   /** La alerta abierta del agente en el turno de ahora, para que su celular suene (o se calle). */

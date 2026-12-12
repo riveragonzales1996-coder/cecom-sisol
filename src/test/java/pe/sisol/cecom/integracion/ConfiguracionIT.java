@@ -155,7 +155,7 @@ class ConfiguracionIT extends ConBaseDeDatos {
             "Seguridad del ingreso",
             "App del agente");
     List<Boolean> editables = p.json("$.grupos[*].valores[*].editable");
-    assertThat(editables).hasSize(19).containsOnly(true);
+    assertThat(editables).hasSize(20).containsOnly(true);
     List<Boolean> otros = p.json("$.otros[*].editable");
     assertThat(otros).isNotEmpty().containsOnly(false);
     List<String> nota = p.json("$.otros[?(@.clave == 'reporte.intervalo_dia_min')].nota");
