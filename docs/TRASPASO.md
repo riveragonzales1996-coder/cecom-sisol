@@ -4,6 +4,46 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+## Guardado el 2026-12-12, 13:35 (hora de Lima), a pedido del usuario, para seguir mañana
+
+> **Para retomar:** este archivo está al día en la rama **`alerta-fuera-zona`** (lleva encima todo lo de `f1.9-servidor`, `f1.10-acabados`, `arreglo-relevos-hora` y `f1.11-dominio-app`; **nada de eso está en `main`** todavía). Mensaje sugerido para abrir la conversación: «Continúo el proyecto CECOM SISOL. Conecta el repositorio riveragonzales1996-coder/cecom-sisol, cambia a la rama alerta-fuera-zona y lee docs/TRASPASO.md (primera entrada), docs/REVISION_SEGURIDAD_2026-12-12.md y DECISIONES.md. No pases nada a main sin mi visto bueno.»
+
+### Dónde está todo
+| Qué | Dónde | Estado |
+|---|---|---|
+| Código | GitHub `riveragonzales1996-coder/cecom-sisol`, rama `alerta-fuera-zona` (49e4aa9 y este traspaso) | 9 filtros en verde. Fuera de `main` hasta el visto bueno del usuario. |
+| Servidor real | https://cecomcontrol.com (Google Cloud, `cecom-servidor`, Santiago, IP 34.176.36.144) | Instalado desde `alerta-fuera-zona` (49e4aa9, 13:33, «FIN OK»). Base con V1 a **V34**. |
+| App de los agentes | https://cecomcontrol.com/app/ | App de pruebas **0.6.4** (versionCode 17), firmada con la llave de pruebas. |
+| Decisiones | `DECISIONES.md` | Al día hasta **D230** |
+| Revisión de seguridad | `docs/REVISION_SEGURIDAD_2026-12-12.md` | Hallazgos 134 a 140 |
+
+### Qué se hizo hoy (12/12)
+- **D226** cambio de sede por fuerza mayor (V32), ya instalado.
+- **D227** alerta «salió de su puesto»: si un agente que ya estuvo dentro de su geocerca queda fuera en 2 lecturas confiables seguidas, salta en «Reportes y alertas» (operador, supervisores y administrador la atienden con nota; si vuelve, se cierra sola). V33.
+- **D228** se confirma en segundos: tras la primera lectura fuera, el celular envía cada 30 s (60 s con la alerta abierta); la app pide una ubicación de este momento si la del GPS tiene más de 30 s. El intervalo normal (120 s) se cambia en Configuración.
+- **D229** (pedido del usuario): la alerta **solo** la ve el centro de control (el celular no suena ni avisa) y la app oculta «Tu ubicación en el turno» cuando el envío funciona.
+- **Revisión de seguridad** (hallazgos 134 a 140): 134 sesiones anónimas de 30 días (alta, **corregido**, V34), 139 cabeceras de la página de la app (**corregido**), 135 SSH abierto a internet (**corregido**, D230).
+- **D230**: SSH del servidor solo por Google (IAP); se borraron `default-allow-ssh` y `default-allow-rdp`.
+- Prueba en campo con el agente «PRUEBA Base Central» (DNI 00000008, Redmi A5 del usuario) en S20 · BASE CENTRAL: la alerta saltó (12:04) y el usuario la atendió.
+
+### Lo primero que sigue
+1. Que el usuario instale la **0.6.4** en el Redmi A5 (encima, no pierde la activación) y repita la prueba: salir de S20 (radio 40 m) → alerta solo en la consola; la tarjeta «Tu ubicación en el turno» ya no aparece.
+2. Su **visto bueno para `main`** (hallazgo 136): `alerta-fuera-zona` por avance rápido; después actualizar el servidor desde `main`.
+3. **140**: una frase de la alerta de salida en el aviso de ubicación (versión nueva del texto) y revisión del abogado (Ley 29733).
+4. **137**: la llave real de la app y la app real en la página; publicar la app solo desde `main`.
+5. **138** (escáner completo de dependencias del servidor con SBOM) y **130** (actualizar el Android Gradle Plugin, el plugin de Kotlin y `org.json`).
+6. Recordarle la **verificación en dos pasos** en Google y GitHub (quien entre a esas cuentas maneja el servidor).
+7. **Antes del personal real:** dar de baja los 8 agentes de prueba (DNI 00000001 a 00000008), devolver S20 a 0 agentes de día, Mirones a 105 m de radio y revisar S16 (movida a «Mariategui», radio 300 m).
+8. Siguen de antes: las 13 sedes sin punto; pasar Google Cloud a cuenta pagada antes del 26/02/2027; decidir si el repositorio pasa a privado (hoy rompe el comando del servidor, la página de la app y los minutos de los filtros); avisos por n8n; revisión legal y auditoría independiente.
+
+### Cómo se trabaja con el servidor (notas para Claude)
+- **Actualizar:** en Cloud Shell (navegador integrado de la PC del usuario, pestaña `shell.cloud.google.com`): `CECOM_RAMA=<rama> bash <(curl -fsSL https://raw.githubusercontent.com/riveragonzales1996-coder/cecom-sisol/<rama o commit>/despliegue/crear-servidor-gcp.sh) cecomcontrol.com <CORREO>`. El correo no se escribe en el repositorio (es público): está en el historial de Cloud Shell (`grep -o 'crear-servidor-gcp.sh) [^ ]* [^ ]*' ~/.bash_history | tail -1`). Justo después de subir un cambio del propio script, usar el **commit completo** en la dirección (GitHub guarda la copia vieja unos minutos).
+- **Entrar al servidor:** solo con `gcloud compute ssh cecom-servidor --zone southamerica-west1-a --tunnel-through-iap --command '…'`. La base: `sudo docker exec -i cecom-sisol-bd-1 psql -U postgres -d cecom` (consultas de solo lectura con un heredoc). `/opt/cecom-sisol` solo lo abre root: `sudo bash -c 'cd /opt/cecom-sisol && …'`.
+- **Cloud Shell desde el navegador integrado:** el teclado simulado no llega a la terminal; pegar con un evento `paste` sobre `.xterm-helper-textarea` (JavaScript) y pulsar Enter con la herramienta de teclado. Si aparece «Autoriza Cloud Shell», lo pulsa el usuario.
+- **La consola** en el navegador integrado ya tiene la sesión del administrador: las rutas de la API se usan con `fetch` y la ficha de `/api/v1/sesion/csrf` (`{cabecera, ficha}`).
+- **Filtros de GitHub:** si falla solo el formato, el parche viene en el registro del trabajo Java entre `=== FORMATO-INICIO ===` y `=== FORMATO-FIN ===` (quitar la hora del comienzo de cada línea, `base64 -d | gunzip`, `git apply`). Fallos de descarga (Maven Central 429, «plugin not found» de Gradle, puertos ocupados en el filtro servidor) son pasajeros: volver a ejecutar los trabajos fallidos. Maven Central no se alcanza desde el entorno de Claude: compilar y probar va por los filtros.
+- **El usuario:** no programa; pide que Claude haga él mismo los pasos (navegador, servidor) y que le avise cuándo conviene usar la máxima potencia.
+
 **2026-12-12, 13:30: SSH del servidor solo por Google (D230, hallazgo 135).** Para entrar desde Cloud Shell: `gcloud compute ssh cecom-servidor --zone southamerica-west1-a --tunnel-through-iap --command '...'` (sin `--tunnel-through-iap` ya no conecta). El comando de actualización (`crear-servidor-gcp.sh`) ya lo usa.
 
 **2026-12-12, 13:15: revisión de seguridad y auditoría** (`docs/REVISION_SEGURIDAD_2026-12-12.md`): hallazgo 134 (alta) corregido e instalado (a74e382, V34; Caddy reiniciado a mano con su configuración nueva; desde 41c3efe el instalador lo reinicia solo). Pendientes que necesitan al usuario: 135 (cerrar SSH a internet: su visto bueno), 136 (visto bueno para `main`), 137 (llave real de la app), 140 (frase del aviso y abogado); y 138 y 130 (dependencias).
