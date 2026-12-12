@@ -299,6 +299,7 @@ class RevisionF2IT extends ConBaseDeDatos {
   @DisplayName(
       "Hallazgo 105: el tablero muestra solo la lectura de este turno; una de un turno anterior no se cuenta (regla 8)")
   void tableroSoloConLecturasDelTurno() throws Exception {
+    esperarSiSeAbreLaVentana(turnos, reloj);
     Cookie operador = sesion("OPERADOR");
     String dni = dniNuevo();
     long a = agente(dni, "Zzrevision Tablero", "S07");

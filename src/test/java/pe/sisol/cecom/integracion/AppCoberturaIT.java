@@ -280,6 +280,7 @@ class AppCoberturaIT extends ConBaseDeDatos {
       "Retén enviado: su app valida sola su llegada (contingencia y cierre por el sistema) y luego"
           + " registra los equipos; lo no marcado queda como faltante y la base lo ve")
   void retenYEquipos() throws Exception {
+    esperarSiSeAbreLaVentana(turnos, reloj);
     Cookie admin = sesion("ADMIN", null);
     Cookie op = sesion("OPERADOR", null);
     String dniTitular = dniNuevo();
@@ -403,6 +404,7 @@ class AppCoberturaIT extends ConBaseDeDatos {
       "Cambio de sede: la app valida sola la llegada del titular a su sede y, ya autorizado el"
           + " cambio, su llegada a la sede de destino")
   void cambioDeSede() throws Exception {
+    esperarSiSeAbreLaVentana(turnos, reloj);
     Cookie admin = sesion("ADMIN", null);
     Cookie norte = sesion("SUPERVISOR", "NORTE");
     String dniMovil = dniNuevo();

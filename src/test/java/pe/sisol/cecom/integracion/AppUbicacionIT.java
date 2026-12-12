@@ -265,6 +265,7 @@ class AppUbicacionIT extends ConBaseDeDatos {
       "La llegada se valida sola solo con una lectura de su celular, confiable, reciente y dentro"
           + " de la geocerca; si no, la app explica qué pasa y el puesto sigue pendiente")
   void llegada() throws Exception {
+    esperarSiSeAbreLaVentana(turnos, reloj);
     Cookie admin = admin();
     long id = agente("49300001", "Llegada Uno");
     long relevo = titular(id);

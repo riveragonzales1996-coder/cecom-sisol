@@ -530,6 +530,7 @@ class RelevosIT extends ConBaseDeDatos {
   @DisplayName(
       "Cambio de sede: lo pide el supervisor, lo autoriza el supervisor de la zona (D84) y el servidor confirma la llegada")
   void cambioDeSede() throws Exception {
+    esperarSiSeAbreLaVentana(turnos, reloj);
     Puesto destino = puesto("S19");
     // S18 y S19 están a unos 230 m: el agente camina de una a otra en un minuto.
     Puesto o1 = puesto("S18");
@@ -681,6 +682,7 @@ class RelevosIT extends ConBaseDeDatos {
   @DisplayName(
       "Retén (D76): solo de la misma zona; cubre el puesto recién cuando el servidor confirma su llegada")
   void reten() throws Exception {
+    esperarSiSeAbreLaVentana(turnos, reloj);
     Puesto p = puesto("S01");
     long reten = agente("S01");
     long asigReten = asignar(reten, "RETEN", null, "ESTE", turno());
