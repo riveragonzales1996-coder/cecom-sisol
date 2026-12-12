@@ -4,6 +4,8 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+**2026-12-12, 12:18: servidor actualizado con `alerta-fuera-zona` (696ba8b, «FIN OK»): D227 y D228 (tras salir, el celular envía cada 30 s; con la alerta abierta, cada 60 s; la app pide una ubicación de este momento antes de enviar). App de pruebas 0.6.3 en https://cecomcontrol.com/app/.** Agente de prueba «PRUEBA Base Central» (DNI 00000008, Redmi A5) titular de día en S20 · BASE CENTRAL (dotación de día subida a 1; radio 40 m), turnos 12/12 y 13/12. Falta: que el usuario reinstale la 0.6.3 y repita la prueba; su visto bueno para `main`. Al terminar las pruebas: dar de baja los agentes de prueba y devolver S20 a 0 agentes.
+
 **2026-12-12, 11:40: alerta «salió de su puesto» (D227) en la rama `alerta-fuera-zona`** (sale de `f1.11-dominio-app`, que ya tiene el cambio de sede por fuerza mayor, D226). Servidor con la V33 y app de pruebas **0.6.2** (ya en `apk-pruebas`); los 9 filtros en verde (5f8d107), con una prueba nueva en `AppUbicacionIT` («salioDeSuPuesto»). **Fuera de `main`** hasta el visto bueno del usuario. **Sin instalar en el servidor**: actualizar con `CECOM_RAMA=alerta-fuera-zona` (corta unos 5 minutos) cuando el usuario diga; después, que instale la 0.6.2 desde https://cecomcontrol.com/app/ y la pruebe: entrar a su sede, alejarse más que el radio unos 4 minutos (2 envíos) y volver.
 
 **2026-12-12, 10:50: prueba en campo con el servidor real, en Mirones.** El usuario probó desde la sede Mirones.
