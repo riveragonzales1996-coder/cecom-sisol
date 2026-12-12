@@ -4,6 +4,8 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+**2026-12-12, 13:15: revisión de seguridad y auditoría** (`docs/REVISION_SEGURIDAD_2026-12-12.md`): hallazgo 134 (alta) corregido e instalado (a74e382, V34; Caddy reiniciado a mano con su configuración nueva; desde 41c3efe el instalador lo reinicia solo). Pendientes que necesitan al usuario: 135 (cerrar SSH a internet: su visto bueno), 136 (visto bueno para `main`), 137 (llave real de la app), 140 (frase del aviso y abogado); y 138 y 130 (dependencias).
+
 **2026-12-12, 12:41: servidor actualizado con `alerta-fuera-zona` (01cd12d, «FIN OK»): D229, la alerta de salida solo en el centro de control (el celular ya no suena ni avisa) y la app 0.6.4 oculta «Tu ubicación en el turno» cuando el envío funciona.** Falta: que el usuario reinstale la 0.6.4 y su visto bueno para `main`.
 
 **2026-12-12, 12:18: servidor actualizado con `alerta-fuera-zona` (696ba8b, «FIN OK»): D227 y D228 (tras salir, el celular envía cada 30 s; con la alerta abierta, cada 60 s; la app pide una ubicación de este momento antes de enviar). App de pruebas 0.6.3 en https://cecomcontrol.com/app/.** Agente de prueba «PRUEBA Base Central» (DNI 00000008, Redmi A5) titular de día en S20 · BASE CENTRAL (dotación de día subida a 1; radio 40 m), turnos 12/12 y 13/12. Falta: que el usuario reinstale la 0.6.3 y repita la prueba; su visto bueno para `main`. Al terminar las pruebas: dar de baja los agentes de prueba y devolver S20 a 0 agentes.
