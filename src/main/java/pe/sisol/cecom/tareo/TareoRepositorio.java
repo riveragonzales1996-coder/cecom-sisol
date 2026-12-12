@@ -125,13 +125,19 @@ public class TareoRepositorio {
     return jdbc.sql(
             """
             SELECT a.agente_id, a.fecha_operativa, a.turno, a.tipo, a.sede_id, s.codigo AS sede,
-                   r.estado AS relevo_estado, r.validado_en, a.inicio, a.fin,
+                   CASE WHEN r.estado = 'PENDIENTE' AND fm.llegada IS NOT NULL THEN 'VALIDADO'
+                        ELSE r.estado END AS relevo_estado,
+                   coalesce(fm.llegada, r.validado_en) AS validado_en, a.inicio, a.fin,
                    sd.codigo AS sede_despacho, a.sede_despacho_id, e.llegada_en,
                    c.id IS NOT NULL AS cobertura, c.horas AS cobertura_horas,
                    s.nombre AS sede_nombre, sd.nombre AS sede_despacho_nombre
               FROM asignacion a
               LEFT JOIN sede s ON s.id = a.sede_id
               LEFT JOIN relevo r ON r.asignacion_id = a.id
+              -- Cambio por fuerza mayor (D226): el turno cuenta completo en la sede nueva, desde
+              -- la llegada original, aunque todavía no haya marcado su llegada en la nueva.
+              LEFT JOIN LATERAL (SELECT min(c.validado_en_antes) AS llegada
+                                   FROM cambio_fuerza_mayor c WHERE c.relevo_id = r.id) fm ON true
               LEFT JOIN sede sd ON sd.id = a.sede_despacho_id
               LEFT JOIN envio_reten e ON e.asignacion_reten_id = a.id AND e.estado = 'LLEGO'
               LEFT JOIN cobertura c ON c.asignacion_id = a.id
@@ -238,9 +244,14 @@ public class TareoRepositorio {
     Map<String, Instant> r = new HashMap<>();
     jdbc.sql(
             """
-            SELECT sede_id, fecha_operativa, turno, min(validado_en) AS primera FROM relevo
-             WHERE estado IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION')
-               AND fecha_operativa BETWEEN :d AND :h
+            SELECT sede_id, fecha_operativa, turno, min(llegada) AS primera
+              FROM (SELECT sede_id, fecha_operativa, turno, validado_en AS llegada FROM relevo
+                     WHERE estado IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION')
+                    UNION ALL
+                    -- Quien llegó y luego se fue por fuerza mayor igual relevó al que salía (D226).
+                    SELECT sede_origen_id, fecha_operativa, turno, validado_en_antes
+                      FROM cambio_fuerza_mayor WHERE validado_en_antes IS NOT NULL) l
+             WHERE fecha_operativa BETWEEN :d AND :h
              GROUP BY sede_id, fecha_operativa, turno
             """)
         .param("d", desde)

@@ -24,7 +24,7 @@ const OPERACION = (function () {
   const ACCIONES = {
     RELEVO_VALIDADO: 'Relevo validado', RELEVO_VALIDADO_APP: 'Llegada validada por la app', RETEN_LLEGADA_APP: 'Llegada del retén validada por la app', CAMBIO_SEDE_LLEGADA_APP: 'Llegada por cambio de sede validada por la app', RELEVO_EQUIPOS: 'Relevo de equipos', RELEVO_EXCEPCION: 'Relevo validado con excepción', RETEN_DESPACHADO: 'Retén enviado',
     RETEN_LLEGADA: 'Llegada del retén', RETEN_CANCELADO: 'Envío de retén cancelado', RETEN_SIN_LLEGADA: 'Retén ya no hace falta (vuelve a su zona)',
-    CAMBIO_SEDE_SIN_LLEGADA: 'Cambio de sede sin llegada (vuelve a su sede)', GEOCERCA_CAMBIADA: 'Geocerca cambiada',
+    CAMBIO_SEDE_SIN_LLEGADA: 'Cambio de sede sin llegada (vuelve a su sede)', CAMBIO_SEDE_FUERZA_MAYOR: 'Cambio de sede por fuerza mayor', GEOCERCA_CAMBIADA: 'Geocerca cambiada',
     GEOCERCA_PIN_AGREGADO: 'Pin de geocerca agregado', GEOCERCA_PIN_ELIMINADO: 'Pin de geocerca eliminado',
     SEDE_CREADA: 'Sede creada', SEDE_BAJA: 'Sede dada de baja', SEDE_REACTIVADA: 'Sede reactivada',
     AGENTE_CREADO: 'Agente registrado', AGENTE_EDITADO: 'Datos de agente cambiados', AGENTE_BAJA: 'Agente dado de baja', AGENTE_REACTIVADO: 'Agente reactivado',
@@ -234,6 +234,7 @@ const OPERACION = (function () {
       caja.appendChild(linea(t, 'nota resaltada'));
     }
     if (p.estado === 'PENDIENTE' && !p.enApoyoA) { caja.appendChild(acciones(s, p)); }
+    if (puedeFuerzaMayor(p)) { caja.appendChild(accionFuerzaMayor(p)); }
     return caja;
   }
 
@@ -258,6 +259,43 @@ const OPERACION = (function () {
       fila.appendChild(boton('Rechazar', function () { decidir(sol.id, 'rechazar', null, 'rel-aviso', cargarRelevos); }, 'boton-2 boton-peligro'));
     }
     if (abierto) { zona.appendChild(formulario(p, abierto)); }
+    return zona;
+  }
+
+  // Cambio de sede por fuerza mayor con el turno empezado (D226): solo el administrador, con el
+  // agente pendiente o ya llegado y sin nada en curso en el puesto. Debe volver a marcar su llegada.
+  function puedeFuerzaMayor(p) {
+    const yo = ctx.yo();
+    return !!yo && yo.rol === 'ADMIN' && puede('SEDES_GESTIONAR') && !p.enApoyoA && !p.solicitud && !p.reten &&
+      !p.coberturaAgente && (p.estado === 'PENDIENTE' || p.estado === 'VALIDADO');
+  }
+
+  function accionFuerzaMayor(p) {
+    const zona = N('div', { clase: 'puesto-acciones' });
+    const abierto = formAbierto && formAbierto.relevo === p.relevoId && formAbierto.tipo === 'fm';
+    if (!abierto) {
+      zona.appendChild(N('div', { clase: 'acciones' }, [boton('Cambio de sede por fuerza mayor…', function () { abrir(p, 'fm'); })]));
+      return zona;
+    }
+    const f = N('form', { clase: 'formulario', novalidate: true });
+    const sede = N('select', { 'aria-label': 'Sede nueva' });
+    sede.appendChild(N('option', { value: '', texto: 'Elige la sede nueva…' }));
+    for (const x of (tablero && tablero.sedes) || []) {
+      if (x.id !== sedeAbierta) { sede.appendChild(N('option', { value: String(x.id), texto: x.codigo + ' · ' + x.nombre })); }
+    }
+    const t = N('textarea', { maxlength: '500', rows: '2', 'aria-label': 'Motivo de fuerza mayor' });
+    f.appendChild(linea(p.estado === 'VALIDADO'
+      ? p.agente + ' ya marcó su llegada aquí: en la sede nueva tendrá que marcarla otra vez. Este puesto quedará sin asignar.'
+      : p.agente + ' tendrá que marcar su llegada en la sede nueva. Este puesto quedará sin asignar.', 'nota resaltada'));
+    f.appendChild(N('label', { clase: 'campo' }, ['Sede nueva', sede]));
+    f.appendChild(N('label', { clase: 'campo campo-ancho' }, ['Motivo de fuerza mayor (mínimo 10 letras)', t]));
+    f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Cambiar de sede' }), boton('Cancelar', cerrarForm)]));
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      accion('/api/v1/relevos/' + p.relevoId + '/fuerza-mayor', { sedeId: sede.value ? Number(sede.value) : null, motivo: t.value });
+    });
+    setTimeout(function () { sede.focus(); }, 0);
+    zona.appendChild(f);
     return zona;
   }
 

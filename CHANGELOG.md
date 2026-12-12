@@ -4,12 +4,16 @@
 
 ### Agregado
 - **Página para instalar la app:** https://cecomcontrol.com/app/ (D222). La sirve Caddy desde `descarga-app/`; el instalador del servidor baja la app de la rama `apk-pruebas`, comprueba su huella SHA-256 y muestra la versión. El filtro del servidor comprueba la página y el tipo del archivo.
+- **Cambio de sede por fuerza mayor** (D226): en Sedes y relevos, solo el administrador, con el turno empezado y a cualquier sede. El agente vuelve a marcar su llegada; su puesto queda sin asignar; el tareo cuenta el turno completo en la sede nueva.
 
 ### Cambiado
 - **App 0.6.0:** trae fijo el servidor `https://cecomcontrol.com` (D224). La de pruebas lo usa por defecto y deja cambiarlo.
 - **App 0.6.1:** sin conexión, la de pruebas ya no aconseja el Wi-Fi de la PC cuando apunta al servidor en internet; pide revisar los datos móviles y su permiso.
 - **R8 encendido** en la app real y en la de pruebas: la app se reduce y se ofusca (hallazgo 133). Se conservan el archivo y la línea de cada error.
 - El instalador del servidor tiene 7 pasos (el 6 es la página de la app).
+
+### Base de datos
+- V32: `cambio_fuerza_mayor` (solo se agrega) y candados del relevo y de la asignación que solo se abren con esa constancia, en la misma transacción.
 
 ### Seguridad
 - **Tope de secretos falsos por dirección de red** en las rutas de la app: 30 en 10 minutos; después, 429 hasta que termine la ventana (hallazgo 131, D225).

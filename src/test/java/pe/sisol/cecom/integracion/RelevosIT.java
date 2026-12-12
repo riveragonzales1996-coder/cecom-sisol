@@ -31,6 +31,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import pe.sisol.cecom.dominio.Geo;
 import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.operacion.ServicioUbicacion;
+import pe.sisol.cecom.tareo.TareoRepositorio;
 
 /**
  * Fase F1.3: relevos y contingencias con el sistema completo y un PostgreSQL REAL. Cada prueba usa
@@ -54,6 +55,7 @@ class RelevosIT extends ConBaseDeDatos {
   @Autowired Turnos turnos;
   @Autowired Clock reloj;
   @Autowired ServicioUbicacion ubicacion;
+  @Autowired TareoRepositorio tareo;
 
   // ---------------------------------------------------------------- personas y sesiones
 
@@ -966,5 +968,105 @@ class RelevosIT extends ConBaseDeDatos {
                     + " AND recurso = 'TABLERO_TELEMETRIA'",
                 usuario))
         .isEqualTo(1L);
+  }
+
+  @Test
+  @DisplayName(
+      "D226: cambio de sede por fuerza mayor con el turno empezado: solo el administrador; vuelve a"
+          + " marcar llegada; el tareo usa la llegada original")
+  void cambioPorFuerzaMayor() throws Exception {
+    esperarSiSeAbreLaVentana(turnos, reloj);
+    // S18 y S19 están a unos 230 m: el agente camina de una a otra en un minuto.
+    Puesto p = puesto("S18");
+    Cookie op = sesion("OPERADOR", null);
+    Cookie sup = sesion("SUPERVISOR", "NORTE");
+    Cookie admin = sesion("ADMIN", null);
+    lectura(p.agente(), "S18", 10, 8, 60);
+    assertThat(enviar(op, "/api/v1/relevos/" + p.relevo() + "/validar", null).estado())
+        .isEqualTo(200);
+    java.time.Instant llegada =
+        jdbc.sql("SELECT validado_en FROM relevo WHERE id = :r")
+            .param("r", p.relevo())
+            .query(OffsetDateTime.class)
+            .single()
+            .toInstant();
+    short s19 = jdbc.sql("SELECT id FROM sede WHERE codigo = 'S19'").query(Short.class).single();
+    String cuerpo = "{\"sedeId\":" + s19 + ",\"motivo\":\"Inundación en la sede de origen\"}";
+
+    // Ni el operador ni el supervisor pueden; sin motivo tampoco.
+    assertThat(enviar(op, "/api/v1/relevos/" + p.relevo() + "/fuerza-mayor", cuerpo).estado())
+        .isEqualTo(403);
+    assertThat(enviar(sup, "/api/v1/relevos/" + p.relevo() + "/fuerza-mayor", cuerpo).estado())
+        .isEqualTo(403);
+    assertThat(
+            enviar(
+                    admin,
+                    "/api/v1/relevos/" + p.relevo() + "/fuerza-mayor",
+                    "{\"sedeId\":" + s19 + ",\"motivo\":\"corto\"}")
+                .estado())
+        .isEqualTo(400);
+
+    // La base no deja deshacer una validación ni cambiar la sede sin la constancia.
+    assertThatThrownBy(
+            () ->
+                jdbc.sql(
+                        "UPDATE relevo SET estado = 'PENDIENTE', validado_por = NULL,"
+                            + " validado_en = NULL WHERE id = :r")
+                    .param("r", p.relevo())
+                    .update())
+        .hasMessageContaining("RELEVO_NO_RETROCEDE");
+
+    Respuesta r = enviar(admin, "/api/v1/relevos/" + p.relevo() + "/fuerza-mayor", cuerpo);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(estadoRelevo(p.relevo())).isEqualTo("PENDIENTE");
+    assertThat(
+            contar(
+                "SELECT count(*) FROM relevo r JOIN asignacion a ON a.id = r.asignacion_id"
+                    + " WHERE r.id = :id AND r.sede_id = a.sede_id AND r.validado_en IS NULL"
+                    + " AND a.sede_id = (SELECT id FROM sede WHERE codigo = 'S19')",
+                p.relevo()))
+        .isEqualTo(1);
+    assertThat(
+            contar(
+                "SELECT count(*) FROM cambio_fuerza_mayor WHERE relevo_id = :id"
+                    + " AND estado_antes = 'VALIDADO' AND validado_en_antes IS NOT NULL",
+                p.relevo()))
+        .isEqualTo(1);
+    assertThat(
+            contar(
+                "SELECT count(*) FROM bitacora WHERE accion = 'CAMBIO_SEDE_FUERZA_MAYOR'"
+                    + " AND detalle ->> 'agente' = (SELECT apellidos || ', ' || nombres"
+                    + " FROM agente WHERE id = :id)",
+                p.agente()))
+        .isEqualTo(2);
+    // La constancia no se cambia ni se borra.
+    assertThatThrownBy(
+            () ->
+                jdbc.sql("DELETE FROM cambio_fuerza_mayor WHERE relevo_id = :r")
+                    .param("r", p.relevo())
+                    .update())
+        .isNotNull();
+
+    // El tareo cuenta el turno en la sede nueva desde la llegada original, aunque aún no marque.
+    TareoRepositorio.Turno tt =
+        tareo.turnos(turno().fechaOperativa(), turno().fechaOperativa(), p.agente()).getFirst();
+    assertThat(tt.sedeId()).isEqualTo(s19);
+    assertThat(tt.relevoEstado()).isEqualTo("VALIDADO");
+    assertThat(tt.validadoEn()).isEqualTo(llegada);
+
+    // En la sede nueva marca su llegada otra vez, con la geocerca de esa sede.
+    lectura(p.agente(), "S19", 12, 8, 5);
+    assertThat(enviar(op, "/api/v1/relevos/" + p.relevo() + "/validar", null).estado())
+        .isEqualTo(200);
+    assertThat(estadoRelevo(p.relevo())).isEqualTo("VALIDADO");
+    assertThat(
+            tareo
+                .turnos(turno().fechaOperativa(), turno().fechaOperativa(), p.agente())
+                .getFirst()
+                .validadoEn())
+        .isEqualTo(llegada);
+    // Ya llegó a S19: un segundo cambio a la misma sede no tiene sentido.
+    assertThat(enviar(admin, "/api/v1/relevos/" + p.relevo() + "/fuerza-mayor", cuerpo).estado())
+        .isEqualTo(400);
   }
 }

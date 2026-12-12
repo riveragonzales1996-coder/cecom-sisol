@@ -30,15 +30,22 @@ public class RelevosController {
 
   public record CambioSede(Long relevoOrigenId, String motivo) {}
 
+  public record FuerzaMayor(Short sedeId, String motivo) {}
+
   private final ServicioTablero tablero;
   private final ServicioRelevos relevos;
   private final ServicioSolicitudes solicitudes;
+  private final ServicioFuerzaMayor fuerzaMayor;
 
   public RelevosController(
-      ServicioTablero tablero, ServicioRelevos relevos, ServicioSolicitudes solicitudes) {
+      ServicioTablero tablero,
+      ServicioRelevos relevos,
+      ServicioSolicitudes solicitudes,
+      ServicioFuerzaMayor fuerzaMayor) {
     this.tablero = tablero;
     this.relevos = relevos;
     this.solicitudes = solicitudes;
+    this.fuerzaMayor = fuerzaMayor;
   }
 
   static Map<String, String> listo(String mensaje) {
@@ -134,6 +141,16 @@ public class RelevosController {
       @RequestBody CambioSede c) {
     long origen = requerido(c.relevoOrigenId(), "Elige al agente que cambiará de sede.");
     return listo(solicitudes.pedirCambioSede(quien, id, origen, c.motivo()));
+  }
+
+  /** Cambio de sede por fuerza mayor con el turno empezado: solo el administrador (D226). */
+  @PostMapping("/api/v1/relevos/{id}/fuerza-mayor")
+  @PreAuthorize("hasAuthority('SEDES_GESTIONAR')")
+  public Map<String, String> fuerzaMayor(
+      @AuthenticationPrincipal UsuarioActual quien,
+      @PathVariable long id,
+      @RequestBody FuerzaMayor f) {
+    return listo(fuerzaMayor.cambiar(quien, id, f.sedeId(), f.motivo()));
   }
 
   @PostMapping("/api/v1/relevos/{id}/llegada")
