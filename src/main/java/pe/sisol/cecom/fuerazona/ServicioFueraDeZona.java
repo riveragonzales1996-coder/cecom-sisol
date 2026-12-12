@@ -22,8 +22,8 @@ import pe.sisol.cecom.registro.Bitacora;
 /**
  * Alerta «salió de su puesto» (D227). Durante su turno, si un agente que ya estuvo dentro de la
  * geocerca de su sede queda fuera con varias lecturas confiables seguidas, se abre una alerta para
- * el operador, los supervisores y el administrador, y le suena al agente en su celular. Si vuelve,
- * la alerta anota la hora y, si nadie la había atendido, se cierra sola.
+ * el operador, los supervisores y el administrador: solo el centro de control la ve, el agente no
+ * (D229). Si vuelve, la alerta anota la hora y, si nadie la había atendido, se cierra sola.
  *
  * <p>Todo lo decide el servidor con la lectura tal como llegó (reglas 1 y 2). Las lecturas dudosas
  * no abren ni cierran nada (regla 3). En los últimos minutos del turno (cuando ya puede llegar el
@@ -45,9 +45,6 @@ public class ServicioFueraDeZona {
   public static final int INTERVALO_ALERTA_ABIERTA_SEG = 60;
 
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
-
-  /** Lo que la app necesita para sonar: la alerta abierta del agente en este turno. */
-  public record ParaElAgente(String sede, Instant desde) {}
 
   public record Alerta(
       long id,
@@ -187,15 +184,6 @@ public class ServicioFueraDeZona {
       return Math.min(normal, INTERVALO_CONFIRMANDO_SEG);
     }
     return normal;
-  }
-
-  /** La alerta abierta del agente en el turno de ahora, para que su celular suene (o se calle). */
-  @Transactional(readOnly = true)
-  public Optional<ParaElAgente> delAgente(long agenteId, Instant ahora) {
-    Turnos.TurnoOperativo t = turnos.de(ahora);
-    return repo.abierta(agenteId, t.fechaOperativa(), t.turno().name())
-        .flatMap(repo::alerta)
-        .map(a -> new ParaElAgente(a.sede(), a.inicio()));
   }
 
   // ------------------------------------------------------------------ consola

@@ -129,7 +129,7 @@ const REPORTES = (function () {
 
   function pintarFuera(c) {
     c.appendChild(N('h3', { texto: 'Agentes que salieron de su puesto' }));
-    c.appendChild(N('p', { clase: 'nota', texto: 'Salta cuando un agente que ya estuvo en su puesto queda fuera de la geocerca de su sede en ' + fuera.lecturasParaAlertar + ' ubicaciones seguidas. Al agente también le suena en su celular. Si vuelve, la alerta se cierra sola.' }));
+    c.appendChild(N('p', { clase: 'nota', texto: 'Salta cuando un agente que ya estuvo en su puesto queda fuera de la geocerca de su sede en ' + fuera.lecturasParaAlertar + ' ubicaciones seguidas. Si vuelve, la alerta se cierra sola.' }));
     if (!fuera.alertas.length) { c.appendChild(N('p', { clase: 'nota', texto: 'Nadie salió de su puesto en este turno.' })); return; }
     const pend = fuera.alertas.filter(function (a) { return a.estado === 'SIN_ATENDER' && a.puedoAtender; });
     if (fuera.sinAtender) {

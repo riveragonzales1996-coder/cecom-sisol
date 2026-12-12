@@ -540,7 +540,8 @@ class AppUbicacionIT extends ConBaseDeDatos {
   @Test
   @DisplayName(
       "D227: si el agente ya estuvo en su puesto y queda fuera en dos lecturas seguidas, salta la"
-          + " alerta en la consola y en su celular; si vuelve, se cierra sola; se atiende con nota")
+          + " alerta en la consola (no en su celular, D229); si vuelve, se cierra sola; se"
+          + " atiende con nota")
   void salioDeSuPuesto() throws Exception {
     esperarLejosDelCambioDeTurno();
     Cookie admin = admin();
@@ -551,7 +552,7 @@ class AppUbicacionIT extends ConBaseDeDatos {
     // Antes de llegar, estar lejos no es «salir»: todavía no llega (eso lo ve el relevo).
     Respuesta r = enviar(secreto, lectura(UUID.randomUUID().toString(), 400, 8, 170_000L, false));
     r = enviar(secreto, lectura(UUID.randomUUID().toString(), 400, 8, 160_000L, false));
-    assertThat(r.<Object>json("$.recibido.fueraDeZona")).isNull();
+    assertThat(r.cuerpo()).doesNotContain("fueraDeZona");
     assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(120);
     String alertas = "SELECT count(*) FROM alerta WHERE tipo = 'FUERA_GEOCERCA' AND agente_id = :a";
     assertThat(contar(alertas, id)).isZero();
@@ -560,17 +561,17 @@ class AppUbicacionIT extends ConBaseDeDatos {
     r = enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 100_000L, false));
     assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(120);
     r = enviar(secreto, lectura(UUID.randomUUID().toString(), 300, 8, 80_000L, false));
-    assertThat(r.<Object>json("$.recibido.fueraDeZona")).isNull();
+    assertThat(r.cuerpo()).doesNotContain("fueraDeZona");
     // D228: con la primera lectura fuera, el celular pasa a enviar cada 30 s para confirmar pronto.
     assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(30);
     // ...una lectura con mal GPS no cuenta...
     r = enviar(secreto, lectura(UUID.randomUUID().toString(), 300, 90, 75_000L, false));
-    assertThat(r.<Object>json("$.recibido.fueraDeZona")).isNull();
+    assertThat(r.cuerpo()).doesNotContain("fueraDeZona");
     // ...y la segunda lectura confiable fuera, sí.
     r = enviar(secreto, lectura(UUID.randomUUID().toString(), 310, 8, 70_000L, false));
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
-    assertThat(r.<String>json("$.recibido.fueraDeZona.sede")).startsWith(SEDE);
-    assertThat(r.<String>json("$.recibido.fueraDeZona.desde")).isNotNull();
+    // D229: la alerta es solo para el centro de control: el celular no recibe nada de ella.
+    assertThat(r.cuerpo()).doesNotContain("fueraDeZona");
     // Con la alerta abierta, cada 60 s: así se sabe pronto si volvió.
     assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(60);
     assertThat(contar(alertas, id)).isEqualTo(1);
@@ -586,7 +587,7 @@ class AppUbicacionIT extends ConBaseDeDatos {
 
     // Vuelve: la alerta anota la hora y, como nadie la atendió, se cierra sola.
     r = enviar(secreto, lectura(UUID.randomUUID().toString(), 15, 8, 50_000L, false));
-    assertThat(r.<Object>json("$.recibido.fueraDeZona")).isNull();
+    assertThat(r.cuerpo()).doesNotContain("fueraDeZona");
     assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(120);
     assertThat(
             contar(
@@ -628,11 +629,11 @@ class AppUbicacionIT extends ConBaseDeDatos {
                 .query(Integer.class)
                 .single())
         .isGreaterThanOrEqualTo(1);
-    // Atendida pero todavía fuera: su celular sigue avisándole hasta que vuelva.
+    // Atendida pero todavía fuera: el celular sigue enviando cada 60 s hasta que vuelva.
     r = enviar(secreto, lectura(UUID.randomUUID().toString(), 265, 8, 20_000L, false));
-    assertThat(r.<String>json("$.recibido.fueraDeZona.sede")).startsWith(SEDE);
+    assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(60);
     r = enviar(secreto, lectura(UUID.randomUUID().toString(), 5, 8, 10_000L, false));
-    assertThat(r.<Object>json("$.recibido.fueraDeZona")).isNull();
+    assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(120);
 
     // Un usuario sin permiso de ver ubicaciones/alertas (el televisor) no entra.
     assertThat(ejecutar(get("/api/v1/fuera-de-puesto")).estado()).isEqualTo(401);

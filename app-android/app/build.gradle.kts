@@ -19,8 +19,8 @@ android {
         applicationId = "pe.cecom.agente" // D174: no se puede cambiar una vez repartida
         minSdk = 26 // Android 8.0 (D170)
         targetSdk = 36
-        versionCode = 16 // el servidor exige una versión mínima (GET /api/app/v1/version)
-        versionName = "0.6.3"
+        versionCode = 17 // el servidor exige una versión mínima (GET /api/app/v1/version)
+        versionName = "0.6.4"
         // Servidor de la app (https, D224). La app real solo habla con este; la de pruebas lo usa
         // por defecto y deja cambiarlo (modo Wi-Fi). Cambiarlo obliga a reinstalar la app.
         buildConfigField("String", "SERVIDOR", "\"https://cecomcontrol.com\"")

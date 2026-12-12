@@ -22,9 +22,6 @@ object Agenda {
     const val SUENA_RONDA_MS = 30_000L
     const val SUENA_ASISTENCIA_MS = 60_000L
 
-    /** La alarma de «estás fuera de tu puesto» (D227). */
-    const val SUENA_FUERA_MS = 30_000L
-
     /**
      * Las rondas del turno que le tocan al agente.
      *

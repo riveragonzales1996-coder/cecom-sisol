@@ -51,8 +51,6 @@ public class ServicioAppUbicacion {
    * @param seguir si la app debe seguir enviando (el agente está en su turno o por empezarlo)
    * @param intervaloSeg cada cuántos segundos enviar
    * @param finTurno cuándo termina su turno (hora del servidor), o null
-   * @param fueraDeZona si salió de su puesto y todavía no vuelve (D227): el celular suena; null si
-   *     está en su puesto
    */
   public record Recibido(
       int aceptadas,
@@ -60,11 +58,7 @@ public class ServicioAppUbicacion {
       int descartadas,
       boolean seguir,
       int intervaloSeg,
-      String finTurno,
-      FueraDeZona fueraDeZona) {}
-
-  /** La salida del puesto que el agente tiene que corregir (D227). */
-  public record FueraDeZona(String sede, String desde) {}
+      String finTurno) {}
 
   private static final Pattern PROVEEDOR = Pattern.compile("^[a-z_]{1,20}$");
   private static final Pattern VERSION = Pattern.compile("^[0-9A-Za-z.+-]{1,20}$");
@@ -146,10 +140,6 @@ public class ServicioAppUbicacion {
         repo.turno(quien.agenteId(), ahora)
             .filter(t -> !t.inicio().isAfter(ahora.plusSeconds(600)))
             .map(t -> t.fin().toString())
-            .orElse(null),
-        fueraDeZona
-            .delAgente(quien.agenteId(), ahora)
-            .map(f -> new FueraDeZona(f.sede(), f.desde().toString()))
             .orElse(null));
   }
 

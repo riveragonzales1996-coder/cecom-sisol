@@ -301,8 +301,7 @@ class ServicioTurno : Service() {
 
     private suspend fun terminar() {
         withContext(Dispatchers.Main) {
-            // Terminó el turno: el aviso de «fuera de tu puesto» ya no aplica (D227).
-            Alarmas.fueraDePuesto(this@ServicioTurno, null)
+            Alarmas.quitarAvisoFueraDePuesto(this@ServicioTurno)
             if (!terminado) {
                 ServiceCompat.stopForeground(this@ServicioTurno, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -347,8 +346,8 @@ class ServicioTurno : Service() {
                     almacen.finTurnoMs = r.finTurno?.toEpochMilli() ?: 0L
                     // Las rondas que le tocan (F2.3): para que la alarma suene a tiempo.
                     Alarmas.guardarRondas(this, salida.respuesta.reportes, r.finTurno)
-                    // D227: si salió de su puesto, suena; si volvió, se quita el aviso.
-                    Alarmas.fueraDePuesto(this, r.fueraDeZona)
+                    // D229: la alerta de salida es solo para el centro de control.
+                    Alarmas.quitarAvisoFueraDePuesto(this)
                     // Los reportes hechos sin señal, después de las ubicaciones (D198).
                     if (!EnvioDeReportes.enviarPendientes(this, base, secreto)) {
                         perderRegistro()

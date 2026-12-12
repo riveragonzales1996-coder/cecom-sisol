@@ -879,27 +879,30 @@ private fun TarjetaEnvio(estado: EstadoApp) {
             estado.refrescar()
         }
     }
-    Tarjeta {
-        Subtitulo("Tu ubicación en el turno")
-        when {
-            !estado.ubicacionPermitida() -> {
-                Etiqueta("Falta el permiso de ubicación precisa", Colores.faltaFondo, Colores.faltaTexto)
-                Parrafo("Sin ese permiso la app no puede enviar tu ubicación ni validar tu llegada.")
-                BotonSecundario("Revisión del celular", estado::abrirRevision)
-            }
-            !envio.activo -> {
-                Etiqueta("Detenido", Colores.faltaFondo, Colores.faltaTexto)
-                Parrafo("El envío de tu ubicación no está funcionando (por ejemplo, después de reiniciar el celular).")
-                BotonSecundario("Empezar a enviar mi ubicación", estado::empezarEnvio, habilitado = !estado.ocupado)
-            }
-            else -> {
-                when (envio.modo) {
-                    Textos.Envio.ENVIANDO -> Etiqueta("Enviando", Colores.bienFondo, Colores.bienTexto)
-                    Textos.Envio.ESPERA -> Etiqueta("En espera", Colores.neutroFondo, Colores.neutroTexto)
-                    else -> Etiqueta("Atención", Colores.revisarFondo, Colores.revisarTexto)
+    // D229: con el envío funcionando, esta tarjeta no se muestra (no es información del turno). Solo
+    // aparece cuando el agente tiene que hacer algo: dar el permiso, volver a empezar el envío,
+    // encender el GPS o revisar su conexión.
+    val hayQueActuar = !estado.ubicacionPermitida() || !envio.activo ||
+        (envio.modo != Textos.Envio.ENVIANDO && envio.modo != Textos.Envio.ESPERA)
+    if (hayQueActuar) {
+        Tarjeta {
+            Subtitulo("Tu ubicación en el turno")
+            when {
+                !estado.ubicacionPermitida() -> {
+                    Etiqueta("Falta el permiso de ubicación precisa", Colores.faltaFondo, Colores.faltaTexto)
+                    Parrafo("Sin ese permiso la app no puede enviar tu ubicación ni validar tu llegada.")
+                    BotonSecundario("Revisión del celular", estado::abrirRevision)
                 }
-                Parrafo(Textos.envio(envio.modo, envio.guardadas, envio.intervaloSeg))
-                envio.ultimoEnvioMs?.let { Nota("Último envío: " + Horas.hora(Instant.ofEpochMilli(it))) }
+                !envio.activo -> {
+                    Etiqueta("Detenido", Colores.faltaFondo, Colores.faltaTexto)
+                    Parrafo("El envío de tu ubicación no está funcionando (por ejemplo, después de reiniciar el celular).")
+                    BotonSecundario("Empezar a enviar mi ubicación", estado::empezarEnvio, habilitado = !estado.ocupado)
+                }
+                else -> {
+                    Etiqueta("Atención", Colores.revisarFondo, Colores.revisarTexto)
+                    Parrafo(Textos.envio(envio.modo, envio.guardadas, envio.intervaloSeg))
+                    envio.ultimoEnvioMs?.let { Nota("Último envío: " + Horas.hora(Instant.ofEpochMilli(it))) }
+                }
             }
         }
     }

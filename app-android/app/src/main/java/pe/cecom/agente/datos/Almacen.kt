@@ -154,13 +154,6 @@ class Almacen(contexto: Context) {
             preferencias.edit().putString(EMERGENCIA_PENDIENTE, valor).commit()
         }
 
-    /** La salida del puesto que ya sonó (D227): así suena una sola vez por cada salida. */
-    var fueraSono: String?
-        get() = preferencias.getString(FUERA_SONO, null)
-        set(valor) {
-            preferencias.edit().putString(FUERA_SONO, valor).apply()
-        }
-
     /** Para saber si ya se pidió un permiso (si se negó dos veces, hay que ir a los ajustes). */
     fun yaSePidio(permiso: String): Boolean = preferencias.getBoolean(PEDIDO + permiso, false)
 
@@ -187,6 +180,5 @@ class Almacen(contexto: Context) {
         const val REPORTES_PENDIENTES = "reportes_pendientes"
         const val OCURRENCIAS_PENDIENTES = "ocurrencias_pendientes"
         const val EMERGENCIA_PENDIENTE = "emergencia_pendiente"
-        const val FUERA_SONO = "fuera_sono"
     }
 }

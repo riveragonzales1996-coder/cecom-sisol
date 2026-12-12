@@ -3,6 +3,7 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Agregado
+- **La alerta «salió de su puesto» solo la ve el centro de control** (D229): el celular del agente ya no suena ni muestra aviso. En la app, la tarjeta «Tu ubicación en el turno» solo aparece si el agente tiene que hacer algo (permiso, envío detenido, sin GPS o sin conexión). App 0.6.4.
 - **La alerta «salió de su puesto» se confirma en segundos** (D228): tras la primera lectura fuera, el celular envía cada 30 s (cada 60 s con la alerta abierta). La app pide una ubicación de este momento antes de enviar si la del GPS tiene más de 30 s (app 0.6.3). El intervalo normal de envío se cambia en Configuración.
 - **Alerta «salió de su puesto»** (D227): si un agente que ya estuvo en su puesto queda fuera de la geocerca en 2 lecturas confiables seguidas, salta en «Reportes y alertas» (operador, supervisores y administrador la atienden con nota) y le suena en su celular (app 0.6.2). Si vuelve, se cierra sola.
 - **Página para instalar la app:** https://cecomcontrol.com/app/ (D222). La sirve Caddy desde `descarga-app/`; el instalador del servidor baja la app de la rama `apk-pruebas`, comprueba su huella SHA-256 y muestra la versión. El filtro del servidor comprueba la página y el tipo del archivo.

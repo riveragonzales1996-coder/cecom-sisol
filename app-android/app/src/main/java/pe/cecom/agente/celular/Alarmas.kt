@@ -20,7 +20,6 @@ import pe.cecom.agente.R
 import pe.cecom.agente.datos.AgendaGuardada
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.Asistencia
-import pe.cecom.agente.datos.FueraDeZona
 import pe.cecom.agente.datos.Reportes
 import pe.cecom.agente.logica.Agenda
 import pe.cecom.agente.logica.Horas
@@ -208,38 +207,11 @@ object Alarmas {
     }
 
     /**
-     * D227: el servidor dice si el agente salió de su puesto. Una salida nueva suena como
-     * despertador; mientras siga fuera queda un aviso fijo; al volver, el aviso se quita.
+     * D229: la alerta «salió de su puesto» es solo para el centro de control. Las versiones 0.6.2 y
+     * 0.6.3 dejaban un aviso fijo en el celular: se quita si quedó alguno.
      */
-    fun fueraDePuesto(c: Context, fuera: FueraDeZona?) {
-        val almacen = Almacen(c)
-        if (fuera == null) {
-            NotificationManagerCompat.from(c).cancel(ID_FUERA)
-            if (almacen.fueraSono != null) almacen.fueraSono = null
-            return
-        }
-        val texto = "Saliste de tu puesto (${fuera.sede}) a las ${hora(fuera.desde.toEpochMilli())}. " +
-            "Regresa a tu sede: el centro de control ya recibió la alerta."
-        Avisos.publicar(
-            c,
-            ID_FUERA,
-            NotificationCompat.Builder(c, Avisos.CANAL_AVISOS)
-                .setSmallIcon(R.drawable.ic_notificacion)
-                .setContentTitle("Estás fuera de tu puesto")
-                .setContentText(texto)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
-                .setCategory(NotificationCompat.CATEGORY_ALARM)
-                .setOngoing(true)
-                .setSilent(true)
-                .setOnlyAlertOnce(true)
-                .setContentIntent(abrirApp(c))
-                .build(),
-        )
-        val clave = fuera.desde.toString()
-        if (almacen.fueraSono != clave) {
-            almacen.fueraSono = clave
-            sonar(c, "Estás fuera de tu puesto", texto, Agenda.SUENA_FUERA_MS)
-        }
+    fun quitarAvisoFueraDePuesto(c: Context) {
+        NotificationManagerCompat.from(c).cancel(ID_FUERA)
     }
 
     /** El agente abrió la app o respondió: deja de sonar (el aviso fijo queda mientras falte responder). */
