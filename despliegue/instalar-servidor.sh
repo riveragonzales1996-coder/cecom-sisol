@@ -132,6 +132,9 @@ done
 # ------------------------------------------------------------------ 4. Encender
 decir "4/7 Encendiendo el sistema (la primera vez tarda de 5 a 15 minutos)"
 docker compose up -d --build --remove-orphans
+# Caddy lee su configuración al arrancar: se reinicia para que tome la del código nuevo (corta
+# HTTPS unos segundos). Revisión 12/12: antes un cambio del Caddyfile no se aplicaba.
+docker compose up -d --force-recreate --no-deps web
 LISTO=0
 for _ in $(seq 1 90); do
   if curl -fsS -m 5 http://127.0.0.1:8080/actuator/health 2>/dev/null | grep -q '"UP"'; then
