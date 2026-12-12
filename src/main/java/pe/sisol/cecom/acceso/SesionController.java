@@ -29,6 +29,9 @@ public class SesionController {
   /** Sesiones abiertas a la vez por una misma persona. Al pasar el tope se cierra la más vieja. */
   static final int SESIONES_MAXIMAS = 3;
 
+  /** D215: la consola no se cierra sola; 30 días sin ningún uso es el tope técnico. */
+  static final java.time.Duration SESION_ABIERTA = java.time.Duration.ofDays(30);
+
   public record Credenciales(String usuario, String clave) {}
 
   public record CambioDeClave(String actual, String nueva) {}
@@ -119,7 +122,9 @@ public class SesionController {
       vieja.invalidate();
     }
     cerrarLasMasViejas(usuario);
-    pedido.getSession(true);
+    // D215: la sesión de quien entró dura hasta 30 días sin uso. Cualquier otra (sin ingresar)
+    // vence a los 30 minutos (spring.session.timeout), así no se acumulan en la base (hallazgo 134).
+    pedido.getSession(true).setMaxInactiveInterval((int) SESION_ABIERTA.toSeconds());
     // En la sesión solo se guarda el nombre de usuario. El rol y los permisos se leen de la base
     // en cada petición (FiltroUsuarioVigente), así un cambio surte efecto de inmediato.
     SecurityContext contexto = SecurityContextHolder.createEmptyContext();

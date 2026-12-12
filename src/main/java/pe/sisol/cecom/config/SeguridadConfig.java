@@ -140,6 +140,10 @@ public class SeguridadConfig {
                     .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
         // CORS cerrado: la consola y la API viven en el mismo dominio.
         .cors(c -> c.disable())
+        // Revisión 12/12 (hallazgo 134): sin sesión, una petición rechazada NO crea una sesión para
+        // «recordar a dónde volver» (la consola siempre vuelve al inicio). Antes cada visita
+        // anónima dejaba una fila en la base por 30 días (D215): un abuso podía llenar el disco.
+        .requestCache(r -> r.disable())
         .sessionManagement(
             s ->
                 s.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)

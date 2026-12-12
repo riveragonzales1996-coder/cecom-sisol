@@ -20,6 +20,7 @@
 - V32: `cambio_fuerza_mayor` (solo se agrega) y candados del relevo y de la asignación que solo se abren con esa constancia, en la misma transacción.
 
 ### Seguridad
+- **Revisión del 12/12** (`docs/REVISION_SEGURIDAD_2026-12-12.md`): las visitas sin ingresar ya no dejan una sesión en la base (hallazgo 134, V34: las anónimas vencen a los 30 minutos; las de quien ingresa siguen durando 30 días, D215). La página de la app suma HSTS y protección contra marcos (hallazgo 139).
 - **Tope de secretos falsos por dirección de red** en las rutas de la app: 30 en 10 minutos; después, 429 hasta que termine la ventana (hallazgo 131, D225).
 
 ## [Sin publicar] F1.9 servidor en internet (primera parte)

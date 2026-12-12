@@ -21,6 +21,10 @@
 		root * /srv/app
 		header Cache-Control "no-cache"
 		header X-Content-Type-Options nosniff
+		# Revisión 12/12: las mismas protecciones que el resto del sitio.
+		header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		header X-Frame-Options DENY
+		header Referrer-Policy no-referrer
 		header /cecom-agente-pruebas.apk Content-Type application/vnd.android.package-archive
 		file_server
 	}

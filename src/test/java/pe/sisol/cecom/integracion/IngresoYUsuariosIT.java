@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import java.sql.Types;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -128,6 +129,34 @@ class IngresoYUsuariosIT extends ConBaseDeDatos {
                 .query(Long.class)
                 .single())
         .isZero();
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 134: una visita sin ingresar no deja sesión en la base; la de quien ingresa dura"
+          + " 30 días sin uso (D215)")
+  void sesionesSinIngresarNoSeAcumulan() throws Exception {
+    String contar = "SELECT count(*) FROM spring_session WHERE principal_name IS NULL";
+    long antes = jdbc.sql(contar).query(Long.class).single();
+    for (String ruta : List.of("/", "/api/v1/hora", "/api/v1/personal", "/index.html")) {
+      MvcResult r =
+          mvc.perform(get(ruta).header("Accept", "text/html,application/json")).andReturn();
+      assertThat(r.getResponse().getStatus()).as(ruta).isIn(302, 401);
+      assertThat(r.getResponse().getHeaders("Set-Cookie"))
+          .as(ruta)
+          .noneMatch(c -> c.startsWith("__Host-CECOM") || c.startsWith("SESSION"));
+    }
+    assertThat(jdbc.sql(contar).query(Long.class).single()).isEqualTo(antes);
+
+    String u = nombreNuevo("operador.");
+    crear(u, "OPERADOR", null, false);
+    entrar(u, CLAVE);
+    assertThat(
+            jdbc.sql("SELECT max_inactive_interval FROM spring_session WHERE principal_name = :u")
+                .param("u", u)
+                .query(Integer.class)
+                .single())
+        .isEqualTo(30 * 24 * 3600);
   }
 
   @Test

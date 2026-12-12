@@ -26,10 +26,10 @@ spring:
   session:
     jdbc:
       initialize-schema: never   # las tablas las crea Flyway (V1)
-    # D215: la consola del centro de control no se cierra sola (pedido del usuario). Solo con
-    # «Salir» o si el administrador bloquea o da de baja al usuario. 30 días
-    # sin ningún uso es el tope técnico; la consola consulta al servidor cada pocos segundos.
-    timeout: 30d
+    # Sesiones SIN ingresar: vencen a los 30 minutos (hallazgo 134). Las de quien ingresó duran 30
+    # días sin uso (D215: la consola no se cierra sola; solo con «Salir» o si el administrador
+    # bloquea o da de baja al usuario): ese plazo lo pone SesionController al ingresar.
+    timeout: 30m
   jackson:
     time-zone: UTC
   servlet:
