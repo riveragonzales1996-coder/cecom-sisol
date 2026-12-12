@@ -167,9 +167,9 @@ public class ServicioFueraDeZona {
   }
 
   /**
-   * D228: cada cuántos segundos debe enviar el celular. Si el agente ya estuvo en su puesto y salió,
-   * más seguido: 30 s hasta confirmar la salida (la segunda lectura fuera) y 60 s mientras la
-   * alerta siga abierta. En su puesto (o antes de llegar) vale el intervalo normal.
+   * D228: cada cuántos segundos debe enviar el celular. Si el agente ya estuvo en su puesto y
+   * salió, más seguido: 30 s hasta confirmar la salida (la segunda lectura fuera) y 60 s mientras
+   * la alerta siga abierta. En su puesto (o antes de llegar) vale el intervalo normal.
    *
    * @param sedeId la sede contra la que se mide al agente ahora
    * @param normal el intervalo de Configuración

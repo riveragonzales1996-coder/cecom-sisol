@@ -85,16 +85,16 @@ public class FueraDeZonaRepositorio {
    */
   public boolean fueraTrasEstarEnPuesto(long agenteId, short sedeId, Instant desde) {
     return jdbc.sql(
-            """
+                """
             SELECT count(*) FROM estado_agente_actual
              WHERE agente_id = :a AND lecturas_fuera_consecutivas >= 1
                AND en_puesto_sede_id = :s AND en_puesto_en >= :d
             """)
-        .param("a", agenteId)
-        .param("s", sedeId)
-        .param("d", utc(desde))
-        .query(Integer.class)
-        .single()
+            .param("a", agenteId)
+            .param("s", sedeId)
+            .param("d", utc(desde))
+            .query(Integer.class)
+            .single()
         > 0;
   }
 
