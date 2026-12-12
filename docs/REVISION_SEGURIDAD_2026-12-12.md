@@ -38,7 +38,7 @@ A pedido del usuario («pasa otro filtro de seguridad y auditoría a todo», 12:
 | # | Hallazgo | Severidad | Dónde | Corrección | Estado |
 |---|---|---|---|---|---|
 | 134 | Cada visita **sin ingresar** a una ruta protegida creaba una sesión en la base **por 30 días** (D215). En el servidor había 398 sesiones y 395 eran de visitas anónimas (robots de internet), en un solo día. Un abuso podía llenar el disco y dejar sin consola al centro de control. | **Alta** | `SeguridadConfig`, `application.yml` | Las peticiones rechazadas ya no crean sesión. Las sesiones sin ingresar vencen a los 30 minutos; las de quien ingresa siguen durando 30 días (D215). V34 acorta las que ya existían. Prueba nueva en `IngresoYUsuariosIT`. | **Corregido** |
-| 135 | El cortafuegos de Google Cloud deja abierto **SSH (22) a todo internet**, y una regla de **escritorio remoto (3389)** que no se usa. En 24 horas hubo **820 intentos fallidos** de entrar por SSH. El servidor solo acepta llaves (sin contraseña, sin root), así que no entraron. | Media | Google Cloud, reglas `default-allow-ssh` y `default-allow-rdp` | Borrar la regla 3389 y limitar SSH a la puerta de Google (IAP, 35.235.240.0/20), con el comando de actualización por IAP. | **Pendiente**: necesita el visto bueno del usuario |
+| 135 | El cortafuegos de Google Cloud deja abierto **SSH (22) a todo internet**, y una regla de **escritorio remoto (3389)** que no se usa. En 24 horas hubo **820 intentos fallidos** de entrar por SSH. El servidor solo acepta llaves (sin contraseña, sin root), así que no entraron. | Media | Google Cloud, reglas `default-allow-ssh` y `default-allow-rdp` | Con el visto bueno del usuario (13:23, «sí, cierra esa puerta»): regla nueva `cecom-ssh-iap` (SSH solo desde Google, 35.235.240.0/20, con la cuenta de Google del proyecto), borradas `default-allow-ssh` y `default-allow-rdp`, y `crear-servidor-gcp.sh` entra por IAP (`--tunnel-through-iap`) y deja así cualquier proyecto nuevo. | **Corregido** |
 | 136 | El servidor real corre una **rama que todavía no está en `main`** (`alerta-fuera-zona`), y la página de la app publica lo que deja **la última subida de cualquier rama**. | Media | `instalar-servidor.sh`, trabajo `entregar-app` | Con el visto bueno, pasar a `main` y actualizar el servidor desde `main`. Antes del personal real: publicar la app solo desde `main`. | **Pendiente** |
 | 137 | La página de la app entrega la **versión de pruebas**: acepta http en la red local, deja cambiar la dirección del servidor y usa la llave de pruebas. | Media | `cecomcontrol.com/app` (D222) | Crear la llave real y publicar la app real (servidor fijo, solo https). | **Pendiente** (conocido, D222) |
 | 138 | El escáner de dependencias del servidor (OSV) **solo revisa 1 de 15**: las demás toman su versión de Spring Boot y el escáner no las resuelve. «Sin problemas» no prueba nada. | Media | `doble-filtro.yml` (filtro seguridad) | Escanear la lista completa (SBOM con CycloneDX) en el filtro. | **Pendiente** |
@@ -49,14 +49,15 @@ A pedido del usuario («pasa otro filtro de seguridad y auditoría a todo», 12:
 ## Qué se corrigió
 - **Hallazgo 134** (alta): sesiones sin ingresar (código, V34 y prueba automática).
 - **Hallazgo 139** (baja): cabeceras de seguridad de la página de la app.
+- **Hallazgo 135** (media): SSH ya no está abierto a internet; solo se entra desde Google (IAP).
+- Recomendación al usuario: verificación en dos pasos en sus cuentas de Google y de GitHub (quien entre a ellas puede manejar el servidor).
 
 ## Qué queda pendiente
-1. **135**: cerrar SSH a internet y borrar la regla de escritorio remoto (con el visto bueno del usuario).
-2. **136 y 137**: pasar a `main` lo aprobado, actualizar el servidor desde `main` y publicar la app real con la llave real.
-3. **138 y 130**: escáner completo de dependencias del servidor y actualizar las herramientas de la app.
-4. **140**: frase de la alerta en el aviso de ubicación y revisión legal.
-5. **Antes del personal real**: dar de baja los agentes de prueba (DNI 0000000x), devolver S20 a 0 agentes y los radios de prueba (Mirones a 105 m).
-6. Siguen de antes: auditoría independiente, revisión legal (Ley 29733) y el plazo del registro de consultas (hallazgo 55).
+1. **136 y 137**: pasar a `main` lo aprobado, actualizar el servidor desde `main` y publicar la app real con la llave real.
+2. **138 y 130**: escáner completo de dependencias del servidor y actualizar las herramientas de la app.
+3. **140**: frase de la alerta en el aviso de ubicación y revisión legal.
+4. **Antes del personal real**: dar de baja los agentes de prueba (DNI 0000000x), devolver S20 a 0 agentes y los radios de prueba (Mirones a 105 m).
+5. Siguen de antes: auditoría independiente, revisión legal (Ley 29733) y el plazo del registro de consultas (hallazgo 55).
 
 ## Qué debe revisar una persona técnica externa
 - La configuración de Google Cloud (IAM, SSH, copias del disco) y del servidor (Debian, Docker, Caddy).
