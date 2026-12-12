@@ -20,6 +20,7 @@ import pe.cecom.agente.R
 import pe.cecom.agente.datos.AgendaGuardada
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.Asistencia
+import pe.cecom.agente.datos.FueraDeZona
 import pe.cecom.agente.datos.Reportes
 import pe.cecom.agente.logica.Agenda
 import pe.cecom.agente.logica.Horas
@@ -45,6 +46,7 @@ object Alarmas {
     const val ID_SONANDO = 1006
     private const val ID_RONDA = 1007
     private const val ID_ASISTENCIA = 1008
+    private const val ID_FUERA = 1013
 
     private const val RONDA = "pe.cecom.agente.ALARMA_RONDA"
     private const val ASISTENCIA = "pe.cecom.agente.ALARMA_ASISTENCIA"
@@ -205,6 +207,41 @@ object Alarmas {
         programar(c)
     }
 
+    /**
+     * D227: el servidor dice si el agente salió de su puesto. Una salida nueva suena como
+     * despertador; mientras siga fuera queda un aviso fijo; al volver, el aviso se quita.
+     */
+    fun fueraDePuesto(c: Context, fuera: FueraDeZona?) {
+        val almacen = Almacen(c)
+        if (fuera == null) {
+            NotificationManagerCompat.from(c).cancel(ID_FUERA)
+            if (almacen.fueraSono != null) almacen.fueraSono = null
+            return
+        }
+        val texto = "Saliste de tu puesto (${fuera.sede}) a las ${hora(fuera.desde.toEpochMilli())}. " +
+            "Regresa a tu sede: el centro de control ya recibió la alerta."
+        Avisos.publicar(
+            c,
+            ID_FUERA,
+            NotificationCompat.Builder(c, Avisos.CANAL_AVISOS)
+                .setSmallIcon(R.drawable.ic_notificacion)
+                .setContentTitle("Estás fuera de tu puesto")
+                .setContentText(texto)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setOngoing(true)
+                .setSilent(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(abrirApp(c))
+                .build(),
+        )
+        val clave = fuera.desde.toString()
+        if (almacen.fueraSono != clave) {
+            almacen.fueraSono = clave
+            sonar(c, "Estás fuera de tu puesto", texto, Agenda.SUENA_FUERA_MS)
+        }
+    }
+
     /** El agente abrió la app o respondió: deja de sonar (el aviso fijo queda mientras falte responder). */
     fun callar(c: Context) {
         ServicioAlarma.detener(c)
@@ -221,6 +258,7 @@ object Alarmas {
         avisos.cancel(ID_SONANDO)
         avisos.cancel(ID_RONDA)
         avisos.cancel(ID_ASISTENCIA)
+        avisos.cancel(ID_FUERA)
     }
 
     private fun horaServidor(c: Context, almacen: Almacen): Long? =

@@ -524,4 +524,109 @@ class AppUbicacionIT extends ConBaseDeDatos {
     assertThat(tv.estado()).isEqualTo(403);
     assertThat(ejecutar(get("/api/v1/mapa/agentes")).estado()).isEqualTo(401);
   }
+
+  /**
+   * La alerta no se abre cerca del cambio de turno (se abre el relevo): si la prueba cae en esos
+   * minutos, espera a que empiece el turno siguiente (como mucho unos 15 minutos).
+   */
+  void esperarLejosDelCambioDeTurno() throws InterruptedException {
+    Instant ahora = reloj.instant();
+    Instant cambio = turnos.fin(turnos.de(ahora));
+    if (!ahora.isBefore(cambio.minusSeconds(12 * 60))) {
+      Thread.sleep(java.time.Duration.between(ahora, cambio.plusSeconds(180)));
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "D227: si el agente ya estuvo en su puesto y queda fuera en dos lecturas seguidas, salta la"
+          + " alerta en la consola y en su celular; si vuelve, se cierra sola; se atiende con nota")
+  void salioDeSuPuesto() throws Exception {
+    esperarLejosDelCambioDeTurno();
+    Cookie admin = admin();
+    long id = agente("49309001", "Fuera De Puesto");
+    titular(id);
+    String secreto = celular(admin, id, "49309001", true);
+
+    // Antes de llegar, estar lejos no es «salir»: todavía no llega (eso lo ve el relevo).
+    Respuesta r = enviar(secreto, lectura(UUID.randomUUID().toString(), 400, 8, 170_000L, false));
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 400, 8, 160_000L, false));
+    assertThat(r.<Object>json("$.recibido.fueraDeZona")).isNull();
+    String alertas = "SELECT count(*) FROM alerta WHERE tipo = 'FUERA_GEOCERCA' AND agente_id = :a";
+    assertThat(contar(alertas, id)).isZero();
+
+    // Llega a su puesto y después sale: una sola lectura fuera todavía no alerta (regla 3)...
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 100_000L, false));
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 300, 8, 80_000L, false));
+    assertThat(r.<Object>json("$.recibido.fueraDeZona")).isNull();
+    // ...una lectura con mal GPS no cuenta...
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 300, 90, 75_000L, false));
+    assertThat(r.<Object>json("$.recibido.fueraDeZona")).isNull();
+    // ...y la segunda lectura confiable fuera, sí.
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 310, 8, 70_000L, false));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(r.<String>json("$.recibido.fueraDeZona.sede")).startsWith(SEDE);
+    assertThat(r.<String>json("$.recibido.fueraDeZona.desde")).isNotNull();
+    assertThat(contar(alertas, id)).isEqualTo(1);
+    // Sigue fuera: es la misma salida, no otra alerta.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 320, 8, 65_000L, false));
+    assertThat(contar(alertas, id)).isEqualTo(1);
+
+    Respuesta panel = ejecutar(get("/api/v1/fuera-de-puesto").cookie(admin));
+    assertThat(panel.estado()).as(panel.cuerpo()).isEqualTo(200);
+    assertThat(panel.cuerpo()).contains("Fuera De Puesto").contains("SIN_ATENDER");
+    Respuesta cuenta = ejecutar(get("/api/v1/reportes/alarmas/cuenta").cookie(admin));
+    assertThat(cuenta.<Integer>json("$.sinAtender")).isGreaterThanOrEqualTo(1);
+
+    // Vuelve: la alerta anota la hora y, como nadie la atendió, se cierra sola.
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 15, 8, 50_000L, false));
+    assertThat(r.<Object>json("$.recibido.fueraDeZona")).isNull();
+    assertThat(
+            contar(
+                "SELECT count(*) FROM alerta WHERE tipo = 'FUERA_GEOCERCA' AND agente_id = :a"
+                    + " AND regreso_en IS NOT NULL AND fin IS NOT NULL AND silenciada_por IS NULL",
+                id))
+        .isEqualTo(1);
+
+    // Sale otra vez: alerta nueva, y se atiende con una nota.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 250, 8, 40_000L, false));
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 260, 8, 30_000L, false));
+    assertThat(contar(alertas, id)).isEqualTo(2);
+    long nueva =
+        jdbc.sql(
+                "SELECT id FROM alerta WHERE tipo = 'FUERA_GEOCERCA' AND agente_id = :a"
+                    + " AND fin IS NULL")
+            .param("a", id)
+            .query(Long.class)
+            .single();
+    Respuesta corta =
+        ejecutar(
+            post("/api/v1/fuera-de-puesto/alertas/" + nueva + "/atender")
+                .cookie(admin)
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nota\":\"ok\"}"));
+    assertThat(corta.estado()).isEqualTo(400);
+    Respuesta atendida =
+        ejecutar(
+            post("/api/v1/fuera-de-puesto/alertas/" + nueva + "/atender")
+                .cookie(admin)
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nota\":\"Se le llamó: fue a comprar agua, ya regresa\"}"));
+    assertThat(atendida.estado()).as(atendida.cuerpo()).isEqualTo(200);
+    assertThat(
+            jdbc.sql("SELECT count(*) FROM bitacora WHERE accion = 'ALERTA_FUERA_DE_PUESTO_ATENDIDA'")
+                .query(Integer.class)
+                .single())
+        .isGreaterThanOrEqualTo(1);
+    // Atendida pero todavía fuera: su celular sigue avisándole hasta que vuelva.
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 265, 8, 20_000L, false));
+    assertThat(r.<String>json("$.recibido.fueraDeZona.sede")).startsWith(SEDE);
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 5, 8, 10_000L, false));
+    assertThat(r.<Object>json("$.recibido.fueraDeZona")).isNull();
+
+    // Un usuario sin permiso de ver ubicaciones/alertas (el televisor) no entra.
+    assertThat(ejecutar(get("/api/v1/fuera-de-puesto")).estado()).isEqualTo(401);
+  }
 }

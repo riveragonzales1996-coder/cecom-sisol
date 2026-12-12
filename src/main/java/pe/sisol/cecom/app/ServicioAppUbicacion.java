@@ -7,6 +7,7 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.dominio.EstadoCelular;
+import pe.sisol.cecom.fuerazona.ServicioFueraDeZona;
 import pe.sisol.cecom.operacion.OperacionRepositorio;
 import pe.sisol.cecom.operacion.ServicioUbicacion;
 
@@ -49,6 +50,8 @@ public class ServicioAppUbicacion {
    * @param seguir si la app debe seguir enviando (el agente está en su turno o por empezarlo)
    * @param intervaloSeg cada cuántos segundos enviar
    * @param finTurno cuándo termina su turno (hora del servidor), o null
+   * @param fueraDeZona si salió de su puesto y todavía no vuelve (D227): el celular suena; null si
+   *     está en su puesto
    */
   public record Recibido(
       int aceptadas,
@@ -56,7 +59,11 @@ public class ServicioAppUbicacion {
       int descartadas,
       boolean seguir,
       int intervaloSeg,
-      String finTurno) {}
+      String finTurno,
+      FueraDeZona fueraDeZona) {}
+
+  /** La salida del puesto que el agente tiene que corregir (D227). */
+  public record FueraDeZona(String sede, String desde) {}
 
   private static final Pattern PROVEEDOR = Pattern.compile("^[a-z_]{1,20}$");
   private static final Pattern VERSION = Pattern.compile("^[0-9A-Za-z.+-]{1,20}$");
@@ -64,10 +71,13 @@ public class ServicioAppUbicacion {
 
   private final ServicioUbicacion ubicacion;
   private final AppRepositorio repo;
+  private final ServicioFueraDeZona fueraDeZona;
 
-  public ServicioAppUbicacion(ServicioUbicacion ubicacion, AppRepositorio repo) {
+  public ServicioAppUbicacion(
+      ServicioUbicacion ubicacion, AppRepositorio repo, ServicioFueraDeZona fueraDeZona) {
     this.ubicacion = ubicacion;
     this.repo = repo;
+    this.fueraDeZona = fueraDeZona;
   }
 
   /** Regla 8: sin el aviso aceptado no se recibe ninguna ubicación. */
@@ -130,6 +140,10 @@ public class ServicioAppUbicacion {
         repo.turno(quien.agenteId(), ahora)
             .filter(t -> !t.inicio().isAfter(ahora.plusSeconds(600)))
             .map(t -> t.fin().toString())
+            .orElse(null),
+        fueraDeZona
+            .delAgente(quien.agenteId(), ahora)
+            .map(f -> new FueraDeZona(f.sede(), f.desde().toString()))
             .orElse(null));
   }
 

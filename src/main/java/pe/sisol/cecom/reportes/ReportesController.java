@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import pe.sisol.cecom.acceso.UsuarioActual;
 import pe.sisol.cecom.asistencia.ServicioAsistencia;
+import pe.sisol.cecom.fuerazona.ServicioFueraDeZona;
 
 /**
  * Reportes periódicos de los agentes y sus alarmas (F1.7). Ver exige PULSO_VER; atender una alarma,
@@ -28,10 +29,15 @@ public class ReportesController {
 
   private final ServicioReportes reportes;
   private final ServicioAsistencia asistencia;
+  private final ServicioFueraDeZona fueraDeZona;
 
-  public ReportesController(ServicioReportes reportes, ServicioAsistencia asistencia) {
+  public ReportesController(
+      ServicioReportes reportes,
+      ServicioAsistencia asistencia,
+      ServicioFueraDeZona fueraDeZona) {
     this.reportes = reportes;
     this.asistencia = asistencia;
+    this.fueraDeZona = fueraDeZona;
   }
 
   @GetMapping("/api/v1/reportes")
@@ -43,9 +49,13 @@ public class ReportesController {
   @GetMapping("/api/v1/reportes/alarmas/cuenta")
   @PreAuthorize("hasAuthority('PULSO_VER')")
   public Map<String, Integer> cuenta(@AuthenticationPrincipal UsuarioActual quien) {
-    // La pestaña muestra un solo número: reportes omitidos más alertas de asistencia.
+    // La pestaña muestra un solo número: reportes omitidos, alertas de asistencia y agentes que
+    // salieron de su puesto (D227).
     return Map.of(
-        "sinAtender", reportes.alarmasSinAtender(quien) + asistencia.alertasSinAtender(quien));
+        "sinAtender",
+        reportes.alarmasSinAtender(quien)
+            + asistencia.alertasSinAtender(quien)
+            + fueraDeZona.sinAtender(quien));
   }
 
   @PostMapping("/api/v1/reportes/alarmas/atender-varias")

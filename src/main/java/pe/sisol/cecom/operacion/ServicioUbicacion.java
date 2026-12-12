@@ -10,6 +10,7 @@ import pe.sisol.cecom.acceso.ErrorDeNegocio;
 import pe.sisol.cecom.dominio.Geo;
 import pe.sisol.cecom.dominio.ReglasGps;
 import pe.sisol.cecom.dominio.Turnos;
+import pe.sisol.cecom.fuerazona.ServicioFueraDeZona;
 
 /**
  * Recibe lecturas de ubicación y las CLASIFICA contra la geocerca que corresponde (regla 1: el
@@ -28,11 +29,14 @@ public class ServicioUbicacion {
   private final OperacionRepositorio repo;
   private final Turnos turnos;
   private final Clock reloj;
+  private final ServicioFueraDeZona fueraDeZona;
 
-  public ServicioUbicacion(OperacionRepositorio repo, Turnos turnos, Clock reloj) {
+  public ServicioUbicacion(
+      OperacionRepositorio repo, Turnos turnos, Clock reloj, ServicioFueraDeZona fueraDeZona) {
     this.repo = repo;
     this.turnos = turnos;
     this.reloj = reloj;
+    this.fueraDeZona = fueraDeZona;
   }
 
   /** Geocerca donde debe estar el agente en ese instante (si tiene un puesto en ese turno). */
@@ -199,6 +203,9 @@ public class ServicioUbicacion {
         precisionM,
         bateria,
         fuera);
+    // D227: si ya estuvo en su puesto y salió, alerta a la central y a su celular.
+    fueraDeZona.revisar(
+        agenteId, g.sedeId(), punto.radioM(), id.get(), horaReal, r, fuera, reglas);
     return Optional.of(
         new Registro(id.get(), g.sedeNombre(), r.distanciaM(), r.estado().name(), r.confiable()));
   }

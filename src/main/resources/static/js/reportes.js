@@ -13,6 +13,8 @@ const REPORTES = (function () {
   let ctx = null;
   let datos = null;
   let asis = null;         // confirmación de asistencia del próximo turno
+  let fuera = null;        // agentes que salieron de su puesto (D227)
+  let atendiendoFuera = null;
   let atendiendoAsis = null;
   let verTodos = false;     // la lista completa del próximo turno está desplegada
   let configurandoAsis = false;
@@ -24,7 +26,8 @@ const REPORTES = (function () {
   /* D216: varias alarmas o alertas marcadas se atienden con una sola nota. */
   const marcadas = new Set();      // ids de alarmas por reporte omitido
   const marcadasAsis = new Set();  // ids de alertas de asistencia
-  let notaVarias = null;           // 'REP' o 'ASIS' mientras se escribe la nota común
+  const marcadasFuera = new Set(); // ids de alertas «salió de su puesto»
+  let notaVarias = null;           // 'REP', 'ASIS' o 'FUERA' mientras se escribe la nota común
 
   /* Casilla de una fila: queda marcada aunque la tabla se vuelva a pintar. */
   function casilla(conjunto, id, etiqueta) {
@@ -43,7 +46,7 @@ const REPORTES = (function () {
     caja.appendChild(N('div', { clase: 'acciones' }, [
       boton('Marcar todas (' + pendientes.length + ')', function () { pendientes.forEach(function (a) { conjunto.add(a.id); }); pintar(); }),
       boton('Quitar marcas', function () { conjunto.clear(); notaVarias = null; pintar(); }),
-      n && notaVarias !== tipo ? boton('Atender las ' + n + ' marcadas…', function () { notaVarias = tipo; atendiendo = null; atendiendoAsis = null; pintar(); }, 'boton') : null
+      n && notaVarias !== tipo ? boton('Atender las ' + n + ' marcadas…', function () { notaVarias = tipo; atendiendo = null; atendiendoAsis = null; atendiendoFuera = null; pintar(); }, 'boton') : null
     ].filter(Boolean)));
     if (n && notaVarias === tipo) {
       const nota = N('textarea', { rows: '2', maxlength: '300', 'aria-label': 'Qué se hizo' });
@@ -95,8 +98,72 @@ const REPORTES = (function () {
     const a = await ctx.pedir('GET', '/api/v1/asistencia');
     if (!a.bien) { avisar(mensaje(a, 'No se pudo leer la confirmación de asistencia.'), 'aviso-error'); return false; }
     asis = a.datos;
-    marcarPestana(datos.resumen.alarmasSinAtender + asis.resumen.alertasSinAtender);
+    const f = await ctx.pedir('GET', '/api/v1/fuera-de-puesto');
+    if (!f.bien) { avisar(mensaje(f, 'No se pudieron leer las alertas de agentes fuera de su puesto.'), 'aviso-error'); return false; }
+    fuera = f.datos;
+    marcarPestana(datos.resumen.alarmasSinAtender + asis.resumen.alertasSinAtender + fuera.sinAtender);
     return true;
+  }
+
+  /* ---------- Agentes que salieron de su puesto durante el turno (D227) ---------- */
+  const ESTADOS_FUERA = { SIN_ATENDER: ['Sin atender', 'chip-bloqueado'], ATENDIDA: ['Atendida', 'chip-baja'], VOLVIO: ['Volvió solo', 'chip-activo'] };
+
+  function formularioAtenderFuera(a) {
+    const nota = N('textarea', { rows: '2', maxlength: '300', 'aria-label': 'Qué se hizo' });
+    const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
+    const f = N('form', { clase: 'formulario', novalidate: '' }, [
+      N('label', { clase: 'campo campo-ancho' }, ['Qué se hizo (por ejemplo: «Se le llamó: fue a comprar agua, ya regresa»)', nota]),
+      N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Marcar como atendida' }), boton('Cancelar', function () { atendiendoFuera = null; pintar(); })]),
+      error
+    ]);
+    f.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const r = await ctx.pedir('POST', '/api/v1/fuera-de-puesto/alertas/' + a.id + '/atender', { nota: nota.value });
+      if (!r.bien) { error.textContent = mensaje(r, 'No se pudo atender la alerta.'); error.hidden = false; return; }
+      atendiendoFuera = null;
+      avisar(mensaje(r, 'Alerta atendida.'), 'aviso-bien');
+      if (await cargar()) { pintar(); }
+    });
+    return f;
+  }
+
+  function pintarFuera(c) {
+    c.appendChild(N('h3', { texto: 'Agentes que salieron de su puesto' }));
+    c.appendChild(N('p', { clase: 'nota', texto: 'Salta cuando un agente que ya estuvo en su puesto queda fuera de la geocerca de su sede en ' + fuera.lecturasParaAlertar + ' ubicaciones seguidas. Al agente también le suena en su celular. Si vuelve, la alerta se cierra sola.' }));
+    if (!fuera.alertas.length) { c.appendChild(N('p', { clase: 'nota', texto: 'Nadie salió de su puesto en este turno.' })); return; }
+    const pend = fuera.alertas.filter(function (a) { return a.estado === 'SIN_ATENDER' && a.puedoAtender; });
+    if (fuera.sinAtender) {
+      c.appendChild(N('p', { clase: 'aviso-error', texto: fuera.sinAtender === 1 ? 'Hay 1 agente fuera de su puesto: llámalo o llama a su sede.' : 'Hay ' + fuera.sinAtender + ' agentes fuera de su puesto: llámalos o llama a sus sedes.' }));
+    }
+    const conCasillas = pend.length > 1;
+    if (conCasillas) { c.appendChild(barraVarias('FUERA', marcadasFuera, pend, '/api/v1/fuera-de-puesto/alertas/atender-varias', 'alertas')); }
+    const cuerpo = N('tbody', {});
+    for (const a of fuera.alertas) {
+      const e = ESTADOS_FUERA[a.estado] || [a.estado, 'chip-baja'];
+      const accion = N('td', {});
+      if (a.estado === 'ATENDIDA') {
+        accion.appendChild(N('div', { texto: 'Atendida por ' + (a.atendidaPor || '—') + ' a las ' + a.atendidaHora }));
+        accion.appendChild(N('div', { clase: 'nota', texto: a.nota || '' }));
+      } else if (a.estado === 'VOLVIO') {
+        accion.appendChild(N('span', { clase: 'nota', texto: 'Volvió a su puesto antes de que se atendiera.' }));
+      } else if (a.puedoAtender) {
+        if (atendiendoFuera === a.id) { accion.appendChild(formularioAtenderFuera(a)); }
+        else { accion.appendChild(boton('Atender…', function () { atendiendoFuera = a.id; notaVarias = null; pintar(); }, 'boton')); }
+      } else {
+        accion.appendChild(N('span', { clase: 'nota', texto: 'No tienes permiso para atenderla.' }));
+      }
+      const marca = N('td', {}, conCasillas && a.estado === 'SIN_ATENDER' && a.puedoAtender ? [casilla(marcadasFuera, a.id, 'Marcar la alerta de ' + a.agente)] : []);
+      cuerpo.appendChild(N('tr', {}, (conCasillas ? [marca] : []).concat([
+        N('td', {}, [N('span', { clase: 'chip ' + e[1], texto: e[0] })]),
+        N('td', {}, [N('strong', { texto: a.agente })]),
+        N('td', { texto: (a.sede || '—') + ' (' + (ZONAS[a.zona] || a.zona || '—') + ')' }),
+        N('td', { texto: a.desde + (a.estado === 'SIN_ATENDER' ? ' (hace ' + a.minutos + ' min)' : '') }),
+        N('td', { texto: a.volvio ? 'Sí, a las ' + a.volvio : 'Todavía no' }),
+        N('td', { texto: a.detalle || '' }), accion
+      ])));
+    }
+    c.appendChild(N('div', { clase: 'rollo' }, [N('table', {}, [
+      N('thead', {}, [N('tr', {}, (conCasillas ? ['✓'] : []).concat(['Estado', 'Agente', 'Sede', 'Salió', '¿Volvió?', 'Detalle', 'Qué se hizo']).map(function (t) { return N('th', { texto: t }); }))]), cuerpo])]));
   }
 
   /* ---------- Confirmación de asistencia del próximo turno (D62, D63) ---------- */
@@ -348,6 +415,7 @@ const REPORTES = (function () {
       else { c.appendChild(N('div', { clase: 'fila' }, [boton('Cambiar los minutos…', function () { configurando = true; atendiendo = null; pintar(); })])); }
     }
     EMERGENCIA.historia(c);
+    if (fuera) { pintarFuera(c); }
     pintarAlarmas(c);
     pintarTabla(c);
     if (asis) { pintarAsistencia(c); }
@@ -356,7 +424,7 @@ const REPORTES = (function () {
   async function refrescar() {
     // Con un formulario abierto no se repinta: se perdería lo que la persona está escribiendo.
     if (!visible) { await contar(); return; }
-    if (atendiendo !== null || configurando || atendiendoAsis !== null || configurandoAsis || notaVarias !== null) { await contar(); return; }
+    if (atendiendo !== null || configurando || atendiendoAsis !== null || configurandoAsis || atendiendoFuera !== null || notaVarias !== null) { await contar(); return; }
     if (await cargar()) { pintar(); }
   }
 
@@ -367,6 +435,7 @@ const REPORTES = (function () {
     configurando = false;
     atendiendoAsis = null;
     configurandoAsis = false;
+    atendiendoFuera = null;
     notaVarias = null;
     avisar('');
     if (await cargar()) { pintar(); }

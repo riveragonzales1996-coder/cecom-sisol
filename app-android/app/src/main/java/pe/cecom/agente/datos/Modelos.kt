@@ -146,7 +146,16 @@ data class Recibido(
     val seguir: Boolean,
     val intervaloSeg: Int,
     val finTurno: Instant?,
+    val fueraDeZona: FueraDeZona? = null,
 )
+
+/**
+ * El agente salió de su puesto y todavía no vuelve (D227): el celular suena una vez por cada salida
+ * y deja un aviso fijo hasta que vuelva.
+ *
+ * @param desde cuándo salió (lo decidió el servidor); identifica la salida
+ */
+data class FueraDeZona(val sede: String, val desde: Instant)
 
 /** Respuesta de «Reportar mi llegada» (o de un envío que validó la llegada). */
 data class ResultadoLlegada(val codigo: String, val mensaje: String, val distanciaM: Double?)
@@ -255,6 +264,11 @@ object Modelos {
                 seguir = r.getBoolean("seguir"),
                 intervaloSeg = r.optInt("intervaloSeg", Cola.INTERVALO_POR_DEFECTO_SEG),
                 finTurno = r.texto("finTurno")?.let { Instant.parse(it) },
+                fueraDeZona = opcional {
+                    r.optJSONObject("fueraDeZona")?.let { f ->
+                        FueraDeZona(f.getString("sede"), Instant.parse(f.getString("desde")))
+                    }
+                },
             ),
             llegada = if (o.isNull("llegada")) null else o.optJSONObject("llegada")?.let { leerLlegada(it) },
             reportes = opcional { o.optJSONObject("reportes")?.let { leerReportes(it) } },

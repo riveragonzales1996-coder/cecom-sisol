@@ -3,6 +3,7 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Agregado
+- **Alerta «salió de su puesto»** (D227): si un agente que ya estuvo en su puesto queda fuera de la geocerca en 2 lecturas confiables seguidas, salta en «Reportes y alertas» (operador, supervisores y administrador la atienden con nota) y le suena en su celular (app 0.6.2). Si vuelve, se cierra sola.
 - **Página para instalar la app:** https://cecomcontrol.com/app/ (D222). La sirve Caddy desde `descarga-app/`; el instalador del servidor baja la app de la rama `apk-pruebas`, comprueba su huella SHA-256 y muestra la versión. El filtro del servidor comprueba la página y el tipo del archivo.
 - **Cambio de sede por fuerza mayor** (D226): en Sedes y relevos, solo el administrador, con el turno empezado y a cualquier sede. El agente vuelve a marcar su llegada; su puesto queda sin asignar; el tareo cuenta el turno completo en la sede nueva.
 
@@ -13,6 +14,7 @@
 - El instalador del servidor tiene 7 pasos (el 6 es la página de la app).
 
 ### Base de datos
+- V33: `alerta.regreso_en` y, en `estado_agente_actual`, la última vez que el agente estuvo dentro de su geocerca y de qué sede (D227).
 - V32: `cambio_fuerza_mayor` (solo se agrega) y candados del relevo y de la asignación que solo se abren con esa constancia, en la misma transacción.
 
 ### Seguridad
