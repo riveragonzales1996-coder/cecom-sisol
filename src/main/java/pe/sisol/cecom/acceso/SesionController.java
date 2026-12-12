@@ -123,7 +123,8 @@ public class SesionController {
     }
     cerrarLasMasViejas(usuario);
     // D215: la sesión de quien entró dura hasta 30 días sin uso. Cualquier otra (sin ingresar)
-    // vence a los 30 minutos (spring.session.timeout), así no se acumulan en la base (hallazgo 134).
+    // vence a los 30 minutos (spring.session.timeout), así no se acumulan en la base (hallazgo
+    // 134).
     pedido.getSession(true).setMaxInactiveInterval((int) SESION_ABIERTA.toSeconds());
     // En la sesión solo se guarda el nombre de usuario. El rol y los permisos se leen de la base
     // en cada petición (FiltroUsuarioVigente), así un cambio surte efecto de inmediato.
