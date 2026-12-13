@@ -150,7 +150,7 @@ private fun Encabezado(modoPruebas: Boolean, ayuda: String?) {
             color = MaterialTheme.colorScheme.primary,
         )
         if (modoPruebas) {
-            Etiqueta("VERSIÓN DE PRUEBAS · solo datos ficticios", Colores.revisarFondo, Colores.revisarTexto)
+            Etiqueta("VERSIÓN DE PRUEBAS", Colores.revisarFondo, Colores.revisarTexto)
         }
         if (texto != null) {
             BotonTexto(if (abierta) "Ocultar la ayuda" else "¿Cómo se usa esta pantalla?") { abierta = !abierta }
@@ -284,6 +284,7 @@ private fun PantallaAviso(estado: EstadoApp) {
         return
     }
     var leido by rememberSaveable { mutableStateOf(false) }
+    var confirmarRetiro by remember { mutableStateOf(false) }
 
     Titulo("Uso de tu ubicación")
     if (aviso.borrador) {
@@ -311,10 +312,34 @@ private fun PantallaAviso(estado: EstadoApp) {
         BotonPrincipal("Acepto", { estado.responderAviso(true) }, habilitado = leido && !estado.ocupado)
     }
     if (RespuestaAviso.ofrecerNoAcepto(aviso.respuesta)) {
+        // Retirar una aceptación ya dada apaga el uso de la ubicación: se confirma antes, para que
+        // no ocurra por un toque equivocado (D234). El derecho a retirarla no cambia (D202).
+        val retira = aviso.respuesta == RespuestaAviso.ACEPTO
         BotonSecundario(
-            if (aviso.respuesta == RespuestaAviso.ACEPTO) "Ya no acepto" else "No acepto",
-            { estado.responderAviso(false) },
+            if (retira) "Ya no acepto" else "No acepto",
+            { if (retira) confirmarRetiro = true else estado.responderAviso(false) },
             habilitado = leido && !estado.ocupado,
+        )
+    }
+    if (confirmarRetiro) {
+        AlertDialog(
+            onDismissRequest = { confirmarRetiro = false },
+            title = { Text("¿Retirar tu aceptación?") },
+            text = {
+                Text(
+                    "La app dejará de usar tu ubicación: no podrás reportar tu llegada ni enviar " +
+                        "tus reportes desde el celular. Puedes volver a aceptar cuando quieras.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmarRetiro = false
+                    estado.responderAviso(false)
+                }) { Text("Sí, ya no acepto") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmarRetiro = false }) { Text("Cancelar") }
+            },
         )
     }
     Nota(
@@ -442,7 +467,6 @@ private fun PantallaInicio(estado: EstadoApp) {
             estado.consultarEmergencia()
         }
     }
-    var confirmarSalida by remember { mutableStateOf(false) }
 
     Titulo("Hola, ${datos.nombres}")
     // Siempre a la vista: también fuera de turno y sin el aviso aceptado (D154, D173).
@@ -486,27 +510,9 @@ private fun PantallaInicio(estado: EstadoApp) {
     if (!tarjetaAviso) {
         BotonTexto("Aviso de uso de la ubicación", estado::verAviso)
     }
-    BotonTexto("Quitar mi cuenta de este celular") { confirmarSalida = true }
     if (estado.servidorEditable) {
         Nota("Servidor de pruebas: ${estado.servidor ?: "sin dirección"}")
         BotonTexto("Cambiar la dirección del servidor", estado::cambiarServidor)
-    }
-
-    if (confirmarSalida) {
-        AlertDialog(
-            onDismissRequest = { confirmarSalida = false },
-            title = { Text("¿Quitar tu cuenta de este celular?") },
-            text = { Text("Para volver a entrar necesitarás un código nuevo del administrador.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmarSalida = false
-                    estado.salir()
-                }) { Text("Sí, quitarla") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmarSalida = false }) { Text("Cancelar") }
-            },
-        )
     }
 }
 

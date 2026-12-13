@@ -4,7 +4,7 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
-> **2026-12-13, 11:00:** app **0.6.5** (D233) en la rama `app-limpia` (sale de `informe-play-store`): sin la dirección del servidor ni la opción de cambiarla. Fuera de `main` y sin instalar en el servidor. Por confirmar: quitar la etiqueta «VERSIÓN DE PRUEBAS» y «Quitar mi cuenta de este celular».
+> **2026-12-13, 11:10:** app **0.6.5** (D233, D234) en la rama `app-limpia` (sale de `informe-play-store`): sin la dirección del servidor ni la opción de cambiarla, sin «Quitar mi cuenta de este celular», con confirmación al retirar la aceptación del aviso y con la etiqueta «VERSIÓN DE PRUEBAS». Fuera de `main`.
 
 > **2026-12-13, 10:05:** informe sobre Google Play en `docs/INFORME_PLAY_STORE.md` (rama `informe-play-store`, sale de `muro-inicio`, solo documentos). La publicación queda para la semana del 14/12 (D232); el plan está en su §6.
 

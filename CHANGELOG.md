@@ -3,6 +3,7 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Agregado
+- **Nada que pulsar por error en la app** (D234, app 0.6.5): se quitó «Quitar mi cuenta de este celular» del inicio; «Ya no acepto» pide confirmación antes de retirar la aceptación del aviso; la etiqueta del encabezado dice solo «VERSIÓN DE PRUEBAS».
 - **La app ya no muestra ni deja cambiar la dirección del servidor** (D233, app 0.6.5): se quitaron «Servidor de pruebas: …» y «Cambiar la dirección del servidor» de activar, inicio y sin conexión. La app que se reparte se conecta siempre a `https://cecomcontrol.com`, no hace caso de una dirección guardada y ya no acepta conexiones sin cifrar. El modo Wi-Fi de la PC deja de servir con esta app.
 - **Muro de Inicio** (D231): lo que mandan los agentes (ocurrencias con fotos, emergencias y reportes de ronda de las últimas 24 horas) como un grupo de mensajes, con la sede en grande y el color de su zona. Inicio es la pantalla con la que se entra. La app no cambia.
 - **La alerta «salió de su puesto» solo la ve el centro de control** (D229): el celular del agente ya no suena ni muestra aviso. En la app, la tarjeta «Tu ubicación en el turno» solo aparece si el agente tiene que hacer algo (permiso, envío detenido, sin GPS o sin conexión). App 0.6.4.
