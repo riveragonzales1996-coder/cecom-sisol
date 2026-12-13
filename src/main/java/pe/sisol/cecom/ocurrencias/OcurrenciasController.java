@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import pe.sisol.cecom.acceso.UsuarioActual;
 
@@ -39,14 +40,19 @@ public class OcurrenciasController {
     return Map.of("sinAtender", ocurrencias.sinAtender(quien));
   }
 
-  /** Abre las fotos (queda en la bitácora). Nunca se guardan en el navegador. */
+  /**
+   * Abre las fotos (queda en la bitácora). Nunca se guardan en el navegador. Con {@code lado}, una
+   * copia más liviana para el muro de Inicio (D231).
+   */
   @PostMapping("/api/v1/ocurrencias/{id}/fotos")
   @PreAuthorize("hasAuthority('OCURRENCIA_ATENDER')")
   public ResponseEntity<List<ServicioOcurrencias.FotoVista>> fotos(
-      @AuthenticationPrincipal UsuarioActual quien, @PathVariable long id) {
+      @AuthenticationPrincipal UsuarioActual quien,
+      @PathVariable long id,
+      @RequestParam(name = "lado", required = false) Integer lado) {
     return ResponseEntity.ok()
         .header("Cache-Control", "no-store")
-        .body(ocurrencias.fotos(quien, id));
+        .body(ocurrencias.fotos(quien, id, lado));
   }
 
   @PostMapping("/api/v1/ocurrencias/{id}/atender")

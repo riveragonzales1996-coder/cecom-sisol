@@ -48,6 +48,7 @@
     OCURRENCIAS.mostrar(vista).catch(function () { /* sin sesión: ya se redirigió */ });
     CONFIGURACION.mostrar(vista).catch(function () { /* sin sesión: ya se redirigió */ });
     PARTE.mostrar(vista).catch(function () { /* sin sesión: ya se redirigió */ });
+    MURO.mostrar(vista).catch(function () { /* sin sesión: ya se redirigió */ });
   }
 
   function armarMenu() {
@@ -246,7 +247,8 @@
     REPORTES.contar().catch(function () { /* sin sesión */ });
     EMERGENCIA.cargar().catch(function () { /* sin sesión */ });
     OCURRENCIAS.contar().catch(function () { /* sin sesión */ });
-    const inicial = yo.permisos.indexOf('SEDES_VER') >= 0 ? 'relevos' : 'inicio';
+    // D231: quien ve el muro entra a Inicio (lo que mandan los agentes); si no, a Sedes y relevos.
+    const inicial = yo.permisos.indexOf('PULSO_VER') >= 0 || yo.permisos.indexOf('SEDES_VER') < 0 ? 'inicio' : 'relevos';
     mostrar(!vistaActual || vistaActual === 'clave' ? inicial : vistaActual);
   }
 
@@ -266,6 +268,7 @@
   OCURRENCIAS.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   CONFIGURACION.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   PARTE.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
+  MURO.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   porId('form-clave').addEventListener('submit', guardarClave);
   porId('form-usuario').addEventListener('submit', crearUsuario);
   porId('nuevo-rol').addEventListener('change', function () { porId('nuevo-zona-campo').hidden = porId('nuevo-rol').value !== 'SUPERVISOR'; });

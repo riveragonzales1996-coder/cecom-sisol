@@ -49,10 +49,22 @@ Reglas de una clave propia:
 
 - **Arriba** se ve la hora del servidor en Lima, el turno en curso, tu usuario y tu rol.
 - **Menú:** «Inicio», «Sedes y relevos», «Solicitudes», «Bitácora», «Usuarios» (solo el administrador), «Simulador» (solo en la PC de pruebas) y «Mi clave». Cada persona ve solo lo que su rol permite.
-- Al entrar se abre **Sedes y relevos**.
+- Al entrar se abre **Inicio**, con el **muro**: lo que mandan los agentes (D231).
 - **Salir:** cierra tu sesión. Úsalo siempre al terminar, sobre todo en una computadora compartida.
 
 La sesión **no se cierra sola** (D215): sigue abierta aunque cierres el navegador o reinicies la PC. Se cierra solo con «Salir» o si el administrador te bloquea o da de baja. Por eso, **si te alejas de la PC, bloquéala con la tecla Windows + L**: cualquiera que se siente frente a ella entra con tu usuario.
+
+### 4.1 El muro de Inicio (lo que mandan los agentes)
+
+Funciona como un grupo de mensajes: **lo más nuevo, arriba**, y se actualiza solo cada 15 segundos.
+
+- **Cada tarjeta es un mensaje** de un agente: la **sede en grande** (por ejemplo, «S. Mirones») con el color de su zona (Norte azul, Sur verde, Este naranja, Centro morado), el código de la sede, la hora, el agente y lo que escribió.
+- **Ocurrencias:** con sus **fotos a la vista**. Toca una foto para verla en grande (Esc o «Cerrar» para volver). Las fotos las ven el operador y el administrador; cada vez que se abren queda en la bitácora, como en la pestaña Ocurrencias. Con «Atender…» se responde desde el mismo muro.
+- **Emergencias:** en rojo. Se atienden en el aviso rojo de arriba, como siempre.
+- **Reportes de ronda:** a la derecha, uno por línea (✓ reportó, ✗ no válido y por qué).
+- **Lo que llegó hace menos de 2 minutos** se marca con un borde amarillo y la etiqueta «Nuevo».
+- **Filtros:** zona, sede y qué mostrar (ocurrencias, emergencias, reportes de ronda).
+- Muestra las **últimas 24 horas** y, además, cualquier ocurrencia o emergencia que siga sin atender.
 
 ## 5. Cambiar tu clave cuando quieras
 

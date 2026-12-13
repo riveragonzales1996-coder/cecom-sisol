@@ -3,6 +3,7 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Agregado
+- **Muro de Inicio** (D231): lo que mandan los agentes (ocurrencias con fotos, emergencias y reportes de ronda de las últimas 24 horas) como un grupo de mensajes, con la sede en grande y el color de su zona. Inicio es la pantalla con la que se entra. La app no cambia.
 - **La alerta «salió de su puesto» solo la ve el centro de control** (D229): el celular del agente ya no suena ni muestra aviso. En la app, la tarjeta «Tu ubicación en el turno» solo aparece si el agente tiene que hacer algo (permiso, envío detenido, sin GPS o sin conexión). App 0.6.4.
 - **La alerta «salió de su puesto» se confirma en segundos** (D228): tras la primera lectura fuera, el celular envía cada 30 s (cada 60 s con la alerta abierta). La app pide una ubicación de este momento antes de enviar si la del GPS tiene más de 30 s (app 0.6.3). El intervalo normal de envío se cambia en Configuración.
 - **Alerta «salió de su puesto»** (D227): si un agente que ya estuvo en su puesto queda fuera de la geocerca en 2 lecturas confiables seguidas, salta en «Reportes y alertas» (operador, supervisores y administrador la atienden con nota) y le suena en su celular (app 0.6.2). Si vuelve, se cierra sola.

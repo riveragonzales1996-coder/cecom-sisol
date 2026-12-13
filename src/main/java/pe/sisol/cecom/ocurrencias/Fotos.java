@@ -93,6 +93,32 @@ public final class Fotos {
     return new Imagen(escribir(limpia), w, h);
   }
 
+  /**
+   * D231: una copia más liviana de una foto ya guardada, para mostrarla en el muro de Inicio (el
+   * original se abre al tocarla). Si ya es chica, se devuelve tal cual.
+   */
+  public static byte[] reducir(byte[] jpeg, int lado) throws FotoInvalida {
+    BufferedImage imagen = leer(jpeg, LADO_MAXIMO_ENTRADA);
+    int ancho = imagen.getWidth();
+    int alto = imagen.getHeight();
+    if (Math.max(ancho, alto) <= lado) {
+      return jpeg.clone();
+    }
+    double escala = (double) lado / Math.max(ancho, alto);
+    int w = Math.max(1, (int) Math.round(ancho * escala));
+    int h = Math.max(1, (int) Math.round(alto * escala));
+    BufferedImage chica = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = chica.createGraphics();
+    try {
+      g.setRenderingHint(
+          RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+      g.drawImage(imagen, 0, 0, w, h, null);
+    } finally {
+      g.dispose();
+    }
+    return escribir(chica);
+  }
+
   private static BufferedImage leer(byte[] original, int ladoMaximo) throws FotoInvalida {
     try (ImageInputStream entrada =
         ImageIO.createImageInputStream(new ByteArrayInputStream(original))) {

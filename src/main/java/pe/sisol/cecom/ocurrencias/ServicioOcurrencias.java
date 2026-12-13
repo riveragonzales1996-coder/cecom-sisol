@@ -219,6 +219,21 @@ public class ServicioOcurrencias {
   /** Abre las fotos de una ocurrencia. Cada apertura queda en la bitácora, con quién las abrió. */
   @Transactional
   public List<FotoVista> fotos(UsuarioActual quien, long id) {
+    return fotos(quien, id, null);
+  }
+
+  /** Lados que se aceptan para la copia liviana del muro (D231). */
+  static final int LADO_MURO_MINIMO = 200;
+
+  /**
+   * Igual, y con lado no nulo devuelve copias más livianas (el muro de Inicio, D231). La apertura
+   * queda en la bitácora igual que en la pestaña Ocurrencias, indicando que fue en el muro.
+   */
+  @Transactional
+  public List<FotoVista> fotos(UsuarioActual quien, long id, Integer lado) {
+    if (lado != null && (lado < LADO_MURO_MINIMO || lado > Fotos.LADO_MAXIMO_GUARDADO)) {
+      throw ErrorDeNegocio.invalido("Tamaño de foto no válido.");
+    }
     if (!quien.puede("OCURRENCIA_ATENDER")) {
       throw new ErrorDeNegocio(403, "No tienes permiso para ver las fotos.");
     }
@@ -227,6 +242,13 @@ public class ServicioOcurrencias {
     List<FotoVista> r = new ArrayList<>();
     for (Foto x : repo.fotos(id)) {
       byte[] jpeg = x.jpeg();
+      if (jpeg != null && lado != null) {
+        try {
+          jpeg = Fotos.reducir(jpeg, lado);
+        } catch (Fotos.FotoInvalida e) {
+          jpeg = x.jpeg(); // si no se pudo achicar, va la guardada (ya se comprobó al llegar)
+        }
+      }
       r.add(
           new FotoVista(
               x.orden(),
@@ -238,6 +260,9 @@ public class ServicioOcurrencias {
     d.put("ocurrencia", String.valueOf(id));
     d.put("agente", f.agente());
     d.put("fotos", String.valueOf(r.size()));
+    if (lado != null) {
+      d.put("donde", "muro de Inicio");
+    }
     if (f.sedeId() == null) {
       bitacora.deUsuario(quien, "OCURRENCIA_FOTOS_VISTAS", d);
     } else {

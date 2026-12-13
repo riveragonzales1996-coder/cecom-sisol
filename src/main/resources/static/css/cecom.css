@@ -233,3 +233,53 @@ td.permiso-no { color: #94a3b8; }
 .zonas { display: inline-flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
 .zonas label, #nuevo-zonas label { display: inline-flex; gap: .25rem; align-items: center; margin-right: .6rem; }
 fieldset.campo { border: 0; padding: 0; margin: 0; }
+/* ---------- D231: muro de Inicio (lo que mandan los agentes) ---------- */
+body.con-muro .contenido { max-width: 1600px; }
+.muro { display: flex; flex-direction: column; gap: 12px; }
+.muro-cabeza { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 10px; background: #f8fafc; border: 1px solid #d5dbe5; }
+.muro-titulo { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; justify-content: space-between; }
+.muro-titulo h3 { font-size: 1.15rem; }
+.muro-resumen { display: flex; flex-wrap: wrap; gap: 8px; }
+.muro-resumen .chip { font-size: 0.85rem; padding: 4px 12px; }
+.muro-filtros select { width: auto; min-width: 190px; }
+.muro-casilla { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; font-weight: 600; min-height: 44px; }
+.muro-casilla input { width: 20px; min-height: 20px; height: 20px; }
+.muro-cuerpo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+.muro-cuerpo.muro-sin-rondas { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 960px) { .muro-cuerpo { grid-template-columns: minmax(0, 1fr); } }
+.muro-mensajes { display: flex; flex-direction: column; gap: 14px; }
+.muro-vacio { padding: 18px; text-align: center; color: #475569; background: #f8fafc; border: 1px dashed #c3ccd8; border-radius: 10px; }
+.muro-msj { --zona: #64748b; --zona-fondo: #f1f5f9; background: var(--zona-fondo); border: 1px solid #d5dbe5; border-left: 10px solid var(--zona); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.zona-norte { --zona: #1d4ed8; --zona-fondo: #eef3ff; }
+.zona-sur { --zona: #047857; --zona-fondo: #e9f7f1; }
+.zona-este { --zona: #b45309; --zona-fondo: #fdf3e3; }
+.zona-centro { --zona: #7c3aed; --zona-fondo: #f3eefe; }
+.muro-msj-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.muro-sede { font-size: 1.35rem; font-weight: 800; color: var(--zona); letter-spacing: 0.2px; }
+.muro-codigo { font-size: 0.85rem; font-weight: 700; color: #334155; }
+.muro-hora { margin-left: auto; font-size: 1.15rem; font-weight: 800; color: #16202e; }
+.muro-agente { font-weight: 700; font-size: 1rem; color: #1e293b; }
+.muro-texto { font-size: 1.08rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.muro-fotos { display: flex; flex-wrap: wrap; gap: 10px; }
+.muro-foto { height: 240px; max-width: 100%; object-fit: cover; border-radius: 10px; border: 2px solid #ffffff; box-shadow: 0 1px 4px rgba(15, 27, 45, 0.25); cursor: zoom-in; }
+.muro-foto:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+@media (max-width: 600px) { .muro-foto { height: 170px; } .muro-sede { font-size: 1.15rem; } }
+.muro-msj-pie { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.muro-msj-pie .formulario { flex: 1 1 100%; }
+.muro-atendida { font-size: 0.92rem; color: #0d4a23; }
+.muro-alerta { font-weight: 700; color: #7a0d2a; }
+.muro-sin-atender { box-shadow: 0 2px 8px rgba(15, 27, 45, 0.14); }
+.muro-emergencia { --zona-fondo: #fde2e8; border: 2px solid #b91c1c; border-left: 10px solid #b91c1c; }
+.muro-emergencia .muro-sede, .muro-emergencia .muro-hora { color: #7a0d2a; }
+.muro-nuevo { box-shadow: 0 0 0 3px #f59e0b; }
+.muro-rondas { background: #ffffff; border: 1px solid #d5dbe5; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; position: sticky; top: 12px; max-height: calc(100vh - 40px); }
+.muro-rondas-lista { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.muro-ronda { --zona: #64748b; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 6px 8px; border-left: 5px solid var(--zona); border-radius: 6px; background: #f8fafc; font-size: 0.88rem; }
+.muro-ronda-hora { font-weight: 800; font-variant-numeric: tabular-nums; }
+.muro-ronda-marca { font-weight: 800; color: #047857; }
+.muro-ronda-sede { color: var(--zona); }
+.muro-ronda-mal { background: #fde2e8; color: #7a0d2a; }
+.muro-ronda-mal .muro-ronda-marca { color: #b91c1c; }
+.muro-visor { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 27, 45, 0.94); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; }
+.muro-visor-barra { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; width: min(96vw, 1400px); color: #ffffff; }
+.muro-visor-foto { max-width: 96vw; max-height: 84vh; border-radius: 8px; background: #ffffff; }
