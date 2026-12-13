@@ -52,6 +52,7 @@ import pe.cecom.agente.logica.Equipos
 import pe.cecom.agente.logica.Horas
 import pe.cecom.agente.logica.RelojServidor
 import pe.cecom.agente.logica.RespuestaAviso
+import pe.cecom.agente.logica.Servidor
 import pe.cecom.agente.logica.Validacion
 
 /** Las pantallas de la app (F2.1 a F2.4). */
@@ -129,6 +130,9 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     val almacen = Almacen(contexto)
     val modoPruebas: Boolean = BuildConfig.MODO_PRUEBAS
+
+    /** Solo la versión de depuración deja ver y cambiar la dirección del servidor (D233). */
+    val servidorEditable: Boolean = BuildConfig.SERVIDOR_EDITABLE
     val nombreApp: String = contexto.getString(R.string.app_name)
 
     var pantalla by mutableStateOf<Pantalla>(Pantalla.Cargando)
@@ -152,14 +156,14 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     private var reloj: RelojServidor? = null
 
-    val servidor: String? get() = almacen.servidor ?: BuildConfig.SERVIDOR.ifEmpty { null }
+    val servidor: String? get() = Servidor.vigente(BuildConfig.SERVIDOR, almacen.servidor, servidorEditable)
 
     // ------------------------------------------------------------------ arranque
 
     fun arrancar() {
         val base = servidor
         if (base == null) {
-            pantalla = if (modoPruebas) {
+            pantalla = if (servidorEditable) {
                 Pantalla.Servidor
             } else {
                 Pantalla.SinConexion("Esta versión de la app no tiene un servidor configurado.")
@@ -184,14 +188,15 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         }
     }
 
-    /** Solo en la versión de pruebas. */
+    /** Solo en la versión de depuración (D233). */
     fun cambiarServidor() {
-        if (!modoPruebas) return
+        if (!servidorEditable) return
         mensaje = null
         pantalla = Pantalla.Servidor
     }
 
     fun guardarServidor(texto: String) {
+        if (!servidorEditable) return
         val base = when (val d = Validacion.direccionServidor(texto, redLocalPermitida = modoPruebas)) {
             is Validacion.Direccion.Invalida -> {
                 mostrarError(d.motivo)

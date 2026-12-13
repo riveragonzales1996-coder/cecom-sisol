@@ -15,7 +15,7 @@ class Almacen(contexto: Context) {
     private val preferencias: SharedPreferences =
         contexto.getSharedPreferences("cecom_agente", Context.MODE_PRIVATE)
 
-    /** Dirección del servidor (solo la versión de pruebas la deja cambiar). */
+    /** Dirección del servidor guardada (solo cuenta en la versión de depuración, D233). */
     var servidor: String?
         get() = preferencias.getString(SERVIDOR, null)
         set(valor) {

@@ -3,6 +3,8 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Agregado
+- **Nada que pulsar por error en la app** (D234, app 0.6.5): se quitó «Quitar mi cuenta de este celular» del inicio; «Ya no acepto» pide confirmación antes de retirar la aceptación del aviso; la etiqueta del encabezado dice solo «VERSIÓN DE PRUEBAS».
+- **La app ya no muestra ni deja cambiar la dirección del servidor** (D233, app 0.6.5): se quitaron «Servidor de pruebas: …» y «Cambiar la dirección del servidor» de activar, inicio y sin conexión. La app que se reparte se conecta siempre a `https://cecomcontrol.com`, no hace caso de una dirección guardada y ya no acepta conexiones sin cifrar. El modo Wi-Fi de la PC deja de servir con esta app.
 - **Muro de Inicio** (D231): lo que mandan los agentes (ocurrencias con fotos, emergencias y reportes de ronda de las últimas 24 horas) como un grupo de mensajes, con la sede en grande y el color de su zona. Inicio es la pantalla con la que se entra. La app no cambia.
 - **La alerta «salió de su puesto» solo la ve el centro de control** (D229): el celular del agente ya no suena ni muestra aviso. En la app, la tarjeta «Tu ubicación en el turno» solo aparece si el agente tiene que hacer algo (permiso, envío detenido, sin GPS o sin conexión). App 0.6.4.
 - **La alerta «salió de su puesto» se confirma en segundos** (D228): tras la primera lectura fuera, el celular envía cada 30 s (cada 60 s con la alerta abierta). La app pide una ubicación de este momento antes de enviar si la del GPS tiene más de 30 s (app 0.6.3). El intervalo normal de envío se cambia en Configuración.
@@ -11,9 +13,9 @@
 - **Cambio de sede por fuerza mayor** (D226): en Sedes y relevos, solo el administrador, con el turno empezado y a cualquier sede. El agente vuelve a marcar su llegada; su puesto queda sin asignar; el tareo cuenta el turno completo en la sede nueva.
 
 ### Cambiado
-- **App 0.6.5** (versionCode 18): ya no borra su registro por un error del servidor. Solo lo hace cuando el sistema le dice, con su código, que ese celular no está registrado o fue bloqueado; cualquier otro 401 lo trata como una falla pasajera (D232).
-- **Errores del servidor con su código real** (D232): un dato mal formado responde 400, una ruta que no existe 404 y una falla interna 500, con un texto fijo y páginas de error propias en español. Antes todo salía como 401.
-- **Ingreso:** con muchos ingresos a la vez, lo que no cabe recibe «El servidor está atendiendo muchos ingresos a la vez» (429) en vez de quedarse esperando (D233). Lo mismo al activar la app y al enviar fotos (D234; la app reintenta sola).
+- **App 0.6.6** (versionCode 19): ya no borra su registro por un error del servidor. Solo lo hace cuando el sistema le dice, con su código, que ese celular no está registrado o fue bloqueado; cualquier otro 401 lo trata como una falla pasajera (D235). Lleva también lo de la 0.6.5 (D233, D234).
+- **Errores del servidor con su código real** (D235): un dato mal formado responde 400, una ruta que no existe 404 y una falla interna 500, con un texto fijo y páginas de error propias en español. Antes todo salía como 401.
+- **Ingreso:** con muchos ingresos a la vez, lo que no cabe recibe «El servidor está atendiendo muchos ingresos a la vez» (429) en vez de quedarse esperando (D236). Lo mismo al activar la app y al enviar fotos (D237; la app reintenta sola).
 - **App 0.6.0:** trae fijo el servidor `https://cecomcontrol.com` (D224). La de pruebas lo usa por defecto y deja cambiarlo.
 - **App 0.6.1:** sin conexión, la de pruebas ya no aconseja el Wi-Fi de la PC cuando apunta al servidor en internet; pide revisar los datos móviles y su permiso.
 - **R8 encendido** en la app real y en la de pruebas: la app se reduce y se ofusca (hallazgo 133). Se conservan el archivo y la línea de cada error.

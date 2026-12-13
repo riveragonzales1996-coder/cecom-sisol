@@ -6,30 +6,41 @@ Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el di
 
 ## Guardado el 2026-12-13, 10:48 (hora de Lima), al terminar la auditoría OWASP
 
-> **Para retomar:** esta entrada manda; las de abajo siguen valiendo en lo que aquí no cambia. Todo está en la rama **`auditoria-owasp`**, que lleva entera `muro-inicio`; **nada de eso está en `main`**. Mensaje sugerido para abrir la conversación: «Continúo el proyecto CECOM SISOL. Conecta el repositorio riveragonzales1996-coder/cecom-sisol, cambia a la rama auditoria-owasp y lee docs/TRASPASO.md (primera entrada), docs/AUDITORIA_OWASP_2026-12-13.md y DECISIONES.md. No pases nada a main sin mi visto bueno.»
+> **Para retomar:** esta entrada manda; las de abajo siguen valiendo en lo que aquí no cambia. Todo está en la rama **`auditoria-owasp`**, que lleva enteras `muro-inicio` y `app-limpia` (la otra conversación del 13/12: informe de Google Play y app 0.6.5, D232 a D234); **nada de eso está en `main`**. Mensaje sugerido para abrir la conversación: «Continúo el proyecto CECOM SISOL. Conecta el repositorio riveragonzales1996-coder/cecom-sisol, cambia a la rama auditoria-owasp y lee docs/TRASPASO.md (primera entrada), docs/AUDITORIA_OWASP_2026-12-13.md y DECISIONES.md. No pases nada a main sin mi visto bueno.»
 
 ### Dónde está todo
 | Qué | Dónde | Estado |
 |---|---|---|
-| Código | GitHub `riveragonzales1996-coder/cecom-sisol`, rama `auditoria-owasp` | Las correcciones de la auditoría. Fuera de `main` hasta el visto bueno del usuario. |
+| Código | GitHub `riveragonzales1996-coder/cecom-sisol`, rama `auditoria-owasp` | Las correcciones de la auditoría y, unida, la rama `app-limpia`. Fuera de `main` hasta el visto bueno del usuario. |
 | Servidor real | https://cecomcontrol.com | **Con `muro-inicio`** (lo instaló el usuario el 13/12 por la mañana desde Cloud Shell; comprobado desde fuera). **Sin las correcciones de la auditoría.** |
-| App de los agentes | https://cecomcontrol.com/app/ | La página sigue entregando la 0.6.4. La **0.6.5** (versionCode 18) sale de esta rama y llega a la página cuando se actualice el servidor. |
-| Decisiones | `DECISIONES.md` | Al día hasta **D234** |
+| App de los agentes | https://cecomcontrol.com/app/ | La **0.6.6** (versionCode 19) sale de esta rama: es la 0.6.5 de `app-limpia` (D233, D234) más la corrección del hallazgo 141 (D235). Llega a la página cuando se actualice el servidor. |
+| Decisiones | `DECISIONES.md` | Al día hasta **D237** |
 | Auditoría | `docs/AUDITORIA_OWASP_2026-12-13.md` | Los 12 puntos, hallazgos 141 a 150 |
 
 ### Qué se hizo (13/12)
 - El usuario pidió una auditoría de seguridad de todo el sistema antes de producción, con 12 puntos de control (claves, hash, límite de intentos, autenticación, permisos, entradas, XSS, CORS, cabeceras, sesiones, errores y archivos sensibles), y corregir lo que saliera.
-- Resultado: 7 puntos aprobados y 5 con vulnerabilidades, **todas corregidas en esta rama**; ninguna crítica. Lo más importante: **141** (un error del servidor hacía que la app borrara su registro: D232, app 0.6.5), **142** (el bloqueo por intentos se saltaba con intentos a la vez: D233), **148 y 144** (fotos a la vez o un Excel preparado agotaban la memoria: D234).
+- Resultado: 7 puntos aprobados y 5 con vulnerabilidades, **todas corregidas en esta rama**; ninguna crítica. Lo más importante: **141** (un error del servidor hacía que la app borrara su registro: D235, app 0.6.6), **142** (el bloqueo por intentos se saltaba con intentos a la vez: D236), **148 y 144** (fotos a la vez o un Excel preparado agotaban la memoria: D237).
 - Se probó atacando una **copia local** (nunca el servidor real): 678 comprobaciones de permisos sin fallas, miles de peticiones mal formadas, intentos en paralelo y avalanchas.
+
+### Ojo: el 13/12 hubo dos conversaciones a la vez
+Mientras se hacía la auditoría, otra conversación trabajó en la rama `app-limpia` (informe de Google Play y app sin la dirección del servidor ni botones que se pulsen por error). Las dos partieron de `muro-inicio` y, sin saber una de la otra, usaron los mismos números: **D232 a D234** y **app 0.6.5**. Se unieron en esta rama: las decisiones de `app-limpia` conservan D232 a D234 (se tomaron antes), las de la auditoría pasan a **D235 a D237**, y la app que lleva las dos cosas es la **0.6.6** (versionCode 19). En los mensajes de los primeros commits de la auditoría todavía se lee «D232 a D234» y «App 0.6.5»: valen D235 a D237 y 0.6.6.
+
+**Quien siga trabajando en la app o en el sistema debe partir de `auditoria-owasp`, no de `app-limpia`.** La página de la app publica lo que deja la última subida de cualquier rama (hallazgo 136): una subida nueva desde `app-limpia` volvería a publicar una app sin la corrección del hallazgo 141 y con un número de versión menor, que los celulares con la 0.6.6 no pueden instalar encima.
 
 ### Lo primero que sigue
 1. **Su visto bueno para instalar las correcciones en el servidor.** Desde Cloud Shell, el mismo comando de siempre con la rama nueva (el correo está en el historial: `grep -o 'crear-servidor-gcp.sh) [^ ]* [^ ]*' ~/.bash_history | tail -1`): `CECOM_RAMA=auditoria-owasp bash <(curl -fsSL https://raw.githubusercontent.com/riveragonzales1996-coder/cecom-sisol/auditoria-owasp/despliegue/crear-servidor-gcp.sh) cecomcontrol.com <CORREO>`. Debe terminar en «FIN OK». Para comprobarlo desde fuera: `curl -sI https://cecomcontrol.com/app/ | grep -i content-security-policy` debe mostrar la política (antes no salía nada).
-2. **App 0.6.5 en los celulares de prueba** (instalar encima: no pierde la activación) y seguir con las pruebas en campo.
+2. **App 0.6.6 en los celulares de prueba** (instalar encima: no pierde la activación) y seguir con las pruebas en campo.
 3. **Decisiones del usuario** (auditoría, «Decisiones que le tocan al usuario»): duración de la sesión (hoy 30 días sin uso, D215; la cookie se va al cerrar el navegador, hallazgo 150), segundo paso para el administrador, un segundo administrador con nombre que no se adivine, y las protecciones de GitHub (escaneo de secretos, protección al subir y protección de `main`: hoy apagadas).
 4. **Repositorio privado:** el usuario pidió que se le recuerde (recordatorio para el 13/12 a las 18:00). Ojo: hoy el servidor baja el instalador y la app del repositorio **público**; al pasarlo a privado se rompen el comando de instalación y la página de la app. Antes hay que cambiar cómo los baja (una llave de solo lectura en el servidor) y revisar los minutos de los filtros.
 5. **Su visto bueno para `main`:** `auditoria-owasp` (lleva `muro-inicio` y todo lo anterior), por avance rápido; después, actualizar el servidor desde `main`.
 6. El usuario quiere **publicar la app en Play Store**: necesita la llave real (137), una cuenta de desarrollador (US$ 25) y, si la cuenta es personal y nueva, una prueba cerrada con 12 personas durante 14 días antes de publicar.
 7. Lo demás sigue como en las entradas de abajo: 140, 138, 130, verificación en dos pasos en Google, GitHub y Porkbun, lo de antes del personal real, revisión legal y auditoría independiente.
+
+### Notas de la otra conversación del 13/12 (rama `app-limpia`, ya unida aquí)
+> **2026-12-13, 11:10:** app **0.6.5** (D233, D234) en la rama `app-limpia` (sale de `informe-play-store`): sin la dirección del servidor ni la opción de cambiarla, sin «Quitar mi cuenta de este celular», con confirmación al retirar la aceptación del aviso y con la etiqueta «VERSIÓN DE PRUEBAS». Fuera de `main`.
+
+> **2026-12-13, 10:05:** informe sobre Google Play en `docs/INFORME_PLAY_STORE.md` (rama `informe-play-store`, sale de `muro-inicio`, solo documentos). La publicación queda para la semana del 14/12 (D232); el plan está en su §6.
+
 
 ## Guardado el 2026-12-12, 19:46 (hora de Lima), a pedido del usuario, para seguir mañana
 

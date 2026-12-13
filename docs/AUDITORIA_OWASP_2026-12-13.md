@@ -4,6 +4,8 @@ A pedido del usuario, antes de pasar a producción: «realiza una auditoría exh
 
 Todo lo corregido está en la rama **`auditoria-owasp`** (sale de `muro-inicio`, ac8b669). **Nada está en `main` ni instalado en el servidor real**: eso espera el visto bueno del usuario.
 
+El mismo día, otra conversación trabajó en la rama `app-limpia` (informe de Google Play y app 0.6.5 sin la dirección del servidor ni botones que se pulsen por error: D232 a D234). Está **unida aquí y revisada**: sus cambios son solo de la app y mejoran la seguridad (la app que se reparte ya no acepta conexiones sin cifrar ni deja cambiar el servidor). Por eso las decisiones de esta auditoría son **D235 a D237** y la app que lleva todo es la **0.6.6**.
+
 > Esta auditoría la hace el mismo equipo que construye el sistema: **no reemplaza una auditoría independiente**, que sigue pendiente antes de cargar el personal real.
 
 ## Cómo se revisó
@@ -37,7 +39,7 @@ Resumen: **7 aprobados y 5 con vulnerabilidades, todas corregidas** en la rama. 
 
 | # | Hallazgo | Severidad | Dónde | Corrección | Estado |
 |---|---|---|---|---|---|
-| 141 | **Un error del servidor hacía que los celulares «perdieran la cuenta».** Si el servidor fallaba al atender a un celular registrado (un dato mal formado, una ruta que no existe, la base caída), respondía 401 sin explicación. Para la app, 401 es «este celular ya no está registrado»: borraba su registro y el agente tenía que pedir un código nuevo. Con la base caída un minuto, todos los celulares en turno podían quedar fuera a la vez. En la prueba, 863 de 1 945 peticiones mal formadas salieron como 401. | **Alta** | `SeguridadConfig` (el paso interno de error se cerraba por «sin sesión»); app `Api.kt` | Servidor: el error sale con su código real (400, 404, 500) y un texto fijo, sin datos; sin sesión, todo sigue respondiendo 401. App **0.6.5**: solo cree un 401 que el sistema explica con su código (`SIN_REGISTRO`, `CELULAR_BLOQUEADO`, `ACTIVACION_RECHAZADA`); cualquier otro lo trata como falla pasajera. | **Corregido** (falta instalar) |
+| 141 | **Un error del servidor hacía que los celulares «perdieran la cuenta».** Si el servidor fallaba al atender a un celular registrado (un dato mal formado, una ruta que no existe, la base caída), respondía 401 sin explicación. Para la app, 401 es «este celular ya no está registrado»: borraba su registro y el agente tenía que pedir un código nuevo. Con la base caída un minuto, todos los celulares en turno podían quedar fuera a la vez. En la prueba, 863 de 1 945 peticiones mal formadas salieron como 401. | **Alta** | `SeguridadConfig` (el paso interno de error se cerraba por «sin sesión»); app `Api.kt` | Servidor: el error sale con su código real (400, 404, 500) y un texto fijo, sin datos; sin sesión, todo sigue respondiendo 401. App **0.6.6**: solo cree un 401 que el sistema explica con su código (`SIN_REGISTRO`, `CELULAR_BLOQUEADO`, `ACTIVACION_RECHAZADA`); cualquier otro lo trata como falla pasajera. | **Corregido** (falta instalar) |
 | 142 | **El bloqueo por intentos se podía saltar enviando los intentos a la vez**: con 40 claves equivocadas en paralelo se comprobaron 23 antes del bloqueo (el tope es 5), y el tope por conexión dejó pasar 45 (el tope es 30). Además, comprobar una clave es caro a propósito y no había tope de cuántas se comprueban a la vez: una avalancha de ingresos podía ocupar todas las conexiones a la base y congelar la consola y los celulares. | Media | `UsuarioRepositorio`, `SesionController`, `AppController` | Los intentos de una misma persona se comprueban de uno en uno (la fila queda reservada). Como mucho 4 comprobaciones de clave y 4 de código de activación a la vez; lo que no cabe recibe «servidor ocupado» (429) sin tocar la base. Después: exactamente 5 comprobadas; con 1 863 intentos en 6 segundos, solo 60 llegaron a comprobarse y la consola siguió respondiendo. | **Corregido** (falta instalar) |
 | 143 | **La configuración que oculta los detalles de los errores no se aplicaba**: estaba escrita con un nombre que Spring Boot 4 ya no lee. No había fuga (los valores de fábrica también los ocultan), pero salía la página de error de fábrica, en inglés. Del mismo modo, la propiedad que hace caso al proxy usaba un nombre que una versión futura quitará: de ella dependen los topes por conexión. | Baja | `application.yml` | Nombres vigentes, páginas de error propias en español y una prueba que falla si la configuración deja de aplicarse o si la dirección del cliente deja de leerse bien. | **Corregido** (falta instalar) |
 | 144 | **Un Excel preparado podía tumbar el servidor**: una celda con un número como «1E999999999» se convertía en un texto de mil millones de ceros y agotaba la memoria. Lo puede subir quien importa personal o sedes (el administrador), por ejemplo con un archivo que le pasó otra persona. | Media | `LectorExcel` | Solo se desarrollan números de hasta 40 cifras; los demás quedan como texto y la validación normal los rechaza. | **Corregido** (falta instalar) |
@@ -50,7 +52,7 @@ Resumen: **7 aprobados y 5 con vulnerabilidades, todas corregidas** en la rama. 
 
 ## Qué se corrigió
 
-- **141** (alta): el servidor responde cada error con su código real; la app 0.6.5 (versionCode 18) no borra su registro por un error que no es suyo.
+- **141** (alta): el servidor responde cada error con su código real; la app 0.6.6 (versionCode 19) no borra su registro por un error que no es suyo.
 - **142** (media): intentos de ingreso de uno en uno por persona y tope de comprobaciones a la vez (consola y activación de la app).
 - **148** (media): 2 fotos a la vez, sin imágenes de 16 bits, sin ocupar la base mientras esperan.
 - **144** (media): números de Excel con exponentes gigantes.
@@ -72,12 +74,12 @@ Desde el repositorio no se ve nada de esto. Cada punto dice qué revisar a mano.
 | Protecciones de GitHub | Se pudieron **leer** pero no cambiar: el escaneo de secretos y la protección al subir están **apagados**, y `main` **no está protegida** | En el repositorio: Settings → Code security → encender «Secret scanning» y «Push protection»; Settings → Branches → proteger `main` (exigir los filtros en verde). |
 | Cloudflare u otro escudo | El sistema no lo usa: el dominio apunta directo al servidor | No hay protección contra avalanchas de tráfico (DDoS) más allá de los topes del sistema. Para un sistema de este tamaño es aceptable; si se vende a terceros, conviene evaluarlo. |
 | Clave de Esri (mapas) | Vive en el `.env` del servidor | Que esté restringida en la cuenta de Esri solo a mapas base. Nunca viaja al navegador. |
-| La app en celulares reales | Aquí solo se compila y se prueba su lógica | Probar la 0.6.5 en el Redmi A5: instalar encima (no pierde la activación) y un turno completo. |
+| La app en celulares reales | Aquí solo se compila y se prueba su lógica | Probar la 0.6.6 en el Redmi A5: instalar encima (no pierde la activación) y un turno completo. |
 | n8n (avisos) | Todavía no está instalado | Revisar su seguridad cuando se instale. |
 
 ## Decisiones que le tocan al usuario
 
-1. **Instalar las correcciones** en el servidor desde `auditoria-owasp` (y después, con su visto bueno, pasar a `main`). Los celulares deben actualizar a la app 0.6.5.
+1. **Instalar las correcciones** en el servidor desde `auditoria-owasp` (y después, con su visto bueno, pasar a `main`). Los celulares deben actualizar a la app 0.6.6.
 2. **Duración de la sesión** (punto 10): hoy dura hasta 30 días sin uso, por D215. Más seguro sería que al menos el administrador tenga una sesión corta (por ejemplo, 12 horas). No se cambió.
 3. **Segundo paso para el administrador** (código en el celular al ingresar): no existe. Recomendado antes del personal real, porque el usuario `admin.cecom` es fácil de adivinar y puede descargar todo.
 4. **Bloqueo del administrador a propósito:** cualquiera que conozca el nombre `admin.cecom` puede bloquearlo 15 minutos con 5 claves equivocadas. Remedio sencillo: un segundo administrador con un nombre que no se adivine, para no quedar fuera.
@@ -86,7 +88,7 @@ Desde el repositorio no se ve nada de esto. Cada punto dice qué revisar a mano.
 
 ## Pendientes que siguen de antes
 
-- **136**: el servidor corre ramas que no están en `main`. **137**: la página de la app entrega la versión de pruebas (falta la llave real). **138**: el escáner de dependencias del filtro revisa 1 de 15 (hoy se revisaron a mano las 81: **0 vulnerabilidades conocidas**). **130**: herramientas de compilación de la app con 9 avisos (ninguno viaja en la app). **140**: la alerta de salida en el aviso de ubicación (revisión legal).
+- **136**: el servidor corre ramas que no están en `main`. **137**: la página de la app entrega la versión de pruebas; desde la 0.6.5 ya no acepta http ni deja cambiar el servidor (D233), pero sigue firmada con la llave de pruebas (falta la llave real). **138**: el escáner de dependencias del filtro revisa 1 de 15 (hoy se revisaron a mano las 81: **0 vulnerabilidades conocidas**). **130**: herramientas de compilación de la app con 9 avisos (ninguno viaja en la app). **140**: la alerta de salida en el aviso de ubicación (revisión legal).
 - Las imágenes de Docker se piden por etiqueta y no por huella: una etiqueta puede cambiar de contenido. Fijarlas por huella es una mejora pendiente.
 - Antes del personal real: dar de baja los agentes de prueba, revisión legal (Ley 29733) y auditoría independiente.
 
@@ -104,7 +106,7 @@ Desde el repositorio no se ve nada de esto. Cada punto dice qué revisar a mano.
 |---|---|
 | Filtros de GitHub en el punto de partida (ac8b669) | 9 de 9 en verde |
 | Pruebas del servidor con las correcciones (copia local, PostgreSQL 16) | 109 de unidad y 104 de integración: todas pasan; análisis estático (SpotBugs) sin avisos |
-| Lógica de la app | 65 pruebas, todas pasan; `DatosTest` 7 de 7 |
+| Lógica de la app | 69 pruebas, todas pasan (con las de `app-limpia`); `DatosTest` 7 de 7 |
 | Matriz de permisos | 678 comprobaciones, 0 fallas (antes y después de corregir) |
 | Peticiones mal formadas a la consola | 12 555, ningún error interno |
 | Peticiones mal formadas a las rutas del celular | 1 945; antes 863 salían como 401; después, 400, 404 o 405 y el celular sigue registrado |

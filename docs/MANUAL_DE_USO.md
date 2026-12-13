@@ -439,9 +439,13 @@ En **Programación → Personal**, cada agente tiene la columna **App** y el bot
 
 **Baja de un agente.** Al darlo de baja, su app se bloquea sola.
 
+**Desde la app 0.6.5** (D233, D234) el agente no puede quitar su cuenta desde el celular ni ver o cambiar la dirección del servidor. Para liberar un celular, usa **«Bloquear la app…»** o genera un código para el celular nuevo. Si el agente retira su aceptación del aviso de ubicación, la app se lo hace confirmar antes.
+
 Todo queda en la bitácora: quién generó el código, cuándo se activó la app y en qué celular, y quién la bloqueó. El código nunca se escribe en la bitácora.
 
 ## 7.10 Probar la app en tu celular: modo Wi-Fi (solo en la PC de pruebas)
+
+> **Desde la app 0.6.5 este modo ya no se usa** (D233). La app que se reparte se conecta sola a `https://cecomcontrol.com` y no deja escribir otra dirección. Lo que sigue queda como referencia de las versiones anteriores.
 
 Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a tu PC por el Wi-Fi. **Solo datos ficticios.**
 
