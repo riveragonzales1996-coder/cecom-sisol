@@ -8,6 +8,7 @@ import java.net.URI
 import java.net.URISyntaxException
 import org.json.JSONException
 import org.json.JSONObject
+import pe.cecom.agente.logica.Registro
 
 /**
  * Conversación con el servidor (rutas /api/app/v1, contrato en docs/INFORME_PRUEBAS_F2.md).
@@ -103,7 +104,13 @@ class Api(private val base: String, private val secreto: String?) {
                     Respuesta.Rechazo(estado, "RESPUESTA_INVALIDA", "El servidor envió algo que la app no entiende.")
                 }
             }
-            return Respuesta.Rechazo(estado, json?.optString("codigo", "") ?: "", json?.optString("mensaje", "") ?: "")
+            val codigo = json?.optString("codigo", "") ?: ""
+            // Hallazgo 141: un 401 que el sistema no explica con su código no es «celular sin
+            // registro», sino un error del servidor: la app no borra su registro por eso.
+            if (Registro.estado(estado, codigo) != estado) {
+                return Respuesta.Rechazo(Registro.ESTADO_SIN_EXPLICAR, Registro.CODIGO_SIN_EXPLICAR, "")
+            }
+            return Respuesta.Rechazo(estado, codigo, json?.optString("mensaje", "") ?: "")
         }
     }
 }

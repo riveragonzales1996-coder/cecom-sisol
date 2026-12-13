@@ -105,8 +105,21 @@ class DatosTest {
         )
         assertEquals(Api.Respuesta.Rechazo(401, "CELULAR_BLOQUEADO", "Este celular ya no está registrado."), bloqueado)
 
-        // Sin cuerpo (por ejemplo, un 401 sin explicación) o con algo que no es JSON.
-        assertEquals(Api.Respuesta.Rechazo(401, "", ""), Api.interpretar(401, ""))
+        // Hallazgo 141: un 401 sin explicación del sistema (sin cuerpo, o con el cuerpo de un error
+        // interno) no es «celular sin registro»: se trata como un error pasajero del servidor.
+        val sinExplicar = Api.Respuesta.Rechazo(503, "RESPUESTA_SIN_EXPLICAR", "")
+        assertEquals(sinExplicar, Api.interpretar(401, ""))
+        assertEquals(sinExplicar, Api.interpretar(401, """{"status":401,"error":"Unauthorized"}"""))
+        assertEquals(sinExplicar, Api.interpretar(401, """{"codigo":"REGLA","mensaje":"otra cosa"}"""))
+        assertEquals(
+            Api.Respuesta.Rechazo(401, "SIN_REGISTRO", "Este celular no está registrado."),
+            Api.interpretar(401, """{"codigo":"SIN_REGISTRO","mensaje":"Este celular no está registrado."}"""),
+        )
+        assertEquals(
+            Api.Respuesta.Rechazo(401, "ACTIVACION_RECHAZADA", "El DNI o el código no son correctos."),
+            Api.interpretar(401, """{"codigo":"ACTIVACION_RECHAZADA","mensaje":"El DNI o el código no son correctos."}"""),
+        )
+        // Con algo que no es JSON.
         assertEquals(Api.Respuesta.Rechazo(502, "", ""), Api.interpretar(502, "<html>Bad Gateway</html>"))
         val raro = Api.interpretar(200, "<html>portal del wifi</html>")
         assertTrue(raro is Api.Respuesta.Rechazo)
