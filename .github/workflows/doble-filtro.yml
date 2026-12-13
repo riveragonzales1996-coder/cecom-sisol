@@ -379,6 +379,9 @@ jobs:
           # La página para instalar la app (D222): /app lleva a /app/ y el archivo sale con su tipo.
           test "$(curl -s $R -o /dev/null -w '%{http_code}' $B/app)" = "308"
           curl -fsS $R $B/app/ | grep -q 'Descargar la app'
+          # Auditoría del 13/12 (hallazgo 147): la página de la app lleva su política de seguridad.
+          curl -fsS $R -o /dev/null -D /tmp/cab-app $B/app/
+          grep -i '^content-security-policy:' /tmp/cab-app | grep -q "default-src 'none'"
           curl -fsS $R -o /tmp/app.apk -D /tmp/cab-apk $B/app/cecom-agente-pruebas.apk
           grep -qi '^content-type: application/vnd.android.package-archive' /tmp/cab-apk
           test "$(head -c 2 /tmp/app.apk)" = "PK"

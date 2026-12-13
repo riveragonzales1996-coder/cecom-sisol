@@ -25,6 +25,9 @@
 		header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		header X-Frame-Options DENY
 		header Referrer-Policy no-referrer
+		# Auditoría del 13/12 (hallazgo 147): la página no carga nada de fuera ni ejecuta programas;
+		# solo usa su propio estilo, escrito en la misma página.
+		header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		header /cecom-agente-pruebas.apk Content-Type application/vnd.android.package-archive
 		file_server
 	}

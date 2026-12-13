@@ -1,0 +1,7 @@
+# Qué entra a la compilación de la imagen del sistema: SOLO lo que el Dockerfile usa (pom.xml y
+# src/). Todo lo demás queda fuera, en especial el archivo .env (claves), los respaldos, el
+# historial del repositorio y la app. Así una clave no puede terminar dentro de una imagen por
+# descuido, aunque un día el Dockerfile copie más cosas (auditoría del 13/12, punto 12).
+*
+!pom.xml
+!src
