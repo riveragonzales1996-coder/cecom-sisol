@@ -8,6 +8,8 @@ Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el di
 
 > **Para retomar:** esta entrada manda; las de abajo siguen valiendo en lo que aquí no cambia. Todo está en la rama **`auditoria-owasp`**, que lleva enteras `muro-inicio` y `app-limpia` (la otra conversación del 13/12: informe de Google Play y app 0.6.5, D232 a D234); **nada de eso está en `main`**. Mensaje sugerido para abrir la conversación: «Continúo el proyecto CECOM SISOL. Conecta el repositorio riveragonzales1996-coder/cecom-sisol, cambia a la rama auditoria-owasp y lee docs/TRASPASO.md (primera entrada), docs/AUDITORIA_OWASP_2026-12-13.md y DECISIONES.md. No pases nada a main sin mi visto bueno.»
 
+> **2026-12-13, 11:25: todo esto ya está en `main`** (visto bueno expreso del usuario), por avance rápido. Para retomar, partir de `main`. Decisiones al día hasta **D239**: D238 (consentimiento por cláusula firmada en el contrato; falta redactarla y que coincida con el aviso de la app, hallazgo 140) y D239 (sin auditoría independiente, por presupuesto).
+
 ### Dónde está todo
 | Qué | Dónde | Estado |
 |---|---|---|
