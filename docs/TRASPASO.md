@@ -4,6 +4,8 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+> **2026-12-13, 10:05:** informe sobre Google Play en `docs/INFORME_PLAY_STORE.md` (rama `informe-play-store`, sale de `muro-inicio`, solo documentos). La publicación queda para la semana del 14/12 (D232); el plan está en su §6.
+
 ## Guardado el 2026-12-12, 19:46 (hora de Lima), a pedido del usuario, para seguir mañana
 
 > **Para retomar:** esta entrada manda; la de las 13:35 (abajo) sigue valiendo en lo que aquí no cambia. Todo está en la rama **`muro-inicio`**, que lleva entera `alerta-fuera-zona` (y con ella `f1.9-servidor`, `f1.10-acabados`, `arreglo-relevos-hora` y `f1.11-dominio-app`); **nada de eso está en `main`**. Mensaje sugerido para abrir la conversación: «Continúo el proyecto CECOM SISOL. Conecta el repositorio riveragonzales1996-coder/cecom-sisol, cambia a la rama muro-inicio y lee docs/TRASPASO.md (primera entrada), docs/REVISION_SEGURIDAD_2026-12-12.md y DECISIONES.md. No pases nada a main sin mi visto bueno.»
