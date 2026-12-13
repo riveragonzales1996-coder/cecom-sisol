@@ -249,13 +249,13 @@ body.con-muro .contenido { max-width: 1600px; }
 @media (max-width: 960px) { .muro-cuerpo { grid-template-columns: minmax(0, 1fr); } }
 .muro-mensajes { display: flex; flex-direction: column; gap: 14px; }
 .muro-vacio { padding: 18px; text-align: center; color: #475569; background: #f8fafc; border: 1px dashed #c3ccd8; border-radius: 10px; }
-.muro-msj { --zona: #64748b; --zona-fondo: #f1f5f9; background: var(--zona-fondo); border: 1px solid #d5dbe5; border-left: 10px solid var(--zona); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.muro-msj { background: var(--zona-fondo, #f1f5f9); border: 1px solid #d5dbe5; border-left: 10px solid var(--zona, #64748b); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
 .zona-norte { --zona: #1d4ed8; --zona-fondo: #eef3ff; }
 .zona-sur { --zona: #047857; --zona-fondo: #e9f7f1; }
 .zona-este { --zona: #b45309; --zona-fondo: #fdf3e3; }
 .zona-centro { --zona: #7c3aed; --zona-fondo: #f3eefe; }
 .muro-msj-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.muro-sede { font-size: 1.35rem; font-weight: 800; color: var(--zona); letter-spacing: 0.2px; }
+.muro-sede { font-size: 1.35rem; font-weight: 800; color: var(--zona, #334155); letter-spacing: 0.2px; }
 .muro-codigo { font-size: 0.85rem; font-weight: 700; color: #334155; }
 .muro-hora { margin-left: auto; font-size: 1.15rem; font-weight: 800; color: #16202e; }
 .muro-agente { font-weight: 700; font-size: 1rem; color: #1e293b; }
@@ -274,10 +274,10 @@ body.con-muro .contenido { max-width: 1600px; }
 .muro-nuevo { box-shadow: 0 0 0 3px #f59e0b; }
 .muro-rondas { background: #ffffff; border: 1px solid #d5dbe5; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; position: sticky; top: 12px; max-height: calc(100vh - 40px); }
 .muro-rondas-lista { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-.muro-ronda { --zona: #64748b; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 6px 8px; border-left: 5px solid var(--zona); border-radius: 6px; background: #f8fafc; font-size: 0.88rem; }
+.muro-ronda { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 6px 8px; border-left: 5px solid var(--zona, #64748b); border-radius: 6px; background: #f8fafc; font-size: 0.88rem; }
 .muro-ronda-hora { font-weight: 800; font-variant-numeric: tabular-nums; }
 .muro-ronda-marca { font-weight: 800; color: #047857; }
-.muro-ronda-sede { color: var(--zona); }
+.muro-ronda-sede { color: var(--zona, #334155); }
 .muro-ronda-mal { background: #fde2e8; color: #7a0d2a; }
 .muro-ronda-mal .muro-ronda-marca { color: #b91c1c; }
 .muro-visor { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 27, 45, 0.94); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; }
