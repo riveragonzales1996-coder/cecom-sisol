@@ -159,7 +159,7 @@ const MURO = (function () {
       if (m.fotosVigentes === 0) {
         t.appendChild(N('p', { clase: 'nota', texto: (m.fotos === 1 ? 'Tenía 1 foto' : 'Tenía ' + m.fotos + ' fotos') + ', que ya no se guarda' + (m.fotos === 1 ? '' : 'n') + ' (cumplieron su tiempo).' }));
       } else if (!datos.puedoVerFotos) {
-        t.appendChild(N('p', { clase: 'nota', texto: (m.fotos === 1 ? '1 foto' : m.fotos + ' fotos') + ': las abren el operador y el administrador.' }));
+        t.appendChild(N('p', { clase: 'nota', texto: (m.fotos === 1 ? '1 foto' : m.fotos + ' fotos') + ': no tienes permiso para abrirlas.' }));
       } else {
         const caja = N('div', { clase: 'muro-fotos' });
         cajasFotos[m.id] = caja;

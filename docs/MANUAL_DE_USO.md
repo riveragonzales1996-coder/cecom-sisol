@@ -59,7 +59,7 @@ La sesión **no se cierra sola** (D215): sigue abierta aunque cierres el navegad
 Funciona como un grupo de mensajes: **lo más nuevo, arriba**, y se actualiza solo cada 15 segundos.
 
 - **Cada tarjeta es un mensaje** de un agente: la **sede en grande** (por ejemplo, «S. Mirones») con el color de su zona (Norte azul, Sur verde, Este naranja, Centro morado), el código de la sede, la hora, el agente y lo que escribió.
-- **Ocurrencias:** con sus **fotos a la vista**. Toca una foto para verla en grande (Esc o «Cerrar» para volver). Las fotos las ven el operador y el administrador; cada vez que se abren queda en la bitácora, como en la pestaña Ocurrencias. Con «Atender…» se responde desde el mismo muro.
+- **Ocurrencias:** con sus **fotos a la vista**. Toca una foto para verla en grande (Esc o «Cerrar» para volver). Las fotos las abren el administrador, el operador y los supervisores (D155); cada vez que se abren queda en la bitácora, como en la pestaña Ocurrencias. Con «Atender…» se responde desde el mismo muro.
 - **Emergencias:** en rojo. Se atienden en el aviso rojo de arriba, como siempre.
 - **Reportes de ronda:** a la derecha, uno por línea (✓ reportó, ✗ no válido y por qué).
 - **Lo que llegó hace menos de 2 minutos** se marca con un borde amarillo y la etiqueta «Nuevo».

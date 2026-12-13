@@ -18,7 +18,8 @@ import pe.sisol.cecom.dominio.Turnos;
  * El muro de Inicio (D231): lo que mandan los agentes, como en un grupo de mensajes. Ocurrencias
  * (con sus fotos), emergencias y reportes de ronda de las últimas 24 horas, con la sede bien a la
  * vista. Lo ven quienes ven las ocurrencias (PULSO_VER); las fotos se abren aparte y solo con
- * OCURRENCIA_ATENDER, igual que en la pestaña Ocurrencias (cada apertura queda en la bitácora).
+ * OCURRENCIA_ATENDER (administrador, operador y supervisores, D155), igual que en la pestaña
+ * Ocurrencias (cada apertura queda en la bitácora).
  */
 @Service
 public class ServicioMuro {

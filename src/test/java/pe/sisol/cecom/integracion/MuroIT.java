@@ -128,8 +128,7 @@ class MuroIT extends ConBaseDeDatos {
                     + " 'DIURNO' FROM sede s WHERE s.codigo = 'S12' RETURNING id")
             .query(Long.class)
             .single();
-    short sede =
-        jdbc.sql("SELECT id FROM sede WHERE codigo = 'S12'").query(Short.class).single();
+    short sede = jdbc.sql("SELECT id FROM sede WHERE codigo = 'S12'").query(Short.class).single();
     String zona =
         jdbc.sql("SELECT z.codigo FROM sede s JOIN zona z ON z.id = s.zona_id WHERE s.id = :s")
             .param("s", sede)
@@ -225,16 +224,19 @@ class MuroIT extends ConBaseDeDatos {
                 .query(Long.class)
                 .single())
         .isEqualTo(antes + 1);
-    assertThat(
-            enviar(admin, "/api/v1/ocurrencias/" + ocurrencia + "/fotos?lado=5", "{}").estado())
+    assertThat(enviar(admin, "/api/v1/ocurrencias/" + ocurrencia + "/fotos?lado=5", "{}").estado())
         .isEqualTo(400);
 
-    // El supervisor ve el muro pero no abre fotos; el televisor y quien no ingresó, no entran.
+    // El supervisor también abre las fotos (D155); el televisor y quien no ingresó, no entran.
     Respuesta s = leer(supervisor, "/api/v1/muro");
     assertThat(s.estado()).isEqualTo(200);
-    assertThat(s.<Boolean>json("$.puedoVerFotos")).isFalse();
+    assertThat(s.<Boolean>json("$.puedoVerFotos")).isTrue();
     assertThat(
             enviar(supervisor, "/api/v1/ocurrencias/" + ocurrencia + "/fotos?lado=320", "{}")
+                .estado())
+        .isEqualTo(200);
+    assertThat(
+            enviar(pantalla, "/api/v1/ocurrencias/" + ocurrencia + "/fotos?lado=320", "{}")
                 .estado())
         .isEqualTo(403);
     assertThat(leer(pantalla, "/api/v1/muro").estado()).isEqualTo(403);
