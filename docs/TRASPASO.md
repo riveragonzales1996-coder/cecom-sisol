@@ -4,6 +4,33 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+## Guardado el 2026-12-13, 10:48 (hora de Lima), al terminar la auditoría OWASP
+
+> **Para retomar:** esta entrada manda; las de abajo siguen valiendo en lo que aquí no cambia. Todo está en la rama **`auditoria-owasp`**, que lleva entera `muro-inicio`; **nada de eso está en `main`**. Mensaje sugerido para abrir la conversación: «Continúo el proyecto CECOM SISOL. Conecta el repositorio riveragonzales1996-coder/cecom-sisol, cambia a la rama auditoria-owasp y lee docs/TRASPASO.md (primera entrada), docs/AUDITORIA_OWASP_2026-12-13.md y DECISIONES.md. No pases nada a main sin mi visto bueno.»
+
+### Dónde está todo
+| Qué | Dónde | Estado |
+|---|---|---|
+| Código | GitHub `riveragonzales1996-coder/cecom-sisol`, rama `auditoria-owasp` | Las correcciones de la auditoría. Fuera de `main` hasta el visto bueno del usuario. |
+| Servidor real | https://cecomcontrol.com | **Con `muro-inicio`** (lo instaló el usuario el 13/12 por la mañana desde Cloud Shell; comprobado desde fuera). **Sin las correcciones de la auditoría.** |
+| App de los agentes | https://cecomcontrol.com/app/ | La página sigue entregando la 0.6.4. La **0.6.5** (versionCode 18) sale de esta rama y llega a la página cuando se actualice el servidor. |
+| Decisiones | `DECISIONES.md` | Al día hasta **D234** |
+| Auditoría | `docs/AUDITORIA_OWASP_2026-12-13.md` | Los 12 puntos, hallazgos 141 a 150 |
+
+### Qué se hizo (13/12)
+- El usuario pidió una auditoría de seguridad de todo el sistema antes de producción, con 12 puntos de control (claves, hash, límite de intentos, autenticación, permisos, entradas, XSS, CORS, cabeceras, sesiones, errores y archivos sensibles), y corregir lo que saliera.
+- Resultado: 7 puntos aprobados y 5 con vulnerabilidades, **todas corregidas en esta rama**; ninguna crítica. Lo más importante: **141** (un error del servidor hacía que la app borrara su registro: D232, app 0.6.5), **142** (el bloqueo por intentos se saltaba con intentos a la vez: D233), **148 y 144** (fotos a la vez o un Excel preparado agotaban la memoria: D234).
+- Se probó atacando una **copia local** (nunca el servidor real): 678 comprobaciones de permisos sin fallas, miles de peticiones mal formadas, intentos en paralelo y avalanchas.
+
+### Lo primero que sigue
+1. **Su visto bueno para instalar las correcciones en el servidor.** Desde Cloud Shell, el mismo comando de siempre con la rama nueva (el correo está en el historial: `grep -o 'crear-servidor-gcp.sh) [^ ]* [^ ]*' ~/.bash_history | tail -1`): `CECOM_RAMA=auditoria-owasp bash <(curl -fsSL https://raw.githubusercontent.com/riveragonzales1996-coder/cecom-sisol/auditoria-owasp/despliegue/crear-servidor-gcp.sh) cecomcontrol.com <CORREO>`. Debe terminar en «FIN OK». Para comprobarlo desde fuera: `curl -sI https://cecomcontrol.com/app/ | grep -i content-security-policy` debe mostrar la política (antes no salía nada).
+2. **App 0.6.5 en los celulares de prueba** (instalar encima: no pierde la activación) y seguir con las pruebas en campo.
+3. **Decisiones del usuario** (auditoría, «Decisiones que le tocan al usuario»): duración de la sesión (hoy 30 días sin uso, D215; la cookie se va al cerrar el navegador, hallazgo 150), segundo paso para el administrador, un segundo administrador con nombre que no se adivine, y las protecciones de GitHub (escaneo de secretos, protección al subir y protección de `main`: hoy apagadas).
+4. **Repositorio privado:** el usuario pidió que se le recuerde (recordatorio para el 13/12 a las 18:00). Ojo: hoy el servidor baja el instalador y la app del repositorio **público**; al pasarlo a privado se rompen el comando de instalación y la página de la app. Antes hay que cambiar cómo los baja (una llave de solo lectura en el servidor) y revisar los minutos de los filtros.
+5. **Su visto bueno para `main`:** `auditoria-owasp` (lleva `muro-inicio` y todo lo anterior), por avance rápido; después, actualizar el servidor desde `main`.
+6. El usuario quiere **publicar la app en Play Store**: necesita la llave real (137), una cuenta de desarrollador (US$ 25) y, si la cuenta es personal y nueva, una prueba cerrada con 12 personas durante 14 días antes de publicar.
+7. Lo demás sigue como en las entradas de abajo: 140, 138, 130, verificación en dos pasos en Google, GitHub y Porkbun, lo de antes del personal real, revisión legal y auditoría independiente.
+
 ## Guardado el 2026-12-12, 19:46 (hora de Lima), a pedido del usuario, para seguir mañana
 
 > **Para retomar:** esta entrada manda; la de las 13:35 (abajo) sigue valiendo en lo que aquí no cambia. Todo está en la rama **`muro-inicio`**, que lleva entera `alerta-fuera-zona` (y con ella `f1.9-servidor`, `f1.10-acabados`, `arreglo-relevos-hora` y `f1.11-dominio-app`); **nada de eso está en `main`**. Mensaje sugerido para abrir la conversación: «Continúo el proyecto CECOM SISOL. Conecta el repositorio riveragonzales1996-coder/cecom-sisol, cambia a la rama muro-inicio y lee docs/TRASPASO.md (primera entrada), docs/REVISION_SEGURIDAD_2026-12-12.md y DECISIONES.md. No pases nada a main sin mi visto bueno.»

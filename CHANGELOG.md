@@ -11,16 +11,24 @@
 - **Cambio de sede por fuerza mayor** (D226): en Sedes y relevos, solo el administrador, con el turno empezado y a cualquier sede. El agente vuelve a marcar su llegada; su puesto queda sin asignar; el tareo cuenta el turno completo en la sede nueva.
 
 ### Cambiado
+- **App 0.6.5** (versionCode 18): ya no borra su registro por un error del servidor. Solo lo hace cuando el sistema le dice, con su código, que ese celular no está registrado o fue bloqueado; cualquier otro 401 lo trata como una falla pasajera (D232).
+- **Errores del servidor con su código real** (D232): un dato mal formado responde 400, una ruta que no existe 404 y una falla interna 500, con un texto fijo y páginas de error propias en español. Antes todo salía como 401.
+- **Ingreso:** con muchos ingresos a la vez, lo que no cabe recibe «El servidor está atendiendo muchos ingresos a la vez» (429) en vez de quedarse esperando (D233). Lo mismo al activar la app y al enviar fotos (D234; la app reintenta sola).
 - **App 0.6.0:** trae fijo el servidor `https://cecomcontrol.com` (D224). La de pruebas lo usa por defecto y deja cambiarlo.
 - **App 0.6.1:** sin conexión, la de pruebas ya no aconseja el Wi-Fi de la PC cuando apunta al servidor en internet; pide revisar los datos móviles y su permiso.
 - **R8 encendido** en la app real y en la de pruebas: la app se reduce y se ofusca (hallazgo 133). Se conservan el archivo y la línea de cada error.
 - El instalador del servidor tiene 7 pasos (el 6 es la página de la app).
+
+### Corregido
+- «Descargar todo el sistema» ya no falla si existe un día programado anterior a 2024 (hallazgo 149).
+- La configuración ya no promete una cookie de sesión de 30 días que nunca se aplicó: la cookie se va al cerrar el navegador; en el servidor, la sesión sigue valiendo hasta 30 días sin uso (hallazgo 150, D215).
 
 ### Base de datos
 - V33: `alerta.regreso_en` y, en `estado_agente_actual`, la última vez que el agente estuvo dentro de su geocerca y de qué sede (D227).
 - V32: `cambio_fuerza_mayor` (solo se agrega) y candados del relevo y de la asignación que solo se abren con esa constancia, en la misma transacción.
 
 ### Seguridad
+- **Auditoría OWASP del 13/12** (`docs/AUDITORIA_OWASP_2026-12-13.md`, hallazgos 141 a 150), sobre todo el sistema: de 12 puntos, 7 aprobados y 5 con vulnerabilidades, todas corregidas. Un error del servidor ya no hace que la app borre su registro (141, alta). El bloqueo por intentos ya no se salta con intentos a la vez y hay un tope de comprobaciones de clave simultáneas (142). Tope de 2 fotos abiertas a la vez y sin imágenes de 16 bits (148). Un Excel con un número de exponente gigante ya no agota la memoria (144). La configuración que oculta los detalles de los errores vuelve a aplicarse (143). El CSV de la descarga completa neutraliza todas las fórmulas (145). La zona de una sede se valida antes de llegar a la base (146). La página de la app lleva política de contenido (147). `.dockerignore` nuevo: el `.env` no puede entrar a una imagen.
 - **Revisión del 12/12** (`docs/REVISION_SEGURIDAD_2026-12-12.md`): las visitas sin ingresar ya no dejan una sesión en la base (hallazgo 134, V34: las anónimas vencen a los 30 minutos; las de quien ingresa siguen durando 30 días, D215). La página de la app suma HSTS y protección contra marcos (hallazgo 139).
 - **Tope de secretos falsos por dirección de red** en las rutas de la app: 30 en 10 minutos; después, 429 hasta que termine la ventana (hallazgo 131, D225).
 
