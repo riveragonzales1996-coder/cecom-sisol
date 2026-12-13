@@ -4,7 +4,27 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
-**2026-12-12, 19:50: muro de Inicio (D231)** en la rama **`muro-inicio`** (sale de `alerta-fuera-zona` y la lleva entera). Inicio muestra lo que mandan los agentes como un grupo de mensajes: ocurrencias con fotos (copia liviana de 720 px; la original al tocarla; cada apertura en la bitácora), emergencias en rojo y reportes de ronda en una línea, con la sede en grande y el color de su zona; Inicio pasa a ser la pantalla de entrada. Ruta nueva `GET /api/v1/muro` (PULSO_VER) y `?lado=` en las fotos de ocurrencias; prueba `MuroIT`. **La app no cambia.** 9 filtros en verde (22cbb1a). Revisado a la vista con datos de ejemplo (PC y celular). **Sin instalar en el servidor:** la PC del usuario no respondía (navegador integrado y Chrome sin conexión). Para instalar, desde Cloud Shell: `CECOM_RAMA=muro-inicio bash <(curl -fsSL https://raw.githubusercontent.com/riveragonzales1996-coder/cecom-sisol/muro-inicio/despliegue/crear-servidor-gcp.sh) cecomcontrol.com <CORREO>`. Después: que el usuario mande una ocurrencia con foto desde el Redmi A5 (agente de prueba de S20) y la vea en Inicio.
+## Guardado el 2026-12-12, 19:46 (hora de Lima), a pedido del usuario, para seguir mañana
+
+> **Para retomar:** esta entrada manda; la de las 13:35 (abajo) sigue valiendo en lo que aquí no cambia. Todo está en la rama **`muro-inicio`**, que lleva entera `alerta-fuera-zona` (y con ella `f1.9-servidor`, `f1.10-acabados`, `arreglo-relevos-hora` y `f1.11-dominio-app`); **nada de eso está en `main`**. Mensaje sugerido para abrir la conversación: «Continúo el proyecto CECOM SISOL. Conecta el repositorio riveragonzales1996-coder/cecom-sisol, cambia a la rama muro-inicio y lee docs/TRASPASO.md (primera entrada), docs/REVISION_SEGURIDAD_2026-12-12.md y DECISIONES.md. No pases nada a main sin mi visto bueno.»
+
+### Dónde está todo
+| Qué | Dónde | Estado |
+|---|---|---|
+| Código | GitHub `riveragonzales1996-coder/cecom-sisol`, rama `muro-inicio` | 9 filtros en verde (22cbb1a; después solo cambió un color y los documentos). Fuera de `main` hasta el visto bueno del usuario. |
+| Servidor real | https://cecomcontrol.com | **Sigue con `alerta-fuera-zona` (49e4aa9): el muro no está instalado.** Base con V1 a V34 (el muro no trae migración). |
+| App de los agentes | https://cecomcontrol.com/app/ | 0.6.4 (versionCode 17). El muro no la cambia. |
+| Decisiones | `DECISIONES.md` | Al día hasta **D231** |
+
+### Qué se hizo esta tarde: el muro de Inicio (D231)
+Pedido del usuario (19:22 y 19:28): que lo que mandan los agentes se vea en la pantalla principal «como un grupo de WhatsApp», con las fotos y de qué sede son, «amplio y fácil de identificar». Inicio, que ahora es la pantalla de entrada, muestra las ocurrencias con sus fotos (copia de 720 px; la original al tocarla; cada apertura queda en la bitácora), las emergencias en rojo y los reportes de ronda en una línea cada uno, a la derecha. Cada mensaje lleva la sede en grande y el color de su zona; lo más nuevo va arriba y lo recién llegado se marca «Nuevo»; hay filtros por zona, sede y tipo, y se actualiza cada 15 s. En el servidor: `GET /api/v1/muro` (PULSO_VER) y `?lado=` en las fotos de ocurrencias; prueba `MuroIT`. Revisado a la vista con datos de ejemplo en PC y celular; el usuario recibió las capturas.
+
+### Lo primero que sigue
+1. **Instalar `muro-inicio` en el servidor.** Hoy no se pudo: la PC del usuario no respondía (ni el navegador integrado ni Chrome). Con la app de Claude abierta en su PC, desde Cloud Shell (el correo está en el historial: `grep -o 'crear-servidor-gcp.sh) [^ ]* [^ ]*' ~/.bash_history | tail -1`): `CECOM_RAMA=muro-inicio bash <(curl -fsSL https://raw.githubusercontent.com/riveragonzales1996-coder/cecom-sisol/muro-inicio/despliegue/crear-servidor-gcp.sh) cecomcontrol.com <CORREO>`. Debe terminar en «FIN OK». El SSH va solo con `--tunnel-through-iap` (D230).
+2. **Comprobarlo en vivo:** entrar a la consola y ver el muro en Inicio; que el usuario mande una ocurrencia con foto desde el Redmi A5 (agente «PRUEBA Base Central», S20) y la vea aparecer como «Nuevo» en unos 15 s; abrir la foto y atenderla desde el muro.
+3. **Que confirme lo tomado por defecto en D231:** fotos a la vista (sin botón), lo más nuevo arriba, rondas en una línea y entrar por Inicio en vez de «Sedes y relevos».
+4. **Su visto bueno para `main`:** ahora `muro-inicio` (lleva `alerta-fuera-zona`), por avance rápido; después, actualizar el servidor desde `main`.
+5. Lo demás sigue como en la lista de las 13:35: la prueba de la 0.6.4 en el Redmi A5, los hallazgos 140, 137, 138 y 130, la verificación en dos pasos, lo de antes del personal real y lo que viene de antes.
 
 ## Guardado el 2026-12-12, 13:35 (hora de Lima), a pedido del usuario, para seguir mañana
 
