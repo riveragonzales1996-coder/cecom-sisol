@@ -4,6 +4,8 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+> **2026-12-13, 12:00:** rama **`disco-30gb`** (sale de `main`, D240): 7 respaldos, fotos a 1280 píxeles y aviso de disco en la consola, tras la simulación de carga (el procesador sobra; el disco de 30 GB es el límite). Fuera de `main` y sin instalar. Ojo al instalar: los respaldos de más de 7 días se borran en el siguiente respaldo.
+
 ## Guardado el 2026-12-13, 10:48 (hora de Lima), al terminar la auditoría OWASP
 
 > **Para retomar:** esta entrada manda; las de abajo siguen valiendo en lo que aquí no cambia. Todo está en la rama **`auditoria-owasp`**, que lleva enteras `muro-inicio` y `app-limpia` (la otra conversación del 13/12: informe de Google Play y app 0.6.5, D232 a D234); **nada de eso está en `main`**. Mensaje sugerido para abrir la conversación: «Continúo el proyecto CECOM SISOL. Conecta el repositorio riveragonzales1996-coder/cecom-sisol, cambia a la rama auditoria-owasp y lee docs/TRASPASO.md (primera entrada), docs/AUDITORIA_OWASP_2026-12-13.md y DECISIONES.md. No pases nada a main sin mi visto bueno.»

@@ -142,8 +142,15 @@ class ConfiguracionIT extends ConBaseDeDatos {
       assertThat(leer(otro, ruta).estado()).isEqualTo(403);
       assertThat(enviar(otro, ruta, cambio(fotos, "2", motivo, version(fotos))).estado())
           .isEqualTo(403);
+      // D240: el aviso de disco del servidor también es solo del administrador.
+      assertThat(leer(otro, "/api/v1/sistema/disco").estado()).isEqualTo(403);
     }
     assertThat(mvc.perform(get(ruta)).andReturn().getResponse().getStatus()).isEqualTo(401);
+    assertThat(mvc.perform(get("/api/v1/sistema/disco")).andReturn().getResponse().getStatus())
+        .isEqualTo(401);
+    Respuesta disco = leer(admin, "/api/v1/sistema/disco");
+    assertThat(disco.estado()).as(disco.cuerpo()).isEqualTo(200);
+    assertThat(disco.<String>json("$.nivel")).isIn("BIEN", "AVISO", "URGENTE", "DESCONOCIDO");
     Respuesta p = leer(admin, ruta);
     assertThat(p.estado()).as(p.cuerpo()).isEqualTo(200);
     List<String> grupos = p.json("$.grupos[*].nombre");

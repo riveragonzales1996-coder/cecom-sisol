@@ -50,14 +50,14 @@ class FotosTest {
   }
 
   @Test
-  @DisplayName("Una foto muy grande se guarda reducida (1600 de lado como máximo)")
+  @DisplayName("Una foto muy grande se guarda reducida (1280 de lado como máximo, D240)")
   void reduce() throws Exception {
     // Una imagen lisa (pesa poco como archivo) pero de medidas grandes.
     ByteArrayOutputStream o = new ByteArrayOutputStream();
     ImageIO.write(new BufferedImage(2400, 1200, BufferedImage.TYPE_INT_RGB), "jpg", o);
     Fotos.Imagen i = Fotos.normalizar(o.toByteArray());
-    assertThat(i.ancho()).isEqualTo(1600);
-    assertThat(i.alto()).isEqualTo(800);
+    assertThat(i.ancho()).isEqualTo(1280);
+    assertThat(i.alto()).isEqualTo(640);
   }
 
   @Test

@@ -4,7 +4,7 @@
 # Probado con Debian 12. Deja:
 #   - el sistema en modo producción (sin datos ficticios ni simulador);
 #   - HTTPS con certificado automático (Caddy) para el dominio;
-#   - respaldo diario de la base (03:15, se guardan 14 días) y prueba semanal de restauración;
+#   - respaldo diario de la base (03:15, se guardan 7 días) y prueba semanal de restauración;
 #   - actualizaciones de seguridad automáticas y registros de Docker con tope de tamaño.
 #
 # Uso, como administrador del servidor:
@@ -241,7 +241,7 @@ else
   echo "  - El administrador ya existía: entra con tu propia clave."
 fi
   echo "  - App de los agentes: https://$DOMINIO/app/ ($APP_ESTADO)"
-echo "  - Respaldo diario a las 03:15 en /var/backups/cecom (14 días) y prueba de"
+echo "  - Respaldo diario a las 03:15 en /var/backups/cecom (7 días) y prueba de"
 echo "    restauración los domingos (registro: /var/log/cecom-respaldo.log)."
 echo "=========================================================="
 echo "== FIN OK =="

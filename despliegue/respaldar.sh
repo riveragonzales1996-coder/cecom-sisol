@@ -2,14 +2,14 @@
 # =====================================================================
 # CECOM SISOL: respaldo de la base de datos (F1.9, D214).
 # Usa el usuario cecom_backup, que solo puede leer. El servidor lo ejecuta todos los días a las
-# 03:15 (/etc/cron.d/cecom) y guarda los últimos 14 días en /var/backups/cecom (solo root).
+# 03:15 (/etc/cron.d/cecom) y guarda los últimos 7 días (D240) en /var/backups/cecom (solo root).
 # A mano:  sudo cecom-respaldar
 # =====================================================================
 set -euo pipefail
 
 DIR="${CECOM_DIR:-/opt/cecom-sisol}"
 DESTINO="${CECOM_RESPALDOS:-/var/backups/cecom}"
-DIAS="${CECOM_DIAS_RESPALDO:-14}"
+DIAS="${CECOM_DIAS_RESPALDO:-7}"
 
 cd "$DIR"
 umask 077

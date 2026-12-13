@@ -13,6 +13,7 @@
 - **Cambio de sede por fuerza mayor** (D226): en Sedes y relevos, solo el administrador, con el turno empezado y a cualquier sede. El agente vuelve a marcar su llegada; su puesto queda sin asignar; el tareo cuenta el turno completo en la sede nueva.
 
 ### Cambiado
+- **Disco del servidor** (D240): se guardan 7 respaldos diarios (antes 14); las fotos nuevas se guardan a 1280 píxeles de lado (antes 1600); el administrador ve un aviso en la consola cuando el disco pasa del 70 % ocupado.
 - **App 0.6.6** (versionCode 19): ya no borra su registro por un error del servidor. Solo lo hace cuando el sistema le dice, con su código, que ese celular no está registrado o fue bloqueado; cualquier otro 401 lo trata como una falla pasajera (D235). Lleva también lo de la 0.6.5 (D233, D234).
 - **Errores del servidor con su código real** (D235): un dato mal formado responde 400, una ruta que no existe 404 y una falla interna 500, con un texto fijo y páginas de error propias en español. Antes todo salía como 401.
 - **Ingreso:** con muchos ingresos a la vez, lo que no cabe recibe «El servidor está atendiendo muchos ingresos a la vez» (429) en vez de quedarse esperando (D236). Lo mismo al activar la app y al enviar fotos (D237; la app reintenta sola).

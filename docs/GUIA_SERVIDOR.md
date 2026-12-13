@@ -50,7 +50,7 @@ El servidor empieza **vacío**: sin agentes ficticios ni sedes. Los datos reales
 ## Lo que deja funcionando
 
 - **HTTPS**: el certificado se pide y se renueva solo. Quien entra por `http://` pasa a `https://`.
-- **Respaldo de la base** todos los días a las 03:15 (se guardan 14 días) y **prueba de restauración** cada domingo. También se prueba en cada instalación.
+- **Respaldo de la base** todos los días a las 03:15 (se guardan 7 días, D240) y **prueba de restauración** cada domingo. También se prueba en cada instalación.
 - **Copia de todo el disco** cada día a las 03:00, guardada 14 días en Google Cloud (Santiago). Sirve si se pierde el servidor completo.
 - **Parches de seguridad** del sistema operativo, automáticos.
 

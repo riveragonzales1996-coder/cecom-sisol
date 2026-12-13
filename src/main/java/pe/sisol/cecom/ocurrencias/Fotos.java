@@ -34,7 +34,9 @@ public final class Fotos {
    */
   public static final int LADO_MAXIMO_APP = 2048;
 
-  static final int LADO_MAXIMO_GUARDADO = 1600;
+  /** Lado mayor con que se guarda una foto (D240: 1280 y no 1600, para que el disco alcance). */
+  static final int LADO_MAXIMO_GUARDADO = 1280;
+
   private static final float CALIDAD = 0.8f;
 
   /**

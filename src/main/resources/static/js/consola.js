@@ -71,6 +71,18 @@
         porId('turno').textContent = 'Hora del servidor (Lima): ' + hora + ' · Turno: ' + r.datos.turno.toLowerCase() + ' · ' + r.datos.fechaOperativa.split('-').reverse().join('/');
       }
     } catch (e) { /* ya se redirigió al ingreso o no hay red: se reintenta en el próximo ciclo */ }
+    revisarDisco().catch(function () { /* se reintenta en el próximo ciclo */ });
+  }
+
+  // D240: el administrador ve un aviso cuando el disco del servidor se va llenando.
+  async function revisarDisco() {
+    const caja = porId('aviso-disco');
+    if (!yo || yo.permisos.indexOf('CONFIG_EDITAR') < 0) { caja.hidden = true; return; }
+    const r = await pedir('GET', '/api/v1/sistema/disco');
+    if (!r.bien || !r.datos || (r.datos.nivel !== 'AVISO' && r.datos.nivel !== 'URGENTE')) { caja.hidden = true; return; }
+    caja.textContent = (r.datos.nivel === 'URGENTE' ? 'URGENTE: el disco del servidor está casi lleno (' : 'El disco del servidor se está llenando (')
+      + r.datos.ocupado + ' % ocupado, quedan ' + r.datos.libreGb + ' GB de ' + r.datos.totalGb + '). Con el disco lleno el sistema se detiene: hay que ampliar el disco o liberar espacio.';
+    caja.hidden = false;
   }
 
   // ------------------------------------------------------------ mi clave
@@ -244,6 +256,7 @@
       conSimulador = s.bien;
     }
     armarMenu();
+    revisarDisco().catch(function () { /* se reintenta en el próximo ciclo */ });
     REPORTES.contar().catch(function () { /* sin sesión */ });
     EMERGENCIA.cargar().catch(function () { /* sin sesión */ });
     OCURRENCIAS.contar().catch(function () { /* sin sesión */ });
