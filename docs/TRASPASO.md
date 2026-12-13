@@ -11,9 +11,9 @@ Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el di
 ### Dónde está todo
 | Qué | Dónde | Estado |
 |---|---|---|
-| Código | GitHub `riveragonzales1996-coder/cecom-sisol`, rama `auditoria-owasp` | Las correcciones de la auditoría y, unida, la rama `app-limpia`. Fuera de `main` hasta el visto bueno del usuario. |
-| Servidor real | https://cecomcontrol.com | **Con `muro-inicio`** (lo instaló el usuario el 13/12 por la mañana desde Cloud Shell; comprobado desde fuera). **Sin las correcciones de la auditoría.** |
-| App de los agentes | https://cecomcontrol.com/app/ | La **0.6.6** (versionCode 19) sale de esta rama: es la 0.6.5 de `app-limpia` (D233, D234) más la corrección del hallazgo 141 (D235). Llega a la página cuando se actualice el servidor. |
+| Código | GitHub `riveragonzales1996-coder/cecom-sisol`, rama `auditoria-owasp` | Las correcciones de la auditoría y, unida, la rama `app-limpia`. 9 filtros en verde (f18b9fd). Fuera de `main` hasta el visto bueno del usuario. |
+| Servidor real | https://cecomcontrol.com | El usuario instaló `muro-inicio` el 13/12 por la mañana y, hacia las 11:00, se actualizó con **`app-limpia`** (la otra conversación; mismo sistema que `muro-inicio`). Comprobado desde fuera a las 11:05. **Sin las correcciones de la auditoría.** |
+| App de los agentes | https://cecomcontrol.com/app/ | La página entrega la **0.6.5** de `app-limpia` (07ac317). La **0.6.6** (versionCode 19) sale de esta rama: es esa 0.6.5 (D233, D234) más la corrección del hallazgo 141 (D235). Ya está en la rama `apk-pruebas`: **la página pasará a la 0.6.6 en la próxima actualización del servidor, se haga desde la rama que se haga.** |
 | Decisiones | `DECISIONES.md` | Al día hasta **D237** |
 | Auditoría | `docs/AUDITORIA_OWASP_2026-12-13.md` | Los 12 puntos, hallazgos 141 a 150 |
 

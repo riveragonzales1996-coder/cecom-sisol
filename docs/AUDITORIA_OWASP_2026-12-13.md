@@ -67,7 +67,7 @@ Desde el repositorio no se ve nada de esto. Cada punto dice qué revisar a mano.
 | Qué | Por qué no se pudo | Qué revisar a mano |
 |---|---|---|
 | El archivo `.env` del servidor real | Vive solo en el servidor; hoy no se entró a él | Que siga con permisos 600 y dueño root, con claves largas y al azar (lo comprobó la revisión del 12/12). En el servidor: `sudo ls -l /opt/cecom-sisol/.env`. |
-| Que el servidor real tenga estas correcciones | **No las tiene**: corre `muro-inicio`. Hay que instalar la rama corregida con el visto bueno del usuario | Instalar desde Cloud Shell y comprobar «FIN OK». |
+| Que el servidor real tenga estas correcciones | **No las tiene**: corre `app-limpia` (el mismo sistema que `muro-inicio`). Hay que instalar la rama corregida con el visto bueno del usuario | Instalar desde Cloud Shell y comprobar «FIN OK». Después, `curl -sI https://cecomcontrol.com/app/` debe mostrar la cabecera `content-security-policy`. |
 | Cortafuegos de Google Cloud (D230) | No hay acceso a la cuenta de Google Cloud desde esta sesión | Que sigan solo las reglas de la web (80 y 443) y SSH por IAP; ninguna regla `default-allow-*`. |
 | Respaldos | Se hacen en el servidor | Que el respaldo diario exista y que la prueba de restauración del domingo pase. **Observación:** el respaldo se guarda en el mismo servidor y sin cifrar; la copia diaria del disco de Google Cloud cubre la pérdida del servidor, pero conviene una copia fuera de esa cuenta. |
 | Verificación en dos pasos | Son las cuentas personales del usuario | Activarla en Google (maneja el servidor), GitHub (maneja el código y los filtros) y Porkbun (maneja el dominio). Quien entre a cualquiera de las tres puede tomar el sistema. |
@@ -104,8 +104,8 @@ Desde el repositorio no se ve nada de esto. Cada punto dice qué revisar a mano.
 
 | Prueba | Resultado |
 |---|---|
-| Filtros de GitHub en el punto de partida (ac8b669) | 9 de 9 en verde |
-| Pruebas del servidor con las correcciones (copia local, PostgreSQL 16) | 109 de unidad y 104 de integración: todas pasan; análisis estático (SpotBugs) sin avisos |
+| Filtros de GitHub | 9 de 9 en verde en el punto de partida (ac8b669), con las correcciones (73b0334) y con `app-limpia` unida (f18b9fd) |
+| Pruebas del servidor con las correcciones (copia local y GitHub) | 109 de unidad y 104 de integración: todas pasan; análisis estático (SpotBugs) sin avisos |
 | Lógica de la app | 69 pruebas, todas pasan (con las de `app-limpia`); `DatosTest` 7 de 7 |
 | Matriz de permisos | 678 comprobaciones, 0 fallas (antes y después de corregir) |
 | Peticiones mal formadas a la consola | 12 555, ningún error interno |
