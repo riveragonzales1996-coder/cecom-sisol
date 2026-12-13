@@ -82,8 +82,17 @@ public class UsuarioRepositorio {
         rs.getBoolean("temporal_vencida"));
   }
 
-  public Optional<ParaIngresar> porUsuario(String usuario) {
-    return jdbc.sql("SELECT " + CAMPOS + "WHERE lower(u.usuario) = :u")
+  /**
+   * La persona que intenta ingresar. Deja la fila del usuario reservada hasta que termine la
+   * transacción: los intentos de ingreso de una misma persona se comprueban de uno en uno.
+   *
+   * <p>Auditoría del 13/12 (hallazgo 142): sin esto, varios intentos enviados a la vez leían
+   * «todavía no está bloqueado» antes de que el primero anotara su fallo, y se probaban más claves
+   * que las que permite el bloqueo (23 en vez de 5 en la prueba). Debe llamarse dentro de una
+   * transacción.
+   */
+  public Optional<ParaIngresar> porUsuarioParaIngresar(String usuario) {
+    return jdbc.sql("SELECT " + CAMPOS + "WHERE lower(u.usuario) = :u FOR UPDATE OF u")
         .param("u", usuario)
         .query((rs, n) -> leer(rs))
         .optional();

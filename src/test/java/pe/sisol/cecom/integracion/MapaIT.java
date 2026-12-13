@@ -356,6 +356,18 @@ class MapaIT extends ConBaseDeDatos {
     assertThat(
             enviar(admin, "/api/v1/mapa/sedes", sedeNueva("X", "SUR", -12.2, -76.95, 80)).estado())
         .isEqualTo(400);
+    // Hallazgo 146: una zona con caracteres extraños se rechaza con su mensaje, sin llegar a la
+    // base (antes la base la rechazaba y salía un 409 sin explicación).
+    for (String zonaRara :
+        new String[] {"\\u0000SUR", "sur", "SUR'; --", "S", "NORTEEEEEEEEEEEE"}) {
+      Respuesta rara =
+          enviar(
+              admin,
+              "/api/v1/mapa/sedes",
+              sedeNueva("Sede de zona rara", zonaRara, -12.2, -76.95, 80));
+      assertThat(rara.estado()).as(zonaRara).isEqualTo(400);
+      assertThat(rara.cuerpo()).as(zonaRara).contains("Elige la zona");
+    }
     Respuesta r = enviar(admin, "/api/v1/mapa/sedes", nueva);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     assertThat(r.cuerpo()).contains("SEDE DE PRUEBA IT");

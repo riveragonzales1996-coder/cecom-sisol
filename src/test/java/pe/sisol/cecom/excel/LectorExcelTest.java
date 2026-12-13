@@ -104,6 +104,32 @@ class LectorExcelTest {
   }
 
   @Test
+  @DisplayName(
+      "Hallazgo 144: un número con un exponente gigante no se desarrolla (agotaría la memoria)")
+  void numeroConExponenteGigante() throws Exception {
+    byte[] xlsx =
+        zip(
+            "xl/worksheets/sheet1.xml",
+            hoja(
+                "<row r=\"1\"><c r=\"A1\"><v>1E999999999</v></c><c r=\"B1\"><v>1E-999999999</v></c>"
+                    + "<c r=\"C1\"><v>-9.99E+2000000000</v></c><c r=\"D1\"><v>1.50E2</v></c>"
+                    + "<c r=\"E1\"><v>0E-999999999</v></c></row>"));
+    List<List<String>> filas =
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+            java.time.Duration.ofSeconds(5), () -> LectorExcel.primeraHoja(xlsx, 10));
+    // Los tres primeros quedan como llegaron (la importación los rechazará por no ser un dato
+    // válido); los normales se siguen leyendo sin exponente.
+    assertThat(filas.get(0))
+        .containsExactly("1E999999999", "1E-999999999", "-9.99E+2000000000", "150", "0");
+    assertThat(LectorExcel.numeroComoTexto("12345678")).isEqualTo("12345678");
+    assertThat(LectorExcel.numeroComoTexto("7.0")).isEqualTo("7");
+    assertThat(LectorExcel.numeroComoTexto("-12.046374")).isEqualTo("-12.046374");
+    assertThat(LectorExcel.numeroComoTexto("1E40")).isEqualTo("1E40");
+    assertThat(LectorExcel.numeroComoTexto("1E39")).hasSize(40).startsWith("1000");
+    assertThat(LectorExcel.numeroComoTexto("no es número")).isEqualTo("no es número");
+  }
+
+  @Test
   @DisplayName("Columnas por su letra")
   void columnas() {
     assertThat(LectorExcel.columna("A1")).isZero();

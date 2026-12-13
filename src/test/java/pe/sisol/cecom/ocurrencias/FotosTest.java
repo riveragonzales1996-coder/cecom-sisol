@@ -77,4 +77,104 @@ class FotosTest {
     byte[] cortada = java.util.Arrays.copyOf(imagen(400, 300, "jpg"), 300);
     assertThatThrownBy(() -> Fotos.normalizar(cortada)).isInstanceOf(Fotos.FotoInvalida.class);
   }
+
+  /** Un PNG liso de 16 bits por color (con transparencia): pesa muy poco y abierto ocupa mucho. */
+  static byte[] pngDe16Bits(int ancho, int alto) throws Exception {
+    ByteArrayOutputStream datos = new ByteArrayOutputStream();
+    java.util.zip.Deflater d = new java.util.zip.Deflater(9);
+    try (java.util.zip.DeflaterOutputStream z = new java.util.zip.DeflaterOutputStream(datos, d)) {
+      byte[] fila = new byte[1 + ancho * 8];
+      for (int y = 0; y < alto; y++) {
+        z.write(fila);
+      }
+    } finally {
+      d.end();
+    }
+    java.nio.ByteBuffer cabecera = java.nio.ByteBuffer.allocate(13);
+    cabecera.putInt(ancho).putInt(alto).put((byte) 16).put((byte) 6).put((byte) 0).put((byte) 0);
+    cabecera.put((byte) 0);
+    ByteArrayOutputStream png = new ByteArrayOutputStream();
+    png.write(new byte[] {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'});
+    for (Object[] parte :
+        new Object[][] {
+          {"IHDR", cabecera.array()}, {"IDAT", datos.toByteArray()}, {"IEND", new byte[0]}
+        }) {
+      byte[] tipo = ((String) parte[0]).getBytes(StandardCharsets.US_ASCII);
+      byte[] contenido = (byte[]) parte[1];
+      java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+      crc.update(tipo);
+      crc.update(contenido);
+      png.write(java.nio.ByteBuffer.allocate(4).putInt(contenido.length).array());
+      png.write(tipo);
+      png.write(contenido);
+      png.write(java.nio.ByteBuffer.allocate(4).putInt((int) crc.getValue()).array());
+    }
+    return png.toByteArray();
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 148: una imagen de 16 bits por color no se abre (pesa poco y ocupa mucha memoria)")
+  void rechazaDieciseisBits() throws Exception {
+    byte[] pesada = pngDe16Bits(2048, 2048);
+    // El archivo pasa el tope de tamaño de sobra: lo que la delata es su formato.
+    assertThat(pesada.length).isLessThan(Fotos.MAXIMO_ENTRADA / 4);
+    assertThatThrownBy(() -> Fotos.normalizar(pesada, Fotos.LADO_MAXIMO_APP))
+        .isInstanceOf(Fotos.FotoInvalida.class)
+        .hasMessageContaining("16 bits");
+    ByteArrayOutputStream gris = new ByteArrayOutputStream();
+    ImageIO.write(new BufferedImage(64, 64, BufferedImage.TYPE_USHORT_GRAY), "png", gris);
+    assertThatThrownBy(() -> Fotos.normalizar(gris.toByteArray()))
+        .isInstanceOf(Fotos.FotoInvalida.class)
+        .hasMessageContaining("16 bits");
+    // Las de siempre se siguen aceptando: en color, en gris y con paleta.
+    for (int tipo :
+        new int[] {
+          BufferedImage.TYPE_INT_RGB, BufferedImage.TYPE_BYTE_GRAY, BufferedImage.TYPE_BYTE_INDEXED
+        }) {
+      ByteArrayOutputStream o = new ByteArrayOutputStream();
+      ImageIO.write(new BufferedImage(120, 90, tipo), "png", o);
+      assertThat(Fotos.normalizar(o.toByteArray()).ancho()).as("tipo " + tipo).isEqualTo(120);
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 148: se abren pocas fotos a la vez; con el taller lleno, la siguiente recibe"
+          + " «ocupado» (no «foto inválida») y el turno siempre se devuelve")
+  void pocasFotosALaVez() throws Exception {
+    byte[] foto = imagen(640, 480, "jpg");
+    // Muchas a la vez: todas terminan bien (esperan su turno) y nunca hay más del cupo abiertas.
+    java.util.concurrent.ExecutorService hilos =
+        java.util.concurrent.Executors.newFixedThreadPool(8);
+    try {
+      java.util.List<java.util.concurrent.Future<Integer>> pedidos = new java.util.ArrayList<>();
+      for (int i = 0; i < 8; i++) {
+        pedidos.add(hilos.submit(() -> Fotos.normalizar(foto).ancho()));
+      }
+      for (java.util.concurrent.Future<Integer> p : pedidos) {
+        assertThat(p.get(60, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(640);
+      }
+    } finally {
+      hilos.shutdownNow();
+    }
+    assertThat(Fotos.TALLER.libres()).isEqualTo(Fotos.FOTOS_A_LA_VEZ);
+    // Con todos los turnos tomados, una foto más no se abre: «ocupado».
+    for (int i = 0; i < Fotos.FOTOS_A_LA_VEZ; i++) {
+      assertThat(Fotos.TALLER.tomar()).isTrue();
+    }
+    try {
+      assertThatThrownBy(() -> Fotos.normalizar(foto)).isInstanceOf(Fotos.Ocupado.class);
+      assertThatThrownBy(() -> Fotos.reducir(foto, 200)).isInstanceOf(Fotos.Ocupado.class);
+    } finally {
+      for (int i = 0; i < Fotos.FOTOS_A_LA_VEZ; i++) {
+        Fotos.TALLER.soltar();
+      }
+    }
+    // Una foto dañada también devuelve su turno.
+    assertThatThrownBy(() -> Fotos.normalizar(new byte[] {1, 2, 3}))
+        .isInstanceOf(Fotos.FotoInvalida.class);
+    assertThat(Fotos.TALLER.libres()).isEqualTo(Fotos.FOTOS_A_LA_VEZ);
+    assertThat(Fotos.normalizar(foto).alto()).isEqualTo(480);
+  }
 }

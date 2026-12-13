@@ -81,8 +81,13 @@ public class ServicioAppOcurrencias {
     }
   }
 
-  /** Llega una foto de la ocurrencia [uuidTexto] (la número [orden]). */
-  @Transactional
+  /**
+   * Llega una foto de la ocurrencia [uuidTexto] (la número [orden]).
+   *
+   * <p>Sin transacción a propósito (auditoría del 13/12, hallazgo 148): abrir la foto tarda y puede
+   * esperar su turno; mientras tanto no debe ocupar una conexión a la base. Cada paso que toca la
+   * base es una sola operación.
+   */
   public ResultadoFoto subirFoto(
       AgenteActual quien, String uuidTexto, int orden, byte[] cuerpo, Instant ahora) {
     UUID uuid = numero(uuidTexto);
@@ -105,6 +110,12 @@ public class ServicioAppOcurrencias {
       limpia = Fotos.normalizar(cuerpo, Fotos.LADO_MAXIMO_APP);
     } catch (Fotos.FotoInvalida e) {
       throw new ErrorDeApp(400, "FOTO_INVALIDA", "Foto " + orden + ": " + e.getMessage());
+    } catch (Fotos.Ocupado e) {
+      // La app guarda la foto y la vuelve a enviar sola (trata un 503 como «más tarde»).
+      throw new ErrorDeApp(
+          503,
+          "SERVIDOR_OCUPADO",
+          "El servidor está recibiendo muchas fotos: la tuya se enviará de nuevo en un momento.");
     }
     if (!repo.guardarSubida(quien.agenteId(), uuid, orden, limpia, ahora)) {
       throw new ErrorDeApp(

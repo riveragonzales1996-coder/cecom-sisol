@@ -100,6 +100,9 @@ public class ServicioOcurrencias {
         limpias.add(Fotos.normalizar(recibidas.get(i)));
       } catch (Fotos.FotoInvalida e) {
         throw ErrorDeNegocio.invalido("Foto " + (i + 1) + ": " + e.getMessage());
+      } catch (Fotos.Ocupado e) {
+        throw new ErrorDeNegocio(
+            503, "El servidor está recibiendo muchas fotos. Intenta de nuevo en un momento.");
       }
     }
     return guardar(a, uuid, t, limpias, horaCelular, ahora, false);
@@ -245,8 +248,10 @@ public class ServicioOcurrencias {
       if (jpeg != null && lado != null) {
         try {
           jpeg = Fotos.reducir(jpeg, lado);
-        } catch (Fotos.FotoInvalida e) {
-          jpeg = x.jpeg(); // si no se pudo achicar, va la guardada (ya se comprobó al llegar)
+        } catch (Fotos.FotoInvalida | Fotos.Ocupado e) {
+          // Si no se pudo achicar (o el servidor está ocupado con otras fotos), va la guardada,
+          // que ya se comprobó al llegar.
+          jpeg = x.jpeg();
         }
       }
       r.add(

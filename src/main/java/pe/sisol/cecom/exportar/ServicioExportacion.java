@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
 import pe.sisol.cecom.acceso.UsuarioActual;
+import pe.sisol.cecom.dominio.TextoSeguro;
 import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.excel.LibroExcel;
 import pe.sisol.cecom.registro.Bitacora;
@@ -216,11 +217,10 @@ public class ServicioExportacion {
       }
       Object c = celdas.get(i);
       if (c != null) {
-        String t = c.toString();
-        // Un texto que empieza con =, +, - o @ se abriría como fórmula en Excel.
-        if (!t.isEmpty() && "=+-@".indexOf(t.charAt(0)) >= 0 && !(c instanceof Number)) {
-          t = "'" + t;
-        }
+        // Un texto que empieza con =, +, - o @ se abriría como fórmula en Excel. Se usa la misma
+        // regla que en los Excel del sistema (TextoSeguro), que cubre también la tabulación, el
+        // retorno y los signos de ancho completo (auditoría del 13/12, hallazgo 145).
+        String t = c instanceof Number ? c.toString() : TextoSeguro.celdaExcel(c.toString());
         b.append('"').append(t.replace("\"", "\"\"")).append('"');
       }
     }
@@ -254,12 +254,8 @@ public class ServicioExportacion {
       return 0;
     }
     YearMonth hoy = YearMonth.from(reloj.instant().atZone(Turnos.LIMA));
-    YearMonth m = YearMonth.from(primero);
-    if (m.isBefore(hoy.minusMonths(71))) {
-      m = hoy.minusMonths(71); // hasta 6 años: más de lo que la ley pide guardar (5)
-    }
     int n = 0;
-    for (; !m.isAfter(hoy); m = m.plusMonths(1)) {
+    for (YearMonth m = primerMes(primero, hoy); !m.isAfter(hoy); m = m.plusMonths(1)) {
       ServicioTareo.Archivo a = tareo.excel(quien, m.toString());
       zip.putNextEntry(new ZipEntry("tareo/" + a.nombre()));
       zip.write(a.contenido());
@@ -267,6 +263,23 @@ public class ServicioExportacion {
       n++;
     }
     return n;
+  }
+
+  /**
+   * El primer mes de tareo que entra en la descarga: el del primer día programado, pero nunca más
+   * de 6 años atrás (más de lo que la ley pide guardar, 5) ni antes del primer mes que el tareo
+   * sabe armar. Auditoría del 13/12 (hallazgo 149): sin el segundo tope, un día programado más
+   * antiguo hacía fallar el tareo de ese mes y con él TODA la descarga del sistema.
+   */
+  static YearMonth primerMes(LocalDate primerDiaProgramado, YearMonth hoy) {
+    YearMonth m = YearMonth.from(primerDiaProgramado);
+    if (m.isBefore(hoy.minusMonths(71))) {
+      m = hoy.minusMonths(71);
+    }
+    if (m.isBefore(ServicioTareo.PRIMER_MES)) {
+      m = ServicioTareo.PRIMER_MES;
+    }
+    return m;
   }
 
   /** Las fotos de las ocurrencias que todavía se guardan (se borran a los 90 días, D218). */

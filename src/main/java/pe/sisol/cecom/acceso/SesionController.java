@@ -32,6 +32,12 @@ public class SesionController {
   /** D215: la consola no se cierra sola; 30 días sin ningún uso es el tope técnico. */
   static final java.time.Duration SESION_ABIERTA = java.time.Duration.ofDays(30);
 
+  /** Comprobaciones de clave a la vez, y cuánto espera una más antes de responder «ocupado». */
+  static final int INGRESOS_A_LA_VEZ = 4;
+
+  private static final CupoSimultaneo CUPO =
+      new CupoSimultaneo(INGRESOS_A_LA_VEZ, java.time.Duration.ofMillis(400));
+
   public record Credenciales(String usuario, String clave) {}
 
   public record CambioDeClave(String actual, String nueva) {}
@@ -69,9 +75,22 @@ public class SesionController {
   @PostMapping("/ingresar")
   public ResponseEntity<Object> ingresar(
       @RequestBody Credenciales c, HttpServletRequest pedido, HttpServletResponse respuesta) {
+    // Como mucho unas pocas comprobaciones de clave a la vez (hallazgo 142): lo que no cabe se
+    // rechaza enseguida, sin ocupar una conexión a la base.
     ServicioIngreso.Resultado r =
-        ingreso.ingresar(
-            c.usuario(), c.clave(), pedido.getRemoteAddr(), pedido.getHeader("User-Agent"));
+        CUPO.ejecutar(
+            () ->
+                ingreso.ingresar(
+                    c.usuario(), c.clave(), pedido.getRemoteAddr(), pedido.getHeader("User-Agent")),
+            () -> null);
+    if (r == null) {
+      return ResponseEntity.status(429)
+          .body(
+              Map.of(
+                  "mensaje",
+                  "El servidor está atendiendo muchos ingresos a la vez. Espera unos segundos e"
+                      + " intenta de nuevo."));
+    }
     if (r.limiteDeConexion()) {
       return ResponseEntity.status(429)
           .body(

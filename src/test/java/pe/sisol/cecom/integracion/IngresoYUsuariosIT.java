@@ -254,6 +254,57 @@ class IngresoYUsuariosIT extends ConBaseDeDatos {
   }
 
   @Test
+  @DisplayName(
+      "Hallazgo 142: muchos intentos a la vez sobre un mismo usuario no prueban más de 5 claves")
+  void bloqueoConIntentosEnParalelo() throws Exception {
+    String usuario = nombreNuevo("paralelo.");
+    crear(usuario, "OPERADOR", null, false);
+    int cuantos = 24;
+    java.util.concurrent.ExecutorService hilos =
+        java.util.concurrent.Executors.newFixedThreadPool(cuantos);
+    java.util.concurrent.CountDownLatch salida = new java.util.concurrent.CountDownLatch(1);
+    try {
+      List<java.util.concurrent.Future<Integer>> intentos = new java.util.ArrayList<>();
+      for (int i = 0; i < cuantos; i++) {
+        String clave = "Adivinanza-numero-" + i;
+        String ip = ipNueva(); // cada intento desde otra conexión: no actúa el límite por conexión
+        intentos.add(
+            hilos.submit(
+                () -> {
+                  salida.await();
+                  return intentar(usuario, clave, ip).getResponse().getStatus();
+                }));
+      }
+      salida.countDown();
+      for (java.util.concurrent.Future<Integer> f : intentos) {
+        // 401: clave equivocada o usuario ya bloqueado. 429: el servidor atiende pocas
+        // comprobaciones de clave a la vez y las demás se rechazan enseguida.
+        assertThat(f.get(90, java.util.concurrent.TimeUnit.SECONDS)).isIn(401, 429);
+      }
+    } finally {
+      hilos.shutdownNow();
+    }
+    // Lo que importa: cuántas claves se llegaron a comparar con la verdadera. Antes del arreglo,
+    // los intentos simultáneos leían «todavía no está bloqueado» y se comparaban unas 20.
+    long probadas =
+        jdbc.sql(
+                "SELECT count(*) FROM ingreso_historial WHERE usuario_intentado = :u"
+                    + " AND resultado = 'CLAVE_INCORRECTA'")
+            .param("u", usuario)
+            .query(Long.class)
+            .single();
+    assertThat(probadas).isBetween(1L, 5L);
+    // Y la persona sigue pudiendo entrar con su clave si no llegó a bloquearse (o queda
+    // bloqueada si se llegó a 5): el contador nunca pasa del máximo.
+    assertThat(
+            jdbc.sql("SELECT intentos_fallidos FROM usuario WHERE usuario = :u")
+                .param("u", usuario)
+                .query(Integer.class)
+                .single())
+        .isLessThan(5);
+  }
+
+  @Test
   @DisplayName("Demasiados fallos desde una misma conexión detienen esa conexión (429)")
   void limitePorConexion() throws Exception {
     String u = nombreNuevo("operador.");

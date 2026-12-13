@@ -53,8 +53,39 @@ class ExportacionIT extends ConBaseDeDatos {
     assertThatThrownBy(() -> exportacion.escribir(operador, new ByteArrayOutputStream()))
         .isInstanceOf(ErrorDeNegocio.class);
 
+    // Hallazgo 149: con un día programado de antes de 2024 (el primer mes del tareo) la descarga
+    // completa fallaba y no se podía bajar nada. Se programa uno de 2019 para comprobarlo.
+    long antiguo =
+        jdbc.sql(
+                "INSERT INTO agente (dni, nombres, apellidos, zona_id, tipo) VALUES ('48980001',"
+                    + " 'De Prueba', 'Exportación Antigua', 1, 'DESCANSERO') RETURNING id")
+            .query(Long.class)
+            .single();
+    jdbc.sql(
+            """
+            INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa, turno,
+                                    inicio, fin, creado_por)
+            SELECT :a, 'TITULAR', s.id, s.zona_id, DATE '2019-06-10', 'DIURNO',
+                   (DATE '2019-06-10' + time '07:00') AT TIME ZONE 'America/Lima',
+                   (DATE '2019-06-10' + time '19:00') AT TIME ZONE 'America/Lima', :u
+              FROM sede s WHERE s.codigo = 'S27'
+            """)
+        .param("a", antiguo)
+        .param("u", id)
+        .update();
+
     ByteArrayOutputStream b = new ByteArrayOutputStream();
-    exportacion.escribir(admin, b);
+    try {
+      exportacion.escribir(admin, b);
+    } finally {
+      // El agente de prueba queda de baja para no entrar en la programación de otras pruebas.
+      jdbc.sql(
+              "UPDATE agente SET activo = false, baja_por = :u, baja_motivo ="
+                  + " 'Fin de la prueba automática' WHERE id = :a AND activo")
+          .param("u", id)
+          .param("a", antiguo)
+          .update();
+    }
     Map<String, byte[]> archivos = new HashMap<>();
     try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(b.toByteArray()))) {
       for (ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
@@ -63,6 +94,10 @@ class ExportacionIT extends ConBaseDeDatos {
     }
     assertThat(archivos).containsKeys("LEEME.txt", "tablas/usuario.xlsx", "tablas/bitacora.xlsx");
     assertThat(archivos.keySet()).noneMatch(n -> n.contains("spring_session"));
+    // El tareo sale desde su primer mes (enero de 2024) hasta hoy, y nada anterior.
+    assertThat(archivos.keySet()).anyMatch(n -> n.startsWith("tareo/") && n.contains("2024-01"));
+    assertThat(archivos.keySet())
+        .noneMatch(n -> n.startsWith("tareo/") && (n.contains("2019") || n.contains("2023")));
     assertThat(new String(archivos.get("LEEME.txt"), StandardCharsets.UTF_8))
         .contains("DATOS PERSONALES");
     // Ninguna clave: los .xlsx son ZIP por dentro; se revisa el texto de sus hojas.

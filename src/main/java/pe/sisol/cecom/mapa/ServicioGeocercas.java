@@ -537,6 +537,10 @@ public class ServicioGeocercas {
     }
   }
 
+  /** Forma del código de una zona (NORTE, SUR, ESTE, CENTRO): solo letras mayúsculas. */
+  private static final java.util.regex.Pattern CODIGO_DE_ZONA =
+      java.util.regex.Pattern.compile("^[A-Z]{2,12}$");
+
   /** Los datos de una sede nueva, ya revisados y limpios. */
   public record SedeLimpia(
       String nombre,
@@ -554,8 +558,12 @@ public class ServicioGeocercas {
       Double longitud,
       Integer radioM) {
     String n = nombre(nombreSede, 80, "de la sede").toUpperCase(java.util.Locale.ROOT);
+    // El código de la zona se comprueba ANTES de consultarlo en la base (auditoría del 13/12,
+    // hallazgo 146): un texto con caracteres extraños llegaba hasta la base, que lo rechazaba.
     short zonaId =
-        repo.zonaId(zona == null ? "" : zona)
+        (zona != null && CODIGO_DE_ZONA.matcher(zona).matches()
+                ? repo.zonaId(zona)
+                : java.util.Optional.<Short>empty())
             .orElseThrow(
                 () -> ErrorDeNegocio.invalido("Elige la zona: Norte, Sur, Este o Centro."));
     String dir = TextoSeguro.limpiar(direccion == null ? "" : direccion, 200);

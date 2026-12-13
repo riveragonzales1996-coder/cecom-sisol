@@ -2,6 +2,7 @@ package pe.sisol.cecom.app;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import pe.sisol.cecom.acceso.CupoSimultaneo;
 import pe.sisol.cecom.operacion.ServicioLlegada;
 
 /**
@@ -73,6 +75,12 @@ public class AppController {
       ServicioLlegada.Resultado llegada,
       ServicioAppReportes.ReportesVista reportes) {}
 
+  /** Comprobaciones de código de activación a la vez (cada una cuesta lo que una clave). */
+  static final int ACTIVACIONES_A_LA_VEZ = 4;
+
+  private static final CupoSimultaneo CUPO_DE_ACTIVACIONES =
+      new CupoSimultaneo(ACTIVACIONES_A_LA_VEZ, Duration.ofMillis(400));
+
   private final ServicioAppIngreso ingreso;
   private final ServicioAppSesion sesiones;
   private final ServicioAppInicio inicio;
@@ -118,15 +126,28 @@ public class AppController {
       @RequestBody(required = false) PedidoDeActivacion p, HttpServletRequest pedido) {
     PedidoDeActivacion d = p == null ? new PedidoDeActivacion(null, null, null) : p;
     DatosDelCelular c = d.celular() == null ? new DatosDelCelular(null, null, null) : d.celular();
+    // Como mucho unas pocas comprobaciones de código a la vez (hallazgo 142), aparte de las de la
+    // consola: lo que no cabe se rechaza enseguida, sin ocupar una conexión a la base.
     ServicioAppIngreso.Activacion r =
-        ingreso.activar(
-            d.dni(),
-            d.codigo(),
-            c.modelo(),
-            c.android(),
-            c.app(),
-            pedido.getRemoteAddr(),
-            reloj.instant());
+        CUPO_DE_ACTIVACIONES.ejecutar(
+            () ->
+                ingreso.activar(
+                    d.dni(),
+                    d.codigo(),
+                    c.modelo(),
+                    c.android(),
+                    c.app(),
+                    pedido.getRemoteAddr(),
+                    reloj.instant()),
+            () -> null);
+    if (r == null) {
+      return ResponseEntity.status(429)
+          .body(
+              error(
+                  "SERVIDOR_OCUPADO",
+                  "El servidor está atendiendo muchas activaciones a la vez. Espera unos segundos"
+                      + " e intenta de nuevo."));
+    }
     if (r.limiteDeConexion()) {
       return ResponseEntity.status(429)
           .body(

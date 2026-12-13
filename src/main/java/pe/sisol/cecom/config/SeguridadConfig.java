@@ -1,5 +1,6 @@
 package pe.sisol.cecom.config;
 
+import jakarta.servlet.DispatcherType;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -117,7 +118,16 @@ public class SeguridadConfig {
     csrfRepo.setCookieCustomizer(c -> c.secure(cookiesSoloHttps).sameSite("Strict"));
     http.authorizeHttpRequests(
             a ->
-                a.requestMatchers(
+                // Auditoría del 13/12 (hallazgo 141): cuando una petición falla (dato mal formado,
+                // ruta que no existe, error interno), el servidor arma la respuesta de error en un
+                // segundo paso interno. Ese paso se cerraba por «sin sesión» y TODO error salía
+                // como 401. Para un celular registrado, 401 significa «ya no estás registrado»:
+                // la app borraba su registro por un error que no era suyo. El paso interno solo
+                // entrega el código real y un texto fijo, nunca datos; la petición original sigue
+                // pasando por los permisos de abajo (sin sesión, la API sigue respondiendo 401).
+                a.dispatcherTypeMatchers(DispatcherType.ERROR)
+                    .permitAll()
+                    .requestMatchers(
                         "/ingreso",
                         "/ingreso.html",
                         "/css/**",

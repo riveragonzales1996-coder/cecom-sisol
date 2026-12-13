@@ -14,6 +14,7 @@ import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
+import pe.sisol.cecom.acceso.CupoSimultaneo;
 
 /**
  * Fotos de las ocurrencias. El servidor nunca guarda el archivo tal como llega: lo abre, comprueba
@@ -36,6 +37,24 @@ public final class Fotos {
   static final int LADO_MAXIMO_GUARDADO = 1600;
   private static final float CALIDAD = 0.8f;
 
+  /**
+   * Fotos que se abren a la vez en todo el servidor (auditoría del 13/12, hallazgo 148). Abrir una
+   * foto ocupa por unos instantes hasta unos 30 megas de memoria: sin tope, un celular registrado
+   * que enviara decenas de fotos a la vez agotaba la memoria y el sistema se reiniciaba. Las demás
+   * esperan su turno unos segundos; si no les llega, {@link Ocupado}.
+   */
+  static final int FOTOS_A_LA_VEZ = 2;
+
+  static final CupoSimultaneo TALLER =
+      new CupoSimultaneo(FOTOS_A_LA_VEZ, java.time.Duration.ofSeconds(4));
+
+  /**
+   * La copia liviana de una foto ya guardada espera menos por su turno: se pide desde la consola
+   * con una conexión a la base ocupada, y si no alcanza turno se entrega la foto guardada, que ya
+   * está comprobada.
+   */
+  static final java.time.Duration ESPERA_DE_LA_COPIA = java.time.Duration.ofSeconds(1);
+
   /** Una imagen ya reescrita, lista para guardar. */
   public record Imagen(byte[] jpeg, int ancho, int alto) {
     public Imagen {
@@ -57,6 +76,18 @@ public final class Fotos {
     }
   }
 
+  /**
+   * El servidor está abriendo otras fotos y esta no alcanzó turno: no es culpa de la foto, se puede
+   * volver a intentar en un momento.
+   */
+  public static final class Ocupado extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    Ocupado() {
+      super("El servidor está ocupado con otras fotos.");
+    }
+  }
+
   private Fotos() {}
 
   /** Comprueba y reescribe la foto. Lanza FotoInvalida si no es una imagen aceptable. */
@@ -72,25 +103,32 @@ public final class Fotos {
     if (original.length > MAXIMO_ENTRADA) {
       throw new FotoInvalida("La foto es demasiado grande (máximo 700 KB).");
     }
-    BufferedImage imagen = leer(original, Math.min(ladoMaximo, LADO_MAXIMO_ENTRADA));
-    int ancho = imagen.getWidth();
-    int alto = imagen.getHeight();
-    double escala = Math.min(1.0, (double) LADO_MAXIMO_GUARDADO / Math.max(ancho, alto));
-    int w = Math.max(1, (int) Math.round(ancho * escala));
-    int h = Math.max(1, (int) Math.round(alto * escala));
-    // Se dibuja sobre un lienzo nuevo, sin transparencia: lo único que pasa es la imagen.
-    BufferedImage limpia = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
-    Graphics2D g = limpia.createGraphics();
-    try {
-      g.setRenderingHint(
-          RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-      g.setColor(java.awt.Color.WHITE);
-      g.fillRect(0, 0, w, h);
-      g.drawImage(imagen, 0, 0, w, h, null);
-    } finally {
-      g.dispose();
+    if (!TALLER.tomar()) {
+      throw new Ocupado();
     }
-    return new Imagen(escribir(limpia), w, h);
+    try {
+      BufferedImage imagen = leer(original, Math.min(ladoMaximo, LADO_MAXIMO_ENTRADA));
+      int ancho = imagen.getWidth();
+      int alto = imagen.getHeight();
+      double escala = Math.min(1.0, (double) LADO_MAXIMO_GUARDADO / Math.max(ancho, alto));
+      int w = Math.max(1, (int) Math.round(ancho * escala));
+      int h = Math.max(1, (int) Math.round(alto * escala));
+      // Se dibuja sobre un lienzo nuevo, sin transparencia: lo único que pasa es la imagen.
+      BufferedImage limpia = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+      Graphics2D g = limpia.createGraphics();
+      try {
+        g.setRenderingHint(
+            RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, w, h);
+        g.drawImage(imagen, 0, 0, w, h, null);
+      } finally {
+        g.dispose();
+      }
+      return new Imagen(escribir(limpia), w, h);
+    } finally {
+      TALLER.soltar();
+    }
   }
 
   /**
@@ -98,25 +136,32 @@ public final class Fotos {
    * original se abre al tocarla). Si ya es chica, se devuelve tal cual.
    */
   public static byte[] reducir(byte[] jpeg, int lado) throws FotoInvalida {
-    BufferedImage imagen = leer(jpeg, LADO_MAXIMO_ENTRADA);
-    int ancho = imagen.getWidth();
-    int alto = imagen.getHeight();
-    if (Math.max(ancho, alto) <= lado) {
-      return jpeg.clone();
+    if (!TALLER.tomar(ESPERA_DE_LA_COPIA)) {
+      throw new Ocupado();
     }
-    double escala = (double) lado / Math.max(ancho, alto);
-    int w = Math.max(1, (int) Math.round(ancho * escala));
-    int h = Math.max(1, (int) Math.round(alto * escala));
-    BufferedImage chica = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
-    Graphics2D g = chica.createGraphics();
     try {
-      g.setRenderingHint(
-          RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-      g.drawImage(imagen, 0, 0, w, h, null);
+      BufferedImage imagen = leer(jpeg, LADO_MAXIMO_ENTRADA);
+      int ancho = imagen.getWidth();
+      int alto = imagen.getHeight();
+      if (Math.max(ancho, alto) <= lado) {
+        return jpeg.clone();
+      }
+      double escala = (double) lado / Math.max(ancho, alto);
+      int w = Math.max(1, (int) Math.round(ancho * escala));
+      int h = Math.max(1, (int) Math.round(alto * escala));
+      BufferedImage chica = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+      Graphics2D g = chica.createGraphics();
+      try {
+        g.setRenderingHint(
+            RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.drawImage(imagen, 0, 0, w, h, null);
+      } finally {
+        g.dispose();
+      }
+      return escribir(chica);
     } finally {
-      g.dispose();
+      TALLER.soltar();
     }
-    return escribir(chica);
   }
 
   private static BufferedImage leer(byte[] original, int ladoMaximo) throws FotoInvalida {
@@ -138,6 +183,18 @@ public final class Fotos {
         int alto = lector.getHeight(0);
         if (ancho < 1 || alto < 1 || ancho > ladoMaximo || alto > ladoMaximo) {
           throw new FotoInvalida("La foto tiene unas medidas que no se aceptan.");
+        }
+        // Tampoco se abren imágenes de más de 8 bits por color (hallazgo 148): ninguna cámara de
+        // celular las envía así, y abiertas ocupan el doble de memoria.
+        Iterator<javax.imageio.ImageTypeSpecifier> tipos = lector.getImageTypes(0);
+        if (tipos == null || !tipos.hasNext()) {
+          throw new FotoInvalida("La foto tiene un formato que no se acepta.");
+        }
+        for (int bits : tipos.next().getSampleModel().getSampleSize()) {
+          if (bits > 8) {
+            throw new FotoInvalida(
+                "La foto tiene un formato que no se acepta (colores de 16 bits).");
+          }
         }
         BufferedImage imagen = lector.read(0);
         if (imagen == null) {

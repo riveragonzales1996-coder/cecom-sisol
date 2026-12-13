@@ -232,11 +232,7 @@ public final class LectorExcel {
     } else if (tipo == null || "n".equals(tipo)) {
       String t = crudo.trim();
       if (!t.isEmpty()) {
-        try {
-          v = new BigDecimal(t).stripTrailingZeros().toPlainString();
-        } catch (NumberFormatException e) {
-          v = t;
-        }
+        v = numeroComoTexto(t);
       }
     } else if ("b".equals(tipo)) {
       v = "1".equals(crudo.trim()) ? "SI" : "NO";
@@ -253,6 +249,35 @@ public final class LectorExcel {
             });
     String s = limpio.toString().trim().replaceAll(" {2,}", " ");
     return s.length() > MAXIMO_LETRAS ? s.substring(0, MAXIMO_LETRAS) : s;
+  }
+
+  /** Cifras, enteras o decimales, que se aceptan al escribir un número sin exponente. */
+  static final int MAXIMO_CIFRAS = 40;
+
+  /**
+   * Un número de Excel escrito sin exponente ni ceros de sobra: «1.50E2» → «150». Si no es un
+   * número, o es tan grande o tan pequeño que no puede ser un dato real, queda el texto tal cual.
+   *
+   * <p>Auditoría del 13/12 (hallazgo 144): una celda con «1E999999999» se convertía en un texto de
+   * mil millones de ceros; eso agota la memoria y el sistema se reinicia. Un Excel preparado por
+   * otra persona podía tumbar el servidor al subirlo. Ahora solo se desarrolla un número de hasta
+   * {@value #MAXIMO_CIFRAS} cifras.
+   */
+  static String numeroComoTexto(String t) {
+    BigDecimal n;
+    try {
+      n = new BigDecimal(t).stripTrailingZeros();
+    } catch (NumberFormatException e) {
+      return t;
+    }
+    // Cifras que tendría escrito sin exponente: las enteras (precisión menos escala) y las
+    // decimales (la escala). Se calcula con números largos: la escala puede ser enorme.
+    long enteras = Math.max(1L, (long) n.precision() - n.scale());
+    long decimales = Math.max(0L, n.scale());
+    if (enteras > MAXIMO_CIFRAS || decimales > MAXIMO_CIFRAS) {
+      return t;
+    }
+    return n.toPlainString();
   }
 
   /** Índice de la columna a partir de la referencia de la celda: «A1» → 0, «AB7» → 27. */

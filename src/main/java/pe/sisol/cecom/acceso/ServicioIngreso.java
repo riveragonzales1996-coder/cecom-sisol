@@ -69,7 +69,7 @@ public class ServicioIngreso {
     boolean claveUsable = clave != null && !clave.isEmpty() && clave.length() <= CLAVE_MAXIMA;
     Optional<UsuarioRepositorio.ParaIngresar> fila =
         FORMATO_USUARIO.matcher(u).matches() && claveUsable
-            ? usuarios.porUsuario(u)
+            ? usuarios.porUsuarioParaIngresar(u)
             : Optional.empty();
     if (fila.isEmpty()) {
       codificador.matches(claveUsable ? clave : "x", huellaSenuelo);

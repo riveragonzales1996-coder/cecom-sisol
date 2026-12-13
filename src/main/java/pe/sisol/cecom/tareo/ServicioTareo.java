@@ -55,6 +55,9 @@ import pe.sisol.cecom.tareo.TareoRepositorio.Turno;
 @Service
 public class ServicioTareo {
 
+  /** El primer mes del que hay tareo: no se arma ni se descarga nada anterior. */
+  public static final YearMonth PRIMER_MES = YearMonth.of(2024, 1);
+
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
   private static final String[] LETRAS = {"L", "M", "M", "J", "V", "S", "D"};
 
@@ -1087,7 +1090,7 @@ public class ServicioTareo {
     } catch (DateTimeParseException e) {
       throw ErrorDeNegocio.invalido("Elige un mes válido.");
     }
-    if (m.isBefore(YearMonth.of(2024, 1)) || m.isAfter(actual.plusMonths(2))) {
+    if (m.isBefore(PRIMER_MES) || m.isAfter(actual.plusMonths(2))) {
       throw ErrorDeNegocio.invalido("El tareo se puede ver desde 2024 hasta dos meses adelante.");
     }
     return m;

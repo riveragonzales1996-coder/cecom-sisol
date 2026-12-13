@@ -378,6 +378,12 @@ class TareoIT extends ConBaseDeDatos {
       assertThat(leer(operador, "/api/v1/tareo/excel?mes=2025-03").estado()).isEqualTo(403);
       assertThat(leer(sesion("SUPERVISOR", otraZona), "/api/v1/tareo/excel?mes=2025-03").estado())
           .isEqualTo(403);
+      // Se cuenta lo que esta descarga agrega a la bitácora: «Descargar todo el sistema» (otra
+      // prueba, que puede correr antes) también deja una línea por cada mes de tareo.
+      int descargasAntes =
+          jdbc.sql("SELECT count(*) FROM bitacora WHERE accion = 'TAREO_EXPORTADO'")
+              .query(Integer.class)
+              .single();
       MvcResult x = mvc.perform(get("/api/v1/tareo/excel?mes=2025-03").cookie(admin)).andReturn();
       assertThat(x.getResponse().getStatus()).isEqualTo(200);
       assertThat(x.getResponse().getContentType()).contains("spreadsheetml.sheet");
@@ -408,7 +414,7 @@ class TareoIT extends ConBaseDeDatos {
               jdbc.sql("SELECT count(*) FROM bitacora WHERE accion = 'TAREO_EXPORTADO'")
                   .query(Integer.class)
                   .single())
-          .isEqualTo(1);
+          .isEqualTo(descargasAntes + 1);
     } finally {
       // Los agentes de prueba quedan de baja para no entrar en la programación de otras pruebas.
       jdbc.sql(

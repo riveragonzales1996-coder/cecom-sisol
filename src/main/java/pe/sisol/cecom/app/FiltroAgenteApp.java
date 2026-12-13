@@ -62,7 +62,8 @@ public class FiltroAgenteApp extends OncePerRequestFilter {
             ? cabecera.substring(PREFIJO.length()).strip()
             : null;
     Instant ahora = reloj.instant();
-    // Detrás del proxy HTTPS, la dirección es la del celular (ver server.forward-headers-strategy).
+    // Detrás del proxy HTTPS, la dirección es la del celular (ver
+    // server.request.header.forwarded.strategy).
     String direccion = pedido.getRemoteAddr();
     if (topeDirecciones.bloqueada(direccion, ahora)) {
       responder(
