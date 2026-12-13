@@ -19,18 +19,22 @@ android {
         applicationId = "pe.cecom.agente" // D174: no se puede cambiar una vez repartida
         minSdk = 26 // Android 8.0 (D170)
         targetSdk = 36
-        versionCode = 17 // el servidor exige una versión mínima (GET /api/app/v1/version)
-        versionName = "0.6.4"
+        versionCode = 18 // el servidor exige una versión mínima (GET /api/app/v1/version)
+        versionName = "0.6.5"
         // Servidor de la app (https, D224). La app real solo habla con este; la de pruebas lo usa
         // por defecto y deja cambiarlo (modo Wi-Fi). Cambiarlo obliga a reinstalar la app.
         buildConfigField("String", "SERVIDOR", "\"https://cecomcontrol.com\"")
         buildConfigField("boolean", "MODO_PRUEBAS", "false")
+        // D233: la app que se reparte no deja ver ni cambiar la dirección del servidor. Solo la
+        // versión de depuración (que no se entrega) puede apuntar a otro, para el modo Wi-Fi.
+        buildConfigField("boolean", "SERVIDOR_EDITABLE", "false")
     }
 
     buildTypes {
         getByName("debug") {
             applicationIdSuffix = ".depuracion"
             buildConfigField("boolean", "MODO_PRUEBAS", "true")
+            buildConfigField("boolean", "SERVIDOR_EDITABLE", "true")
         }
         // R8 reduce y ofusca la app (hallazgo 133). No es una protección fuerte (el servidor decide
         // todo), pero dificulta alterarla. La de pruebas lo hereda: así se prueba igual que la real.

@@ -12,6 +12,7 @@ import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.Api
 import pe.cecom.agente.datos.Inicio
 import pe.cecom.agente.datos.Modelos
+import pe.cecom.agente.logica.Servidor
 
 /**
  * Refresco periódico (F2.3): cada hora, con internet, la app pregunta al servidor por su próximo
@@ -108,7 +109,7 @@ object Refresco {
     /** false si no hubo conexión (se reintenta más tarde). Se llama fuera del hilo de la pantalla. */
     fun ahora(c: Context): Boolean {
         val almacen = Almacen(c)
-        val base = almacen.servidor ?: BuildConfig.SERVIDOR.ifEmpty { null } ?: return true
+        val base = Servidor.vigente(BuildConfig.SERVIDOR, almacen.servidor, BuildConfig.SERVIDOR_EDITABLE) ?: return true
         val secreto = almacen.secreto() ?: return true
         return when (val r = Api(base, secreto).get(RUTA_INICIO)) {
             is Api.Respuesta.Bien -> {

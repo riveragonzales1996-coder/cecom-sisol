@@ -205,7 +205,7 @@ private fun PantallaServidor(estado: EstadoApp) {
     if (estado.servidor != null) {
         BotonTexto("Volver sin cambiar", estado::arrancar)
     }
-    Nota("Esta pantalla solo existe en la versión de pruebas. La app real se conecta sola al servidor seguro (https).")
+    Nota("Esta pantalla solo existe en la versión de depuración. La app que se reparte se conecta sola al servidor seguro (https).")
 }
 
 @Composable
@@ -213,7 +213,7 @@ private fun PantallaSinConexion(estado: EstadoApp, mensaje: String) {
     Titulo("Sin conexión")
     Parrafo(mensaje)
     BotonPrincipal("Reintentar", estado::arrancar)
-    if (estado.modoPruebas) {
+    if (estado.servidorEditable) {
         BotonTexto("Cambiar la dirección del servidor", estado::cambiarServidor)
     }
 }
@@ -266,7 +266,7 @@ private fun PantallaActivar(estado: EstadoApp) {
     )
     Nota("No compartas tu código. Si te equivocas 5 veces, se anula y tendrás que pedir otro.")
     Nota("Este celular quedará registrado a tu nombre. No tienes contraseña: no la necesitas.")
-    if (estado.modoPruebas) {
+    if (estado.servidorEditable) {
         Nota("Servidor de pruebas: ${estado.servidor ?: "sin dirección"}")
         BotonTexto("Cambiar la dirección del servidor", estado::cambiarServidor)
     }
@@ -487,7 +487,7 @@ private fun PantallaInicio(estado: EstadoApp) {
         BotonTexto("Aviso de uso de la ubicación", estado::verAviso)
     }
     BotonTexto("Quitar mi cuenta de este celular") { confirmarSalida = true }
-    if (estado.modoPruebas) {
+    if (estado.servidorEditable) {
         Nota("Servidor de pruebas: ${estado.servidor ?: "sin dirección"}")
         BotonTexto("Cambiar la dirección del servidor", estado::cambiarServidor)
     }

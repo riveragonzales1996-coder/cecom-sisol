@@ -46,6 +46,7 @@ import pe.cecom.agente.datos.RespuestaEnvio
 import pe.cecom.agente.datos.ResultadoLlegada
 import pe.cecom.agente.logica.Cola
 import pe.cecom.agente.logica.Pendiente
+import pe.cecom.agente.logica.Servidor
 import pe.cecom.agente.logica.Textos
 
 /**
@@ -318,7 +319,7 @@ class ServicioTurno : Service() {
     private suspend fun vuelta(forzado: Boolean, nueva: Location?): Long? {
         if (terminado) return null
         bloqueo?.acquire(BLOQUEO_MS)
-        val base = almacen.servidor ?: BuildConfig.SERVIDOR.ifEmpty { null } ?: return null
+        val base = Servidor.vigente(BuildConfig.SERVIDOR, almacen.servidor, BuildConfig.SERVIDOR_EDITABLE) ?: return null
         val secreto = almacen.secreto() ?: return null
         if (nueva != null) guardar(nueva, forzar = true)
         mejorUbicacion()?.let { guardar(it, forzar = false) }

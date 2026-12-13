@@ -443,6 +443,8 @@ Todo queda en la bitácora: quién generó el código, cuándo se activó la app
 
 ## 7.10 Probar la app en tu celular: modo Wi-Fi (solo en la PC de pruebas)
 
+> **Desde la app 0.6.5 este modo ya no se usa** (D233). La app que se reparte se conecta sola a `https://cecomcontrol.com` y no deja escribir otra dirección. Lo que sigue queda como referencia de las versiones anteriores.
+
 Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a tu PC por el Wi-Fi. **Solo datos ficticios.**
 
 **Qué necesitas:** el sistema encendido en la PC (`instalar.bat`), tu celular Android **conectado al mismo Wi-Fi** que la PC (o al mismo router, si la PC va por cable) y un agente ficticio.
