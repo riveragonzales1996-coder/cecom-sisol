@@ -23,14 +23,15 @@ import pe.sisol.cecom.reportes.ServicioReportes;
 
 /**
  * D243: los reportes de ronda se activan o desactivan en todo el sistema (solo el administrador).
- * La hora se fija en cada llamada: el turno de la prueba es el de día del 12/04/2032, que ninguna
- * otra prueba usa. Al final el interruptor vuelve a como estaba, para no tocar otras pruebas.
+ * La hora se fija en cada llamada: el turno de la prueba es el de día del 14/04/2025, que ninguna
+ * otra prueba usa (ya pasado, para poder dar de baja al agente de prueba al final). Al final el
+ * interruptor vuelve a como estaba, para no tocar otras pruebas.
  */
 @SpringBootTest
 @ActiveProfiles("test")
 class ReportesActivarIT extends ConBaseDeDatos {
 
-  static final LocalDate DIA = LocalDate.of(2032, 4, 12);
+  static final LocalDate DIA = LocalDate.of(2025, 4, 14);
 
   @Autowired JdbcClient jdbc;
   @Autowired ServicioReportes reportes;
