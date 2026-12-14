@@ -2,6 +2,9 @@
 
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
+### Corregido
+- **Mapa: el aviso «No se pudo leer la ubicación de los agentes» ya no se queda pegado** (14/12, prueba en campo): si una lectura falla (por ejemplo, mientras el servidor se reinicia) y la siguiente funciona, el aviso rojo se quita solo. Si falla, ahora dice el código del error o que no hay conexión, y que se reintenta cada 30 s.
+
 ### Agregado
 - **Activar o desactivar los reportes de ronda** (D243): en «Reportes y alertas», solo el administrador. Desactivados, los celulares no piden reportarse y no salta la alarma de reporte omitido; al activarlos, cuentan las rondas que empiezan desde ese momento.
 - **Configuración → «Exportar»** (D242): el administrador elige un mes y descarga el Excel del tareo o el de la programación (una fila por persona, una columna por día con turno y sede; hojas por sede, supervisores y detalle).
