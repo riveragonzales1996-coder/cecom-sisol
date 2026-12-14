@@ -91,8 +91,8 @@ class ProgramacionExcelIT extends ConBaseDeDatos {
     assertThatThrownBy(() -> excel.excel(admin, "2023-12")).isInstanceOf(ErrorDeNegocio.class);
     assertThatThrownBy(() -> excel.excel(admin, "junio")).isInstanceOf(ErrorDeNegocio.class);
 
-    long vigente = agente("48970001", "Excel Vigente", id);
-    long baja = agente("48970002", "Excel Retirado", id);
+    long vigente = agente("47940001", "Excel Vigente", id);
+    long baja = agente("47940002", "Excel Retirado", id);
     jdbc.sql(
             "INSERT INTO dia_libre (agente_id, fecha, tipo, creado_por) VALUES (:a, DATE"
                 + " '2025-06-11', 'VACACIONES', :u)")
