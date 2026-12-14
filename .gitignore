@@ -9,6 +9,9 @@
 # Excepción: la llave SOLO de pruebas de la app Android (no es un secreto, ver su LEEME.md).
 .pgpass
 
+# Lo que escribe el vigilante en el servidor (D241)
+estado-servidor/
+
 # Respaldos y datos reales de personas
 *.dump
 *.sql.gz

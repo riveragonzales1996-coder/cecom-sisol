@@ -5,6 +5,8 @@
 #   - el sistema en modo producción (sin datos ficticios ni simulador);
 #   - HTTPS con certificado automático (Caddy) para el dominio;
 #   - respaldo diario de la base (03:15, se guardan 7 días) y prueba semanal de restauración;
+#   - el vigilante (D241): cada 2 minutos revisa el sistema, lo reinicia si se cuelga y publica
+#     https://DOMINIO/estado-servidor para el aviso por correo de Google Cloud;
 #   - actualizaciones de seguridad automáticas y registros de Docker con tope de tamaño.
 #
 # Uso, como administrador del servidor:
@@ -40,12 +42,17 @@ DOMINIO="${DOMINIO,,}"
 TLS="$CORREO"
 if [[ "${CECOM_TLS_INTERNO:-0}" == 1 ]]; then TLS=internal; fi
 
+# Mientras dura la instalación, el vigilante (D241) no reinicia nada.
+CANDADO=/run/cecom-instalando
+touch "$CANDADO"
+trap 'rm -f "$CANDADO"' EXIT
+
 # ------------------------------------------------------------------ 1. Paquetes
 decir "1/7 Paquetes, Docker y actualizaciones automáticas de seguridad"
 if [[ "${CECOM_SIN_PAQUETES:-0}" != 1 ]]; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
-  apt-get install -y -q ca-certificates curl git python3 unattended-upgrades
+  apt-get install -y -q ca-certificates curl git python3 unattended-upgrades openssl logrotate
   if ! command -v docker >/dev/null 2>&1; then
     # shellcheck disable=SC1091
     . /etc/os-release
@@ -131,6 +138,8 @@ done
 
 # ------------------------------------------------------------------ 4. Encender
 decir "4/7 Encendiendo el sistema (la primera vez tarda de 5 a 15 minutos)"
+# Carpeta del estado que publica el vigilante (D241); la puerta HTTPS la lee.
+install -d -m 0755 estado-servidor
 docker compose up -d --build --remove-orphans
 # Caddy lee su configuración al arrancar: se reinicia para que tome la del código nuevo (corta
 # HTTPS unos segundos). Revisión 12/12: antes un cambio del Caddyfile no se aplicaba.
@@ -150,18 +159,32 @@ fi
 echo "El sistema responde."
 
 # ------------------------------------------------------------------ 5. Respaldo
-decir "5/7 Respaldo diario de la base y prueba de restauración"
+decir "5/7 Respaldo diario de la base, prueba de restauración y vigilante"
 install -m 0755 despliegue/respaldar.sh /usr/local/sbin/cecom-respaldar
 install -m 0755 despliegue/probar-restauracion.sh /usr/local/sbin/cecom-probar-restauracion
+install -m 0755 despliegue/vigilante.sh /usr/local/sbin/cecom-vigilante
 cat >/etc/cron.d/cecom <<EOF
-# CECOM SISOL (instalar-servidor.sh): respaldo diario y prueba semanal de restauración.
+# CECOM SISOL (instalar-servidor.sh): respaldo diario, prueba semanal de restauración y
+# vigilante cada 2 minutos (D241).
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 CECOM_DIR=$DIR
 15 3 * * * root /usr/local/sbin/cecom-respaldar >> /var/log/cecom-respaldo.log 2>&1
 45 4 * * 0 root /usr/local/sbin/cecom-probar-restauracion >> /var/log/cecom-respaldo.log 2>&1
+*/2 * * * * root /usr/local/sbin/cecom-vigilante >> /var/log/cecom-vigilante.log 2>&1
 EOF
 chmod 644 /etc/cron.d/cecom
+# Los registros del respaldo y del vigilante no crecen sin fin: se guardan 8 semanas.
+cat >/etc/logrotate.d/cecom <<'EOF'
+/var/log/cecom-respaldo.log /var/log/cecom-vigilante.log {
+    weekly
+    rotate 8
+    compress
+    missingok
+    notifempty
+}
+EOF
+chmod 644 /etc/logrotate.d/cecom
 CECOM_DIR="$DIR" /usr/local/sbin/cecom-respaldar
 CECOM_DIR="$DIR" /usr/local/sbin/cecom-probar-restauracion
 
@@ -218,6 +241,11 @@ if [[ "$TLS" != internal ]]; then
   done
 fi
 
+# Primera revisión del vigilante, ya sin el candado de la instalación.
+rm -f "$CANDADO"
+CECOM_DIR="$DIR" /usr/local/sbin/cecom-vigilante >>/var/log/cecom-vigilante.log 2>&1 || true
+VIGILANTE="$(head -1 "$DIR/estado-servidor/estado.txt" 2>/dev/null || echo 'sin resultado')"
+
 echo
 echo "=========================================================="
 echo " CECOM SISOL instalado."
@@ -243,5 +271,7 @@ fi
   echo "  - App de los agentes: https://$DOMINIO/app/ ($APP_ESTADO)"
 echo "  - Respaldo diario a las 03:15 en /var/backups/cecom (7 días) y prueba de"
 echo "    restauración los domingos (registro: /var/log/cecom-respaldo.log)."
+echo "  - Vigilante cada 2 minutos: $VIGILANTE"
+echo "    (https://$DOMINIO/estado-servidor; registro: /var/log/cecom-vigilante.log)."
 echo "=========================================================="
 echo "== FIN OK =="

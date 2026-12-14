@@ -363,7 +363,7 @@ jobs:
       # certificado interno porque aquí no hay un dominio real.
       - name: Instalar como en el servidor
         run: |
-          sudo env CECOM_DIR="$PWD" CECOM_SIN_PAQUETES=1 CECOM_TLS_INTERNO=1 \
+          sudo env CECOM_DIR="$PWD" CECOM_SIN_PAQUETES=1 CECOM_TLS_INTERNO=1 CECOM_DISCO_LIMPIAR=99 CECOM_DISCO_REVISAR=99 \
             bash despliegue/instalar-servidor.sh cecom.prueba.test correo@ejemplo.com | tee instalacion.log
           grep -q '^== FIN OK ==$' instalacion.log
           grep -q 'RESTAURACIÓN COMPROBADA' instalacion.log
@@ -399,9 +399,36 @@ jobs:
           test "$(sudo stat -c '%a' "$A")" = "600"
           grep -q 'cecom-respaldar' /etc/cron.d/cecom
           grep -q 'cecom-probar-restauracion' /etc/cron.d/cecom
+          # Vigilante (D241): queda cada 2 minutos y publica su estado por HTTPS, sin datos.
+          grep -q 'cecom-vigilante' /etc/cron.d/cecom
+          test -f /etc/logrotate.d/cecom
+          grep -q 'Vigilante cada 2 minutos: CECOM-OK' instalacion.log
+          # En la prueba lo corremos a mano (el reloj del sistema no debe correrlo a la vez).
+          sudo sed -i '/cecom-vigilante/d' /etc/cron.d/cecom
+          V="sudo env CECOM_DIR=$PWD CECOM_DISCO_LIMPIAR=99 CECOM_DISCO_REVISAR=99 /usr/local/sbin/cecom-vigilante"
+          $V
+          curl -fsS $R $B/estado-servidor | head -1 | grep -qx 'CECOM-OK'
+          curl -fsS $R -o /dev/null -D /tmp/cab-est $B/estado-servidor
+          grep -qi '^content-type: text/plain' /tmp/cab-est
+          grep -i '^cache-control:' /tmp/cab-est | grep -q 'no-store'
+          # Si el sistema se apaga, el vigilante lo vuelve a encender y vuelve a responder.
+          sudo docker compose stop app
+          $V | tee /tmp/vig.log
+          grep -q '«app» estaba exited: se enciende' /tmp/vig.log
+          for _ in $(seq 1 36); do
+            curl -fsS -m 5 http://127.0.0.1:8080/actuator/health 2>/dev/null | grep -q '"UP"' && break
+            sleep 5
+          done
+          curl -fsS -m 5 http://127.0.0.1:8080/actuator/health | grep -q '"UP"'
+          # La prueba del correo pide revisión y, al terminar, vuelve a OK.
+          $V --probar-aviso 20
+          curl -fsS $R $B/estado-servidor | head -1 | grep -qx 'CECOM-REVISAR: prueba'
+          echo 0 | sudo tee /var/lib/cecom-vigilante/prueba-hasta > /dev/null
+          $V
+          curl -fsS $R $B/estado-servidor | head -1 | grep -qx 'CECOM-OK'
           # Volver a ejecutar el instalador actualiza y conserva las claves (no muestra otra clave).
           sudo sha256sum .env > /tmp/env1
-          sudo env CECOM_DIR="$PWD" CECOM_SIN_PAQUETES=1 CECOM_TLS_INTERNO=1 \
+          sudo env CECOM_DIR="$PWD" CECOM_SIN_PAQUETES=1 CECOM_TLS_INTERNO=1 CECOM_DISCO_LIMPIAR=99 CECOM_DISCO_REVISAR=99 \
             bash despliegue/instalar-servidor.sh cecom.prueba.test correo@ejemplo.com | tee instalacion2.log
           grep -q '^== FIN OK ==$' instalacion2.log
           grep -q 'administrador ya existía' instalacion2.log

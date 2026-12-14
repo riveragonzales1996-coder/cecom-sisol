@@ -3,6 +3,7 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Agregado
+- **Vigilante del servidor y aviso por correo** (D241): cada 2 minutos el servidor revisa que el sistema responda y se arregla solo (enciende, reinicia hasta 2 veces por hora, limpia el disco); publica `/estado-servidor`. Google Cloud lo mira desde fuera cada 5 minutos y manda un correo si algo falla 5 minutos seguidos. Guía: `docs/GUIA_SERVIDOR.md`.
 - **Nada que pulsar por error en la app** (D234, app 0.6.5): se quitó «Quitar mi cuenta de este celular» del inicio; «Ya no acepto» pide confirmación antes de retirar la aceptación del aviso; la etiqueta del encabezado dice solo «VERSIÓN DE PRUEBAS».
 - **La app ya no muestra ni deja cambiar la dirección del servidor** (D233, app 0.6.5): se quitaron «Servidor de pruebas: …» y «Cambiar la dirección del servidor» de activar, inicio y sin conexión. La app que se reparte se conecta siempre a `https://cecomcontrol.com`, no hace caso de una dirección guardada y ya no acepta conexiones sin cifrar. El modo Wi-Fi de la PC deja de servir con esta app.
 - **Muro de Inicio** (D231): lo que mandan los agentes (ocurrencias con fotos, emergencias y reportes de ronda de las últimas 24 horas) como un grupo de mensajes, con la sede en grande y el color de su zona. Inicio es la pantalla con la que se entra. La app no cambia.

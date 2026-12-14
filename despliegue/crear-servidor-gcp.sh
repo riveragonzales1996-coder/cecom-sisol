@@ -8,6 +8,7 @@
 # 30 GB) en Santiago de Chile. Después entra al servidor y ejecuta despliegue/instalar-servidor.sh.
 # La puerta de mantenimiento (SSH) solo se abre desde Google (IAP): para entrar hay que pasar por
 # la cuenta de Google del proyecto. No queda abierta a internet (revisión del 12/12, hallazgo 135).
+# Al final activa el aviso por correo de Google Cloud (despliegue/crear-avisos-gcp.sh, D241).
 # Se puede volver a ejecutar: no duplica nada y actualiza el sistema.
 # =====================================================================
 set -euo pipefail
@@ -43,18 +44,18 @@ if [[ -z "$PROYECTO" || "$PROYECTO" == "(unset)" ]]; then
 fi
 echo "Proyecto de Google Cloud: $PROYECTO"
 
-decir "1/5 Activando el servicio de servidores (Compute Engine; puede tardar 1 o 2 minutos)"
+decir "1/6 Activando el servicio de servidores (Compute Engine; puede tardar 1 o 2 minutos)"
 gcloud services enable compute.googleapis.com ||
   fallar "no se pudo activar Compute Engine. Revisa que el proyecto tenga la facturación de la prueba gratuita."
 
-decir "2/5 Dirección fija (IP) del servidor"
+decir "2/6 Dirección fija (IP) del servidor"
 if ! gcloud compute addresses describe cecom-ip --region "$REGION" >/dev/null 2>&1; then
   gcloud compute addresses create cecom-ip --region "$REGION" --description "CECOM SISOL"
 fi
 IP="$(gcloud compute addresses describe cecom-ip --region "$REGION" --format='value(address)')"
 echo "IP fija: $IP"
 
-decir "3/5 Cortafuegos: HTTP y HTTPS hacia el servidor; SSH solo desde Google (IAP)"
+decir "3/6 Cortafuegos: HTTP y HTTPS hacia el servidor; SSH solo desde Google (IAP)"
 if ! gcloud compute firewall-rules describe cecom-web >/dev/null 2>&1; then
   gcloud compute firewall-rules create cecom-web --network default --direction INGRESS \
     --allow tcp:80,tcp:443,udp:443 --target-tags cecom-web \
@@ -74,7 +75,7 @@ for regla in default-allow-ssh default-allow-rdp; do
   fi
 done
 
-decir "4/5 Servidor (e2-medium, Debian 12, 30 GB) con copia diaria del disco"
+decir "4/6 Servidor (e2-medium, Debian 12, 30 GB) con copia diaria del disco"
 if ! gcloud compute resource-policies describe cecom-copia-diaria --region "$REGION" >/dev/null 2>&1; then
   gcloud compute resource-policies create snapshot-schedule cecom-copia-diaria --region "$REGION" \
     --max-retention-days 14 --on-source-disk-delete keep-auto-snapshots \
@@ -93,7 +94,7 @@ if ! gcloud compute disks describe "$NOMBRE" --zone "$ZONA" --format='value(reso
     echo "AVISO: no se pudo activar la copia diaria del disco. Dile a Claude."
 fi
 
-decir "5/5 Instalando el sistema dentro del servidor (de 10 a 20 minutos; no cierres esta ventana)"
+decir "5/6 Instalando el sistema dentro del servidor (de 10 a 20 minutos; no cierres esta ventana)"
 for _ in $(seq 1 12); do
   if gcloud compute ssh "$NOMBRE" --zone "$ZONA" --tunnel-through-iap --quiet --command true >/dev/null 2>&1; then break; fi
   sleep 15
@@ -103,6 +104,12 @@ gcloud compute ssh "$NOMBRE" --zone "$ZONA" --tunnel-through-iap --quiet --comma
 curl -fsSL '$URL' -o /tmp/instalar-servidor.sh && : > /tmp/cecom-instalacion.log && \
 { sudo env CECOM_RAMA='$RAMA' setsid nohup bash /tmp/instalar-servidor.sh '$DOMINIO' '$CORREO' \
 >> /tmp/cecom-instalacion.log 2>&1 < /dev/null & } && tail -n +1 -f --pid=\$! /tmp/cecom-instalacion.log"
+
+decir "6/6 Aviso por correo si el servidor deja de responder (D241)"
+AVISOS="https://raw.githubusercontent.com/riveragonzales1996-coder/cecom-sisol/$RAMA/despliegue/crear-avisos-gcp.sh"
+if ! bash <(curl -fsSL "$AVISOS") "$DOMINIO" "$CORREO"; then
+  echo "AVISO: no se pudo activar el aviso por correo; el sistema funciona igual. Dile a Claude."
+fi
 
 echo
 echo "Si esta ventana se cerró antes del final, la instalación sigue en el servidor. Para ver cómo va:"

@@ -31,6 +31,20 @@
 		header /cecom-agente-pruebas.apk Content-Type application/vnd.android.package-archive
 		file_server
 	}
+	# Estado del servidor que escribe el vigilante cada 2 minutos (D241). Google Cloud lo mira
+	# desde fuera y avisa por correo si no dice «CECOM-OK». Solo el resultado y la hora: sin datos.
+	handle /estado-servidor {
+		root * /srv/estado
+		rewrite * /estado.txt
+		header Content-Type "text/plain; charset=utf-8"
+		header Cache-Control no-store
+		header X-Content-Type-Options nosniff
+		header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		header X-Frame-Options DENY
+		header Referrer-Policy no-referrer
+		header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		file_server
+	}
 	handle {
 		reverse_proxy app:8080
 	}

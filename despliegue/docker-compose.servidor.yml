@@ -38,6 +38,8 @@ services:
     volumes:
       - ./despliegue/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./descarga-app:/srv/app:ro
+      # Lo que escribe el vigilante (D241): «CECOM-OK» o «CECOM-REVISAR: …».
+      - ./estado-servidor:/srv/estado:ro
       - caddy_datos:/data
       - caddy_config:/config
     restart: unless-stopped

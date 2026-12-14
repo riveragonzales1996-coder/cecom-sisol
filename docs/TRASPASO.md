@@ -4,6 +4,8 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+> **2026-12-14, 09:30:** rama **`vigilante`** (sale de `main`, D241): vigilante del servidor cada 2 minutos y aviso por correo de Google Cloud (`despliegue/vigilante.sh`, `despliegue/crear-avisos-gcp.sh`, guía en `docs/GUIA_SERVIDOR.md`). Fuera de `main` y sin instalar. Se instala con el comando de siempre (`CECOM_RAMA=vigilante` o, tras el visto bueno, `main`); el paso 6/6 crea el aviso por correo. Si la app no cambió, la actualización solo reinicia la puerta HTTPS unos segundos (si el servidor todavía no tiene `disco-30gb`, también reinicia el sistema 1 o 2 minutos).
+
 > **2026-12-13, 12:00:** rama **`disco-30gb`** (sale de `main`, D240): 7 respaldos, fotos a 1280 píxeles y aviso de disco en la consola, tras la simulación de carga (el procesador sobra; el disco de 30 GB es el límite). Fuera de `main` y sin instalar. Ojo al instalar: los respaldos de más de 7 días se borran en el siguiente respaldo.
 
 ## Guardado el 2026-12-13, 10:48 (hora de Lima), al terminar la auditoría OWASP
