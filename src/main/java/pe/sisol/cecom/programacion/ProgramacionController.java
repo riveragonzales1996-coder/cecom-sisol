@@ -1,6 +1,7 @@
 package pe.sisol.cecom.programacion;
 
 import java.util.Map;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import pe.sisol.cecom.acceso.UsuarioActual;
+import pe.sisol.cecom.excel.LibroExcel;
 
 /**
  * Programación semanal (F1.5). Cambiarla exige ASIGNACIONES_EDITAR (hoy, solo el ADMIN). Mirar la
@@ -23,9 +25,25 @@ public class ProgramacionController {
   public record Reparto(String fecha) {}
 
   private final ServicioProgramacion programacion;
+  private final ExcelProgramacion excel;
 
-  public ProgramacionController(ServicioProgramacion programacion) {
+  public ProgramacionController(ServicioProgramacion programacion, ExcelProgramacion excel) {
     this.programacion = programacion;
+    this.excel = excel;
+  }
+
+  /** Excel de la programación del mes (D242). Solo el administrador; queda en la bitácora. */
+  @GetMapping("/api/v1/programacion/excel")
+  @PreAuthorize("hasAuthority('ASIGNACIONES_EDITAR') and hasAuthority('EXPORTAR')")
+  public ResponseEntity<byte[]> excel(
+      @AuthenticationPrincipal UsuarioActual quien, @RequestParam(required = false) String mes) {
+    ExcelProgramacion.Archivo a = excel.excel(quien, mes);
+    return ResponseEntity.ok()
+        .header("Content-Type", LibroExcel.TIPO_MIME)
+        .header("Content-Disposition", "attachment; filename=\"" + a.nombre() + "\"")
+        .header("Cache-Control", "no-store")
+        .header("X-Content-Type-Options", "nosniff")
+        .body(a.contenido());
   }
 
   @GetMapping("/api/v1/programacion/semana")

@@ -3,6 +3,7 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Agregado
+- **Configuración → «Exportar»** (D242): el administrador elige un mes y descarga el Excel del tareo o el de la programación (una fila por persona, una columna por día con turno y sede; hojas por sede, supervisores y detalle).
 - **Vigilante del servidor y aviso por correo** (D241): cada 2 minutos el servidor revisa que el sistema responda y se arregla solo (enciende, reinicia hasta 2 veces por hora, limpia el disco); publica `/estado-servidor`. Google Cloud lo mira desde fuera cada 5 minutos y manda un correo si algo falla 5 minutos seguidos. Guía: `docs/GUIA_SERVIDOR.md`.
 - **Nada que pulsar por error en la app** (D234, app 0.6.5): se quitó «Quitar mi cuenta de este celular» del inicio; «Ya no acepto» pide confirmación antes de retirar la aceptación del aviso; la etiqueta del encabezado dice solo «VERSIÓN DE PRUEBAS».
 - **La app ya no muestra ni deja cambiar la dirección del servidor** (D233, app 0.6.5): se quitaron «Servidor de pruebas: …» y «Cambiar la dirección del servidor» de activar, inicio y sin conexión. La app que se reparte se conecta siempre a `https://cecomcontrol.com`, no hace caso de una dirección guardada y ya no acepta conexiones sin cifrar. El modo Wi-Fi de la PC deja de servir con esta app.
@@ -14,6 +15,7 @@
 - **Cambio de sede por fuerza mayor** (D226): en Sedes y relevos, solo el administrador, con el turno empezado y a cualquier sede. El agente vuelve a marcar su llegada; su puesto queda sin asignar; el tareo cuenta el turno completo en la sede nueva.
 
 ### Cambiado
+- **Se retira «Descargar todo el sistema (ZIP)»** (D220 → D242), a pedido del usuario: el botón y la función del servidor.
 - **Disco del servidor** (D240): se guardan 7 respaldos diarios (antes 14); las fotos nuevas se guardan a 1280 píxeles de lado (antes 1600); el administrador ve un aviso en la consola cuando el disco pasa del 70 % ocupado.
 - **App 0.6.6** (versionCode 19): ya no borra su registro por un error del servidor. Solo lo hace cuando el sistema le dice, con su código, que ese celular no está registrado o fue bloqueado; cualquier otro 401 lo trata como una falla pasajera (D235). Lleva también lo de la 0.6.5 (D233, D234).
 - **Errores del servidor con su código real** (D235): un dato mal formado responde 400, una ruta que no existe 404 y una falla interna 500, con un texto fijo y páginas de error propias en español. Antes todo salía como 401.

@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,6 +106,24 @@ public class ProgramacionRepositorio {
   /** Agentes vigentes, por apellidos. */
   public List<Persona> personas() {
     return jdbc.sql(PERSONA + " ORDER BY a.apellidos, a.nombres, a.id")
+        .query(ProgramacionRepositorio::leerPersona)
+        .list();
+  }
+
+  /** Agentes por id, vigentes o no (para el Excel de un mes pasado, D242). Por apellidos. */
+  public List<Persona> personasPorId(Collection<Long> ids) {
+    if (ids.isEmpty()) {
+      return List.of();
+    }
+    return jdbc.sql(
+            """
+            SELECT a.id, a.apellidos || ', ' || a.nombres AS nombre, a.tipo, a.sede_id, a.turno,
+                   a.zona_id, z.codigo AS zona, array_to_string(a.descansos, ',') AS descansos
+              FROM agente a JOIN zona z ON z.id = a.zona_id
+             WHERE a.id IN (:ids)
+             ORDER BY a.apellidos, a.nombres, a.id
+            """)
+        .param("ids", List.copyOf(ids))
         .query(ProgramacionRepositorio::leerPersona)
         .list();
   }

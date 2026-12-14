@@ -115,16 +115,53 @@ const CONFIGURACION = (function () {
       N('tbody', {}, valores.map(filaValor))])]);
   }
 
+  /* D242: el mes de hoy en Lima, como «2026-12». */
+  function mesHoy() {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit' }).format(new Date());
+  }
+
+  async function descargar(ruta, nombre, mes, b) {
+    if (!/^[0-9]{4}-[0-9]{2}$/.test(mes)) { avisar('Elige el mes.', 'aviso-error'); return; }
+    b.disabled = true;
+    try {
+      const r = await fetch(ruta + '?mes=' + encodeURIComponent(mes), { credentials: 'same-origin', cache: 'no-store' });
+      if (r.status === 401) { window.location.reload(); return; }
+      if (!r.ok) {
+        let m = 'No se pudo generar el Excel.';
+        try { m = (await r.json()).mensaje || m; } catch (e) { /* sin mensaje del servidor */ }
+        avisar(m, 'aviso-error');
+        return;
+      }
+      const url = URL.createObjectURL(await r.blob());
+      const a = N('a', { href: url, download: nombre + '-' + mes + '.xlsx' });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+      avisar('Excel descargado (' + nombre + ' ' + mes + '). Tiene datos del personal: guárdalo en un lugar seguro.', 'aviso-bien');
+    } catch (e) {
+      avisar('No se pudo descargar el Excel. Revisa la conexión.', 'aviso-error');
+    } finally { b.disabled = false; }
+  }
+
+  function exportar() {
+    const mes = N('input', { type: 'month', min: '2024-01', value: mesHoy(), 'aria-label': 'Mes a exportar' });
+    const tareo = boton('Exportar tareo', function () { descargar('/api/v1/tareo/excel', 'tareo', mes.value, tareo); }, 'boton');
+    const prog = boton('Exportar programación', function () { descargar('/api/v1/programacion/excel', 'programacion', mes.value, prog); }, 'boton');
+    return N('div', {}, [
+      N('h3', { texto: 'Exportar' }),
+      N('p', { clase: 'nota', texto: 'Elige el mes y descarga su Excel: el tareo (lo trabajado por cada persona, para la planilla) o la programación (el turno y la sede de cada persona cada día). Llevan datos del personal: guárdalos en un lugar seguro.' }),
+      N('div', { clase: 'fila' }, [N('span', { texto: 'Mes:' }), mes, tareo, prog])]);
+  }
+
   function pintar() {
     const c = porId('cfg-cuerpo');
     CECOM.vaciar(c);
     if (!datos) { return; }
     if (horario) { pintarHorario(c); }
     if (ctx.yo() && ctx.yo().rol === 'ADMIN') {
-      /* D220: copia de todo el sistema (solo el administrador). */
-      c.appendChild(N('h3', { texto: 'Copia de todo el sistema' }));
-      c.appendChild(N('p', { clase: 'nota', texto: 'Un ZIP con un Excel por cada parte del sistema (personal, sedes, programación, relevos, bitácora, reportes, ocurrencias, alarmas…), el tareo de cada mes y las fotos que aún se guardan. No lleva claves. Contiene datos personales: guárdalo en un lugar seguro. Puede tardar unos minutos.' }));
-      c.appendChild(N('div', { clase: 'fila' }, [N('a', { clase: 'boton', href: '/api/v1/exportar/todo', download: '', texto: 'Descargar todo el sistema (ZIP)' })]));
+      /* D242: exportar el tareo y la programación de un mes (solo el administrador). */
+      c.appendChild(exportar());
     }
     for (const g of datos.grupos) { c.appendChild(N('h3', { texto: g.nombre })); c.appendChild(tabla(g.valores)); }
     c.appendChild(N('h3', { texto: 'Valores que se cambian en otra pantalla, o que son fijos' }));
