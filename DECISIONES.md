@@ -391,3 +391,4 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 - **2026-12-14, 09:05: con el visto bueno expreso del usuario («si pasalo e instalalo»), `vigilante` (D241) pasa a `main` por avance rápido**, con los 9 filtros en verde. Se instala en el servidor desde `main`.
 - **2026-12-14, 10:00: Configuración → «Exportar» (D242)** en la rama `exportar-config` (sale de `main`): exportar tareo y programación por mes; se retira la copia completa (ZIP). **Fuera de `main` y sin instalar** hasta el visto bueno del usuario.
 - **2026-12-14, 09:53: con el visto bueno expreso del usuario («si pasalo»), `exportar-config` (D242) pasa a `main` por avance rápido**, con los 9 filtros en verde. Falta instalarlo en el servidor desde `main`.
+- **2026-12-14, 10:03: `main` (con D242) instalado en el servidor** por Claude desde Cloud Shell en el navegador integrado del usuario: «FIN OK» y «AVISOS OK»; salud en `UP` y `/estado-servidor` en `CECOM-OK`.
