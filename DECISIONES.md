@@ -387,3 +387,4 @@ Formato: fecha · decisión · quién · estado. «Por defecto» = tomada por Cl
 - **2026-12-13, 12:00: disco del servidor (D240)** en la rama `disco-30gb` (sale de `main`): 7 respaldos, fotos a 1280 píxeles y aviso de disco en la consola. **Fuera de `main` y sin instalar** hasta el visto bueno del usuario.
 - **2026-12-13, 12:05: con el visto bueno expreso del usuario («hazlo»), `disco-30gb` (D240) pasa a `main` por avance rápido**, con los 9 filtros en verde. Falta instalarlo en el servidor desde `main`.
 - **2026-12-14, 09:30: vigilante del servidor y aviso por correo (D241)** en la rama `vigilante` (sale de `main`). Solo scripts del servidor y la guía; el sistema y la app no cambian. **Fuera de `main` y sin instalar** hasta el visto bueno del usuario.
+- **2026-12-14, 09:05: con el visto bueno expreso del usuario («si pasalo e instalalo»), `vigilante` (D241) pasa a `main` por avance rápido**, con los 9 filtros en verde. Se instala en el servidor desde `main`.
