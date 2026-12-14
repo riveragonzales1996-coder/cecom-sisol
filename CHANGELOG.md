@@ -3,6 +3,7 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Agregado
+- **Activar o desactivar los reportes de ronda** (D243): en «Reportes y alertas», solo el administrador. Desactivados, los celulares no piden reportarse y no salta la alarma de reporte omitido; al activarlos, cuentan las rondas que empiezan desde ese momento.
 - **Configuración → «Exportar»** (D242): el administrador elige un mes y descarga el Excel del tareo o el de la programación (una fila por persona, una columna por día con turno y sede; hojas por sede, supervisores y detalle).
 - **Vigilante del servidor y aviso por correo** (D241): cada 2 minutos el servidor revisa que el sistema responda y se arregla solo (enciende, reinicia hasta 2 veces por hora, limpia el disco); publica `/estado-servidor`. Google Cloud lo mira desde fuera cada 5 minutos y manda un correo si algo falla 5 minutos seguidos. Guía: `docs/GUIA_SERVIDOR.md`.
 - **Nada que pulsar por error en la app** (D234, app 0.6.5): se quitó «Quitar mi cuenta de este celular» del inicio; «Ya no acepto» pide confirmación antes de retirar la aceptación del aviso; la etiqueta del encabezado dice solo «VERSIÓN DE PRUEBAS».

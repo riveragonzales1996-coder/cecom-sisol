@@ -120,6 +120,43 @@ public class ReporteRepositorio {
         .orElse(porDefecto);
   }
 
+  /**
+   * D243: el interruptor de los reportes de ronda y desde cuándo vale lo que dice (la última vez
+   * que se cambió). Sin la fila, activos desde siempre.
+   */
+  public record Interruptor(boolean activo, Instant desde) {
+    /** ¿Cuenta esa ronda? Solo si están activos y la ronda empieza cuando ya lo estaban. */
+    public boolean cuenta(Instant ronda) {
+      return activo && !ronda.isBefore(desde);
+    }
+  }
+
+  public Interruptor interruptor(String clave) {
+    return jdbc.sql("SELECT valor, actualizado_en FROM configuracion WHERE clave = :c")
+        .param("c", clave)
+        .query(
+            (rs, i) ->
+                new Interruptor(
+                    !"0".equals(rs.getString("valor")),
+                    rs.getObject("actualizado_en", OffsetDateTime.class).toInstant()))
+        .optional()
+        .orElse(new Interruptor(true, Instant.EPOCH));
+  }
+
+  public int guardarInterruptor(String clave, boolean activo, long usuarioId, Instant cuando) {
+    return jdbc.sql(
+            """
+            UPDATE configuracion SET valor = :v, actualizado_por = :u, actualizado_en = :h,
+                   version = version + 1
+             WHERE clave = :c
+            """)
+        .param("v", activo ? "1" : "0")
+        .param("u", usuarioId)
+        .param("h", OffsetDateTime.ofInstant(cuando, ZoneOffset.UTC))
+        .param("c", clave)
+        .update();
+  }
+
   public int guardarConfig(String clave, int valor, long usuarioId) {
     return jdbc.sql(
             """

@@ -21,6 +21,7 @@ const REPORTES = (function () {
   let visible = false;
   let atendiendo = null;   // id de la alarma cuyo formulario está abierto
   let configurando = false;
+  let cambiandoActivo = false;   // D243: confirmación para activar o desactivar los reportes
   let reloj = null;
   let filtroZona = '';
   /* D216: varias alarmas o alertas marcadas se atienden con una sola nota. */
@@ -363,6 +364,30 @@ const REPORTES = (function () {
     return f;
   }
 
+  /* D243: activar o desactivar los reportes de ronda en todo el sistema (solo el administrador). */
+  function formularioActivo() {
+    const activar = !datos.activos;
+    const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
+    const listo = N('button', { type: 'button', clase: 'boton', texto: activar ? 'Sí, activar los reportes' : 'Sí, desactivar los reportes' });
+    listo.addEventListener('click', async function () {
+      listo.disabled = true;
+      const r = await ctx.pedir('POST', '/api/v1/reportes/activar', { activo: activar });
+      listo.disabled = false;
+      if (!r.bien) { error.textContent = mensaje(r, 'No se pudo guardar.'); error.hidden = false; return; }
+      cambiandoActivo = false;
+      avisar(mensaje(r, 'Guardado.'), 'aviso-bien');
+      if (await cargar()) { pintar(); }
+    });
+    return N('div', { clase: 'formulario' }, [
+      N('p', { texto: activar
+        ? 'Al activarlos, los celulares vuelven a pedir el reporte y vuelve la alarma si alguien no se reporta. Cuentan las rondas que empiezan desde ahora: las de antes no dan alarma.'
+        : 'Al desactivarlos, los celulares dejan de pedir el reporte (la próxima vez que se conecten) y no salta la alarma de reporte omitido, de día ni de noche. Las alarmas que ya estaban siguen para atender. La confirmación de asistencia y las emergencias siguen funcionando.' }),
+      N('p', { clase: 'nota', texto: 'Queda en la bitácora con tu nombre y la hora.' }),
+      N('div', { clase: 'acciones' }, [listo, boton('Cancelar', function () { cambiandoActivo = false; pintar(); })]),
+      error
+    ]);
+  }
+
   function pintarTabla(c) {
     c.appendChild(N('h3', { texto: 'Reportes de este turno, por sede' }));
     if (!datos.rondas.length) { c.appendChild(N('p', { clase: 'nota', texto: 'Con los minutos guardados, este turno no tiene rondas.' })); return; }
@@ -398,10 +423,16 @@ const REPORTES = (function () {
     CECOM.vaciar(c);
     if (!datos) { return; }
     const r = datos.resumen;
-    const abierta = datos.rondas.find(function (x) { return x.estado === 'EN_CURSO'; });
+    const abierta = datos.activos && datos.rondas.find(function (x) { return x.estado === 'EN_CURSO'; });
+    if (!datos.activos) {
+      c.appendChild(N('p', { clase: 'aviso-error', role: 'status' }, [N('strong', { texto: 'Reportes de ronda DESACTIVADOS. ' }),
+        'Los celulares no piden reportarse y no salta la alarma de reporte omitido, de día ni de noche. La confirmación de asistencia y las emergencias siguen funcionando.']));
+    }
     c.appendChild(N('p', {}, [N('strong', { texto: 'Turno de ' + (TURNOS[datos.turno] || datos.turno) + ' del ' + datos.fecha.split('-').reverse().join('/') + '. ' }),
-      abierta ? 'Ronda de las ' + abierta.hora + ' abierta: los agentes tienen ' + datos.tolerancia + ' minutos para reportarse.'
-        : (datos.proxima ? 'Próxima ronda: ' + datos.proxima + '.' : 'Ya no quedan rondas en este turno.')]));
+      !datos.activos ? 'Sin rondas mientras los reportes estén desactivados.'
+        : abierta ? 'Ronda de las ' + abierta.hora + ' abierta: los agentes tienen ' + datos.tolerancia + ' minutos para reportarse.'
+          : (datos.proxima ? 'Próxima ronda: ' + datos.proxima + '.' : 'Ya no quedan rondas en este turno.'),
+      datos.activos && datos.activosDesde ? ' Reportes activados a las ' + datos.activosDesde + ': las rondas de antes no cuentan.' : '']));
     c.appendChild(N('div', { clase: 'resumen' }, [
       N('span', { clase: 'cuenta', texto: 'Agentes en servicio: ' + r.enServicio }),
       N('span', { clase: 'cuenta', texto: 'Reportes cumplidos: ' + r.cumplidos }),
@@ -412,7 +443,13 @@ const REPORTES = (function () {
     c.appendChild(N('p', { clase: 'nota', texto: 'Reportes cada ' + datos.intervaloDia + ' minutos de día y cada ' + datos.intervaloNoche + ' de noche. Rondas de este turno: ' + (datos.rondas.map(function (x) { return x.hora; }).join(', ') || 'ninguna') + '. La alarma salta a los ' + datos.tolerancia + ' minutos sin reporte.' }));
     if (datos.puedoConfigurar) {
       if (configurando) { c.appendChild(formularioConfig()); }
-      else { c.appendChild(N('div', { clase: 'fila' }, [boton('Cambiar los minutos…', function () { configurando = true; atendiendo = null; pintar(); })])); }
+      else if (cambiandoActivo) { c.appendChild(formularioActivo()); }
+      else {
+        c.appendChild(N('div', { clase: 'fila' }, [
+          boton('Cambiar los minutos…', function () { configurando = true; cambiandoActivo = false; atendiendo = null; pintar(); }),
+          boton(datos.activos ? 'Desactivar los reportes…' : 'Activar los reportes…', function () { cambiandoActivo = true; configurando = false; atendiendo = null; pintar(); }, datos.activos ? 'boton-2' : 'boton')
+        ]));
+      }
     }
     EMERGENCIA.historia(c);
     if (fuera) { pintarFuera(c); }
@@ -424,7 +461,7 @@ const REPORTES = (function () {
   async function refrescar() {
     // Con un formulario abierto no se repinta: se perdería lo que la persona está escribiendo.
     if (!visible) { await contar(); return; }
-    if (atendiendo !== null || configurando || atendiendoAsis !== null || configurandoAsis || atendiendoFuera !== null || notaVarias !== null) { await contar(); return; }
+    if (atendiendo !== null || configurando || cambiandoActivo || atendiendoAsis !== null || configurandoAsis || atendiendoFuera !== null || notaVarias !== null) { await contar(); return; }
     if (await cargar()) { pintar(); }
   }
 
@@ -433,6 +470,7 @@ const REPORTES = (function () {
     if (!visible) { return; }
     atendiendo = null;
     configurando = false;
+    cambiandoActivo = false;
     atendiendoAsis = null;
     configurandoAsis = false;
     atendiendoFuera = null;

@@ -38,6 +38,7 @@ public class ServicioReportes {
   static final String CLAVE_NOCHE = "reporte.intervalo_noche_min";
   static final String CLAVE_TOLERANCIA = "pulso.tolerancia_min";
   static final String CLAVE_EDAD = "pulso.lectura_max_edad_min";
+  static final String CLAVE_ACTIVO = "reporte.activo";
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
 
   /** Una ronda del turno. estado: PASADA, EN_CURSO o FUTURA. */
@@ -87,7 +88,9 @@ public class ServicioReportes {
       List<Alarma> alarmas,
       Resumen resumen,
       boolean puedoAtender,
-      boolean puedoConfigurar) {}
+      boolean puedoConfigurar,
+      boolean activos,
+      String activosDesde) {}
 
   /** Lo que se le responde a quien envía un reporte. */
   public record Resultado(boolean aceptado, String mensaje) {}
@@ -145,6 +148,7 @@ public class ServicioReportes {
     Instant inicio = turnos.inicio(t);
     Instant fin = turnos.fin(t);
     ReglasPulso reglas = reglas();
+    ReporteRepositorio.Interruptor interruptor = repo.interruptor(CLAVE_ACTIVO);
     int tolerancia = repo.configEntero(CLAVE_TOLERANCIA, 10);
     List<Instant> rondas = ReglasPulso.rondas(inicio, fin, intervalo(t.turno()));
     Map<String, Instant> hecho = new HashMap<>();
@@ -162,7 +166,7 @@ public class ServicioReportes {
           ahora.isBefore(r)
               ? "FUTURA"
               : ahora.isBefore(r.plus(Duration.ofMinutes(tolerancia))) ? "EN_CURSO" : "PASADA";
-      if (proxima == null && "FUTURA".equals(estado)) {
+      if (proxima == null && "FUTURA".equals(estado) && interruptor.cuenta(r)) {
         proxima = hora(r);
       }
       vistaRondas.add(new RondaVista(hora(r), estado));
@@ -178,7 +182,7 @@ public class ServicioReportes {
     for (EnServicio e : personas) {
       List<Celda> celdas = new ArrayList<>();
       for (Instant r : rondas) {
-        if (!leToca(e, r)) {
+        if (!leToca(e, r) || !interruptor.cuenta(r)) {
           celdas.add(new Celda("NO_TOCA", null));
           continue;
         }
@@ -243,7 +247,11 @@ public class ServicioReportes {
         alarmas,
         new Resumen(personas.size(), cumplidos, enCurso, omitidos, sinAtender),
         quien.puede("ALERTA_SILENCIAR"),
-        quien.puede("CONFIG_EDITAR"));
+        quien.puede("CONFIG_EDITAR"),
+        interruptor.activo(),
+        interruptor.activo() && interruptor.desde().isAfter(inicio)
+            ? hora(interruptor.desde())
+            : null);
   }
 
   @Transactional(readOnly = true)
@@ -301,11 +309,13 @@ public class ServicioReportes {
               "Ese agente no está en servicio en este turno: no le toca reportarse.");
       case SIN_RONDA ->
           throw ErrorDeNegocio.conflicto(
-              e.siguiente() == null
-                  ? "No hay ninguna ronda abierta y ya no quedan rondas en este turno."
-                  : "Todavía no toca reportarse: la próxima ronda es a las "
-                      + hora(e.siguiente())
-                      + ".");
+              !repo.interruptor(CLAVE_ACTIVO).activo()
+                  ? "Los reportes de ronda están desactivados: no hace falta reportarse."
+                  : e.siguiente() == null
+                      ? "No hay ninguna ronda abierta y ya no quedan rondas en este turno."
+                      : "Todavía no toca reportarse: la próxima ronda es a las "
+                          + hora(e.siguiente())
+                          + ".");
       case YA_REGISTRADO ->
           new Resultado(true, "El reporte de las " + e.ronda() + " ya estaba registrado.");
       case ACEPTADO -> new Resultado(true, "Reporte de las " + e.ronda() + " registrado.");
@@ -368,9 +378,13 @@ public class ServicioReportes {
       return new Evaluacion(Desenlace.SIN_SERVICIO, null, null, hecho, null);
     }
     Duration tolerancia = Duration.ofMinutes(repo.configEntero(CLAVE_TOLERANCIA, 10));
+    ReporteRepositorio.Interruptor interruptor = repo.interruptor(CLAVE_ACTIVO);
     Instant abierta = null;
     Instant siguiente = null;
     for (Instant r : ReglasPulso.rondas(inicio, fin, intervalo(t.turno()))) {
+      if (!interruptor.cuenta(r)) {
+        continue; // D243: con los reportes desactivados, esa ronda no existe
+      }
       if (!hecho.isBefore(r) && hecho.isBefore(r.plus(tolerancia))) {
         abierta = r;
       } else if (siguiente == null && hecho.isBefore(r)) {
@@ -450,10 +464,12 @@ public class ServicioReportes {
       return Optional.empty();
     }
     int tolerancia = repo.configEntero(CLAVE_TOLERANCIA, 10);
+    ReporteRepositorio.Interruptor interruptor = repo.interruptor(CLAVE_ACTIVO);
     Instant abierta = null;
     List<Instant> proximas = new ArrayList<>();
     for (Instant r : ReglasPulso.rondas(inicio, fin, intervalo(t.turno()))) {
-      if (!leToca(e, r)) {
+      // D243: con los reportes desactivados no le toca ninguna (el celular deja de sonar).
+      if (!leToca(e, r) || !interruptor.cuenta(r)) {
         continue;
       }
       if (ahora.isBefore(r)) {
@@ -486,9 +502,11 @@ public class ServicioReportes {
     Instant fin = turnos.fin(t);
     repo.cerrarDeTurnosAnteriores(inicio, ahora);
     int tolerancia = repo.configEntero(CLAVE_TOLERANCIA, 10);
+    ReporteRepositorio.Interruptor interruptor = repo.interruptor(CLAVE_ACTIVO);
     List<Instant> vencidas = new ArrayList<>();
     for (Instant r : ReglasPulso.rondas(inicio, fin, intervalo(t.turno()))) {
-      if (!ahora.isBefore(r.plus(Duration.ofMinutes(tolerancia)))) {
+      // D243: una ronda de cuando los reportes estaban desactivados no da alarma.
+      if (!ahora.isBefore(r.plus(Duration.ofMinutes(tolerancia))) && interruptor.cuenta(r)) {
         vencidas.add(r);
       }
     }
@@ -608,6 +626,44 @@ public class ServicioReportes {
   }
 
   // ------------------------------------------------------------------ configuración
+
+  /**
+   * D243: activa o desactiva los reportes de ronda en todo el sistema (solo el administrador).
+   * Desactivados, los celulares dejan de pedir el reporte y no salta la alarma de reporte omitido;
+   * las alarmas que ya estaban siguen para atender. Al activarlos, cuentan las rondas que empiezan
+   * desde ese momento. Queda en la bitácora.
+   */
+  @Transactional
+  public String activar(UsuarioActual quien, Boolean activo) {
+    return activar(quien, activo, reloj.instant());
+  }
+
+  /** Lo mismo a una hora dada (las pruebas automáticas fijan la hora). */
+  @Transactional
+  public String activar(UsuarioActual quien, Boolean activo, Instant ahora) {
+    if (!quien.puede("CONFIG_EDITAR")) {
+      throw new ErrorDeNegocio(
+          403, "Solo el administrador activa o desactiva los reportes de ronda.");
+    }
+    if (activo == null) {
+      throw ErrorDeNegocio.invalido("Indica si los reportes quedan activados o desactivados.");
+    }
+    if (repo.interruptor(CLAVE_ACTIVO).activo() == activo) {
+      throw ErrorDeNegocio.invalido(
+          activo ? "Los reportes ya están activados." : "Los reportes ya están desactivados.");
+    }
+    repo.guardarInterruptor(CLAVE_ACTIVO, activo, quien.id(), ahora);
+    Map<String, String> d = new LinkedHashMap<>();
+    d.put("desde", hora(ahora));
+    bitacora.deUsuario(quien, activo ? "REPORTES_ACTIVADOS" : "REPORTES_DESACTIVADOS", d);
+    return activo
+        ? "Reportes de ronda activados desde las "
+            + hora(ahora)
+            + ": cuentan las rondas que empiezan desde ahora y los celulares vuelven a pedir el"
+            + " reporte."
+        : "Reportes de ronda desactivados: los celulares dejan de pedir el reporte y no saltan"
+            + " alarmas de reporte omitido. Las alarmas que ya estaban siguen para atender.";
+  }
 
   /** Cada cuántos minutos se reportan y cuánto se espera antes de la alarma (solo el ADMIN). */
   @Transactional

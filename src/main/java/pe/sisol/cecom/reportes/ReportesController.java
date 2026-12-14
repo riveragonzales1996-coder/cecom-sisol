@@ -27,6 +27,9 @@ public class ReportesController {
 
   public record Minutos(Integer dia, Integer noche, Integer tolerancia) {}
 
+  /** D243: reportes de ronda activados o desactivados. */
+  public record Activo(Boolean activo) {}
+
   private final ServicioReportes reportes;
   private final ServicioAsistencia asistencia;
   private final ServicioFueraDeZona fueraDeZona;
@@ -68,6 +71,13 @@ public class ReportesController {
   public Map<String, String> atender(
       @AuthenticationPrincipal UsuarioActual quien, @PathVariable long id, @RequestBody Nota n) {
     return Map.of("mensaje", reportes.atender(quien, id, n.nota()));
+  }
+
+  @PostMapping("/api/v1/reportes/activar")
+  @PreAuthorize("hasAuthority('CONFIG_EDITAR')")
+  public Map<String, String> activar(
+      @AuthenticationPrincipal UsuarioActual quien, @RequestBody Activo a) {
+    return Map.of("mensaje", reportes.activar(quien, a.activo()));
   }
 
   @PostMapping("/api/v1/reportes/configuracion")

@@ -67,6 +67,8 @@ public class ServicioConfiguracion {
     EN_OTRA_PANTALLA.put("reporte.intervalo_dia_min", enReportes);
     EN_OTRA_PANTALLA.put("reporte.intervalo_noche_min", enReportes);
     EN_OTRA_PANTALLA.put("pulso.tolerancia_min", enReportes);
+    EN_OTRA_PANTALLA.put(
+        "reporte.activo", "Se activa o desactiva en «Reportes y alertas» (1: activados; 0: no).");
     String enAsistencia = "Se cambia en «Reportes y alertas» → «Cambiar los tiempos…».";
     EN_OTRA_PANTALLA.put("asistencia.confirmar_antes_min", enAsistencia);
     EN_OTRA_PANTALLA.put("asistencia.alerta_antes_min", enAsistencia);
