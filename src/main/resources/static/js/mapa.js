@@ -665,12 +665,25 @@ const MAPA = (function () {
       pintarAgentes();
       return;
     }
-    const r = await ctx.pedir('GET', '/api/v1/mapa/agentes');
+    let r;
+    try {
+      r = await ctx.pedir('GET', '/api/v1/mapa/agentes');
+    } catch (e) {
+      if (e && e.message === 'sin sesion') { return; }
+      r = { bien: false, estado: 0, datos: null }; // sin conexión con el servidor
+    }
     if (!r.bien) {
-      if (!avisoAgentes) { avisar(mensaje(r, 'No se pudo leer la ubicación de los agentes.'), 'aviso-error'); }
+      if (!avisoAgentes) {
+        const porDefecto = r.estado === 0
+          ? 'No hay conexión con el servidor: no se pudo leer la ubicación de los agentes. Se reintenta solo cada 30 s.'
+          : 'No se pudo leer la ubicación de los agentes (código ' + r.estado + '). Se reintenta solo cada 30 s.';
+        avisar(mensaje(r, porDefecto), 'aviso-error');
+      }
       avisoAgentes = true;
       return;
     }
+    // Si el error anterior ya pasó, el aviso rojo se quita solo (antes se quedaba pegado).
+    if (avisoAgentes) { avisar(''); }
     avisoAgentes = false;
     agentes = r.datos;
     pintarAgentes();

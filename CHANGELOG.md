@@ -2,6 +2,9 @@
 
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
+### Corregido
+- **Mapa: el aviso «No se pudo leer la ubicación de los agentes» ya no se queda pegado** (14/12, prueba en campo): si una lectura falla (por ejemplo, mientras el servidor se reinicia) y la siguiente funciona, el aviso rojo se quita solo. Si falla, ahora dice el código del error o que no hay conexión, y que se reintenta cada 30 s.
+
 ### Agregado
 - **Alerta «sin señal»** (D249): salta en «Reportes y alertas» cuando un agente en servicio con la app activada deja de enviar su ubicación 10 minutos (se cambia en Configuración); se cierra sola cuando vuelve.
 - **Pitido en la consola** (D250): mientras haya alguien fuera de su puesto, sin señal o con GPS falso sin atender, suena un aviso corto cada medio minuto en cualquier pantalla.
