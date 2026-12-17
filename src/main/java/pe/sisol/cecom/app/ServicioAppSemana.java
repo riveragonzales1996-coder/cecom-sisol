@@ -18,6 +18,10 @@ import pe.sisol.cecom.dominio.Turnos;
  * «Mi semana» (F2.5, D38): lo que el agente tiene programado hoy y los 7 días siguientes (D209).
  * Empieza en el día operativo de este momento: de madrugada, el turno de noche que empezó ayer
  * todavía es «hoy» para quien lo está trabajando. Solo lo suyo y sin datos de otras personas.
+ *
+ * <p>D251: si un día tiene dos turnos (uno de día y otro de noche, por ejemplo al cubrir un puesto
+ * sin asignar), salen los dos, primero el que empieza antes. Antes salía solo uno y el agente no
+ * veía el otro.
  */
 @Service
 public class ServicioAppSemana {
@@ -67,13 +71,11 @@ public class ServicioAppSemana {
     LocalDate desde = turnos.de(ahora).fechaOperativa();
     LocalDate hoy = ahora.atZone(Turnos.LIMA).toLocalDate();
     LocalDate hasta = hoy.plusDays(DIAS_SIGUIENTES);
-    Map<LocalDate, Programado> turnoDe = new HashMap<>();
+    // Los turnos de cada día, en el orden en que empiezan (la consulta ya los trae así). La base
+    // admite como mucho dos por día: uno de día y otro de noche.
+    Map<LocalDate, List<Programado>> turnosDe = new HashMap<>();
     for (Programado p : repo.programados(quien.agenteId(), desde, hasta)) {
-      Programado previo = turnoDe.get(p.fecha());
-      // Como en el tareo: si un día tuviera dos, manda el puesto en una sede sobre el retén.
-      if (previo == null || ("RETEN".equals(previo.tipo()) && !"RETEN".equals(p.tipo()))) {
-        turnoDe.put(p.fecha(), p);
-      }
+      turnosDe.computeIfAbsent(p.fecha(), f -> new ArrayList<>()).add(p);
     }
     Map<LocalDate, Libre> libreDe = new HashMap<>();
     for (Libre l : repo.libres(quien.agenteId(), desde, hasta)) {
@@ -82,24 +84,26 @@ public class ServicioAppSemana {
     Map<LocalDate, String> feriados = repo.feriados(desde, hasta);
     List<DiaVista> dias = new ArrayList<>();
     for (LocalDate f = desde; !f.isAfter(hasta); f = f.plusDays(1)) {
-      Programado p = turnoDe.get(f);
+      List<Programado> turnosDelDia = turnosDe.get(f);
       Libre l = libreDe.get(f);
       String feriado = feriados.get(f);
-      if (p != null) {
-        boolean reten = "RETEN".equals(p.tipo());
-        boolean diurno = "DIURNO".equals(p.turno());
-        dias.add(
-            new DiaVista(
-                f.toString(),
-                reten ? "RETEN" : "TURNO",
-                (reten ? "Retén" : "Turno") + (diurno ? " de día" : " de noche"),
-                p.turno(),
-                hora(p.inicio()),
-                hora(p.fin()),
-                p.sede(),
-                p.sede() == null ? null : p.direccion(),
-                reten ? nombreZona(p.zona()) : null,
-                feriado));
+      if (turnosDelDia != null) {
+        for (Programado p : turnosDelDia) {
+          boolean reten = "RETEN".equals(p.tipo());
+          boolean diurno = "DIURNO".equals(p.turno());
+          dias.add(
+              new DiaVista(
+                  f.toString(),
+                  reten ? "RETEN" : "TURNO",
+                  (reten ? "Retén" : "Turno") + (diurno ? " de día" : " de noche"),
+                  p.turno(),
+                  hora(p.inicio()),
+                  hora(p.fin()),
+                  p.sede(),
+                  p.sede() == null ? null : p.direccion(),
+                  reten ? nombreZona(p.zona()) : null,
+                  feriado));
+        }
       } else if (l != null) {
         String que = "FERIADO".equals(l.tipo()) ? "FERIADO_LIBRE" : l.tipo();
         dias.add(

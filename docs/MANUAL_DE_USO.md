@@ -255,9 +255,9 @@ Reglas: un agente que ya existe (mismo DNI) nunca se modifica desde el Excel; si
 3. Para cambiar un día, púlsalo y elige: turno de día, turno de noche, retén, descanso, permiso, descanso médico, vacaciones, feriado libre o «sin programar». Si lo mandas a **otra sede**, escribe el motivo.
 4. Las dos filas de abajo dicen cuántos hay programados cada día contra los que pide la sede.
 
-Letras: **D** día · **N** noche · **RD / RN** retén · **X** descanso · **P** permiso · **M** descanso médico · **V** vacaciones · **F** feriado libre · **—** sin programar. En ámbar, trabaja en otra sede; en azul oscuro, feriado trabajado.
+Letras: **D** día · **N** noche · **RD / RN** retén · **X** descanso · **P** permiso · **M** descanso médico · **V** vacaciones · **F** feriado libre · **—** sin programar. En ámbar, trabaja en otra sede; en azul oscuro, feriado trabajado. Si una persona tiene dos turnos el mismo día (doble turno), la casilla dice los dos: **D + N · S07**.
 
-Lo que el sistema no deja hacer: poner en una sede más agentes de los que pide; dar dos turnos a una persona el mismo día; cambiar un día que ya pasó o un turno que ya empezó (eso se resuelve en «Sedes y relevos»).
+Lo que el sistema no deja hacer: poner en una sede más agentes de los que pide; dar desde aquí dos turnos a una persona el mismo día (eso solo pasa con un doble turno autorizado, en «Sedes y relevos»); cambiar un día que ya pasó o un turno que ya empezó (eso se resuelve en «Sedes y relevos»).
 
 ### 7.2.2 Los descanseros
 

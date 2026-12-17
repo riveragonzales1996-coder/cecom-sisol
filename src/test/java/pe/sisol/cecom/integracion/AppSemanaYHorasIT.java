@@ -323,6 +323,53 @@ class AppSemanaYHorasIT extends ConBaseDeDatos {
     assertThat(vb.dias().get(0).texto()).isEqualTo("Turno de noche");
   }
 
+  @Test
+  @DisplayName(
+      "D251: si una persona tiene dos turnos el mismo día (de día y de noche), «Mi semana» de la"
+          + " app y la casilla de la Semana en la consola muestran los dos, primero el que empieza"
+          + " antes")
+  void dosTurnosElMismoDia() throws Exception {
+    Cookie cookie = sesion("ADMIN");
+    long admin = idDe(ultimoUsuario);
+    long c = agente(dniNuevo(), "Zzsemana Gamma", "DIURNO");
+    // El de noche se creó primero (antes la consola mostraba solo ese y la app solo el de día).
+    turno(c, "2025-10-06", "NOCTURNO", false, null, admin);
+    turno(c, "2025-10-06", "DIURNO", false, null, admin);
+    turno(c, "2025-10-07", "DIURNO", false, null, admin);
+
+    ServicioAppSemana.SemanaVista v =
+        semana.semana(
+            new AgenteActual(c, 0L, "De Prueba", "Zzsemana Gamma"), en("2025-10-06T10:00"));
+    List<ServicioAppSemana.DiaVista> d = v.dias();
+    assertThat(d).as("ocho días y un turno más").hasSize(9);
+    assertThat(d.get(0).fecha()).isEqualTo("2025-10-06");
+    assertThat(d.get(0).texto()).isEqualTo("Turno de día");
+    assertThat(d.get(0).inicio()).isEqualTo("07:00");
+    assertThat(d.get(1).fecha()).isEqualTo("2025-10-06");
+    assertThat(d.get(1).texto()).isEqualTo("Turno de noche");
+    assertThat(d.get(1).inicio()).isEqualTo("19:00");
+    assertThat(d.get(2).fecha()).isEqualTo("2025-10-07");
+    assertThat(d.get(2).texto()).isEqualTo("Turno de día");
+
+    // En la consola, la casilla de ese lunes dice los dos: «D + N · S22».
+    MvcResult r =
+        mvc.perform(get("/api/v1/programacion/semana?desde=2025-10-06").cookie(cookie)).andReturn();
+    assertThat(r.getResponse().getStatus()).isEqualTo(200);
+    String cuerpo = r.getResponse().getContentAsString(StandardCharsets.UTF_8);
+    String suya = "$.filas[?(@.id == " + c + ")]";
+    assertThat(com.jayway.jsonpath.JsonPath.<List<String>>read(cuerpo, suya + ".dias[0].tipo"))
+        .containsExactly("DIURNO");
+    assertThat(com.jayway.jsonpath.JsonPath.<List<String>>read(cuerpo, suya + ".dias[0].ademas"))
+        .containsExactly("N · S22");
+    assertThat(
+            com.jayway.jsonpath.JsonPath.<List<String>>read(cuerpo, suya + ".dias[0].ademasTitulo")
+                .get(0))
+        .startsWith("Turno de noche en S22");
+    // Un día con un solo turno no trae nada más.
+    assertThat(com.jayway.jsonpath.JsonPath.<List<String>>read(cuerpo, suya + ".dias[1].ademas"))
+        .containsExactly((String) null);
+  }
+
   // ---------------------------------------------------------------- «Mis horas»
 
   @Test

@@ -98,10 +98,12 @@ const SEMANA = (function () {
   function textoCelda(c, enSede) {
     if (!c.tipo) { return '—'; }
     const t = TIPOS[c.tipo] || [c.tipo, c.tipo, 'dia-libre'];
+    let x = t[0];
     if ((c.tipo === 'DIURNO' || c.tipo === 'NOCTURNO') && c.sede && (enSede === null || c.sedeId !== enSede)) {
-      return t[0] + ' · ' + c.sede.split(' · ')[0];
+      x = t[0] + ' · ' + c.sede.split(' · ')[0];
     }
-    return t[0];
+    // D251: dos turnos el mismo día (doble turno autorizado): se ven los dos.
+    return c.ademas ? x + ' + ' + c.ademas : x;
   }
 
   function tituloCelda(c) {
@@ -112,6 +114,7 @@ const SEMANA = (function () {
     if (c.feriadoTrabajado) { x += ' · feriado trabajado (paga doble)'; }
     if (c.cubreANombre) { x += ' · cubre a ' + c.cubreANombre; }
     if (c.motivo) { x += ' · motivo: ' + c.motivo; }
+    if (c.ademasTitulo) { x += ' · además, el mismo día: ' + c.ademasTitulo; }
     return x;
   }
 
@@ -227,7 +230,7 @@ const SEMANA = (function () {
 
   function leyenda() {
     const l = N('p', { clase: 'nota leyenda' });
-    const piezas = [['dia-d', 'D', 'día'], ['dia-n', 'N', 'noche'], ['dia-reten', 'RD / RN', 'retén'], ['dia-otra', 'D · S07', 'trabaja en otra sede'], ['dia-feriado', 'D', 'feriado trabajado (paga doble)'],
+    const piezas = [['dia-d', 'D', 'día'], ['dia-n', 'N', 'noche'], ['dia-reten', 'RD / RN', 'retén'], ['dia-otra', 'D · S07', 'trabaja en otra sede'], ['dia-d', 'D + N · S07', 'dos turnos el mismo día'], ['dia-feriado', 'D', 'feriado trabajado (paga doble)'],
       edita() ? ['dia-libre', 'X P M V F', 'descanso, permiso, descanso médico, vacaciones, feriado libre'] : ['dia-libre', 'X P/M V F', 'descanso, permiso o descanso médico, vacaciones, feriado libre'],
       ['dia-vacio', '—', 'sin programar']];
     for (const p of piezas) { l.appendChild(N('span', { clase: 'celda ' + p[0], texto: p[1] })); l.appendChild(document.createTextNode(' ' + p[2] + ' ')); }
