@@ -146,6 +146,13 @@ class ServicioTurno : Service() {
          */
         suspend fun enviarAhora(esperaMs: Long): Boolean = instancia?.ahora(esperaMs) ?: false
 
+        /**
+         * D244: cuánto va a esperar «Enviar mi reporte» una ubicación nueva: nada si la del GPS ya
+         * es de este momento.
+         */
+        fun esperaDelReporte(esperaMs: Long): Long =
+            instancia?.let { Cola.esperaAntesDelReporte(it.edadGpsMs(), esperaMs) } ?: 0L
+
         /** La app volvió a la vista o sonó el vigía: una vuelta ahora (por ejemplo, para salir de la espera). */
         fun despertar() {
             instancia?.pedirVuelta()
@@ -285,7 +292,8 @@ class ServicioTurno : Service() {
 
     private suspend fun ahora(esperaMs: Long): Boolean {
         if (terminado) return false
-        val fresca = withTimeoutOrNull(esperaMs) { ubicacionActual() }
+        // D244: con espera 0 no se pide una ubicación nueva (la del GPS ya es de este momento).
+        val fresca = if (esperaMs > 0) withTimeoutOrNull(esperaMs) { ubicacionActual() } else null
         val espera = withContext(Dispatchers.IO) { vueltaSegura(forzado = true, nueva = fresca) }
         if (espera == null) terminar()
         return fresca != null

@@ -4,6 +4,8 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+> **2026-12-16, 19:20:** rama **`reporte-sin-espera`** (sale de `main`, D244): la app 0.6.7 dice qué hace y cuánto falta al enviar el reporte, no espera el GPS si la ubicación ya es de este momento y guarda el reporte antes de enviarlo. Solo la app; el servidor no cambia. Fuera de `main` y sin instalar. Falta la prueba en un celular real.
+
 > **2026-12-14, 12:50:** rama **`reportes-interruptor`** (sale de `main`, D243): interruptor de los reportes de ronda en «Reportes y alertas» (solo el administrador). Migración V35. Fuera de `main` y sin instalar.
 
 > **2026-12-14, 10:00:** rama **`exportar-config`** (sale de `main`, D242): en Configuración, «Exportar» con el tareo y la programación del mes; se retira la copia completa (ZIP). Fuera de `main` y sin instalar.

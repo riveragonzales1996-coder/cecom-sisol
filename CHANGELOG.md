@@ -3,6 +3,7 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Agregado
+- **«Enviar mi reporte» ya no parece trabado** (D244, app 0.6.7): la app dice qué está haciendo y cuántos segundos faltan mientras busca la ubicación; no espera si la ubicación ya es de este momento; y el reporte queda guardado si el agente cierra la app antes de la respuesta.
 - **Activar o desactivar los reportes de ronda** (D243): en «Reportes y alertas», solo el administrador. Desactivados, los celulares no piden reportarse y no salta la alarma de reporte omitido; al activarlos, cuentan las rondas que empiezan desde ese momento.
 - **Configuración → «Exportar»** (D242): el administrador elige un mes y descarga el Excel del tareo o el de la programación (una fila por persona, una columna por día con turno y sede; hojas por sede, supervisores y detalle).
 - **Vigilante del servidor y aviso por correo** (D241): cada 2 minutos el servidor revisa que el sistema responda y se arregla solo (enciende, reinicia hasta 2 veces por hora, limpia el disco); publica `/estado-servidor`. Google Cloud lo mira desde fuera cada 5 minutos y manda un correo si algo falla 5 minutos seguidos. Guía: `docs/GUIA_SERVIDOR.md`.

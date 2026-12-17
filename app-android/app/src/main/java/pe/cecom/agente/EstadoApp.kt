@@ -46,6 +46,7 @@ import pe.cecom.agente.datos.ResultadoReporte
 import pe.cecom.agente.datos.RondaAbierta
 import pe.cecom.agente.datos.Semana
 import pe.cecom.agente.datos.UbicacionEmergencia
+import pe.cecom.agente.logica.Cola
 import pe.cecom.agente.logica.Botones
 import pe.cecom.agente.logica.EmergenciaReglas
 import pe.cecom.agente.logica.Equipos
@@ -140,6 +141,10 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     var ocupado by mutableStateOf(false)
         private set
     var mensaje by mutableStateOf<Mensaje?>(null)
+        private set
+
+    /** D244: qué está haciendo la app mientras envía el reporte, para que no parezca trabada. */
+    var pasoReporte by mutableStateOf<String?>(null)
         private set
     var inicio by mutableStateOf<Inicio?>(null)
         private set
@@ -615,10 +620,38 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     revisarTurno(avisar = true)
                     withTimeoutOrNull(ESPERA_INICIO_MS) { while (!ServicioTurno.activo) delay(200) }
                 }
-                ServicioTurno.enviarAhora(ESPERA_UBICACION_MS)
+                // D244: se dice en pantalla qué se está haciendo y cuánto falta. Si la ubicación
+                // del GPS ya es de este momento, no se espera otra.
+                val espera = ServicioTurno.esperaDelReporte(ESPERA_UBICACION_MS)
+                val cuenta = if (espera > 0) {
+                    val desde = SystemClock.elapsedRealtime()
+                    launch {
+                        while (true) {
+                            val faltan = Cola.segundosQueFaltan(espera, SystemClock.elapsedRealtime() - desde)
+                            pasoReporte = if (faltan > 0) {
+                                "Buscando tu ubicación… puede tardar hasta $faltan segundos. No cierres la app."
+                            } else {
+                                "Enviando tu ubicación… No cierres la app."
+                            }
+                            delay(500)
+                        }
+                    }
+                } else {
+                    null
+                }
+                if (cuenta == null) pasoReporte = "Enviando tu ubicación… No cierres la app."
+                try {
+                    ServicioTurno.enviarAhora(espera)
+                } finally {
+                    cuenta?.cancel()
+                }
+                pasoReporte = "Enviando tu reporte… No cierres la app."
                 val uuid = UUID.randomUUID().toString()
                 val hecho = SystemClock.elapsedRealtime()
                 val horaCelular = Instant.now()
+                // D244: queda guardado desde ya. Si el agente cierra la app antes de la respuesta,
+                // el reporte sale solo en el siguiente envío (el servidor no lo registra dos veces).
+                EnvioDeReportes.guardar(contexto, uuid, horaCelular, hecho, ronda.hora.toEpochMilli())
                 val respuesta = pedir {
                     Api(base, secreto).post(
                         RUTA_REPORTES,
@@ -627,6 +660,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                 }
                 when (respuesta) {
                     is Api.Respuesta.Bien -> {
+                        EnvioDeReportes.quitar(contexto, uuid)
                         val resultado = Modelos.resultadoReporte(respuesta.cuerpo)
                             ?: ResultadoReporte("RESPUESTA_INVALIDA", false, "El servidor respondió algo que la app no entiende.", null, null)
                         if (resultado.aceptado) Alarmas.marcarRondaHecha(contexto, ronda.hora.toEpochMilli())
@@ -634,7 +668,10 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                         pantalla = Pantalla.Reporte(resultado)
                         cargarInicio(trasActivar = false, silencioso = true)
                     }
-                    is Api.Respuesta.Rechazo -> when {
+                    is Api.Respuesta.Rechazo -> {
+                      // El servidor ya respondió: no se reenvía solo (se decide en pantalla).
+                      EnvioDeReportes.quitar(contexto, uuid)
+                      when {
                         respuesta.estado == 401 -> perderRegistro(respuesta.mensaje.ifBlank { null })
                         respuesta.codigo == "AVISO_PENDIENTE" -> {
                             mostrarError(respuesta.mensaje)
@@ -649,9 +686,10 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                                 null,
                             ),
                         )
+                      }
                     }
                     is Api.Respuesta.SinConexion -> {
-                        EnvioDeReportes.guardar(contexto, uuid, horaCelular, hecho, ronda.hora.toEpochMilli())
+                        // Sigue guardado (D244, D198): se envía solo al volver la señal.
                         // Ya respondió: deja de sonar.
                         Alarmas.marcarRondaHecha(contexto, ronda.hora.toEpochMilli())
                         pantalla = Pantalla.Reporte(
@@ -668,6 +706,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     }
                 }
             } finally {
+                pasoReporte = null
                 ocupado = false
             }
         }

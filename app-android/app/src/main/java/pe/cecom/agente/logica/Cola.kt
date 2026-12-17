@@ -105,6 +105,18 @@ object Cola {
     fun necesitaFresca(edadGpsMs: Long?): Boolean = edadGpsMs == null || edadGpsMs > FRESCA_MAXIMA_MS
 
     /**
+     * D244: cuánto esperar una ubicación nueva al tocar «Enviar mi reporte». Si la del GPS ya es de
+     * este momento (D228), no se espera nada: antes se esperaba siempre y la pantalla parecía
+     * trabada. Si no, se espera lo de siempre.
+     */
+    fun esperaAntesDelReporte(edadGpsMs: Long?, esperaMs: Long): Long =
+        if (necesitaFresca(edadGpsMs)) esperaMs.coerceAtLeast(0L) else 0L
+
+    /** D244: los segundos que faltan de esa espera, para decírselo al agente (nunca menos de 0). */
+    fun segundosQueFaltan(esperaMs: Long, pasadoMs: Long): Int =
+        ((esperaMs - pasadoMs.coerceAtLeast(0L) + 999L) / 1000L).coerceAtLeast(0L).toInt()
+
+    /**
      * Si una ubicación nueva vale la pena guardarla: la primera, o la que llega pasado el 80 % del
      * intervalo desde la última guardada (el GPS a veces entrega varias seguidas).
      */

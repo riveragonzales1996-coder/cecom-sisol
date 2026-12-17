@@ -93,6 +93,28 @@ class ColaTest {
     }
 
     @Test
+    fun elReporteNoEsperaSiLaUbicacionYaEsDeEsteMomento() {
+        // D244: con una ubicación del GPS de hace 30 segundos o menos, el reporte sale de inmediato.
+        assertEquals(0L, Cola.esperaAntesDelReporte(5_000, 25_000))
+        assertEquals(0L, Cola.esperaAntesDelReporte(30_000, 25_000))
+        // Sin ubicación, o con una vieja, se espera lo de siempre (regla 1: ubicación de ese momento).
+        assertEquals(25_000L, Cola.esperaAntesDelReporte(null, 25_000))
+        assertEquals(25_000L, Cola.esperaAntesDelReporte(30_001, 25_000))
+        assertEquals(0L, Cola.esperaAntesDelReporte(null, -5))
+    }
+
+    @Test
+    fun laEsperaSeCuentaEnSegundosParaElAgente() {
+        assertEquals(25, Cola.segundosQueFaltan(25_000, 0))
+        assertEquals(25, Cola.segundosQueFaltan(25_000, 1))
+        assertEquals(24, Cola.segundosQueFaltan(25_000, 1_000))
+        assertEquals(1, Cola.segundosQueFaltan(25_000, 24_500))
+        assertEquals(0, Cola.segundosQueFaltan(25_000, 25_000))
+        assertEquals(0, Cola.segundosQueFaltan(25_000, 99_000))
+        assertEquals(25, Cola.segundosQueFaltan(25_000, -3))
+    }
+
+    @Test
     fun intervaloEntre30y240Segundos() {
         assertEquals(120, Cola.intervaloSeg(null))
         assertEquals(30, Cola.intervaloSeg(5))

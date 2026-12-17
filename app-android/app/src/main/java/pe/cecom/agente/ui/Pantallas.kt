@@ -988,6 +988,8 @@ private fun TarjetaReporte(estado: EstadoApp, ahora: Instant?) {
                 estado::enviarReporte,
                 habilitado = !estado.ocupado,
             )
+            // D244: mientras se envía, se dice qué está pasando y cuánto falta.
+            estado.pasoReporte?.let { Nota(it) }
         }
     }
 }
@@ -1055,6 +1057,7 @@ private fun PantallaReporte(estado: EstadoApp, resultado: ResultadoReporte) {
             estado::enviarReporte,
             habilitado = !estado.ocupado,
         )
+        estado.pasoReporte?.let { Nota(it) }
     }
     BotonSecundario("Volver al inicio", estado::irAlInicio, habilitado = !estado.ocupado)
 }

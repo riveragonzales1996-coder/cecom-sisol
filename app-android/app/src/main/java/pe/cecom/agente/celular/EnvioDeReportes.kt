@@ -35,6 +35,16 @@ object EnvioDeReportes {
         }
     }
 
+    /** D244: el reporte ya tuvo respuesta del servidor: deja de estar guardado. */
+    fun quitar(c: Context, uuid: String) {
+        synchronized(candado) {
+            val almacen = Almacen(c)
+            val lista = AgendaGuardada.pendientesDeJson(almacen.reportesPendientes)
+            if (lista.none { it.uuid == uuid }) return
+            almacen.reportesPendientes = AgendaGuardada.pendientesAJson(lista.filter { it.uuid != uuid })
+        }
+    }
+
     fun hayPendientes(c: Context): Boolean = AgendaGuardada.pendientesDeJson(Almacen(c).reportesPendientes).isNotEmpty()
 
     /**
