@@ -261,13 +261,14 @@ public class ReporteRepositorio {
 
   /**
    * La última lectura del agente tomada hasta ese momento (con un minuto de margen): la que vale
-   * para un reporte hecho a esa hora, aunque haya llegado después sin señal (F2.3).
+   * para un reporte hecho a esa hora, aunque haya llegado después sin señal (F2.3). Una que el
+   * celular marcó como simulada nunca vale (D245), igual que en la llegada.
    */
   public Optional<UltimaLectura> lecturaHasta(long agenteId, Instant momento) {
     return jdbc.sql(
             """
             SELECT id, coalesce(hora_toma, hora_celular) AS momento,
-                   NOT (baja_confianza OR salto_imposible OR hora_futura) AS ok,
+                   NOT (baja_confianza OR salto_imposible OR hora_futura OR simulada) AS ok,
                    coalesce(estado = 'EN_PUESTO', false) AS en_puesto
               FROM lectura_ubicacion
              WHERE agente_id = :a
@@ -291,7 +292,7 @@ public class ReporteRepositorio {
     return jdbc.sql(
             """
             SELECT id, coalesce(hora_toma, hora_celular) AS momento,
-                   NOT (baja_confianza OR salto_imposible OR hora_futura) AS ok,
+                   NOT (baja_confianza OR salto_imposible OR hora_futura OR simulada) AS ok,
                    coalesce(estado = 'EN_PUESTO', false) AS en_puesto
               FROM lectura_ubicacion WHERE agente_id = :a
              ORDER BY coalesce(hora_toma, hora_celular) DESC LIMIT 1

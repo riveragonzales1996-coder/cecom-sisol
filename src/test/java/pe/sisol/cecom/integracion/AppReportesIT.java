@@ -230,6 +230,21 @@ class AppReportesIT extends ConBaseDeDatos {
         .update();
   }
 
+  /** Una ubicación dentro de la geocerca que el celular marcó como simulada (D245). */
+  void lecturaSimulada(long agenteId, String hora) {
+    jdbc.sql(
+            """
+            INSERT INTO lectura_ubicacion (uuid, agente_id, latitud, longitud, precision_m,
+                   hora_celular, hora_recepcion, distancia_m, estado, baja_confianza, origen,
+                   simulada)
+            VALUES (:u, :a, -12.05, -77.03, 8, :h, :h, 12, 'EN_PUESTO', false, 'APP', true)
+            """)
+        .param("u", UUID.randomUUID())
+        .param("a", agenteId)
+        .param("h", utc(a(hora)))
+        .update();
+  }
+
   /** Activa la app del agente. Devuelve el secreto del celular (todavía sin aceptar el aviso). */
   String activar(Cookie admin, long agenteId, String dni) throws Exception {
     Respuesta c =
@@ -356,6 +371,13 @@ class AppReportesIT extends ConBaseDeDatos {
     assertThat(r.codigo()).isEqualTo("FUERA_GEOCERCA");
     assertThat(r.aceptado()).isFalse();
     assertThat(r.mensaje()).contains("Vuelve a tu puesto");
+    assertThat(r.reportes().abierta().hecha()).as("sigue sonando").isFalse();
+
+    // D245: una ubicación «dentro» que el celular marcó como simulada tampoco vale.
+    lecturaSimulada(dos, "10:03");
+    r = reportar(qDos, "10:03:20", 0L);
+    assertThat(r.codigo()).isEqualTo("BAJA_PRECISION");
+    assertThat(r.aceptado()).isFalse();
     assertThat(r.reportes().abierta().hecha()).as("sigue sonando").isFalse();
 
     // Ronda de las 13:00: «dos» lo hizo a las 13:04 sin señal y llegó a las 13:16, con la ronda

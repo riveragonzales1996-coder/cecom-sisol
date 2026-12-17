@@ -338,7 +338,8 @@ public class ServicioReportes {
         + switch (e.motivo()) {
           case FUERA_GEOCERCA -> "la ubicación del celular está fuera de la geocerca.";
           case LECTURA_ANTIGUA -> "la última ubicación del celular es de hace varios minutos.";
-          case BAJA_PRECISION -> "la ubicación del celular no es confiable (mala precisión).";
+          case BAJA_PRECISION ->
+              "la ubicación del celular no es confiable (mala precisión o ubicación simulada).";
           case SIN_LECTURA -> "el celular no ha enviado ninguna ubicación.";
           case FUERA_DE_VENTANA -> "llegó fuera de la hora de la ronda.";
         };

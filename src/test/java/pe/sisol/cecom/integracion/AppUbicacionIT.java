@@ -585,6 +585,15 @@ class AppUbicacionIT extends ConBaseDeDatos {
     Respuesta cuenta = ejecutar(get("/api/v1/reportes/alarmas/cuenta").cookie(admin));
     assertThat(cuenta.<Integer>json("$.sinAtender")).isGreaterThanOrEqualTo(1);
 
+    // D245: una ubicación simulada «dentro» no cuenta como volver: la alerta sigue abierta.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 60_000L, true));
+    assertThat(
+            contar(
+                "SELECT count(*) FROM alerta WHERE tipo = 'FUERA_GEOCERCA' AND agente_id = :a"
+                    + " AND fin IS NULL AND regreso_en IS NULL",
+                id))
+        .isEqualTo(1);
+
     // Vuelve: la alerta anota la hora y, como nadie la atendió, se cierra sola.
     r = enviar(secreto, lectura(UUID.randomUUID().toString(), 15, 8, 50_000L, false));
     assertThat(r.cuerpo()).doesNotContain("fueraDeZona");

@@ -193,7 +193,11 @@ public class ServicioUbicacion {
     if (id.isEmpty()) {
       return Optional.empty(); // el mismo envío ya había llegado: no se duplica
     }
-    int fuera = reglas.actualizarContadorFuera(repo.fueraConsecutivas(agenteId), r);
+    // D245: una ubicación que el celular marcó como simulada es dudosa (regla 3): no cuenta como
+    // «en su puesto» ni como «fuera», así que no reinicia el contador ni abre o cierra alertas.
+    boolean simulada = app != null && app.simulada();
+    int antes = repo.fueraConsecutivas(agenteId);
+    int fuera = simulada ? antes : reglas.actualizarContadorFuera(antes, r);
     repo.actualizarEstadoAgente(
         agenteId,
         id.get(),
@@ -204,8 +208,16 @@ public class ServicioUbicacion {
         bateria,
         fuera);
     // D227: si ya estuvo en su puesto y salió, alerta a la central y a su celular.
-    fueraDeZona.revisar(agenteId, g.sedeId(), punto.radioM(), id.get(), horaReal, r, fuera, reglas);
+    if (!simulada) {
+      fueraDeZona.revisar(
+          agenteId, g.sedeId(), punto.radioM(), id.get(), horaReal, r, fuera, reglas);
+    }
     return Optional.of(
-        new Registro(id.get(), g.sedeNombre(), r.distanciaM(), r.estado().name(), r.confiable()));
+        new Registro(
+            id.get(),
+            g.sedeNombre(),
+            r.distanciaM(),
+            r.estado().name(),
+            r.confiable() && !simulada));
   }
 }
