@@ -41,6 +41,12 @@ public class ServicioPersonal {
 
   private static final ZoneId LIMA = ZoneId.of("America/Lima");
   private static final Pattern DNI = Pattern.compile("[0-9]{8}");
+  private static final Pattern CARNET = Pattern.compile("[0-9]{9,12}");
+
+  /** Documento del agente (D252): DNI o CE, carnet de extranjería. */
+  public static final String DOC_DNI = "DNI";
+
+  public static final String DOC_CARNET = "CE";
   private static final Pattern CELULAR = Pattern.compile("9[0-9]{8}");
   private static final Pattern NOMBRE = Pattern.compile("\\p{L}[\\p{L} .'\\-]*");
   private static final List<String> ZONAS = List.of("NORTE", "SUR", "ESTE", "CENTRO");
@@ -64,7 +70,8 @@ public class ServicioPersonal {
       String zona,
       Boolean conArma,
       List<Integer> descansos,
-      Integer version) {}
+      Integer version,
+      String documento) {}
 
   /** Datos de un supervisor tal como llegan de la pantalla. */
   public record SupervisorDatos(
@@ -101,6 +108,7 @@ public class ServicioPersonal {
       int dotacionMax) {}
 
   private record AgenteLimpio(
+      String documento,
       String dni,
       String nombres,
       String apellidos,
@@ -153,12 +161,19 @@ public class ServicioPersonal {
             x -> {
               throw ErrorDeNegocio.conflicto(
                   x.activo()
-                      ? "Ya hay un agente con ese DNI: " + persona(x.apellidos(), x.nombres()) + "."
-                      : "Ese DNI es de "
+                      ? "Ya hay un agente con ese "
+                          + nombreDoc(a.documento())
+                          + ": "
+                          + persona(x.apellidos(), x.nombres())
+                          + "."
+                      : "Ese "
+                          + nombreDoc(a.documento())
+                          + " es de "
                           + persona(x.apellidos(), x.nombres())
                           + ", que está de baja. Búscalo en «Ver los de baja» y reactívalo.");
             });
     repo.crearAgente(
+        a.documento(),
         a.dni(),
         a.nombres(),
         a.apellidos(),
@@ -172,7 +187,7 @@ public class ServicioPersonal {
         quien.id());
     Map<String, String> det = new LinkedHashMap<>();
     det.put("agente", persona(a.apellidos(), a.nombres()));
-    det.put("dni", dniCorto(a.dni()));
+    det.put(claveDoc(a.documento()), dniCorto(a.dni()));
     det.put("tipo", tipo(a.tipo()));
     det.put("puesto", puesto(a.sede(), a.turno(), a.zona()));
     bitacora.deUsuario(quien, a.sedeId(), "AGENTE_CREADO", det);
@@ -214,7 +229,11 @@ public class ServicioPersonal {
           .ifPresent(
               x -> {
                 throw ErrorDeNegocio.conflicto(
-                    "Ese DNI ya es de otro agente: " + persona(x.apellidos(), x.nombres()) + ".");
+                    "Ese "
+                        + nombreDoc(a.documento())
+                        + " ya es de otro agente: "
+                        + persona(x.apellidos(), x.nombres())
+                        + ".");
               });
     }
     Map<String, String> det = new LinkedHashMap<>();
@@ -222,8 +241,9 @@ public class ServicioPersonal {
     String nombreAntes = persona(antes.apellidos(), antes.nombres());
     String nombreAhora = persona(a.apellidos(), a.nombres());
     cambio(det, "nombre", nombreAntes, nombreAhora);
+    cambio(det, "documento", nombreDoc(antes.documento()), nombreDoc(a.documento()));
     if (!a.dni().equals(antes.dni())) {
-      det.put("dni", "cambiado (ahora " + dniCorto(a.dni()) + ")");
+      det.put(claveDoc(a.documento()), "cambiado (ahora " + dniCorto(a.dni()) + ")");
     }
     if (!Objects.equals(a.celular(), antes.celular())) {
       det.put("celular", a.celular() == null ? "quitado" : "cambiado");
@@ -242,6 +262,7 @@ public class ServicioPersonal {
     if (repo.editarAgente(
             id,
             version,
+            a.documento(),
             a.dni(),
             a.nombres(),
             a.apellidos(),
@@ -283,7 +304,7 @@ public class ServicioPersonal {
     }
     Map<String, String> det = new LinkedHashMap<>();
     det.put("agente", nombre);
-    det.put("dni", dniCorto(a.dni()));
+    det.put(claveDoc(a.documento()), dniCorto(a.dni()));
     det.put("motivo", m);
     if (quitados > 0) {
       det.put("turnos_quitados", String.valueOf(quitados));
@@ -315,7 +336,7 @@ public class ServicioPersonal {
     }
     Map<String, String> det = new LinkedHashMap<>();
     det.put("agente", nombre);
-    det.put("dni", dniCorto(a.dni()));
+    det.put(claveDoc(a.documento()), dniCorto(a.dni()));
     bitacora.deUsuario(quien, conservar ? a.sedeId() : null, "AGENTE_REACTIVADO", det);
     return nombre
         + " está vigente otra vez."
@@ -526,7 +547,8 @@ public class ServicioPersonal {
   }
 
   private AgenteLimpio limpiar(AgenteDatos d) {
-    String dni = dni(d.dni());
+    String documento = documento(d.documento());
+    String dni = numero(documento, d.dni());
     String nombres = nombre(d.nombres(), "Escribe los nombres");
     String apellidos = nombre(d.apellidos(), "Escribe los apellidos");
     String celular = celular(d.celular());
@@ -542,6 +564,7 @@ public class ServicioPersonal {
                   () -> ErrorDeNegocio.invalido("Esa sede no existe o está dada de baja."));
       String turno = turnoValido(d.turno(), "Elige el turno habitual del titular: día o noche.");
       return new AgenteLimpio(
+          documento,
           dni,
           nombres,
           apellidos,
@@ -564,6 +587,7 @@ public class ServicioPersonal {
                       ErrorDeNegocio.invalido(
                           "Elige la zona del descansero: Norte, Sur, Este o Centro."));
       return new AgenteLimpio(
+          documento,
           dni,
           nombres,
           apellidos,
@@ -642,6 +666,40 @@ public class ServicioPersonal {
       throw ErrorDeNegocio.invalido("El DNI tiene 8 números, sin espacios ni letras.");
     }
     return d;
+  }
+
+  /** Qué documento tiene el agente (D252). Si no se dice, es DNI. */
+  static String documento(String texto) {
+    String d = texto == null ? "" : texto.strip().toUpperCase(java.util.Locale.ROOT);
+    if (d.isEmpty() || DOC_DNI.equals(d)) {
+      return DOC_DNI;
+    }
+    if (DOC_CARNET.equals(d)) {
+      return DOC_CARNET;
+    }
+    throw ErrorDeNegocio.invalido("Elige el documento del agente: DNI o carnet de extranjería.");
+  }
+
+  /** El número del documento del agente, según sea DNI o carnet de extranjería (D252). */
+  static String numero(String documento, String texto) {
+    if (DOC_DNI.equals(documento)) {
+      return dni(texto);
+    }
+    String d = texto == null ? "" : texto.strip();
+    if (!CARNET.matcher(d).matches()) {
+      throw ErrorDeNegocio.invalido(
+          "El carnet de extranjería tiene de 9 a 12 números, sin espacios ni letras.");
+    }
+    return d;
+  }
+
+  static String nombreDoc(String documento) {
+    return DOC_CARNET.equals(documento) ? "carnet de extranjería" : "DNI";
+  }
+
+  /** Con qué nombre va el documento en la bitácora (siempre por sus tres últimos números). */
+  private static String claveDoc(String documento) {
+    return DOC_CARNET.equals(documento) ? "carnet_de_extranjeria" : "dni";
   }
 
   /** Nombres y apellidos: letras (con tildes y ñ), espacios, punto, apóstrofo y guion. */

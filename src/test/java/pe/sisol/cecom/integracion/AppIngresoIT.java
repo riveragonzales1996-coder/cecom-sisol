@@ -263,6 +263,36 @@ class AppIngresoIT extends ConBaseDeDatos {
 
   @Test
   @DisplayName(
+      "D252: un agente con carnet de extranjería activa la app con el número de su carnet y su"
+          + " código")
+  void activarConCarnetDeExtranjeria() throws Exception {
+    long id =
+        jdbc.sql(
+                "INSERT INTO agente (documento, dni, nombres, apellidos, zona_id) VALUES ('CE',"
+                    + " '004920077', 'Yusmary', 'Carnet Uno', 1) RETURNING id")
+            .query(Long.class)
+            .single();
+    Cookie admin = sesion("ADMIN", null);
+    String ip = "10.19.207.1";
+    String codigo = codigoPara(admin, id);
+    // Con otro número, o con los ocho primeros números de su carnet, no entra.
+    assertThat(activar("004920078", codigo, ip).estado()).isEqualTo(401);
+    assertThat(activar("00492007", codigo, ip).estado()).isEqualTo(401);
+    Respuesta ok = activar(" 004920077 ", codigo, ip);
+    assertThat(ok.estado()).as(ok.cuerpo()).isEqualTo(200);
+    assertThat(ok.<String>json("$.secreto")).hasSize(43);
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM app_dispositivo WHERE agente_id = :a AND revocado_en"
+                        + " IS NULL")
+                .param("a", id)
+                .query(Integer.class)
+                .single())
+        .isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName(
       "App: activar con DNI y código registra el celular; el secreto abre solo las rutas del"
           + " celular; aviso de ubicación; otro celular bloquea el anterior; bloquear y salir")
   void activacionYSesion() throws Exception {

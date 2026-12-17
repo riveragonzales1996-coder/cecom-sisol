@@ -33,8 +33,8 @@ public class ServicioAppIngreso {
 
   /** El mismo mensaje para todo fallo: no revela si el DNI existe ni qué estuvo mal. */
   public static final String MENSAJE_RECHAZO =
-      "El DNI o el código no son correctos, o el código ya venció. Revisa lo que escribiste o pide"
-          + " un código nuevo al administrador.";
+      "El DNI (o carnet de extranjería) o el código no son correctos, o el código ya venció."
+          + " Revisa lo que escribiste o pide un código nuevo al administrador.";
 
   /** Fallos permitidos desde una misma conexión en 10 minutos. */
   static final int LIMITE_POR_CONEXION = 30;

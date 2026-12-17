@@ -237,11 +237,11 @@ private fun PantallaActivar(estado: EstadoApp) {
     val listo = Validacion.dni(dni) != null && Validacion.codigo(codigo) != null
 
     Titulo("Activar este celular")
-    Parrafo("Escribe tu DNI y el código que te dio el administrador. El código sirve una sola vez y vence.")
+    Parrafo("Escribe tu DNI (o tu carnet de extranjería) y el código que te dio el administrador. El código sirve una sola vez y vence.")
     OutlinedTextField(
         value = dni,
         onValueChange = { dni = Validacion.filtrarDni(it) },
-        label = { Text("DNI") },
+        label = { Text("DNI o carnet de extranjería") },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
         modifier = Modifier.fillMaxWidth(),

@@ -243,7 +243,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         val dni = Validacion.dni(dniEscrito)
         val codigo = Validacion.codigo(codigoEscrito)
         if (dni == null || codigo == null) {
-            mostrarError("Revisa el DNI (8 números) y el código (8 letras y números).")
+            mostrarError("Revisa el DNI (8 números) o el carnet de extranjería (9 a 12 números) y el código (8 letras y números).")
             return
         }
         val base = servidor ?: return

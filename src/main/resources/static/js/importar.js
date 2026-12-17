@@ -13,7 +13,7 @@ const IMPORTAR = (function () {
       ruta: '/api/v1/personal/importar/agentes', plantilla: 'plantilla-agentes.xlsx', permisos: ['PERSONAL_GESTIONAR', 'IMPORTAR'],
       titulo: 'Importar agentes desde Excel', etiqueta: 'Archivo de Excel con los agentes',
       nota: 'Descarga la plantilla, llénala (una fila por agente) y súbela. Primero verás una vista previa; nada se guarda hasta que pulses «Cargar». Un agente que ya existe no se modifica y lo repetido se marca y no se carga. Usa solo datos autorizados.',
-      columnas: ['DNI', 'Apellidos y nombres', 'Puesto'], celdas: function (f) { return [f.dni, f.persona, f.puesto]; },
+      columnas: ['DNI / CE', 'Apellidos y nombres', 'Puesto'], celdas: function (f) { return [f.dni, f.persona, f.puesto]; },
       uno: 'Cargar 1 agente nuevo', varios: function (n) { return 'Cargar ' + n + ' agentes nuevos'; },
       confirmar: function (n) { return 'Se registrarán ' + n + ' agentes nuevos. Las demás filas no se cargan. ¿Continuar?'; }, hecho: 'Agentes cargados.',
       archivo: null, vista: null

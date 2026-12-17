@@ -42,7 +42,11 @@ class SecretosTest {
     assertThat(Secretos.dniEscrito(" 40000001 ")).isEqualTo("40000001");
     assertThat(Secretos.dniEscrito("4000000")).isNull();
     assertThat(Secretos.dniEscrito("4000000a")).isNull();
-    assertThat(Secretos.dniEscrito("400000011")).isNull();
+    // D252: el carnet de extranjería tiene de 9 a 12 números.
+    assertThat(Secretos.dniEscrito("400000011")).isEqualTo("400000011");
+    assertThat(Secretos.dniEscrito("001234567890")).isEqualTo("001234567890");
+    assertThat(Secretos.dniEscrito("0012345678901")).isNull();
+    assertThat(Secretos.dniEscrito("00123456A")).isNull();
     assertThat(Secretos.dniEscrito(null)).isNull();
   }
 

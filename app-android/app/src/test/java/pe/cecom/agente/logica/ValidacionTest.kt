@@ -9,13 +9,17 @@ import org.junit.Test
 class ValidacionTest {
 
     @Test
-    fun dniSoloOchoDigitos() {
+    fun dniOCarnetDeExtranjeria() {
         assertEquals("71710100", Validacion.dni(" 71710100 "))
         assertNull(Validacion.dni("7171010"))
-        assertNull(Validacion.dni("717101001"))
+        // D252: el carnet de extranjería tiene de 9 a 12 números.
+        assertEquals("717101001", Validacion.dni("717101001"))
+        assertEquals("001234567890", Validacion.dni("001234567890"))
+        assertNull(Validacion.dni("0012345678901"))
         assertNull(Validacion.dni("7171O100"))
         assertNull(Validacion.dni(""))
-        assertEquals("12345678", Validacion.filtrarDni("12.345-678 9"))
+        assertEquals("123456789", Validacion.filtrarDni("12.345-678 9"))
+        assertEquals("123456789012", Validacion.filtrarDni("1234567890123"))
     }
 
     @Test

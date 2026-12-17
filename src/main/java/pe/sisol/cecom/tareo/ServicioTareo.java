@@ -773,7 +773,7 @@ public class ServicioTareo {
     List<List<Object>> tareo = new ArrayList<>();
     List<Object> cab =
         new ArrayList<>(
-            List.of("N°", "Apellidos y nombres", "DNI", "Tipo", "Sede", "Turno", "Aviso"));
+            List.of("N°", "Apellidos y nombres", "DNI / CE", "Tipo", "Sede", "Turno", "Aviso"));
     for (DiaMes d : t.dias()) {
       cab.add(d.letra() + " " + d.numero() + (d.feriado() == null ? "" : " (fer.)"));
     }
@@ -796,7 +796,7 @@ public class ServicioTareo {
     detalle.add(
         List.of(
             "Apellidos y nombres",
-            "DNI",
+            "DNI / CE",
             "Fecha",
             "Qué pasó",
             "Sede",
@@ -810,7 +810,7 @@ public class ServicioTareo {
             "Feriado",
             "Corrección"));
     List<List<Object>> dobles = new ArrayList<>();
-    dobles.add(List.of("Apellidos y nombres", "DNI", "Fecha", "Horas extras", "Sede"));
+    dobles.add(List.of("Apellidos y nombres", "DNI / CE", "Fecha", "Horas extras", "Sede"));
     int numero = 0;
     for (Fila f : t.filas()) {
       String dni = dnis.get(f.id());
@@ -880,7 +880,7 @@ public class ServicioTareo {
     }
     tareo.add(List.of());
     tareo.add(Arrays.asList(null, "Tareo de asistencia · " + titulo + " · " + generado));
-    List<Integer> anchos = new ArrayList<>(List.of(5, 34, 11, 11, 22, 8, 32));
+    List<Integer> anchos = new ArrayList<>(List.of(5, 34, 14, 11, 22, 8, 32));
     for (int i = 0; i < t.dias().size(); i++) {
       anchos.add(9);
     }
@@ -896,7 +896,7 @@ public class ServicioTareo {
             "Turno",
             "Registrado",
             "Agente",
-            "DNI",
+            "DNI / CE",
             "Sale de",
             "Va a",
             "Motivo",
@@ -934,7 +934,7 @@ public class ServicioTareo {
         List.of(
             "Fecha corregida",
             "Agente",
-            "DNI",
+            "DNI / CE",
             "Antes figuraba",
             "Quedó como",
             "Sede",
@@ -966,7 +966,7 @@ public class ServicioTareo {
             "Turno",
             "Sede",
             "Agente",
-            "DNI",
+            "DNI / CE",
             "Tipo",
             "Horas extras",
             "Motivo",
@@ -1030,22 +1030,22 @@ public class ServicioTareo {
             .hoja(
                 "Detalle",
                 detalle,
-                List.of(34, 11, 12, 24, 22, 8, 9, 9, 10, 9, 22, 12, 9, 80),
+                List.of(34, 14, 12, 24, 22, 8, 9, 9, 10, 9, 22, 12, 9, 80),
                 1,
                 1)
-            .hoja("Dobles turnos", dobles, List.of(34, 11, 12, 12, 24), 1, 0)
+            .hoja("Dobles turnos", dobles, List.of(34, 14, 12, 12, 24), 1, 0)
             .hoja(
                 "Cambios de sede",
                 cambios,
-                List.of(12, 8, 17, 34, 11, 26, 26, 50, 24, 24, 17, 12, 12),
+                List.of(12, 8, 17, 34, 14, 26, 26, 50, 24, 24, 17, 12, 12),
                 1,
                 0)
             .hoja(
-                "Correcciones", correcciones, List.of(14, 34, 11, 28, 26, 26, 8, 60, 24, 17), 1, 0)
+                "Correcciones", correcciones, List.of(14, 34, 14, 28, 26, 26, 8, 60, 24, 17), 1, 0)
             .hoja(
                 "Coberturas",
                 coberturas,
-                List.of(12, 8, 26, 34, 11, 15, 10, 50, 24, 17, 12, 24, 17, 40),
+                List.of(12, 8, 26, 34, 14, 15, 10, 50, 24, 17, 12, 24, 17, 40),
                 1,
                 0)
             .hoja("Leyenda", leyenda, List.of(12, 110), 1, 0)

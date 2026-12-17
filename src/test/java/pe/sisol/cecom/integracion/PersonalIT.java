@@ -384,6 +384,169 @@ class PersonalIT extends ConBaseDeDatos {
   }
 
   @Test
+  @DisplayName(
+      "D252: un agente extranjero se registra con su carnet de extranjería (9 a 12 números); se"
+          + " valida según el documento, no se repite, se puede cambiar a DNI y también entra por"
+          + " el Excel")
+  void carnetDeExtranjeria() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    short s20 = sede("S20");
+    String ruta = "/api/v1/personal/agentes";
+    String conCarnet = ",\"documento\":\"CE\"}";
+    try {
+      // Datos inválidos: un carnet de 8 números, con letras o de 13; un DNI de 9; otro documento.
+      for (String malo : List.of("47800001", "4780000A1", "0047800000001")) {
+        Respuesta x =
+            enviar(
+                admin,
+                ruta,
+                titular(malo, "Extranjero Malo", s20, "DIURNO", null).replace("}", conCarnet));
+        assertThat(x.estado()).as(malo).isEqualTo(400);
+        assertThat(x.cuerpo()).contains("carnet de extranjería tiene de 9 a 12 números");
+      }
+      assertThat(
+              enviar(admin, ruta, titular("004780001", "Extranjero Malo", s20, "DIURNO", null))
+                  .estado())
+          .as("nueve números como DNI")
+          .isEqualTo(400);
+      assertThat(
+              enviar(
+                      admin,
+                      ruta,
+                      titular("004780001", "Extranjero Malo", s20, "DIURNO", null)
+                          .replace("}", ",\"documento\":\"PASAPORTE\"}"))
+                  .estado())
+          .isEqualTo(400);
+
+      // Alta con carnet de extranjería.
+      Respuesta r =
+          enviar(
+              admin,
+              ruta,
+              titular("004780001", "Extranjero Uno", s20, "DIURNO", null).replace("}", conCarnet));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(texto("SELECT documento || '/' || dni FROM agente WHERE dni = :p", "004780001"))
+          .isEqualTo("CE/004780001");
+      Respuesta panel = leer(admin, "/api/v1/personal");
+      assertThat(panel.<List<String>>json("$.agentes[?(@.dni == '004780001')].documento"))
+          .containsExactly("CE");
+      assertThat(panel.<List<String>>json("$.agentes[?(@.dni == '47000099')].documento"))
+          .as("los demás siguen con DNI")
+          .doesNotContain("CE");
+      // En la bitácora va por sus tres últimos números, con su nombre.
+      String detalle =
+          texto(
+              "SELECT detalle::text FROM bitacora WHERE accion = 'AGENTE_CREADO'"
+                  + " AND detalle->>'agente' = :p ORDER BY id DESC LIMIT 1",
+              "Extranjero Uno, Rosa María");
+      assertThat(detalle)
+          .contains("carnet_de_extranjeria", "termina en 001")
+          .doesNotContain("004780001");
+      // El mismo carnet no se registra dos veces.
+      Respuesta repetido =
+          enviar(
+              admin,
+              ruta,
+              titular("004780001", "Extranjero Otro", s20, "DIURNO", null).replace("}", conCarnet));
+      assertThat(repetido.estado()).isEqualTo(409);
+      assertThat(repetido.cuerpo()).contains("Ya hay un agente con ese carnet de extranjería");
+
+      // Pasa a tener DNI (se nacionalizó): cambia el documento y el número.
+      long id = agente("004780001");
+      r =
+          enviar(
+              admin,
+              ruta + "/" + id,
+              titular("47800002", "Extranjero Uno", s20, "DIURNO", versionAgente("004780001")));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(texto("SELECT documento || '/' || dni FROM agente WHERE id = :p::bigint", "" + id))
+          .isEqualTo("DNI/47800002");
+      assertThat(
+              texto(
+                  "SELECT detalle::text FROM bitacora WHERE accion = 'AGENTE_EDITADO'"
+                      + " AND detalle->>'agente' = :p ORDER BY id DESC LIMIT 1",
+                  "Extranjero Uno, Rosa María"))
+          .contains("carnet de extranjería → DNI");
+
+      // Excel: la columna «Documento» es opcional; con CE acepta el carnet. La vista previa no
+      // guarda nada.
+      java.util.List<java.util.List<Object>> filas = new java.util.ArrayList<>();
+      filas.add(
+          java.util.List.of(
+              "DNI",
+              "Apellidos",
+              "Nombres",
+              "Tipo",
+              "Sede",
+              "Turno",
+              "Zona",
+              "Celular",
+              "Descansos",
+              "Con arma",
+              "Documento"));
+      filas.add(
+          java.util.List.of(
+              "004780003",
+              "Extranjero Tres",
+              "Ana",
+              "Titular",
+              "S20",
+              "Día",
+              "",
+              "",
+              "",
+              "",
+              "CE"));
+      filas.add(
+          java.util.List.of(
+              "004780004",
+              "Extranjero Cuatro",
+              "Eva",
+              "Titular",
+              "S20",
+              "Día",
+              "",
+              "",
+              "",
+              "",
+              "carné de extranjería"));
+      filas.add(
+          java.util.List.of("004780005", "Extranjero Cinco", "Iván", "Titular", "S20", "Día"));
+      filas.add(
+          java.util.List.of(
+              "47800006",
+              "Extranjero Seis",
+              "Raúl",
+              "Titular",
+              "S20",
+              "Día",
+              "",
+              "",
+              "",
+              "",
+              "dni"));
+      byte[] xlsx =
+          new pe.sisol.cecom.excel.LibroExcel()
+              .hoja("Agentes", filas, java.util.List.of(), 1, 0)
+              .bytes();
+      Respuesta v =
+          enviar(admin, "/api/v1/personal/importar/agentes/revisar", subida(xlsx, null, null));
+      assertThat(v.estado()).as(v.cuerpo()).isEqualTo(200);
+      assertThat(v.<List<String>>json("$.filas[*].estado"))
+          .containsExactly("NUEVO", "NUEVO", "ERROR", "NUEVO");
+      assertThat(v.<String>json("$.filas[0].dni")).isEqualTo("CE 004780003");
+      assertThat(v.<String>json("$.filas[3].dni")).isEqualTo("47800006");
+      assertThat(v.<List<String>>json("$.filas[2].avisos")).anyMatch(x -> x.contains("El DNI"));
+    } finally {
+      jdbc.sql(
+              "UPDATE agente SET activo = false, baja_motivo = 'Fin de la prueba automática',"
+                  + " baja_por = (SELECT id FROM usuario WHERE rol_id = 1 AND estado = 'ACTIVO'"
+                  + " ORDER BY id DESC LIMIT 1) WHERE apellidos LIKE 'Extranjero%' AND activo")
+          .update();
+    }
+  }
+
+  @Test
   @DisplayName("Agentes por sede: de 0 a 50 por turno, con versión; queda en la bitácora")
   void agentesPorSede() throws Exception {
     Cookie admin = sesion("ADMIN", null);
@@ -668,7 +831,8 @@ class PersonalIT extends ConBaseDeDatos {
               "Zona",
               "Celular",
               "Descansos",
-              "Con arma");
+              "Con arma",
+              "Documento");
 
       jdbc.sql(
               "INSERT INTO agente (dni, nombres, apellidos, zona_id, tipo) VALUES ('47700008',"

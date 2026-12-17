@@ -53,7 +53,7 @@ object Ayuda {
         ACTIVAR to Texto(
             "Registrar este celular a tu nombre. Se hace una sola vez.",
             listOf(
-                "Escribe tu DNI (8 números).",
+                "Escribe tu DNI (8 números). Si eres extranjero, el número de tu carnet de extranjería.",
                 "Escribe el código que te dio el administrador (8 letras y números). Sirve una sola vez y vence.",
                 "Toca «Activar este celular».",
                 "Si te equivocas 5 veces, el código se anula y tendrás que pedir otro.",

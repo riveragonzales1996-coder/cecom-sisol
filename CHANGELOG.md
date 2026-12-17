@@ -7,6 +7,7 @@
 - **Mapa: el aviso «No se pudo leer la ubicación de los agentes» ya no se queda pegado** (14/12, prueba en campo): si una lectura falla (por ejemplo, mientras el servidor se reinicia) y la siguiente funciona, el aviso rojo se quita solo. Si falla, ahora dice el código del error o que no hay conexión, y que se reintenta cada 30 s.
 
 ### Agregado
+- **Carnet de extranjería** (D252, app 0.6.9): al registrar un agente se elige su documento, DNI o carnet de extranjería (de 9 a 12 números). El agente extranjero activa la app con el número de su carnet. También entra por el Excel de importación (columna «Documento») y sale en el Excel del tareo (columna «DNI / CE»).
 - **Alerta «sin señal»** (D249): salta en «Reportes y alertas» cuando un agente en servicio con la app activada deja de enviar su ubicación 10 minutos (se cambia en Configuración); se cierra sola cuando vuelve.
 - **Pitido en la consola** (D250): mientras haya alguien fuera de su puesto, sin señal o con GPS falso sin atender, suena un aviso corto cada medio minuto en cualquier pantalla.
 - **Alerta «ubicación simulada» (GPS falso)** (D247): salta en «Reportes y alertas» cuando un celular envía una ubicación simulada; no se cierra sola. El mapa la pinta negra con borde rojo.

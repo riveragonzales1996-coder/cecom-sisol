@@ -216,10 +216,10 @@ La pestaña **Programación** guarda los datos con los que después se arma la p
 **Personal.** La lista de agentes.
 - **Titular:** tiene una sede y un turno fijos (día o noche). Su zona es la de su sede.
 - **Descansero:** no tiene sede fija; cubre los descansos de los titulares de su zona.
-- **Nuevo agente…** abre el formulario: apellidos, nombres, DNI (8 números), celular (opcional, 9 números), tipo y, según el tipo, la sede con su turno o la zona.
+- **Nuevo agente…** abre el formulario: apellidos, nombres, documento con su número, celular (opcional, 9 números), tipo y, según el tipo, la sede con su turno o la zona. En **Documento** eliges **DNI** (8 números) o, si la persona es extranjera, **Carnet de extranjería** (de 9 a 12 números, sin letras). En la lista, el carnet aparece como «CE» y su número.
 - **Editar** cambia cualquier dato, incluso pasar a un titular a descansero o cambiarlo de sede.
 - **Dar de baja…** pide un motivo. El agente no se borra: pasa a «Ver los de baja» y desde ahí se puede **Reactivar**. No se da de baja a quien tiene turnos programados.
-- El buscador filtra por apellido, nombre, DNI o sede.
+- El buscador filtra por apellido, nombre, número de documento o sede.
 
 **Agentes por sede.** Cuántos agentes necesita cada sede de día y de noche. Cambia el número (de 0 a 50) y pulsa **Guardar** en esa fila. Las columnas «Titulares» comparan ese número con los agentes que tienen esa sede y ese turno: «Falta 1» o «Sobran 2» son avisos, no bloquean.
 
@@ -227,7 +227,7 @@ La pestaña **Programación** guarda los datos con los que después se arma la p
 
 **Feriados.** Vienen cargados los feriados nacionales. **Agregar feriado** suma uno (por ejemplo, un día no laborable que declare el Gobierno); se puede cambiar el nombre o **Quitar**. Para cambiar la fecha, quítalo y agrégalo de nuevo.
 
-Todo cambio queda en la bitácora con quién lo hizo. En la bitácora el DNI aparece solo por sus tres últimos números y el celular no aparece.
+Todo cambio queda en la bitácora con quién lo hizo. En la bitácora el DNI (o el carnet de extranjería) aparece solo por sus tres últimos números y el celular no aparece.
 
 ### Qué ve y qué hace el supervisor
 
@@ -240,7 +240,7 @@ En **Programación** el supervisor ve solo dos partes, **Semana** y **Descansero
 En **Programación → Personal**, abajo, abre **«Importar agentes desde Excel»**:
 
 1. Pulsa **Descargar plantilla**. Trae tres hojas: Agentes (para llenar), Instrucciones y Sedes (con los códigos).
-2. Llena la hoja Agentes, **una fila por agente**: DNI, apellidos, nombres, tipo (Titular o Descansero); para titulares, sede (código como S05 o el nombre exacto) y turno (Día o Noche); para descanseros, zona. Celular, descansos y «con arma» son opcionales. No uses fórmulas.
+2. Llena la hoja Agentes, **una fila por agente**: DNI, apellidos, nombres, tipo (Titular o Descansero); para titulares, sede (código como S05 o el nombre exacto) y turno (Día o Noche); para descanseros, zona. Celular, descansos, «con arma» y «documento» son opcionales. Para una persona extranjera, escribe el número de su carnet de extranjería en la columna DNI y **CE** en la columna Documento (vacía quiere decir DNI). No uses fórmulas.
 3. Elige el archivo y pulsa **Revisar archivo**. Aparece la **vista previa**: todavía no se guarda nada. Cada fila dice qué pasará: «Se cargará», «Repetido: no se carga», «Ya registrado: no se toca» o «Con error: no se carga», con el motivo.
 4. Si estás conforme, pulsa **Cargar N agentes nuevos**. Solo entran las filas «Se cargará». Si quieres corregir algo, arregla el Excel y vuelve a revisarlo.
 
@@ -319,7 +319,7 @@ El día corregido lleva un lápiz (✎); al pasar el cursor se ve quién lo corr
 
 En el Tareo, elige el mes y pulsa **Descargar Excel del mes**. Baja el archivo `tareo-AAAA-MM.xlsx` con cinco hojas:
 
-- **Tareo:** todo el personal (aunque en pantalla tengas un filtro), con DNI, tipo, sede, turno, un código por día y los totales, incluidas las horas extras.
+- **Tareo:** todo el personal (aunque en pantalla tengas un filtro), con DNI o carnet de extranjería (columna «DNI / CE»), tipo, sede, turno, un código por día y los totales, incluidas las horas extras.
 - **Detalle:** día por día, con hora de ingreso y de salida, sede, horas extras y el texto de cada corrección.
 - **Dobles turnos** y **Cambios de sede** del mes.
 - **Correcciones:** todas las correcciones del mes (también las que luego se quitaron), con motivo, quién y cuándo.
@@ -422,7 +422,7 @@ La pestaña **Parte diario** arma el resumen de un día de operación: el turno 
 
 ## 7.9 La app del agente: dar el código y bloquear (solo el administrador)
 
-El agente **no tiene contraseña**. Entra a la app una sola vez, con su DNI y un **código** que tú le das. Desde ese momento su celular queda registrado a su nombre.
+El agente **no tiene contraseña**. Entra a la app una sola vez, con su DNI (o el número de su carnet de extranjería, desde la app 0.6.9) y un **código** que tú le das. Desde ese momento su celular queda registrado a su nombre.
 
 En **Programación → Personal**, cada agente tiene la columna **App** y el botón **«App…»**.
 
@@ -430,7 +430,7 @@ En **Programación → Personal**, cada agente tiene la columna **App** y el bot
 
 1. Pulsa **«App…»** en la fila del agente y luego **«Generar código para la app»**.
 2. La consola muestra el código **una sola vez** (por ejemplo `K7PM-4XQ9`). Anótalo o díctaselo en ese momento.
-3. El agente lo escribe en la app junto con su DNI. Puede escribirlo en minúsculas y sin el guion.
+3. El agente lo escribe en la app junto con su DNI o el número de su carnet de extranjería. Puede escribirlo en minúsculas y sin el guion.
 4. Cuando el agente termine en su celular, pulsa **«Actualizar estado»**: la consola no se entera sola. El panel dice el estado de ese momento (por ejemplo «Activa en Redmi Note 12 · Android 13»).
 
 - El código vale **24 horas** y sirve **una sola vez**. Ese plazo se cambia en Configuración («App del agente»).

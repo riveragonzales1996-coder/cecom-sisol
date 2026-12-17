@@ -4,6 +4,8 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+> **2026-12-17, 10:55:** rama **`carnet-extranjeria`** (sale de `programacion-dos-turnos`; D252): los agentes extranjeros se registran con carnet de extranjería (9 a 12 números; migración V38) y activan la app con ese número (app 0.6.9). **Fuera de `main` y sin instalar** hasta el visto bueno del usuario. Por confirmar con él: que sus carnets no tengan letras ni menos de 9 números.
+
 > **2026-12-17, 10:05:** rama **`programacion-dos-turnos`** (sale de `main`; D251): si una persona tiene dos turnos el mismo día, la Semana de la consola y «Mi semana» de la app muestran los dos. Solo servidor y consola. **Fuera de `main` y sin instalar** hasta el visto bueno del usuario. Queda abierta la decisión sobre los «días de descanso habituales» (ver el Estado de `DECISIONES.md`).
 
 > **2026-12-17, 09:25:** `ubicacion-real` (D246 a D250, V36 y V37, app 0.6.8) y el arreglo del mapa de `aviso-agentes` **ya están en `main`** con el visto bueno del usuario («sí, pasa todo e instala»). Para retomar, partir de `main`. **Instalado en el servidor a las 09:28** (ba7a4ea, «FIN OK», base en V37). Ojo: ese día trabajaron dos conversaciones de Claude a la vez sobre lo mismo; antes de instalar, comprobar en el servidor que no haya otra instalación en curso (`/run/cecom-instalando`) y qué commit tiene `/opt/cecom-sisol`.

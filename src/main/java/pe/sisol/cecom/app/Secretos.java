@@ -24,7 +24,8 @@ public final class Secretos {
 
   private static final Pattern FORMATO_CODIGO = Pattern.compile("^[A-HJKMNP-Z2-9]{8}$");
   private static final Pattern FORMATO_SECRETO = Pattern.compile("^[A-Za-z0-9_-]{43}$");
-  private static final Pattern FORMATO_DNI = Pattern.compile("^[0-9]{8}$");
+  // D252: DNI (8 números) o carnet de extranjería (9 a 12 números).
+  private static final Pattern FORMATO_DNI = Pattern.compile("^[0-9]{8,12}$");
 
   private Secretos() {}
 
@@ -56,9 +57,9 @@ public final class Secretos {
   }
 
   /**
-   * El DNI tal como lo escribió el agente.
+   * El DNI o el carnet de extranjería tal como lo escribió el agente (D252).
    *
-   * @return null si no son ocho dígitos
+   * @return null si no son de 8 a 12 dígitos
    */
   public static String dniEscrito(String texto) {
     if (texto == null) {

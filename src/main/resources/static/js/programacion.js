@@ -99,13 +99,26 @@ const PROGRAMACION = (function () {
   }
 
   // ==================================================================== PERSONAL
+  const DOCUMENTOS = { DNI: 'DNI', CE: 'Carnet de extranjería' };
+  function docDe(a) { return a.documento === 'CE' ? 'carnet de extranjería' : 'DNI'; }
   function puestoDe(a) { return a.sede ? a.sede + ' · ' + TURNOS[a.turno] : 'Sin sede fija'; }
 
   function formularioAgente(a) {
     const f = N('form', { clase: 'formulario', novalidate: true });
     const apellidos = N('input', { type: 'text', maxlength: '80', autocomplete: 'off', value: a ? a.apellidos : '' });
     const nombres = N('input', { type: 'text', maxlength: '80', autocomplete: 'off', value: a ? a.nombres : '' });
+    // D252: el agente tiene DNI o, si es extranjero, carnet de extranjería.
+    const documento = selector(Object.keys(DOCUMENTOS).map(function (d) { return [d, DOCUMENTOS[d]]; }), a ? a.documento : 'DNI', 'Documento');
     const dni = N('input', { type: 'text', inputmode: 'numeric', maxlength: '8', autocomplete: 'off', value: a ? a.dni : '' });
+    const tituloNumero = document.createTextNode('');
+    const cNumero = N('label', { clase: 'campo campo-medio' }, [tituloNumero, dni]);
+    function segunDocumento() {
+      const carnet = documento.value === 'CE';
+      tituloNumero.textContent = carnet ? 'Carnet (9 a 12 números)' : 'DNI (8 números)';
+      dni.setAttribute('maxlength', carnet ? '12' : '8');
+    }
+    documento.addEventListener('change', segunDocumento);
+    segunDocumento();
     const celular = N('input', { type: 'text', inputmode: 'numeric', maxlength: '11', autocomplete: 'off', value: a && a.celular ? a.celular : '' });
     const tipo = selector([['TITULAR', 'Titular (tiene sede y turno fijos)'], ['DESCANSERO', 'Descansero (cubre descansos, sin sede fija)']], a ? a.tipo : 'TITULAR', 'Tipo de agente');
     const sedes = [['', 'Elige la sede…']].concat(datos.sedes.map(function (s) { return [String(s.id), s.codigo + ' · ' + s.nombre + ' (' + ZONAS[s.zona] + ')']; }));
@@ -125,7 +138,7 @@ const PROGRAMACION = (function () {
     tipo.addEventListener('change', segunTipo);
     segunTipo();
     f.appendChild(N('h3', { texto: a ? 'Cambiar datos de ' + persona(a) : 'Nuevo agente' }));
-    f.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Apellidos', apellidos), campo('Nombres', nombres), campo('DNI (8 números)', dni, 'campo-corto'), campo('Celular (opcional)', celular, 'campo-corto')]));
+    f.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Apellidos', apellidos), campo('Nombres', nombres), campo('Documento', documento, 'campo-medio'), cNumero, campo('Celular (opcional)', celular, 'campo-corto')]));
     f.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Tipo', tipo), cSede, cTurno, cZona, arma.nodo]));
     f.appendChild(N('fieldset', { clase: 'grupo' }, [N('legend', { texto: 'Días de descanso habituales (con ellos se arma la semana; puede quedar sin marcar)' })].concat(dias.map(function (d) { return d.nodo; }))));
     f.appendChild(error);
@@ -134,7 +147,7 @@ const PROGRAMACION = (function () {
       e.preventDefault();
       const titular = tipo.value === 'TITULAR';
       enviar(a ? '/api/v1/personal/agentes/' + a.id : '/api/v1/personal/agentes', {
-        dni: dni.value, nombres: nombres.value, apellidos: apellidos.value, celular: celular.value, tipo: tipo.value,
+        documento: documento.value, dni: dni.value, nombres: nombres.value, apellidos: apellidos.value, celular: celular.value, tipo: tipo.value,
         sedeId: titular && sede.value ? Number(sede.value) : null, turno: titular ? turno.value : null,
         zona: titular ? null : zona.value, conArma: arma.control.checked,
         descansos: dias.filter(function (x) { return x.control.checked; }).map(function (x) { return x.valor; }), version: a ? a.version : null
@@ -217,7 +230,7 @@ const PROGRAMACION = (function () {
       c.appendChild(N('div', { clase: 'caja-codigo', role: 'status' }, [
         N('strong', { texto: 'Código de activación (se muestra solo esta vez):' }),
         N('code', { clase: 'codigo-app', texto: codigoApp.codigo }),
-        N('span', { texto: 'Vale hasta el ' + codigoApp.vence + ' y sirve una sola vez. Díctaselo o envíaselo solo a ' + persona(a) + ': lo escribe en la app junto con su DNI. Si se pierde, genera otro.' })
+        N('span', { texto: 'Vale hasta el ' + codigoApp.vence + ' y sirve una sola vez. Díctaselo o envíaselo solo a ' + persona(a) + ': lo escribe en la app junto con su ' + docDe(a) + '. Si se pierde, genera otro.' })
       ]));
     }
     const error = parrafoError();
@@ -228,7 +241,7 @@ const PROGRAMACION = (function () {
       boton('Actualizar estado', function () { actualizarApp(error); }),
       boton('Cerrar', cerrarFormulario)
     ]));
-    c.appendChild(linea('El agente no tiene contraseña: entra a la app con su DNI y este código, una sola vez, y su celular queda registrado a su nombre. Para usar otro celular necesita un código nuevo. Si pierde el celular, bloquea la app aquí. Cuando el agente termine en su celular, pulsa «Actualizar estado» para verlo como «Activa».'));
+    c.appendChild(linea('El agente no tiene contraseña: entra a la app con su ' + docDe(a) + ' y este código, una sola vez, y su celular queda registrado a su nombre. Para usar otro celular necesita un código nuevo. Si pierde el celular, bloquea la app aquí. Cuando el agente termine en su celular, pulsa «Actualizar estado» para verlo como «Activa».'));
     return c;
   }
 
@@ -246,7 +259,7 @@ const PROGRAMACION = (function () {
     const estado = a.activo ? null : N('div', { clase: 'nota', texto: 'De baja desde ' + (a.bajaHora || '—') + (a.bajaMotivo ? ': ' + a.bajaMotivo : '') });
     return N('tr', { clase: a.activo ? '' : 'fila-baja' }, [
       N('td', {}, [N('strong', { texto: persona(a) }), estado]),
-      N('td', { texto: a.dni }),
+      N('td', { texto: a.documento === 'CE' ? 'CE ' + a.dni : a.dni, title: a.documento === 'CE' ? 'Carnet de extranjería' : 'DNI' }),
       N('td', { texto: a.celular || '—' }),
       N('td', {}, [N('span', { clase: 'chip ' + (a.tipo === 'DESCANSERO' ? 'chip-pendiente' : 'chip-activo'), texto: TIPOS[a.tipo] || a.tipo })]),
       N('td', {}, [puestoDe(a), N('div', { clase: 'nota', texto: 'Descansa: ' + (a.descansos.length ? a.descansos.map(function (d) { return DIAS[d - 1]; }).join(', ') : 'sin día fijo') }), a.activo && !a.sedeVigente ? N('div', {}, [N('span', { clase: 'chip chip-bloqueado', texto: 'Sede dada de baja: asígnale otra' })]) : null]),
@@ -286,7 +299,7 @@ const PROGRAMACION = (function () {
       N('span', { clase: 'cuenta', texto: 'Descanseros: ' + cuenta(function (a) { return a.tipo === 'DESCANSERO'; }) }),
       N('span', { clase: 'cuenta', texto: 'De baja: ' + (datos.agentes.length - vigentes.length) })
     ]));
-    const buscar = N('input', { type: 'search', maxlength: '60', placeholder: 'Apellido, nombre, DNI o sede', value: filtro.texto });
+    const buscar = N('input', { type: 'search', maxlength: '60', placeholder: 'Apellido, nombre, documento o sede', value: filtro.texto });
     buscar.addEventListener('input', function () { filtro.texto = buscar.value; pintarTablaAgentes(); });
     const zona = selector([['', 'Todas']].concat(Object.keys(ZONAS).map(function (z) { return [z, ZONAS[z]]; })), filtro.zona, 'Zona');
     zona.addEventListener('change', function () { filtro.zona = zona.value; pintarTablaAgentes(); });
@@ -313,7 +326,7 @@ const PROGRAMACION = (function () {
     c.appendChild(zonaForm);
     c.appendChild(N('p', { clase: 'nota', id: 'prog-cuenta' }));
     c.appendChild(N('div', { clase: 'rollo' }, [N('table', {}, [
-      N('thead', {}, [N('tr', {}, ['Apellidos y nombres', 'DNI', 'Celular', 'Tipo', 'Sede y turno', 'Zona', 'Arma', 'App', 'Acciones'].map(function (t) { return N('th', { texto: t }); }))]),
+      N('thead', {}, [N('tr', {}, ['Apellidos y nombres', 'DNI / CE', 'Celular', 'Tipo', 'Sede y turno', 'Zona', 'Arma', 'App', 'Acciones'].map(function (t) { return N('th', { texto: t }); }))]),
       N('tbody', { id: 'prog-agentes' })
     ])]));
   }

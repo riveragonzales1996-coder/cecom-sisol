@@ -58,6 +58,7 @@ textarea { min-height: 64px; padding: 8px 12px; border-radius: 8px; border: 1px 
 textarea:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
 h3 { font-size: 1rem; }
 .campo-corto { flex: 0 1 170px; }
+.campo-medio { flex: 0 1 215px; }
 .campo-ancho { flex: 2 1 320px; }
 .dato-turno { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; flex: 2 1 320px; }
 .ayuda { background: #f6f8fb; border: 1px solid #d5dbe5; border-radius: 8px; padding: 8px 12px; font-size: 0.88rem; }

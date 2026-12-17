@@ -9,14 +9,15 @@ import java.net.URISyntaxException
  */
 object Validacion {
 
-    private val FORMATO_DNI = Regex("^[0-9]{8}$")
+    // D252: DNI (8 números) o carnet de extranjería (9 a 12 números).
+    private val FORMATO_DNI = Regex("^[0-9]{8,12}$")
 
     // Sin las letras que se confunden (I, L, O) ni los números 0 y 1.
     private val FORMATO_CODIGO = Regex("^[A-HJKMNP-Z2-9]{8}$")
 
     private val FORMATO_SECRETO = Regex("^[A-Za-z0-9_-]{43}$")
 
-    /** El DNI sin espacios; null si no son ocho dígitos. */
+    /** El DNI o el carnet de extranjería sin espacios; null si no son de 8 a 12 dígitos. */
     fun dni(texto: String): String? {
         val limpio = texto.trim()
         return if (FORMATO_DNI.matches(limpio)) limpio else null
@@ -29,8 +30,8 @@ object Validacion {
         return if (FORMATO_CODIGO.matches(limpio)) limpio else null
     }
 
-    /** Lo que se deja escribir en el campo del DNI: solo números, hasta ocho. */
-    fun filtrarDni(texto: String): String = texto.filter { it in '0'..'9' }.take(8)
+    /** Lo que se deja escribir en el campo del DNI o carnet: solo números, hasta doce. */
+    fun filtrarDni(texto: String): String = texto.filter { it in '0'..'9' }.take(12)
 
     /** Lo que se deja escribir en el campo del código: letras, números y el guion, en mayúsculas. */
     fun filtrarCodigo(texto: String): String =

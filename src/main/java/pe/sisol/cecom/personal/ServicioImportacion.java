@@ -45,7 +45,8 @@ public class ServicioImportacion {
           "Zona",
           "Celular",
           "Descansos",
-          "Con arma");
+          "Con arma",
+          "Documento");
   private static final List<String> DIAS = List.of("LUN", "MAR", "MIE", "JUE", "VIE", "SAB", "DOM");
 
   /** El archivo que sube la persona: su nombre y su contenido en base64. */
@@ -118,7 +119,10 @@ public class ServicioImportacion {
     ayuda.add(List.of("Columna", "Qué va"));
     ayuda.add(
         List.of(
-            "DNI", "8 dígitos. Escríbelo como texto para no perder los ceros de la izquierda."));
+            "DNI",
+            "8 dígitos. Escríbelo como texto para no perder los ceros de la izquierda. Si la"
+                + " persona es extranjera, aquí va el número de su carnet de extranjería (9 a 12"
+                + " dígitos) y en la columna Documento se escribe CE."));
     ayuda.add(List.of("Apellidos", "Como en el DNI."));
     ayuda.add(List.of("Nombres", "Como en el DNI."));
     ayuda.add(List.of("Tipo", "Titular o Descansero."));
@@ -132,6 +136,10 @@ public class ServicioImportacion {
             "Descansos",
             "Opcional. Días habituales de descanso: Lun, Mar, Mie, Jue, Vie, Sab, Dom."));
     ayuda.add(List.of("Con arma", "Opcional. Sí o No (dato informativo)."));
+    ayuda.add(
+        List.of(
+            "Documento",
+            "Opcional. DNI o CE (carnet de extranjería). Si lo dejas vacío, se toma como DNI."));
     ayuda.add(List.of("", ""));
     ayuda.add(
         List.of(
@@ -229,8 +237,17 @@ public class ServicioImportacion {
       List<String> f = hoja.get(i);
       List<String> avisos = new ArrayList<>();
       boolean error = false;
+      // D252: la columna Documento es opcional; vacía quiere decir DNI.
+      String docTexto = llano(celda(f, col.get("DOCUMENTO")));
+      String documento = docTexto;
+      if (docTexto.isEmpty() || docTexto.equals("DNI")) {
+        documento = ServicioPersonal.DOC_DNI;
+      } else if (docTexto.equals("CE") || docTexto.startsWith("CARN")) {
+        documento = ServicioPersonal.DOC_CARNET;
+      }
+      boolean conDni = ServicioPersonal.DOC_DNI.equals(documento);
       String dni = celda(f, col.get("DNI")).replace(" ", "");
-      if (dni.matches("\\d{7}")) {
+      if (conDni && dni.matches("\\d{7}")) {
         dni = "0" + dni;
         avisos.add("Al DNI le faltaba un cero a la izquierda: se completó. Revísalo.");
       }
@@ -294,7 +311,8 @@ public class ServicioImportacion {
               "DESCANSERO".equals(tipo) ? llano(celda(f, col.get("ZONA"))) : null,
               arma.equals("SI") || arma.equals("X") || arma.equals("1"),
               descansos,
-              null);
+              null,
+              documento);
       if (!error) {
         String motivo = personal.revisar(datos);
         if (motivo != null) {
@@ -309,13 +327,18 @@ public class ServicioImportacion {
           estado = "YA_EXISTE";
           avisos.add(
               existente.activo()
-                  ? "Ya está registrado con ese DNI: no se modifica."
-                  : "Ese DNI es de un agente dado de baja: reactívalo en Personal.");
+                  ? "Ya está registrado con ese "
+                      + ServicioPersonal.nombreDoc(documento)
+                      + ": no se modifica."
+                  : "Ese "
+                      + ServicioPersonal.nombreDoc(documento)
+                      + " es de un agente dado de baja: reactívalo en Personal.");
         } else {
           String otro = nombreExistente.get(llano(datos.apellidos() + " " + datos.nombres()));
           if (otro != null) {
             estado = "REPETIDO";
-            avisos.add("Ya hay un agente registrado con el mismo nombre y otro DNI: revísalo.");
+            avisos.add(
+                "Ya hay un agente registrado con el mismo nombre y otro documento: revísalo.");
           }
         }
         vecesDni.merge(dni, 1, Integer::sum);
@@ -331,10 +354,13 @@ public class ServicioImportacion {
       if (!"ERROR".equals(estado)) {
         String nombre = llano(l.datos().apellidos() + " " + l.datos().nombres());
         if (vecesDni.getOrDefault(l.datos().dni(), 0) > 1) {
-          avisos.add("El mismo DNI está en más de una fila del archivo.");
+          avisos.add(
+              "El mismo "
+                  + ServicioPersonal.nombreDoc(l.datos().documento())
+                  + " está en más de una fila del archivo.");
           estado = "YA_EXISTE".equals(estado) ? estado : "REPETIDO";
         } else if (vecesNombre.getOrDefault(nombre, 0) > 1) {
-          avisos.add("El mismo nombre está en más de una fila del archivo, con otro DNI.");
+          avisos.add("El mismo nombre está en más de una fila del archivo, con otro documento.");
           estado = "YA_EXISTE".equals(estado) ? estado : "REPETIDO";
         }
       }
@@ -377,7 +403,8 @@ public class ServicioImportacion {
       vista.add(
           new FilaVista(
               l.fila(),
-              TextoSeguro.limpiar(d.dni(), 12),
+              TextoSeguro.limpiar(
+                  (ServicioPersonal.DOC_CARNET.equals(d.documento()) ? "CE " : "") + d.dni(), 16),
               TextoSeguro.limpiar(d.apellidos() + ", " + d.nombres(), 120),
               puesto,
               l.estado(),

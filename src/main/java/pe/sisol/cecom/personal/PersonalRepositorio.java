@@ -20,6 +20,7 @@ public class PersonalRepositorio {
   /** Un agente. Titular: con sede y turno habituales. Descansero: sin sede fija. */
   public record Agente(
       long id,
+      String documento,
       String dni,
       String nombres,
       String apellidos,
@@ -82,7 +83,7 @@ public class PersonalRepositorio {
 
   private static final String AGENTE =
       """
-      SELECT a.id, a.dni, a.nombres, a.apellidos, a.celular, a.tipo, a.sede_id,
+      SELECT a.id, a.documento, a.dni, a.nombres, a.apellidos, a.celular, a.tipo, a.sede_id,
              s.codigo || ' · ' || s.nombre AS sede, coalesce(s.activa, true) AS sede_vigente,
              a.turno, a.zona_id, z.codigo AS zona,
              a.con_arma, array_to_string(a.descansos, ',') AS descansos, a.activo,
@@ -96,6 +97,7 @@ public class PersonalRepositorio {
     Short sedeId = rs.wasNull() ? null : sede;
     return new Agente(
         rs.getLong("id"),
+        rs.getString("documento"),
         rs.getString("dni"),
         rs.getString("nombres"),
         rs.getString("apellidos"),
@@ -137,6 +139,7 @@ public class PersonalRepositorio {
   }
 
   public long crearAgente(
+      String documento,
       String dni,
       String nombres,
       String apellidos,
@@ -150,11 +153,12 @@ public class PersonalRepositorio {
       long usuarioId) {
     return jdbc.sql(
             """
-            INSERT INTO agente (dni, nombres, apellidos, celular, tipo, sede_id, turno, zona_id,
-                   con_arma, descansos, creado_por)
-            VALUES (:d, :n, :a, :c, :t, :s, :tu, :z, :arma, CAST(:de AS smallint[]), :u)
+            INSERT INTO agente (documento, dni, nombres, apellidos, celular, tipo, sede_id, turno,
+                   zona_id, con_arma, descansos, creado_por)
+            VALUES (:doc, :d, :n, :a, :c, :t, :s, :tu, :z, :arma, CAST(:de AS smallint[]), :u)
             RETURNING id
             """)
+        .param("doc", documento)
         .param("d", dni)
         .param("n", nombres)
         .param("a", apellidos)
@@ -174,6 +178,7 @@ public class PersonalRepositorio {
   public int editarAgente(
       long id,
       int version,
+      String documento,
       String dni,
       String nombres,
       String apellidos,
@@ -186,11 +191,12 @@ public class PersonalRepositorio {
       List<Short> descansos) {
     return jdbc.sql(
             """
-            UPDATE agente SET dni = :d, nombres = :n, apellidos = :a, celular = :c, tipo = :t,
-                   sede_id = :s, turno = :tu, zona_id = :z, con_arma = :arma,
-                   descansos = CAST(:de AS smallint[]), version = version + 1
+            UPDATE agente SET documento = :doc, dni = :d, nombres = :n, apellidos = :a,
+                   celular = :c, tipo = :t, sede_id = :s, turno = :tu, zona_id = :z,
+                   con_arma = :arma, descansos = CAST(:de AS smallint[]), version = version + 1
              WHERE id = :id AND version = :v AND activo
             """)
+        .param("doc", documento)
         .param("d", dni)
         .param("n", nombres)
         .param("a", apellidos)
