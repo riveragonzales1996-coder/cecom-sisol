@@ -1,0 +1,4 @@
+Rama: main
+Commit: 378e3834b264a68d00f1b681c7f88c8364cf1cdb
+Compilada (UTC): 2026-12-17T16:06:40Z
+Firmada con la llave de pruebas: si
