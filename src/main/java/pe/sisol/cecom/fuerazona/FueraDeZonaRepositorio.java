@@ -14,17 +14,30 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * Alertas «salió de su puesto» (D227, tipo FUERA_GEOCERCA de la tabla alerta) y «ubicación
- * simulada» (D247, tipo UBICACION_SIMULADA): se ven y se atienden en el mismo panel.
+ * Alertas «salió de su puesto» (D227, tipo FUERA_GEOCERCA de la tabla alerta), «ubicación simulada»
+ * (D247, tipo UBICACION_SIMULADA) y «sin señal» (D249, tipo SIN_UBICACION): se ven y se atienden en
+ * el mismo panel.
  */
 @Repository
 public class FueraDeZonaRepositorio {
 
   static final String TIPO = "FUERA_GEOCERCA";
   static final String TIPO_SIMULADA = "UBICACION_SIMULADA";
+  static final String TIPO_SIN_UBICACION = "SIN_UBICACION";
 
-  /** Los dos tipos de este panel. */
-  private static final String DE_ESTE_PANEL = "('FUERA_GEOCERCA', 'UBICACION_SIMULADA')";
+  /** Los tres tipos de este panel. */
+  private static final String DE_ESTE_PANEL =
+      "('FUERA_GEOCERCA', 'UBICACION_SIMULADA', 'SIN_UBICACION')";
+
+  /**
+   * D249: lo que se sabe del celular vigente de un agente para la alerta «sin señal».
+   *
+   * @param ultima cuándo llegó su última ubicación (null si nunca llegó ninguna)
+   * @param contacto la última vez que su celular habló con el servidor
+   * @param gpsActivo lo último que informó su app (null si no informó)
+   * @param permiso PRECISA, APROXIMADA o NINGUNO (null si no informó)
+   */
+  public record Senal(Instant ultima, Instant contacto, Boolean gpsActivo, String permiso) {}
 
   /** Una alerta tal como la muestra la consola. */
   public record AlertaFila(
@@ -135,6 +148,21 @@ public class FueraDeZonaRepositorio {
       Instant inicio,
       long lecturaId,
       String detalle) {
+    return abrir(
+        tipo, tipo + ":" + lecturaId, agenteId, sedeId, zonaId, fecha, turno, inicio, detalle);
+  }
+
+  /** Crea una alerta con esa clave: si ya existe una con la misma, no la duplica. */
+  public Optional<Long> abrir(
+      String tipo,
+      String clave,
+      long agenteId,
+      short sedeId,
+      short zonaId,
+      LocalDate fecha,
+      String turno,
+      Instant inicio,
+      String detalle) {
     return jdbc.sql(
             """
             INSERT INTO alerta (tipo, clave_unica, sede_id, zona_id, agente_id, fecha_operativa,
@@ -143,7 +171,7 @@ public class FueraDeZonaRepositorio {
             ON CONFLICT (clave_unica) DO NOTHING RETURNING id
             """)
         .param("tipo", tipo)
-        .param("c", tipo + ":" + lecturaId)
+        .param("c", clave)
         .param("s", sedeId)
         .param("z", zonaId)
         .param("a", agenteId)
@@ -189,6 +217,78 @@ public class FueraDeZonaRepositorio {
         .param("d", utc(atendidaDesde))
         .query(Boolean.class)
         .single();
+  }
+
+  // ------------------------------------------------------------------ sin señal (D249)
+
+  /**
+   * De cada agente con la app activada (un celular vigente): cuándo llegó su última ubicación y qué
+   * informó su celular. Quien no tiene la app activada no aparece: no se le puede pedir.
+   */
+  public java.util.Map<Long, Senal> senales() {
+    java.util.Map<Long, Senal> m = new java.util.HashMap<>();
+    jdbc.sql(
+            """
+            SELECT d.agente_id, greatest(ea.hora_ultima_lectura, ea.actualizado_en) AS ultima,
+                   d.ultimo_contacto, d.gps_activo, d.permiso_ubicacion
+              FROM app_dispositivo d
+              LEFT JOIN estado_agente_actual ea ON ea.agente_id = d.agente_id
+             WHERE d.revocado_en IS NULL
+            """)
+        .query(
+            (rs, n) -> {
+              boolean gps = rs.getBoolean("gps_activo");
+              Boolean gpsActivo = rs.wasNull() ? null : gps;
+              m.put(
+                  rs.getLong("agente_id"),
+                  new Senal(
+                      instante(rs.getTimestamp("ultima")),
+                      instante(rs.getTimestamp("ultimo_contacto")),
+                      gpsActivo,
+                      rs.getString("permiso_ubicacion")));
+              return 0;
+            })
+        .list();
+    return m;
+  }
+
+  /** Agentes con una alerta «sin señal» de ese turno a la que todavía no le volvió la señal. */
+  public java.util.Set<Long> sinUbicacionAbiertas(LocalDate fecha, String turno) {
+    return new java.util.HashSet<>(
+        jdbc.sql(
+                """
+                SELECT agente_id FROM alerta
+                 WHERE tipo = 'SIN_UBICACION' AND regreso_en IS NULL
+                   AND fecha_operativa = :f AND turno = :t
+                """)
+            .param("f", fecha)
+            .param("t", turno)
+            .query(Long.class)
+            .list());
+  }
+
+  /**
+   * Llegó una ubicación del agente: sus alertas «sin señal» anotan la hora y, si nadie las había
+   * atendido, se cierran solas. Devuelve cuántas cambiaron.
+   */
+  public int anotarVueltaDeSenal(long agenteId, Instant hora) {
+    return jdbc.sql(
+            """
+            UPDATE alerta SET regreso_en = :h, fin = coalesce(fin, :h)
+             WHERE tipo = 'SIN_UBICACION' AND agente_id = :a AND regreso_en IS NULL
+            """)
+        .param("a", agenteId)
+        .param("h", utc(hora))
+        .update();
+  }
+
+  /** Minutos sin ubicación para alertar (Configuración). */
+  public int sinUbicacionMin() {
+    return jdbc.sql("SELECT valor FROM configuracion WHERE clave = 'gps.sin_ubicacion_alerta_min'")
+        .query(String.class)
+        .optional()
+        .map(Integer::valueOf)
+        .orElse(10);
   }
 
   private static final String SELECCION =
@@ -256,7 +356,7 @@ public class FueraDeZonaRepositorio {
     return jdbc.sql(
             """
             UPDATE alerta SET silenciada_por = :u, silenciada_en = :h, fin = :h, nota = :n
-             WHERE id = :id AND tipo IN ('FUERA_GEOCERCA', 'UBICACION_SIMULADA')
+             WHERE id = :id AND tipo IN ('FUERA_GEOCERCA', 'UBICACION_SIMULADA', 'SIN_UBICACION')
                AND silenciada_por IS NULL AND fin IS NULL
             """)
         .param("u", usuarioId)
@@ -276,15 +376,15 @@ public class FueraDeZonaRepositorio {
   }
 
   /**
-   * Al terminar el turno, las de «salió de su puesto» que nadie atendió dejan de estar activas (las
-   * del turno siguiente empiezan de cero). Quedan en la lista de su turno. Las de ubicación
-   * simulada no se cierran así (D247): siguen hasta que alguien las atienda.
+   * Al terminar el turno, las de «salió de su puesto» y «sin señal» que nadie atendió dejan de
+   * estar activas (las del turno siguiente empiezan de cero). Quedan en la lista de su turno. Las
+   * de ubicación simulada no se cierran así (D247): siguen hasta que alguien las atienda.
    */
   public int cerrarDeOtrosTurnos(LocalDate fecha, String turno, Instant ahora) {
     return jdbc.sql(
             """
             UPDATE alerta SET fin = :h
-             WHERE tipo = 'FUERA_GEOCERCA' AND fin IS NULL
+             WHERE tipo IN ('FUERA_GEOCERCA', 'SIN_UBICACION') AND fin IS NULL
                AND NOT (fecha_operativa = :f AND turno = :t)
             """)
         .param("h", utc(ahora))

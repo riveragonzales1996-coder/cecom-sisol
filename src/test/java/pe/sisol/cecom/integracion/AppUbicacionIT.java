@@ -57,6 +57,7 @@ class AppUbicacionIT extends ConBaseDeDatos {
   @Autowired PasswordEncoder codificador;
   @Autowired Turnos turnos;
   @Autowired Clock reloj;
+  @Autowired pe.sisol.cecom.fuerazona.ServicioFueraDeZona fueraDeZona;
 
   // ---------------------------------------------------------------- ayudas
 
@@ -805,5 +806,136 @@ class AppUbicacionIT extends ConBaseDeDatos {
     enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 10_000L, true));
     assertThat(contar(falsas, id)).isEqualTo(2);
     assertThat(contar(falsas + " AND fin IS NULL", id)).isEqualTo(1);
+  }
+
+  /** Una persona valida su relevo hace esos minutos: desde entonces está en servicio. */
+  void enServicioDesdeHace(long relevo, int minutos) {
+    jdbc.sql(
+            """
+            UPDATE relevo SET estado = 'VALIDADO', validado_en = now() - make_interval(mins => :m),
+                   validado_por = (SELECT min(id) FROM usuario WHERE rol_id = 1
+                                      AND estado = 'ACTIVO'),
+                   version = version + 1
+             WHERE id = :r AND estado = 'PENDIENTE'
+            """)
+        .param("m", minutos)
+        .param("r", relevo)
+        .update();
+  }
+
+  @Test
+  @DisplayName(
+      "D249: si un agente en servicio con la app activada deja de enviar su ubicación 10 minutos,"
+          + " salta la alerta «sin señal»; se cierra sola cuando vuelve a llegar; atendida, no"
+          + " insiste; quien no tiene la app no alerta; D250: va aparte en la cuenta para el"
+          + " pitido")
+  void sinSenal() throws Exception {
+    esperarLejosDelCambioDeTurno();
+    Cookie admin = admin();
+    String suyas = "SELECT count(*) FROM alerta WHERE tipo = 'SIN_UBICACION' AND agente_id = :a";
+
+    // Sin la app activada no se le puede pedir la ubicación: en servicio hace 20 minutos, no
+    // alerta.
+    long sinApp = agente("49309005", "Sin App");
+    enServicioDesdeHace(titular(sinApp), 20);
+    // Con la app, recién en servicio (hace 3 minutos): todavía no pasan los 10.
+    long reciente = agente("49309006", "Recien Llegado");
+    enServicioDesdeHace(titular(reciente), 3);
+    celular(admin, reciente, "49309006", true);
+    // Con la app y en servicio hace 20 minutos sin haber enviado nada: sin señal.
+    long id = agente("49309004", "Sin Senal");
+    enServicioDesdeHace(titular(id), 20);
+    String secreto = celular(admin, id, "49309004", true);
+
+    assertThat(fueraDeZona.revisarSinUbicacion(reloj.instant())).isGreaterThanOrEqualTo(1);
+    assertThat(contar(suyas, id)).isEqualTo(1);
+    assertThat(contar(suyas, sinApp)).isZero();
+    assertThat(contar(suyas, reciente)).isZero();
+    // La revisión corre cada medio minuto: no la duplica.
+    fueraDeZona.revisarSinUbicacion(reloj.instant());
+    assertThat(contar(suyas, id)).isEqualTo(1);
+    assertThat(
+            jdbc.sql("SELECT detalle FROM alerta WHERE tipo = 'SIN_UBICACION' AND agente_id = :a")
+                .param("a", id)
+                .query(String.class)
+                .single())
+        .contains("todavía no envió ninguna ubicación")
+        .contains("El celular sí está conectado");
+    assertThat(
+            jdbc.sql("SELECT count(*) FROM bitacora WHERE accion = 'AGENTE_SIN_UBICACION'")
+                .query(Integer.class)
+                .single())
+        .isGreaterThanOrEqualTo(1);
+
+    // Está en el panel, y la cuenta la da aparte para el pitido de la consola (D250).
+    Respuesta panel = ejecutar(get("/api/v1/fuera-de-puesto").cookie(admin));
+    String suya = "$.alertas[?(@.agente == 'Sin Senal, Prueba')]";
+    assertThat(panel.<List<String>>json(suya + ".tipo")).containsExactly("SIN_UBICACION");
+    assertThat(panel.<List<String>>json(suya + ".estado")).containsExactly("SIN_ATENDER");
+    assertThat(panel.<Integer>json("$.minutosSinSenal")).isEqualTo(10);
+    Respuesta cuenta = ejecutar(get("/api/v1/reportes/alarmas/cuenta").cookie(admin));
+    assertThat(cuenta.<Integer>json("$.ubicacion")).isGreaterThanOrEqualTo(1);
+    assertThat(cuenta.<Integer>json("$.sinAtender"))
+        .isGreaterThanOrEqualTo(cuenta.<Integer>json("$.ubicacion"));
+
+    // Vuelve a llegar una ubicación: la alerta anota la hora y, sin atender, se cierra sola.
+    Respuesta r = enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 5_000L, false));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(contar(suyas + " AND regreso_en IS NOT NULL AND fin IS NOT NULL", id)).isEqualTo(1);
+    panel = ejecutar(get("/api/v1/fuera-de-puesto").cookie(admin));
+    assertThat(panel.<List<String>>json(suya + ".estado")).containsExactly("VOLVIO");
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM bitacora"
+                        + " WHERE accion = 'AGENTE_VOLVIO_A_ENVIAR_UBICACION'")
+                .query(Integer.class)
+                .single())
+        .isGreaterThanOrEqualTo(1);
+    // Con la ubicación llegando, la revisión no abre nada.
+    fueraDeZona.revisarSinUbicacion(reloj.instant());
+    assertThat(contar(suyas, id)).isEqualTo(1);
+
+    // Se pierde otra vez (la última llegó hace 15 minutos): alerta nueva.
+    jdbc.sql(
+            "UPDATE estado_agente_actual SET hora_ultima_lectura = now() - interval '15 minutes',"
+                + " actualizado_en = now() - interval '15 minutes' WHERE agente_id = :a")
+        .param("a", id)
+        .update();
+    fueraDeZona.revisarSinUbicacion(reloj.instant());
+    assertThat(contar(suyas, id)).isEqualTo(2);
+    long nueva =
+        jdbc.sql(
+                "SELECT id FROM alerta WHERE tipo = 'SIN_UBICACION' AND agente_id = :a"
+                    + " AND fin IS NULL")
+            .param("a", id)
+            .query(Long.class)
+            .single();
+    assertThat(
+            jdbc.sql("SELECT detalle FROM alerta WHERE id = :id")
+                .param("id", nueva)
+                .query(String.class)
+                .single())
+        .contains("no envía su ubicación desde las");
+    // Se atiende con una nota. Sigue sin señal, pero ya no insiste.
+    Respuesta atendida =
+        ejecutar(
+            post("/api/v1/fuera-de-puesto/alertas/" + nueva + "/atender")
+                .cookie(admin)
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nota\":\"Se le llamó: su celular se quedó sin batería\"}"));
+    assertThat(atendida.estado()).as(atendida.cuerpo()).isEqualTo(200);
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM bitacora"
+                        + " WHERE accion = 'ALERTA_SIN_UBICACION_ATENDIDA'")
+                .query(Integer.class)
+                .single())
+        .isGreaterThanOrEqualTo(1);
+    fueraDeZona.revisarSinUbicacion(reloj.instant());
+    assertThat(contar(suyas, id)).isEqualTo(2);
+    // Cuando vuelve la señal queda anotado, y si se pierde de nuevo vuelve a alertar.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 12, 8, 2_000L, false));
+    assertThat(contar(suyas + " AND regreso_en IS NULL", id)).isZero();
   }
 }

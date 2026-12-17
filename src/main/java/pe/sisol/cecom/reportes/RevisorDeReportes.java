@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import pe.sisol.cecom.asistencia.ServicioAsistencia;
+import pe.sisol.cecom.fuerazona.ServicioFueraDeZona;
 import pe.sisol.cecom.ocurrencias.ServicioOcurrencias;
 import pe.sisol.cecom.retencion.ServicioRetencion;
 
@@ -32,6 +33,7 @@ public class RevisorDeReportes {
   private final ServicioAsistencia asistencia;
   private final ServicioOcurrencias ocurrencias;
   private final ServicioRetencion retencion;
+  private final ServicioFueraDeZona fueraDeZona;
   private final Clock reloj;
 
   public RevisorDeReportes(
@@ -39,11 +41,13 @@ public class RevisorDeReportes {
       ServicioAsistencia asistencia,
       ServicioOcurrencias ocurrencias,
       ServicioRetencion retencion,
+      ServicioFueraDeZona fueraDeZona,
       Clock reloj) {
     this.reportes = reportes;
     this.asistencia = asistencia;
     this.ocurrencias = ocurrencias;
     this.retencion = retencion;
+    this.fueraDeZona = fueraDeZona;
     this.reloj = reloj;
   }
 
@@ -57,6 +61,15 @@ public class RevisorDeReportes {
     } catch (RuntimeException e) {
       // Un fallo pasajero (por ejemplo, la base reiniciándose) no debe detener al revisor.
       LOG.warn("No se pudo revisar los reportes omitidos: {}", e.getClass().getSimpleName());
+    }
+    try {
+      // D249: agentes en servicio de los que dejó de llegar la ubicación.
+      int nuevas = fueraDeZona.revisarSinUbicacion(reloj.instant());
+      if (nuevas > 0) {
+        LOG.info("Agentes sin señal: {} alertas nuevas", nuevas);
+      }
+    } catch (RuntimeException e) {
+      LOG.warn("No se pudo revisar quién está sin señal: {}", e.getClass().getSimpleName());
     }
     try {
       int nuevas = asistencia.revisar(reloj.instant());

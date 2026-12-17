@@ -51,12 +51,14 @@ public class ReportesController {
   @PreAuthorize("hasAuthority('PULSO_VER')")
   public Map<String, Integer> cuenta(@AuthenticationPrincipal UsuarioActual quien) {
     // La pestaña muestra un solo número: reportes omitidos, alertas de asistencia y agentes que
-    // salieron de su puesto (D227).
+    // salieron de su puesto (D227), sin señal (D249) o con ubicación simulada (D247). D250: esas
+    // tres últimas van también aparte («ubicacion»): mientras haya alguna, la consola da un pitido.
+    int ubicacion = fueraDeZona.sinAtender(quien);
     return Map.of(
         "sinAtender",
-        reportes.alarmasSinAtender(quien)
-            + asistencia.alertasSinAtender(quien)
-            + fueraDeZona.sinAtender(quien));
+        reportes.alarmasSinAtender(quien) + asistencia.alertasSinAtender(quien) + ubicacion,
+        "ubicacion",
+        ubicacion);
   }
 
   @PostMapping("/api/v1/reportes/alarmas/atender-varias")

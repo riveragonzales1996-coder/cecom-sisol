@@ -214,6 +214,8 @@ public class ServicioUbicacion {
         precisionM,
         bateria,
         fuera);
+    // D249: llegó una ubicación: si tenía una alerta «sin señal», vuelve.
+    fueraDeZona.llegoUbicacion(agenteId, g.sedeId(), recepcion);
     if (simulada) {
       fueraDeZona.revisarSimulada(agenteId, g.sedeId(), id.get(), horaReal);
     } else {

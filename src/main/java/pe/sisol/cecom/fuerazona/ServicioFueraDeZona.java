@@ -17,6 +17,7 @@ import pe.sisol.cecom.dominio.ReglasGps;
 import pe.sisol.cecom.dominio.TextoSeguro;
 import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.registro.Bitacora;
+import pe.sisol.cecom.reportes.ReporteRepositorio;
 
 /**
  * Alerta «salió de su puesto» (D227). Durante su turno, si un agente que ya estuvo dentro de la
@@ -33,6 +34,9 @@ import pe.sisol.cecom.registro.Bitacora;
  *
  * <p>D247: si el celular envía una ubicación simulada (GPS falso), se abre otra alerta en el mismo
  * panel. Esa no se cierra sola ni al cambiar el turno: queda hasta que alguien la atienda.
+ *
+ * <p>D249: si un agente en servicio, con la app activada, deja de enviar su ubicación, se abre una
+ * alerta «sin señal» en el mismo panel. Se cierra sola cuando vuelve a llegar una ubicación.
  */
 @Service
 public class ServicioFueraDeZona {
@@ -75,17 +79,31 @@ public class ServicioFueraDeZona {
       String nota,
       boolean puedoAtender) {}
 
+  /**
+   * @param minutosSinSenal minutos sin ubicación para que salte la alerta «sin señal» (D249)
+   */
   public record Panel(
-      String fecha, String turno, int lecturasParaAlertar, int sinAtender, List<Alerta> alertas) {}
+      String fecha,
+      String turno,
+      int lecturasParaAlertar,
+      int minutosSinSenal,
+      int sinAtender,
+      List<Alerta> alertas) {}
 
   private final FueraDeZonaRepositorio repo;
+  private final ReporteRepositorio reportes;
   private final Bitacora bitacora;
   private final Turnos turnos;
   private final Clock reloj;
 
   public ServicioFueraDeZona(
-      FueraDeZonaRepositorio repo, Bitacora bitacora, Turnos turnos, Clock reloj) {
+      FueraDeZonaRepositorio repo,
+      ReporteRepositorio reportes,
+      Bitacora bitacora,
+      Turnos turnos,
+      Clock reloj) {
     this.repo = repo;
+    this.reportes = reportes;
     this.bitacora = bitacora;
     this.turnos = turnos;
     this.reloj = reloj;
@@ -219,6 +237,125 @@ public class ServicioFueraDeZona {
     return true;
   }
 
+  // ------------------------------------------------------------------ sin señal (D249)
+
+  /**
+   * D249: revisa quién dejó de enviar su ubicación. Lo llama el revisor automático cada medio
+   * minuto. Un agente en servicio (su llegada ya está registrada) que tiene la app activada y del
+   * que no llega ninguna ubicación desde hace los minutos de Configuración (cuenta desde que entró
+   * en servicio o desde la última que llegó) abre una alerta «sin señal». Una sola por cada vez que
+   * se pierde: atendida o no, no salta otra hasta que la señal vuelva y se pierda de nuevo. En los
+   * últimos minutos del turno no se abren (como la de salida).
+   *
+   * <p>Quien no tiene la app activada no entra: no se le puede pedir su ubicación.
+   *
+   * @return cuántas alertas nuevas hubo
+   */
+  @Transactional
+  public int revisarSinUbicacion(Instant ahora) {
+    Turnos.TurnoOperativo t = turnos.de(ahora);
+    Instant fin = turnos.fin(t);
+    if (!ahora.isBefore(fin.minus(Duration.ofMinutes(SIN_ALERTA_ANTES_DEL_FIN_MIN)))) {
+      return 0;
+    }
+    int minutos = repo.sinUbicacionMin();
+    Instant limite = ahora.minus(Duration.ofMinutes(minutos));
+    Map<Long, FueraDeZonaRepositorio.Senal> senales = repo.senales();
+    java.util.Set<Long> abiertas = repo.sinUbicacionAbiertas(t.fechaOperativa(), t.turno().name());
+    int nuevas = 0;
+    for (ReporteRepositorio.EnServicio e :
+        reportes.enServicio(t.fechaOperativa(), t.turno().name(), turnos.inicio(t), fin)) {
+      FueraDeZonaRepositorio.Senal s = senales.get(e.agenteId());
+      if (s == null
+          || e.desde() == null
+          || e.desde().isAfter(limite)
+          || (e.hasta() != null && !ahora.isBefore(e.hasta()))
+          || abiertas.contains(e.agenteId())) {
+        continue;
+      }
+      boolean nunca = s.ultima() == null || s.ultima().isBefore(e.desde());
+      Instant ultima = nunca ? e.desde() : s.ultima();
+      if (ultima.isAfter(limite)) {
+        continue;
+      }
+      Optional<Long> id =
+          repo.abrir(
+              FueraDeZonaRepositorio.TIPO_SIN_UBICACION,
+              FueraDeZonaRepositorio.TIPO_SIN_UBICACION
+                  + ":"
+                  + e.agenteId()
+                  + ":"
+                  + t.fechaOperativa()
+                  + ":"
+                  + t.turno().name()
+                  + ":"
+                  + ultima.getEpochSecond(),
+              e.agenteId(),
+              e.sedeId(),
+              repo.zonaDeSede(e.sedeId()),
+              t.fechaOperativa(),
+              t.turno().name(),
+              ahora,
+              detalleSinUbicacion(s, nunca, ultima, limite));
+      if (id.isEmpty()) {
+        continue;
+      }
+      Map<String, String> d = new LinkedHashMap<>();
+      d.put("alerta", String.valueOf(id.get()));
+      d.put("agente_id", String.valueOf(e.agenteId()));
+      d.put("sin_ubicacion_desde", hora(ultima));
+      d.put("minutos", String.valueOf(minutos));
+      bitacora.delSistema(e.sedeId(), "AGENTE_SIN_UBICACION", d);
+      nuevas++;
+    }
+    return nuevas;
+  }
+
+  /**
+   * Qué se sabe, en palabras sencillas: desde cuándo no llega la ubicación y si el celular sigue
+   * hablando con el servidor (entonces el problema es el GPS o el permiso) o tampoco (apagado, sin
+   * datos o con la app cerrada).
+   */
+  static String detalleSinUbicacion(
+      FueraDeZonaRepositorio.Senal s, boolean nunca, Instant ultima, Instant limite) {
+    String texto =
+        nunca
+            ? "Está en servicio desde las "
+                + hora(ultima)
+                + " y su celular todavía no envió ninguna ubicación."
+            : "Su celular no envía su ubicación desde las " + hora(ultima) + ".";
+    if (s.contacto() != null && s.contacto().isAfter(limite)) {
+      texto += " El celular sí está conectado";
+      if (Boolean.FALSE.equals(s.gpsActivo())) {
+        texto += ", pero tiene el GPS apagado.";
+      } else if (s.permiso() != null && !"PRECISA".equals(s.permiso())) {
+        texto += ", pero la app no tiene el permiso de ubicación precisa.";
+      } else {
+        texto += " (último contacto a las " + hora(s.contacto()) + ").";
+      }
+    } else {
+      texto +=
+          " Tampoco hay contacto con el celular"
+              + (s.contacto() == null ? "" : " desde las " + hora(s.contacto()))
+              + ": puede estar apagado, sin datos o con la app cerrada.";
+    }
+    return texto;
+  }
+
+  /**
+   * D249: llegó una ubicación del agente (la llama ServicioUbicacion en la misma transacción). Si
+   * tenía una alerta «sin señal», anota la hora y, si nadie la había atendido, se cierra sola.
+   */
+  @Transactional
+  public void llegoUbicacion(long agenteId, short sedeId, Instant recepcion) {
+    if (repo.anotarVueltaDeSenal(agenteId, recepcion) > 0) {
+      Map<String, String> d = new LinkedHashMap<>();
+      d.put("agente_id", String.valueOf(agenteId));
+      d.put("volvio", hora(recepcion));
+      bitacora.delSistema(sedeId, "AGENTE_VOLVIO_A_ENVIAR_UBICACION", d);
+    }
+  }
+
   /**
    * D228: cada cuántos segundos debe enviar el celular. Si el agente ya estuvo en su puesto y
    * salió, más seguido: 30 s hasta confirmar la salida (la segunda lectura fuera) y 60 s mientras
@@ -293,6 +430,7 @@ public class ServicioFueraDeZona {
         t.fechaOperativa().toString(),
         t.turno().name(),
         repo.lecturasParaAlertar(),
+        repo.sinUbicacionMin(),
         sinAtender,
         lista);
   }
@@ -311,7 +449,8 @@ public class ServicioFueraDeZona {
     String nota = notaValida(quien, texto);
     if (!atenderUna(quien, id, nota, null)) {
       throw ErrorDeNegocio.conflicto(
-          "Esa alerta ya no está activa: alguien la atendió o el agente ya volvió a su puesto.");
+          "Esa alerta ya no está activa: alguien la atendió, el agente ya volvió a su puesto o"
+              + " su celular volvió a enviar la ubicación.");
     }
     return "Alerta atendida. Quedó anotado en la bitácora.";
   }
@@ -357,8 +496,10 @@ public class ServicioFueraDeZona {
       return false;
     }
     boolean simulada = FueraDeZonaRepositorio.TIPO_SIMULADA.equals(a.tipo());
+    boolean sinSenal = FueraDeZonaRepositorio.TIPO_SIN_UBICACION.equals(a.tipo());
     Map<String, String> d = new LinkedHashMap<>();
-    d.put("alerta", simulada ? "ubicación simulada" : "salió de su puesto");
+    d.put(
+        "alerta", simulada ? "ubicación simulada" : sinSenal ? "sin señal" : "salió de su puesto");
     d.put("agente", a.agente());
     d.put("sede", a.sede());
     d.put("nota", nota);
@@ -368,7 +509,9 @@ public class ServicioFueraDeZona {
     bitacora.deUsuario(
         quien,
         a.sedeId(),
-        simulada ? "ALERTA_UBICACION_SIMULADA_ATENDIDA" : "ALERTA_FUERA_DE_PUESTO_ATENDIDA",
+        simulada
+            ? "ALERTA_UBICACION_SIMULADA_ATENDIDA"
+            : sinSenal ? "ALERTA_SIN_UBICACION_ATENDIDA" : "ALERTA_FUERA_DE_PUESTO_ATENDIDA",
         d);
     return true;
   }

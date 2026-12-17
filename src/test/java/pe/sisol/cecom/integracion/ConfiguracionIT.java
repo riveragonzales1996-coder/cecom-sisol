@@ -162,7 +162,11 @@ class ConfiguracionIT extends ConBaseDeDatos {
             "Seguridad del ingreso",
             "App del agente");
     List<Boolean> editables = p.json("$.grupos[*].valores[*].editable");
-    assertThat(editables).hasSize(20).containsOnly(true);
+    // 21 con «gps.sin_ubicacion_alerta_min» (D249).
+    assertThat(editables).hasSize(21).containsOnly(true);
+    List<String> sinSenal =
+        p.json("$.grupos[*].valores[?(@.clave == 'gps.sin_ubicacion_alerta_min')].valor");
+    assertThat(sinSenal).containsExactly("10");
     List<Boolean> otros = p.json("$.otros[*].editable");
     assertThat(otros).isNotEmpty().containsOnly(false);
     List<String> nota = p.json("$.otros[?(@.clave == 'reporte.intervalo_dia_min')].nota");

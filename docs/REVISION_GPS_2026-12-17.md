@@ -29,10 +29,11 @@ Revisión de lectura de código pedida por el usuario: servidor (cálculo de dis
 
 | 10 | En el mapa, una ubicación simulada se pintaba como una real (verde «en su puesto»); solo se avisaba al pasar el mouse | Alta | `mapa.js` | Punto negro con borde rojo, sin círculo de precisión; «Sedes y relevos» la resalta | Corregido (D247) |
 | 11 | Con D244, cuando no hacía falta esperar al GPS, el reporte se decidía con la última ubicación enviada (hasta 2 minutos antes) y no con la del momento | Media | `ServicioTurno.ahora` (app) | Guardar y enviar siempre la ubicación del GPS de ese momento | Corregido (D248, app 0.6.8) |
-| 12 | Si el celular de un agente deja de enviar su ubicación en pleno turno (app cerrada por el celular, GPS apagado, sin datos), nadie recibe una alerta: solo se ve «sin señal» en el mapa y en «Sedes y relevos», y la siguiente ronda de reportes puede tardar hasta 3 horas | Alta | diseño | Alerta «sin ubicación» para el centro de control a los N minutos | Pendiente: decide el usuario |
+| 12 | Si el celular de un agente deja de enviar su ubicación en pleno turno (app cerrada por el celular, GPS apagado, sin datos), nadie recibe una alerta: solo se ve «sin señal» en el mapa y en «Sedes y relevos», y la siguiente ronda de reportes puede tardar hasta 3 horas | Alta | diseño | Alerta «sin señal» a los 10 minutos (configurable) y pitido en la consola | Corregido (D249, D250) |
 
 ## Pruebas
 
 - Nuevas: `AppReportesIT` (reporte con ubicación simulada no se acepta) y `AppUbicacionIT` (lectura simulada no cierra la alerta).
 - Resultado: ver los filtros de GitHub de la rama `revision-gps`.
+- Tercera ronda (misma rama): `AppUbicacionIT.sinSenal` (alerta «sin señal» completa y cuenta para el pitido) y `ConfiguracionIT` (el ajuste nuevo). La consola se abrió en un navegador con datos de prueba.
 - Segunda ronda (rama `ubicacion-real`): `ReglasGpsTest` (seguro/borde y doble de lecturas de la red), `AppUbicacionIT` (borde, red, mapa «aproximada», alerta de ubicación simulada completa) y `AppReportesIT` (mensaje claro al agente).

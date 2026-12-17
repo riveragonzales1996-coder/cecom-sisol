@@ -42,6 +42,25 @@ const EMERGENCIA = (function () {
       o.stop(a.currentTime + p[1] + 0.22);
     }
   }
+  /* D250: aviso corto (dos tonos suaves) para las alertas de ubicación: alguien fuera de su
+     puesto, sin señal o con GPS falso. Si ya está sonando una emergencia, no suena encima.
+     Devuelve si sonó (el navegador solo deja sonar después de que la persona pulsa algo). */
+  function aviso() {
+    const a = contexto();
+    if (!a || a.state !== 'running' || tono !== null) { return false; }
+    for (const p of [[587, 0], [440, 0.22]]) {
+      const o = a.createOscillator();
+      const g = a.createGain();
+      o.type = 'sine';
+      o.frequency.value = p[0];
+      g.gain.value = 0.22;
+      o.connect(g);
+      g.connect(a.destination);
+      o.start(a.currentTime + p[1]);
+      o.stop(a.currentTime + p[1] + 0.18);
+    }
+    return true;
+  }
   function sonar(si) {
     if (si && tono === null) { pitido(); tono = window.setInterval(pitido, 2500); }
     if (!si && tono !== null) { window.clearInterval(tono); tono = null; }
@@ -151,5 +170,5 @@ const EMERGENCIA = (function () {
     if (reloj === null) { reloj = window.setInterval(function () { cargar().catch(function () { /* sin sesión */ }); }, 10000); }
   }
 
-  return { iniciar: iniciar, cargar: cargar, historia: historia };
+  return { iniciar: iniciar, cargar: cargar, historia: historia, aviso: aviso, sonidoBloqueado: sonidoBloqueado };
 })();

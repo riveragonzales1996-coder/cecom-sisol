@@ -342,11 +342,13 @@ La pestaña **Reportes y alertas** muestra el reporte periódico que todos los a
 - **Quién ve y quién hace.** Administrador, operador y supervisor ven la pantalla (de todas las zonas). Atienden alarmas el supervisor, el operador y el administrador. Solo el administrador cambia los minutos.
 - La pantalla se actualiza sola cada medio minuto.
 
-**Agentes que salieron de su puesto o con ubicación simulada** (en la misma pestaña, D227, D246, D247):
+**Agentes fuera de su puesto, sin señal o con ubicación simulada** (en la misma pestaña, D227, D246, D247, D249):
 
 - **Salió de su puesto.** Salta cuando un agente que ya estuvo en su puesto en ese turno queda fuera de la geocerca de su sede **con seguridad**: 2 ubicaciones seguidas del GPS en las que la distancia, menos el margen de error del celular, supera el radio. Si el celular solo tiene la ubicación aproximada (Wi-Fi o antenas, sin GPS), hacen falta 4 seguidas. Una ubicación en el borde, con mala precisión o simulada no cuenta. Si el agente vuelve, la alerta se cierra sola. No se abren alertas en los últimos 10 minutos del turno.
+- **Sin señal (D249).** Salta cuando un agente **en servicio** (su llegada ya está registrada) y con la app activada lleva **10 minutos** sin que llegue ninguna ubicación de su celular: el celular cerró la app, tiene el GPS apagado o se quedó sin datos. El detalle dice desde qué hora y si el celular sigue conectado o tampoco responde. Se cierra sola cuando vuelve a llegar una ubicación. Atendida, no insiste hasta que la señal vuelva y se pierda otra vez. Los minutos los cambia el administrador en **Configuración → Ubicación del celular** (de 5 a 120). Quien todavía no tiene la app activada no alerta.
 - **Ubicación simulada (GPS falso).** Salta cuando el celular de un agente envía una ubicación que el propio celular marca como simulada. Mientras siga así, su llegada y sus reportes no valen. **No se cierra sola**, ni al cambiar el turno: queda hasta que alguien la atienda. Si 15 minutos después de atendida el celular sigue igual, salta otra.
-- Las dos se atienden igual: llama al agente o a su sede, pulsa **Atender…** y escribe qué se hizo. Cuentan en el número rojo de la pestaña y quedan en la bitácora.
+- Las tres se atienden igual: llama al agente o a su sede, pulsa **Atender…** y escribe qué se hizo. Cuentan en el número rojo de la pestaña y quedan en la bitácora.
+- **Pitido (D250).** Mientras haya alguna de estas alertas sin atender, la consola da un **pitido corto** cada medio minuto, en cualquier pantalla (y enseguida cuando aparece una nueva). Deja de sonar cuando se atienden o se cierran solas. El navegador solo deja sonar después de que pulsas algo en la página: al entrar, haz clic en cualquier parte. Es distinto del sonido de emergencia, que es más fuerte y seguido.
 - **Lo que el sistema no detecta:** una ubicación falsa hecha con un celular modificado (root), porque Android no la marca como simulada.
 
 **Mientras no exista la app del celular**, en la PC de pruebas los reportes se envían desde el **Simulador**: primero «Todos dentro de su geocerca» y después «Enviar el reporte de todos». Solo funciona cuando hay una ronda abierta.

@@ -13,7 +13,7 @@ const REPORTES = (function () {
   let ctx = null;
   let datos = null;
   let asis = null;         // confirmación de asistencia del próximo turno
-  let fuera = null;        // agentes que salieron de su puesto (D227)
+  let fuera = null;        // agentes fuera de su puesto (D227), sin señal (D249) o con GPS falso (D247)
   let atendiendoFuera = null;
   let atendiendoAsis = null;
   let verTodos = false;     // la lista completa del próximo turno está desplegada
@@ -88,7 +88,22 @@ const REPORTES = (function () {
   async function contar() {
     if (!ctx || !ctx.yo() || !puede('PULSO_VER')) { return; }
     const r = await ctx.pedir('GET', '/api/v1/reportes/alarmas/cuenta');
-    if (r.bien) { marcarPestana(r.datos.sinAtender); }
+    if (r.bien) { marcarPestana(r.datos.sinAtender); avisarUbicacion(r.datos.ubicacion); }
+  }
+
+  /* D250: mientras haya alguien fuera de su puesto, sin señal o con GPS falso sin atender, un
+     pitido corto en cada actualización (cada medio minuto), se esté en la pantalla que se esté. */
+  let avisoCuenta = 0;      // cuántas había en el último aviso
+  let avisoHora = 0;        // cuándo sonó el último
+  function avisarUbicacion(n) {
+    const ahora = Date.now();
+    // Suena enseguida si hay una nueva; si no, como mucho una vez cada medio minuto.
+    if (n > 0 && (n > avisoCuenta || ahora - avisoHora >= 25000)) {
+      // Si no pudo sonar (sonido todavía bloqueado, o suena una emergencia), se intenta en la próxima.
+      if (!EMERGENCIA.aviso()) { return; }
+      avisoHora = ahora;
+    }
+    avisoCuenta = n;
   }
 
   async function cargar() {
@@ -103,18 +118,20 @@ const REPORTES = (function () {
     if (!f.bien) { avisar(mensaje(f, 'No se pudieron leer las alertas de agentes fuera de su puesto.'), 'aviso-error'); return false; }
     fuera = f.datos;
     marcarPestana(datos.resumen.alarmasSinAtender + asis.resumen.alertasSinAtender + fuera.sinAtender);
+    avisarUbicacion(fuera.sinAtender);
     return true;
   }
 
   /* ---------- Agentes que salieron de su puesto durante el turno (D227) o con ubicación simulada (D247) ---------- */
   function esSimulada(a) { return a.tipo === 'UBICACION_SIMULADA'; }
+  function esSinSenal(a) { return a.tipo === 'SIN_UBICACION'; }
   const ESTADOS_FUERA = { SIN_ATENDER: ['Sin atender', 'chip-bloqueado'], ATENDIDA: ['Atendida', 'chip-baja'], VOLVIO: ['Volvió solo', 'chip-activo'] };
 
   function formularioAtenderFuera(a) {
     const nota = N('textarea', { rows: '2', maxlength: '300', 'aria-label': 'Qué se hizo' });
     const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
     const f = N('form', { clase: 'formulario', novalidate: '' }, [
-      N('label', { clase: 'campo campo-ancho' }, [esSimulada(a) ? 'Qué se hizo (por ejemplo: «Se le llamó: tenía una app de GPS falso y la quitó»)' : 'Qué se hizo (por ejemplo: «Se le llamó: fue a comprar agua, ya regresa»)', nota]),
+      N('label', { clase: 'campo campo-ancho' }, [esSimulada(a) ? 'Qué se hizo (por ejemplo: «Se le llamó: tenía una app de GPS falso y la quitó»)' : esSinSenal(a) ? 'Qué se hizo (por ejemplo: «Se le llamó: tenía el celular sin datos, ya lo arregló»)' : 'Qué se hizo (por ejemplo: «Se le llamó: fue a comprar agua, ya regresa»)', nota]),
       N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Marcar como atendida' }), boton('Cancelar', function () { atendiendoFuera = null; pintar(); })]),
       error
     ]);
@@ -130,15 +147,20 @@ const REPORTES = (function () {
   }
 
   function pintarFuera(c) {
-    c.appendChild(N('h3', { texto: 'Agentes que salieron de su puesto o con ubicación simulada' }));
+    c.appendChild(N('h3', { texto: 'Agentes fuera de su puesto, sin señal o con ubicación simulada' }));
     c.appendChild(N('p', { clase: 'nota', texto: 'Salta cuando un agente que ya estuvo en su puesto queda fuera de la geocerca de su sede, con seguridad, en ' + fuera.lecturasParaAlertar + ' ubicaciones seguidas del GPS (el doble si el celular solo tiene la ubicación aproximada de Wi-Fi o antenas). Si vuelve, la alerta se cierra sola.' }));
-    c.appendChild(N('p', { clase: 'nota', texto: 'También salta si el celular de un agente envía una ubicación simulada (una app de «GPS falso»). Esa no se cierra sola: queda hasta que alguien la atienda.' }));
-    if (!fuera.alertas.length) { c.appendChild(N('p', { clase: 'nota', texto: 'Nadie salió de su puesto ni envió una ubicación simulada en este turno.' })); return; }
+    c.appendChild(N('p', { clase: 'nota', texto: 'También salta si un agente en servicio deja de enviar su ubicación durante ' + fuera.minutosSinSenal + ' minutos (sin señal: el celular cerró la app, tiene el GPS apagado o se quedó sin datos); se cierra sola cuando vuelve a llegar. Y si el celular envía una ubicación simulada (una app de «GPS falso»): esa no se cierra sola, queda hasta que alguien la atienda.' }));
+    c.appendChild(N('p', { clase: 'nota', texto: 'Mientras haya alguna sin atender, la consola da un pitido cada medio minuto, en cualquier pantalla.' + (EMERGENCIA.sonidoBloqueado() ? ' El sonido está apagado en este navegador: pulsa en cualquier parte de la pantalla para activarlo.' : '') }));
+    if (!fuera.alertas.length) { c.appendChild(N('p', { clase: 'nota', texto: 'En este turno nadie salió de su puesto, se quedó sin señal ni envió una ubicación simulada.' })); return; }
     const pend = fuera.alertas.filter(function (a) { return a.estado === 'SIN_ATENDER' && a.puedoAtender; });
     const falsas = fuera.alertas.filter(function (a) { return a.estado === 'SIN_ATENDER' && esSimulada(a); }).length;
-    const salidas = fuera.sinAtender - falsas;
+    const mudos = fuera.alertas.filter(function (a) { return a.estado === 'SIN_ATENDER' && esSinSenal(a); }).length;
+    const salidas = fuera.sinAtender - falsas - mudos;
     if (salidas > 0) {
       c.appendChild(N('p', { clase: 'aviso-error', texto: salidas === 1 ? 'Hay 1 agente fuera de su puesto: llámalo o llama a su sede.' : 'Hay ' + salidas + ' agentes fuera de su puesto: llámalos o llama a sus sedes.' }));
+    }
+    if (mudos > 0) {
+      c.appendChild(N('p', { clase: 'aviso-error', texto: mudos === 1 ? 'Hay 1 agente sin señal: su celular dejó de enviar la ubicación. Llámalo o llama a su sede.' : 'Hay ' + mudos + ' agentes sin señal: sus celulares dejaron de enviar la ubicación. Llámalos o llama a sus sedes.' }));
     }
     if (falsas > 0) {
       c.appendChild(N('p', { clase: 'aviso-error', texto: falsas === 1 ? 'Hay 1 celular enviando una ubicación simulada (GPS falso): no se sabe dónde está ese agente. Llámalo o llama a su sede.' : 'Hay ' + falsas + ' celulares enviando una ubicación simulada (GPS falso): no se sabe dónde están esos agentes. Llámalos o llama a sus sedes.' }));
@@ -153,7 +175,7 @@ const REPORTES = (function () {
         accion.appendChild(N('div', { texto: 'Atendida por ' + (a.atendidaPor || '—') + ' a las ' + a.atendidaHora }));
         accion.appendChild(N('div', { clase: 'nota', texto: a.nota || '' }));
       } else if (a.estado === 'VOLVIO') {
-        accion.appendChild(N('span', { clase: 'nota', texto: 'Volvió a su puesto antes de que se atendiera.' }));
+        accion.appendChild(N('span', { clase: 'nota', texto: esSinSenal(a) ? 'Su celular volvió a enviar la ubicación antes de que se atendiera.' : 'Volvió a su puesto antes de que se atendiera.' }));
       } else if (a.puedoAtender) {
         if (atendiendoFuera === a.id) { accion.appendChild(formularioAtenderFuera(a)); }
         else { accion.appendChild(boton('Atender…', function () { atendiendoFuera = a.id; notaVarias = null; pintar(); }, 'boton')); }
@@ -163,10 +185,10 @@ const REPORTES = (function () {
       const marca = N('td', {}, conCasillas && a.estado === 'SIN_ATENDER' && a.puedoAtender ? [casilla(marcadasFuera, a.id, 'Marcar la alerta de ' + a.agente)] : []);
       cuerpo.appendChild(N('tr', {}, (conCasillas ? [marca] : []).concat([
         N('td', {}, [N('span', { clase: 'chip ' + e[1], texto: e[0] })]),
-        N('td', {}, [N('strong', { texto: a.agente })].concat(esSimulada(a) ? [N('div', {}, [N('span', { clase: 'chip chip-bloqueado', texto: 'GPS falso' })])] : [])),
+        N('td', {}, [N('strong', { texto: a.agente })].concat(esSimulada(a) ? [N('div', {}, [N('span', { clase: 'chip chip-bloqueado', texto: 'GPS falso' })])] : esSinSenal(a) ? [N('div', {}, [N('span', { clase: 'chip chip-pendiente', texto: 'Sin señal' })])] : [])),
         N('td', { texto: (a.sede || '—') + ' (' + (ZONAS[a.zona] || a.zona || '—') + ')' }),
         N('td', { texto: a.desde + (a.estado === 'SIN_ATENDER' ? ' (hace ' + a.minutos + ' min)' : '') }),
-        N('td', { texto: esSimulada(a) ? 'No aplica' : a.volvio ? 'Sí, a las ' + a.volvio : 'Todavía no' }),
+        N('td', { texto: esSimulada(a) ? 'No aplica' : a.volvio ? (esSinSenal(a) ? 'Sí, la señal volvió a las ' : 'Sí, a las ') + a.volvio : 'Todavía no' }),
         N('td', { texto: a.detalle || '' }), accion
       ])));
     }
@@ -489,6 +511,12 @@ const REPORTES = (function () {
   function iniciar(contexto) {
     ctx = contexto;
     if (reloj === null) { reloj = window.setInterval(function () { refrescar().catch(function () { /* sin sesión */ }); }, 30000); }
+    // D250: el navegador deja sonar recién cuando la persona pulsa algo. Con el primer clic se
+    // revisa enseguida: si ya había alertas de ubicación sin atender, el pitido no espera al ciclo.
+    document.addEventListener('click', function primerClic() {
+      document.removeEventListener('click', primerClic);
+      window.setTimeout(function () { contar().catch(function () { /* sin sesión */ }); }, 600);
+    });
   }
 
   return { iniciar: iniciar, mostrar: mostrar, contar: contar };
