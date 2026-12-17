@@ -40,7 +40,8 @@ public class ReporteRepositorio {
   public record Tardio(long agenteId, LocalTime ronda, Instant hecho, Instant recibido) {}
 
   /** Lo que se sabe de la última lectura de ubicación de un agente (nunca se modifica). */
-  public record UltimaLectura(long id, Instant hora, boolean confiable, boolean enPuesto) {}
+  public record UltimaLectura(
+      long id, Instant hora, boolean confiable, boolean enPuesto, boolean simulada) {}
 
   /**
    * Una alarma por reporte omitido.
@@ -269,7 +270,7 @@ public class ReporteRepositorio {
             """
             SELECT id, coalesce(hora_toma, hora_celular) AS momento,
                    NOT (baja_confianza OR salto_imposible OR hora_futura OR simulada) AS ok,
-                   coalesce(estado = 'EN_PUESTO', false) AS en_puesto
+                   coalesce(estado = 'EN_PUESTO', false) AS en_puesto, simulada
               FROM lectura_ubicacion
              WHERE agente_id = :a
                AND coalesce(hora_toma, hora_celular) <= CAST(:m AS timestamptz)
@@ -284,7 +285,8 @@ public class ReporteRepositorio {
                     rs.getLong("id"),
                     instante(rs.getTimestamp("momento")),
                     rs.getBoolean("ok"),
-                    rs.getBoolean("en_puesto")))
+                    rs.getBoolean("en_puesto"),
+                    rs.getBoolean("simulada")))
         .optional();
   }
 
@@ -293,7 +295,7 @@ public class ReporteRepositorio {
             """
             SELECT id, coalesce(hora_toma, hora_celular) AS momento,
                    NOT (baja_confianza OR salto_imposible OR hora_futura OR simulada) AS ok,
-                   coalesce(estado = 'EN_PUESTO', false) AS en_puesto
+                   coalesce(estado = 'EN_PUESTO', false) AS en_puesto, simulada
               FROM lectura_ubicacion WHERE agente_id = :a
              ORDER BY coalesce(hora_toma, hora_celular) DESC LIMIT 1
             """)
@@ -304,7 +306,8 @@ public class ReporteRepositorio {
                     rs.getLong("id"),
                     instante(rs.getTimestamp("momento")),
                     rs.getBoolean("ok"),
-                    rs.getBoolean("en_puesto")))
+                    rs.getBoolean("en_puesto"),
+                    rs.getBoolean("simulada")))
         .optional();
   }
 

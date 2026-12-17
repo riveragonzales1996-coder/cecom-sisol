@@ -200,11 +200,13 @@ const OPERACION = (function () {
     ]));
     if (p.gps) {
       const g = p.gps;
-      let t = 'Celular: ' + (GPS[g.estado] || g.estado);
+      const falsa = g.simulada && g.estado !== 'SIN_SENAL';   // D247
+      let t = 'Celular: ' + (falsa ? 'UBICACIÓN SIMULADA (GPS falso), no se sabe dónde está. Dice: ' : '') + (GPS[g.estado] || g.estado);
       if (g.estado !== 'SIN_SENAL') { t += ' · a ' + metros(g.distanciaM) + ' del punto · precisión ±' + metros(g.precisionM) + ' · hace ' + g.minutos + ' min'; }
       else if (g.minutos !== null && g.minutos !== undefined) { t += ' · última lectura hace ' + g.minutos + ' min'; }
-      if (g.estado !== 'SIN_SENAL' && !g.confiable) { t += ' · lectura NO confiable'; }
-      caja.appendChild(linea(t));
+      if (g.estado !== 'SIN_SENAL' && !g.confiable && !falsa) { t += ' · lectura NO confiable'; }
+      if (g.estado !== 'SIN_SENAL' && g.aproximada) { t += ' · ubicación aproximada (Wi-Fi o antenas, sin GPS)'; }
+      caja.appendChild(linea(t, falsa ? 'nota resaltada' : undefined));
     }
     if (p.celular) { caja.appendChild(linea('Estado del celular: ' + p.celular, p.celularAviso ? 'nota resaltada' : 'nota')); }
     if (p.equipos) {

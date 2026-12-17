@@ -22,6 +22,9 @@ import pe.sisol.cecom.fuerazona.ServicioFueraDeZona;
 @Service
 public class ServicioUbicacion {
 
+  /** Así llama Android al GPS. Cualquier otro proveedor (la red) da una ubicación aproximada. */
+  public static final String PROVEEDOR_GPS = "gps";
+
   /** Resultado de registrar una lectura. */
   public record Registro(
       long lecturaId, String sede, Double distanciaM, String estado, boolean confiable) {}
@@ -194,10 +197,14 @@ public class ServicioUbicacion {
       return Optional.empty(); // el mismo envío ya había llegado: no se duplica
     }
     // D245: una ubicación que el celular marcó como simulada es dudosa (regla 3): no cuenta como
-    // «en su puesto» ni como «fuera», así que no reinicia el contador ni abre o cierra alertas.
+    // «en su puesto» ni como «fuera», así que no reinicia el contador ni abre o cierra la alerta
+    // de salida. D247: en cambio, avisa al centro de control.
     boolean simulada = app != null && app.simulada();
-    int antes = repo.fueraConsecutivas(agenteId);
-    int fuera = simulada ? antes : reglas.actualizarContadorFuera(antes, r);
+    // D246: solo cuenta como «fuera» la lectura que lo prueba, y la de la red pesa menos.
+    boolean delGps = app == null || PROVEEDOR_GPS.equals(app.proveedor());
+    ReglasGps.Evidencia evidencia =
+        simulada ? ReglasGps.Evidencia.NINGUNA : reglas.evidencia(r, punto.radioM(), precisionM);
+    int fuera = reglas.actualizarContadorFuera(repo.fueraConsecutivas(agenteId), evidencia);
     repo.actualizarEstadoAgente(
         agenteId,
         id.get(),
@@ -207,10 +214,21 @@ public class ServicioUbicacion {
         precisionM,
         bateria,
         fuera);
-    // D227: si ya estuvo en su puesto y salió, alerta a la central y a su celular.
-    if (!simulada) {
+    if (simulada) {
+      fueraDeZona.revisarSimulada(agenteId, g.sedeId(), id.get(), horaReal);
+    } else {
+      // D227: si ya estuvo en su puesto y salió, alerta a la central.
       fueraDeZona.revisar(
-          agenteId, g.sedeId(), punto.radioM(), id.get(), horaReal, r, fuera, reglas);
+          agenteId,
+          g.sedeId(),
+          punto.radioM(),
+          id.get(),
+          horaReal,
+          r,
+          evidencia,
+          fuera,
+          delGps,
+          reglas);
     }
     return Optional.of(
         new Registro(

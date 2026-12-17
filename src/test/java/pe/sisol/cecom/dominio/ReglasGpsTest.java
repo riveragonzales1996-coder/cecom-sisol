@@ -131,22 +131,65 @@ class ReglasGpsTest {
     assertTrue(reglas.clasificar(SEDE, lejos, a, T0.plusSeconds(60)).saltoImposible());
   }
 
+  /** Lo que prueba una lectura a esos metros con esa precisión, para la alerta de salida. */
+  ReglasGps.Evidencia evidencia(double metrosNorte, double precision) {
+    return reglas.evidencia(leer(metrosNorte, precision, T0), SEDE.radioM(), precision);
+  }
+
   @Test
   @DisplayName(
       "Alerta: exige 2 lecturas fuera seguidas; una dentro reinicia; las no confiables no cuentan")
   void lecturasConsecutivas() {
-    ReglasGps.Resultado fuera = leer(500, 8, T0);
-    ReglasGps.Resultado dentro = leer(10, 8, T0);
-    ReglasGps.Resultado malaPrecision = leer(500, 90, T0);
+    ReglasGps.Evidencia fuera = evidencia(500, 8);
+    ReglasGps.Evidencia dentro = evidencia(10, 8);
+    ReglasGps.Evidencia malaPrecision = evidencia(500, 90);
+    assertEquals(ReglasGps.Evidencia.FUERA, fuera);
+    assertEquals(ReglasGps.Evidencia.EN_PUESTO, dentro);
+    assertEquals(ReglasGps.Evidencia.NINGUNA, malaPrecision);
     int c = 0;
     c = reglas.actualizarContadorFuera(c, fuera);
-    assertFalse(reglas.debeAlertarFuera(c));
+    assertFalse(reglas.debeAlertarFuera(c, true));
     c = reglas.actualizarContadorFuera(c, malaPrecision);
     assertEquals(1, c);
     c = reglas.actualizarContadorFuera(c, fuera);
-    assertTrue(reglas.debeAlertarFuera(c));
+    assertTrue(reglas.debeAlertarFuera(c, true));
     c = reglas.actualizarContadorFuera(c, dentro);
     assertEquals(0, c);
+  }
+
+  @Test
+  @DisplayName(
+      "D246: «fuera» solo cuando es seguro: la distancia menos el margen de error del celular"
+          + " supera el radio; en el borde la lectura no prueba nada")
+  void fueraSoloSiEsSeguro() {
+    // Radio 80 m. A 85 m con ±45 m puede estar dentro: no suma ni reinicia.
+    assertEquals(ReglasGps.Evidencia.NINGUNA, evidencia(85, 45));
+    assertEquals(ReglasGps.Evidencia.NINGUNA, evidencia(120, 40));
+    // El límite exacto (distancia − precisión = radio) todavía no es seguro.
+    assertEquals(ReglasGps.Evidencia.NINGUNA, evidencia(100, 20));
+    // Con buen GPS, unos metros más allá del borde ya es fuera con certeza.
+    assertEquals(ReglasGps.Evidencia.FUERA, evidencia(85, 3));
+    assertEquals(ReglasGps.Evidencia.FUERA, evidencia(131, 50));
+    // Dentro vale como siempre: el borde exacto cuenta como dentro, con la precisión que sea.
+    assertEquals(ReglasGps.Evidencia.EN_PUESTO, evidencia(80, 45));
+    // La clasificación de la lectura no cambia (regla 2): sigue «en tránsito» a 85 m.
+    assertEquals(EstadoGps.EN_TRANSITO, leer(85, 45, T0).estado());
+    int c = reglas.actualizarContadorFuera(1, ReglasGps.Evidencia.NINGUNA);
+    assertEquals(1, c);
+  }
+
+  @Test
+  @DisplayName(
+      "D246: con la ubicación de la red (Wi-Fi o antenas, sin GPS) hace falta el doble de lecturas"
+          + " seguidas para alertar")
+  void laRedNecesitaElDoble() {
+    assertFalse(reglas.debeAlertarFuera(1, true));
+    assertTrue(reglas.debeAlertarFuera(2, true));
+    assertFalse(reglas.debeAlertarFuera(2, false));
+    assertFalse(reglas.debeAlertarFuera(3, false));
+    assertTrue(reglas.debeAlertarFuera(4, false));
+    // Varias de la red y una del GPS: la del GPS confirma.
+    assertTrue(reglas.debeAlertarFuera(3, true));
   }
 
   @Test

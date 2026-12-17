@@ -106,14 +106,15 @@ const REPORTES = (function () {
     return true;
   }
 
-  /* ---------- Agentes que salieron de su puesto durante el turno (D227) ---------- */
+  /* ---------- Agentes que salieron de su puesto durante el turno (D227) o con ubicación simulada (D247) ---------- */
+  function esSimulada(a) { return a.tipo === 'UBICACION_SIMULADA'; }
   const ESTADOS_FUERA = { SIN_ATENDER: ['Sin atender', 'chip-bloqueado'], ATENDIDA: ['Atendida', 'chip-baja'], VOLVIO: ['Volvió solo', 'chip-activo'] };
 
   function formularioAtenderFuera(a) {
     const nota = N('textarea', { rows: '2', maxlength: '300', 'aria-label': 'Qué se hizo' });
     const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
     const f = N('form', { clase: 'formulario', novalidate: '' }, [
-      N('label', { clase: 'campo campo-ancho' }, ['Qué se hizo (por ejemplo: «Se le llamó: fue a comprar agua, ya regresa»)', nota]),
+      N('label', { clase: 'campo campo-ancho' }, [esSimulada(a) ? 'Qué se hizo (por ejemplo: «Se le llamó: tenía una app de GPS falso y la quitó»)' : 'Qué se hizo (por ejemplo: «Se le llamó: fue a comprar agua, ya regresa»)', nota]),
       N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Marcar como atendida' }), boton('Cancelar', function () { atendiendoFuera = null; pintar(); })]),
       error
     ]);
@@ -129,12 +130,18 @@ const REPORTES = (function () {
   }
 
   function pintarFuera(c) {
-    c.appendChild(N('h3', { texto: 'Agentes que salieron de su puesto' }));
-    c.appendChild(N('p', { clase: 'nota', texto: 'Salta cuando un agente que ya estuvo en su puesto queda fuera de la geocerca de su sede en ' + fuera.lecturasParaAlertar + ' ubicaciones seguidas. Si vuelve, la alerta se cierra sola.' }));
-    if (!fuera.alertas.length) { c.appendChild(N('p', { clase: 'nota', texto: 'Nadie salió de su puesto en este turno.' })); return; }
+    c.appendChild(N('h3', { texto: 'Agentes que salieron de su puesto o con ubicación simulada' }));
+    c.appendChild(N('p', { clase: 'nota', texto: 'Salta cuando un agente que ya estuvo en su puesto queda fuera de la geocerca de su sede, con seguridad, en ' + fuera.lecturasParaAlertar + ' ubicaciones seguidas del GPS (el doble si el celular solo tiene la ubicación aproximada de Wi-Fi o antenas). Si vuelve, la alerta se cierra sola.' }));
+    c.appendChild(N('p', { clase: 'nota', texto: 'También salta si el celular de un agente envía una ubicación simulada (una app de «GPS falso»). Esa no se cierra sola: queda hasta que alguien la atienda.' }));
+    if (!fuera.alertas.length) { c.appendChild(N('p', { clase: 'nota', texto: 'Nadie salió de su puesto ni envió una ubicación simulada en este turno.' })); return; }
     const pend = fuera.alertas.filter(function (a) { return a.estado === 'SIN_ATENDER' && a.puedoAtender; });
-    if (fuera.sinAtender) {
-      c.appendChild(N('p', { clase: 'aviso-error', texto: fuera.sinAtender === 1 ? 'Hay 1 agente fuera de su puesto: llámalo o llama a su sede.' : 'Hay ' + fuera.sinAtender + ' agentes fuera de su puesto: llámalos o llama a sus sedes.' }));
+    const falsas = fuera.alertas.filter(function (a) { return a.estado === 'SIN_ATENDER' && esSimulada(a); }).length;
+    const salidas = fuera.sinAtender - falsas;
+    if (salidas > 0) {
+      c.appendChild(N('p', { clase: 'aviso-error', texto: salidas === 1 ? 'Hay 1 agente fuera de su puesto: llámalo o llama a su sede.' : 'Hay ' + salidas + ' agentes fuera de su puesto: llámalos o llama a sus sedes.' }));
+    }
+    if (falsas > 0) {
+      c.appendChild(N('p', { clase: 'aviso-error', texto: falsas === 1 ? 'Hay 1 celular enviando una ubicación simulada (GPS falso): no se sabe dónde está ese agente. Llámalo o llama a su sede.' : 'Hay ' + falsas + ' celulares enviando una ubicación simulada (GPS falso): no se sabe dónde están esos agentes. Llámalos o llama a sus sedes.' }));
     }
     const conCasillas = pend.length > 1;
     if (conCasillas) { c.appendChild(barraVarias('FUERA', marcadasFuera, pend, '/api/v1/fuera-de-puesto/alertas/atender-varias', 'alertas')); }
@@ -156,15 +163,15 @@ const REPORTES = (function () {
       const marca = N('td', {}, conCasillas && a.estado === 'SIN_ATENDER' && a.puedoAtender ? [casilla(marcadasFuera, a.id, 'Marcar la alerta de ' + a.agente)] : []);
       cuerpo.appendChild(N('tr', {}, (conCasillas ? [marca] : []).concat([
         N('td', {}, [N('span', { clase: 'chip ' + e[1], texto: e[0] })]),
-        N('td', {}, [N('strong', { texto: a.agente })]),
+        N('td', {}, [N('strong', { texto: a.agente })].concat(esSimulada(a) ? [N('div', {}, [N('span', { clase: 'chip chip-bloqueado', texto: 'GPS falso' })])] : [])),
         N('td', { texto: (a.sede || '—') + ' (' + (ZONAS[a.zona] || a.zona || '—') + ')' }),
         N('td', { texto: a.desde + (a.estado === 'SIN_ATENDER' ? ' (hace ' + a.minutos + ' min)' : '') }),
-        N('td', { texto: a.volvio ? 'Sí, a las ' + a.volvio : 'Todavía no' }),
+        N('td', { texto: esSimulada(a) ? 'No aplica' : a.volvio ? 'Sí, a las ' + a.volvio : 'Todavía no' }),
         N('td', { texto: a.detalle || '' }), accion
       ])));
     }
     c.appendChild(N('div', { clase: 'rollo' }, [N('table', {}, [
-      N('thead', {}, [N('tr', {}, (conCasillas ? ['✓'] : []).concat(['Estado', 'Agente', 'Sede', 'Salió', '¿Volvió?', 'Detalle', 'Qué se hizo']).map(function (t) { return N('th', { texto: t }); }))]), cuerpo])]));
+      N('thead', {}, [N('tr', {}, (conCasillas ? ['✓'] : []).concat(['Estado', 'Agente', 'Sede', 'Desde', '¿Volvió?', 'Detalle', 'Qué se hizo']).map(function (t) { return N('th', { texto: t }); }))]), cuerpo])]));
   }
 
   /* ---------- Confirmación de asistencia del próximo turno (D62, D63) ---------- */

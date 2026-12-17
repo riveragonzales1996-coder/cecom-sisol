@@ -293,7 +293,13 @@ class ServicioTurno : Service() {
     private suspend fun ahora(esperaMs: Long): Boolean {
         if (terminado) return false
         // D244: con espera 0 no se pide una ubicación nueva (la del GPS ya es de este momento).
-        val fresca = if (esperaMs > 0) withTimeoutOrNull(esperaMs) { ubicacionActual() } else null
+        // D248: pero esa ubicación del GPS se guarda y se envía sí o sí, para que el servidor
+        // decida con la de este momento y no con la última enviada (que puede tener 2 minutos).
+        val fresca = if (esperaMs > 0) {
+            withTimeoutOrNull(esperaMs) { ubicacionActual() }
+        } else {
+            ultimaGps?.takeUnless { Cola.necesitaFresca(edadGpsMs()) }
+        }
         val espera = withContext(Dispatchers.IO) { vueltaSegura(forzado = true, nueva = fresca) }
         if (espera == null) terminar()
         return fresca != null

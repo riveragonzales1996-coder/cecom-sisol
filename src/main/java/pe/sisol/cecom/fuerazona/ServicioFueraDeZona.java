@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
 import pe.sisol.cecom.acceso.UsuarioActual;
-import pe.sisol.cecom.dominio.EstadoGps;
 import pe.sisol.cecom.dominio.ReglasGps;
 import pe.sisol.cecom.dominio.TextoSeguro;
 import pe.sisol.cecom.dominio.Turnos;
@@ -28,6 +27,12 @@ import pe.sisol.cecom.registro.Bitacora;
  * <p>Todo lo decide el servidor con la lectura tal como llegó (reglas 1 y 2). Las lecturas dudosas
  * no abren ni cierran nada (regla 3). En los últimos minutos del turno (cuando ya puede llegar el
  * relevo) no se abren alertas nuevas.
+ *
+ * <p>D246: «fuera» cuenta solo cuando es seguro (la distancia menos el margen de error del celular
+ * supera el radio), y con la ubicación de la red (sin GPS) hace falta el doble de lecturas.
+ *
+ * <p>D247: si el celular envía una ubicación simulada (GPS falso), se abre otra alerta en el mismo
+ * panel. Esa no se cierra sola ni al cambiar el turno: queda hasta que alguien la atienda.
  */
 @Service
 public class ServicioFueraDeZona {
@@ -44,10 +49,19 @@ public class ServicioFueraDeZona {
   /** D228: mientras la alerta sigue abierta (para saber pronto si volvió). */
   public static final int INTERVALO_ALERTA_ABIERTA_SEG = 60;
 
+  /**
+   * D247: después de atendida una alerta de ubicación simulada, si el celular sigue enviándola
+   * pasado este tiempo, salta otra.
+   */
+  static final int SIMULADA_GRACIA_MIN = 15;
+
+  private static final DateTimeFormatter DIA_Y_HORA = DateTimeFormatter.ofPattern("dd/MM HH:mm");
+
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
 
   public record Alerta(
       long id,
+      String tipo,
       String agente,
       String sede,
       String zona,
@@ -86,7 +100,9 @@ public class ServicioFueraDeZona {
   /**
    * Revisa una lectura recién guardada (la llama ServicioUbicacion en la misma transacción).
    *
-   * @param fueraSeguidas lecturas confiables fuera de la geocerca, seguidas, contando esta
+   * @param evidencia lo que prueba esta lectura (D246)
+   * @param fueraSeguidas lecturas que prueban que está fuera, seguidas, contando esta
+   * @param delGps si la tomó el GPS (la de la red necesita el doble de lecturas, D246)
    * @return true si se abrió una alerta nueva
    */
   @Transactional
@@ -97,13 +113,15 @@ public class ServicioFueraDeZona {
       long lecturaId,
       Instant hora,
       ReglasGps.Resultado r,
+      ReglasGps.Evidencia evidencia,
       int fueraSeguidas,
+      boolean delGps,
       ReglasGps reglas) {
-    if (!r.confiable()) {
-      return false; // regla 3: una lectura dudosa no abre ni cierra nada
+    if (evidencia == ReglasGps.Evidencia.NINGUNA) {
+      return false; // regla 3: una lectura que no prueba nada no abre ni cierra nada
     }
     Turnos.TurnoOperativo t = turnos.de(hora);
-    if (r.estado() == EstadoGps.EN_PUESTO) {
+    if (evidencia == ReglasGps.Evidencia.EN_PUESTO) {
       repo.anotarEnPuesto(agenteId, sedeId, hora);
       if (repo.anotarRegreso(agenteId, t.fechaOperativa(), t.turno().name(), hora) > 0) {
         Map<String, String> d = new LinkedHashMap<>();
@@ -113,7 +131,7 @@ public class ServicioFueraDeZona {
       }
       return false;
     }
-    if (!reglas.debeAlertarFuera(fueraSeguidas)) {
+    if (!reglas.debeAlertarFuera(fueraSeguidas, delGps)) {
       return false;
     }
     // Solo si ya estuvo en ESTE puesto en este turno: antes de llegar no «salió», todavía no llega
@@ -140,9 +158,11 @@ public class ServicioFueraDeZona {
             + radioM
             + " m). Estuvo en su puesto hasta las "
             + hora(estuvo.get().hora())
-            + ".";
+            + "."
+            + (delGps ? "" : " Ubicación aproximada (Wi-Fi o antenas, sin GPS).");
     Optional<Long> id =
         repo.abrir(
+            FueraDeZonaRepositorio.TIPO,
             agenteId,
             sedeId,
             repo.zonaDeSede(sedeId),
@@ -160,6 +180,42 @@ public class ServicioFueraDeZona {
     d.put("distancia_m", String.valueOf(Math.round(r.distanciaM())));
     d.put("radio_m", String.valueOf(radioM));
     bitacora.delSistema(sedeId, "AGENTE_FUERA_DE_SU_PUESTO", d);
+    return true;
+  }
+
+  /**
+   * D247: el celular envió una ubicación que él mismo marca como simulada (una app de «GPS falso»).
+   * Se avisa al centro de control: una alerta por agente mientras nadie la atienda; atendida, si el
+   * celular sigue igual pasados {@link #SIMULADA_GRACIA_MIN} minutos, salta otra. La lectura se
+   * guarda tal como llegó (regla 2) y no vale para la llegada, el reporte ni la alerta de salida.
+   *
+   * @return true si se abrió una alerta nueva
+   */
+  @Transactional
+  public boolean revisarSimulada(long agenteId, short sedeId, long lecturaId, Instant hora) {
+    if (repo.simuladaVigente(agenteId, hora.minus(Duration.ofMinutes(SIMULADA_GRACIA_MIN)))) {
+      return false;
+    }
+    Turnos.TurnoOperativo t = turnos.de(hora);
+    Optional<Long> id =
+        repo.abrir(
+            FueraDeZonaRepositorio.TIPO_SIMULADA,
+            agenteId,
+            sedeId,
+            repo.zonaDeSede(sedeId),
+            t.fechaOperativa(),
+            t.turno().name(),
+            hora,
+            lecturaId,
+            "Su celular envía una ubicación simulada (GPS falso). Mientras siga así, su llegada y"
+                + " sus reportes no valen.");
+    if (id.isEmpty()) {
+      return false;
+    }
+    Map<String, String> d = new LinkedHashMap<>();
+    d.put("alerta", String.valueOf(id.get()));
+    d.put("agente_id", String.valueOf(agenteId));
+    bitacora.delSistema(sedeId, "UBICACION_SIMULADA_DETECTADA", d);
     return true;
   }
 
@@ -194,6 +250,13 @@ public class ServicioFueraDeZona {
     }
   }
 
+  /** La hora; con el día delante si no es de hoy (una ubicación simulada sin atender de ayer). */
+  private static String desde(Instant inicio, Instant ahora) {
+    boolean hoy =
+        inicio.atZone(Turnos.LIMA).toLocalDate().equals(ahora.atZone(Turnos.LIMA).toLocalDate());
+    return hoy ? hora(inicio) : DIA_Y_HORA.format(inicio.atZone(Turnos.LIMA));
+  }
+
   @Transactional
   public Panel panel(UsuarioActual quien) {
     exigirVer(quien);
@@ -212,11 +275,12 @@ public class ServicioFueraDeZona {
       lista.add(
           new Alerta(
               a.id(),
+              a.tipo(),
               a.agente(),
               a.sede(),
               a.zona(),
               Math.max(0, Duration.between(a.inicio(), ahora).toMinutes()),
-              hora(a.inicio()),
+              desde(a.inicio(), ahora),
               a.detalle(),
               estado,
               a.regresoEn() == null ? null : hora(a.regresoEn()),
@@ -292,15 +356,20 @@ public class ServicioFueraDeZona {
     if (a.fin() != null || repo.atender(id, quien.id(), nota, reloj.instant()) == 0) {
       return false;
     }
+    boolean simulada = FueraDeZonaRepositorio.TIPO_SIMULADA.equals(a.tipo());
     Map<String, String> d = new LinkedHashMap<>();
-    d.put("alerta", "salió de su puesto");
+    d.put("alerta", simulada ? "ubicación simulada" : "salió de su puesto");
     d.put("agente", a.agente());
     d.put("sede", a.sede());
     d.put("nota", nota);
     if (grupo != null) {
       d.put("atendidas_juntas", String.valueOf(grupo));
     }
-    bitacora.deUsuario(quien, a.sedeId(), "ALERTA_FUERA_DE_PUESTO_ATENDIDA", d);
+    bitacora.deUsuario(
+        quien,
+        a.sedeId(),
+        simulada ? "ALERTA_UBICACION_SIMULADA_ATENDIDA" : "ALERTA_FUERA_DE_PUESTO_ATENDIDA",
+        d);
     return true;
   }
 }

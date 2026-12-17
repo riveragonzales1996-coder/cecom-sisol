@@ -4,6 +4,8 @@ Guardado el 2026-12-08, 13:45 (hora de Lima), a pedido del usuario, antes de abr
 
 Actualizado el 2026-12-08, 15:20: hecha la tarea de los 90 días y **hecho el diseño de la app (F2)**. Sigue la F2.1.
 
+> **2026-12-17, 09:15:** rama **`ubicacion-real`** (sale de `main`; D246, D247, D248): «fuera» solo si es seguro y la red con el doble de lecturas; alerta «ubicación simulada» (V36) en el panel de «salió de su puesto»; el mapa y el tablero distinguen la ubicación aproximada y la simulada; app 0.6.8 (el reporte envía siempre la ubicación del GPS de ese momento). Fuera de `main` y sin instalar. Pendiente de decidir con el usuario: alerta cuando un celular deja de enviar su ubicación en pleno turno (hoy solo se ve «sin señal» en el mapa y en «Sedes y relevos»). Aquí las pruebas con base de datos sí corren: `dockerd` a mano, `docker pull mirror.gcr.io/library/postgres:16-alpine` (Docker Hub responde 429), etiquetarla `postgres:16-alpine` y `TESTCONTAINERS_RYUK_DISABLED=true mvn -Dit.test=… verify`.
+
 > **2026-12-17, 08:25:** `revision-gps` (D244: «Enviar mi reporte» sin pantalla trabada, app 0.6.7; D245: una ubicación simulada no vale para el reporte ni cierra la alerta de salida, solo el servidor) **ya está en `main`** con el visto bueno del usuario. Falta instalarlo en el servidor (comando de siempre con `main`) y que los agentes instalen la app 0.6.7. Informe: `docs/REVISION_GPS_2026-12-17.md`.
 
 > **2026-12-16, 19:20:** rama **`reporte-sin-espera`** (sale de `main`, D244): la app 0.6.7 dice qué hace y cuánto falta al enviar el reporte, no espera el GPS si la ubicación ya es de este momento y guarda el reporte antes de enviarlo. Solo la app; el servidor no cambia. Fuera de `main` y sin instalar. Falta la prueba en un celular real.

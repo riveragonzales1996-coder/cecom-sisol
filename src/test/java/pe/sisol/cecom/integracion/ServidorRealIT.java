@@ -141,7 +141,7 @@ class ServidorRealIT extends ConBaseDeDatos {
             codigo,
             "Celular de prueba",
             "15",
-            "0.6.7",
+            "0.6.8",
             "10.41." + (n % 250) + ".7",
             Instant.now());
     assertThat(a.exito()).as("activación del celular de prueba").isTrue();

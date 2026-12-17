@@ -52,7 +52,8 @@ public class ServicioMapaAgentes {
       long minutos,
       Double distanciaM,
       boolean confiable,
-      boolean simulada) {}
+      boolean simulada,
+      boolean aproximada) {}
 
   /**
    * @param sinUbicacion agentes con turno ahora que todavía no mandaron ninguna ubicación en este
@@ -122,7 +123,8 @@ public class ServicioMapaAgentes {
               Math.max(0, l.edadSegundos() / 60),
               distancia,
               l.confiable(),
-              l.simulada()));
+              l.simulada(),
+              l.aproximada()));
     }
     agentes.sort(Comparator.comparing(AgenteVista::agente));
     return new MapaAgentes(HORA.format(ahora.atZone(Turnos.LIMA)), agentes, sinUbicacion);

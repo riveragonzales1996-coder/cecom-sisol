@@ -378,6 +378,7 @@ class AppReportesIT extends ConBaseDeDatos {
     r = reportar(qDos, "10:03:20", 0L);
     assertThat(r.codigo()).isEqualTo("BAJA_PRECISION");
     assertThat(r.aceptado()).isFalse();
+    assertThat(r.mensaje()).as("se le dice por qué (D247)").contains("ubicación simulada");
     assertThat(r.reportes().abierta().hecha()).as("sigue sonando").isFalse();
 
     // Ronda de las 13:00: «dos» lo hizo a las 13:04 sin señal y llegó a las 13:16, con la ronda

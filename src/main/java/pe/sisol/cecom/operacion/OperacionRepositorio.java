@@ -111,11 +111,20 @@ public class OperacionRepositorio {
       boolean saltoImposible,
       boolean horaFutura,
       long edadSegundos,
-      boolean simulada) {
+      boolean simulada,
+      String proveedor) {
 
     /** Nunca vale una lectura dudosa ni una que el celular marcó como simulada (F2.2). */
     public boolean confiable() {
       return !bajaConfianza && !saltoImposible && !horaFutura && !simulada;
+    }
+
+    /**
+     * D246: la tomó la red (Wi-Fi o antenas) y no el GPS: es una ubicación aproximada. Las del
+     * simulador de la PC de pruebas no traen proveedor y cuentan como del GPS.
+     */
+    public boolean aproximada() {
+      return proveedor != null && !ServicioUbicacion.PROVEEDOR_GPS.equals(proveedor);
     }
   }
 
@@ -253,6 +262,7 @@ public class OperacionRepositorio {
           + " coalesce(l.hora_toma, l.hora_celular) AS l_hora, l.baja_confianza AS l_baja,"
           + " l.salto_imposible AS l_salto,"
           + " l.hora_futura AS l_futura, coalesce(l.simulada, false) AS l_sim,"
+          + " l.proveedor AS l_prov,"
           + " floor(extract(epoch FROM now() - coalesce(l.hora_toma, l.hora_celular)))::bigint"
           + " AS l_edad";
 
@@ -271,7 +281,8 @@ public class OperacionRepositorio {
         rs.getBoolean("l_salto"),
         rs.getBoolean("l_futura"),
         rs.getLong("l_edad"),
-        rs.getBoolean("l_sim"));
+        rs.getBoolean("l_sim"),
+        rs.getString("l_prov"));
   }
 
   /** Todos los puestos de un turno (de una zona, si zona no es null). */

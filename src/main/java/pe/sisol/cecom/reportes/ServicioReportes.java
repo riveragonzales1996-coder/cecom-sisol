@@ -443,6 +443,16 @@ public class ServicioReportes {
   }
 
   /**
+   * D247: ¿la ubicación con la que se evaluó un reporte hecho a esa hora estaba marcada como
+   * simulada? Sirve para decírselo claro al agente («desactívala») en vez de «tu GPS no está
+   * preciso».
+   */
+  @Transactional(readOnly = true)
+  public boolean conUbicacionSimulada(long agenteId, Instant hecho) {
+    return repo.lecturaHasta(agenteId, hecho).map(UltimaLectura::simulada).orElse(false);
+  }
+
+  /**
    * Las rondas del turno en curso que le tocan a un agente, para que su celular suene a tiempo
    * (F2.3). Solo si está en servicio (D141): antes de su llegada no le toca ninguna.
    *

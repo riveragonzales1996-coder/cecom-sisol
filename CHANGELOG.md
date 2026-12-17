@@ -3,6 +3,9 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Agregado
+- **Alerta «ubicación simulada» (GPS falso)** (D247): salta en «Reportes y alertas» cuando un celular envía una ubicación simulada; no se cierra sola. El mapa la pinta negra con borde rojo.
+- **La alerta de «salió de su puesto» solo cuenta lo que es seguro** (D246): «fuera» cuando la distancia menos el margen de error supera el radio; con la ubicación aproximada (Wi-Fi o antenas) hace falta el doble de lecturas. El mapa distingue la ubicación aproximada de la del GPS.
+- **El reporte usa siempre la ubicación del GPS de ese momento** (D248, app 0.6.8).
 - **Una ubicación simulada ya no vale para el reporte de ronda ni cierra la alerta de «salió de su puesto»** (D245, solo el servidor). Revisión del GPS y las geocercas en `docs/REVISION_GPS_2026-12-17.md`.
 - **«Enviar mi reporte» ya no parece trabado** (D244, app 0.6.7): la app dice qué está haciendo y cuántos segundos faltan mientras busca la ubicación; no espera si la ubicación ya es de este momento; y el reporte queda guardado si el agente cierra la app antes de la respuesta.
 - **Activar o desactivar los reportes de ronda** (D243): en «Reportes y alertas», solo el administrador. Desactivados, los celulares no piden reportarse y no salta la alarma de reporte omitido; al activarlos, cuentan las rondas que empiezan desde ese momento.

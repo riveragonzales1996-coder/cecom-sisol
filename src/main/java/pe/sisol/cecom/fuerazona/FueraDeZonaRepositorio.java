@@ -13,15 +13,23 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Alertas «salió de su puesto» (D227): tipo FUERA_GEOCERCA de la tabla alerta. */
+/**
+ * Alertas «salió de su puesto» (D227, tipo FUERA_GEOCERCA de la tabla alerta) y «ubicación
+ * simulada» (D247, tipo UBICACION_SIMULADA): se ven y se atienden en el mismo panel.
+ */
 @Repository
 public class FueraDeZonaRepositorio {
 
   static final String TIPO = "FUERA_GEOCERCA";
+  static final String TIPO_SIMULADA = "UBICACION_SIMULADA";
+
+  /** Los dos tipos de este panel. */
+  private static final String DE_ESTE_PANEL = "('FUERA_GEOCERCA', 'UBICACION_SIMULADA')";
 
   /** Una alerta tal como la muestra la consola. */
   public record AlertaFila(
       long id,
+      String tipo,
       long agenteId,
       String agente,
       Short sedeId,
@@ -118,6 +126,7 @@ public class FueraDeZonaRepositorio {
 
   /** Crea la alerta. La clave lleva la lectura que la disparó: un reintento no la duplica. */
   public Optional<Long> abrir(
+      String tipo,
       long agenteId,
       short sedeId,
       short zonaId,
@@ -130,10 +139,11 @@ public class FueraDeZonaRepositorio {
             """
             INSERT INTO alerta (tipo, clave_unica, sede_id, zona_id, agente_id, fecha_operativa,
                                 turno, inicio, detalle)
-            VALUES ('FUERA_GEOCERCA', :c, :s, :z, :a, :f, :t, :i, :d)
+            VALUES (:tipo, :c, :s, :z, :a, :f, :t, :i, :d)
             ON CONFLICT (clave_unica) DO NOTHING RETURNING id
             """)
-        .param("c", TIPO + ":" + lecturaId)
+        .param("tipo", tipo)
+        .param("c", tipo + ":" + lecturaId)
         .param("s", sedeId)
         .param("z", zonaId)
         .param("a", agenteId)
@@ -164,9 +174,26 @@ public class FueraDeZonaRepositorio {
         .update();
   }
 
+  /**
+   * D247: ¿el agente ya tiene una alerta de ubicación simulada que cubre este momento? Una sin
+   * atender (de cualquier turno), o una atendida después de esa hora (el plazo para que la quite).
+   */
+  public boolean simuladaVigente(long agenteId, Instant atendidaDesde) {
+    return jdbc.sql(
+            """
+            SELECT EXISTS (SELECT 1 FROM alerta
+                            WHERE tipo = 'UBICACION_SIMULADA' AND agente_id = :a
+                              AND (fin IS NULL OR silenciada_en > :d))
+            """)
+        .param("a", agenteId)
+        .param("d", utc(atendidaDesde))
+        .query(Boolean.class)
+        .single();
+  }
+
   private static final String SELECCION =
       """
-      SELECT al.id, al.agente_id, ag.apellidos || ', ' || ag.nombres AS agente, al.sede_id,
+      SELECT al.id, al.tipo, al.agente_id, ag.apellidos || ', ' || ag.nombres AS agente, al.sede_id,
              s.codigo || ' · ' || s.nombre AS sede, z.codigo AS zona, al.inicio, al.fin,
              al.regreso_en, al.detalle, al.silenciada_en, u.nombre AS por, al.nota
         FROM alerta al
@@ -184,6 +211,7 @@ public class FueraDeZonaRepositorio {
   private static AlertaFila leer(ResultSet rs, int n) throws SQLException {
     return new AlertaFila(
         rs.getLong("id"),
+        rs.getString("tipo"),
         rs.getLong("agente_id"),
         rs.getString("agente"),
         corto(rs, "sede_id"),
@@ -198,10 +226,17 @@ public class FueraDeZonaRepositorio {
         rs.getString("nota"));
   }
 
+  /**
+   * Las del turno y, además, las de ubicación simulada que nadie atendió, sean del turno que sean
+   * (D247: esas no se cierran solas).
+   */
   public List<AlertaFila> alertas(LocalDate fecha, String turno) {
     return jdbc.sql(
             SELECCION
-                + " WHERE al.tipo = 'FUERA_GEOCERCA' AND al.fecha_operativa = :f AND al.turno = :t"
+                + " WHERE al.tipo IN "
+                + DE_ESTE_PANEL
+                + " AND ((al.fecha_operativa = :f AND al.turno = :t)"
+                + " OR (al.tipo = 'UBICACION_SIMULADA' AND al.fin IS NULL))"
                 + " ORDER BY (al.fin IS NOT NULL), al.inicio DESC, al.id DESC")
         .param("f", fecha)
         .param("t", turno)
@@ -210,7 +245,7 @@ public class FueraDeZonaRepositorio {
   }
 
   public Optional<AlertaFila> alerta(long id) {
-    return jdbc.sql(SELECCION + " WHERE al.tipo = 'FUERA_GEOCERCA' AND al.id = :id")
+    return jdbc.sql(SELECCION + " WHERE al.tipo IN " + DE_ESTE_PANEL + " AND al.id = :id")
         .param("id", id)
         .query(FueraDeZonaRepositorio::leer)
         .optional();
@@ -221,7 +256,8 @@ public class FueraDeZonaRepositorio {
     return jdbc.sql(
             """
             UPDATE alerta SET silenciada_por = :u, silenciada_en = :h, fin = :h, nota = :n
-             WHERE id = :id AND tipo = 'FUERA_GEOCERCA' AND silenciada_por IS NULL AND fin IS NULL
+             WHERE id = :id AND tipo IN ('FUERA_GEOCERCA', 'UBICACION_SIMULADA')
+               AND silenciada_por IS NULL AND fin IS NULL
             """)
         .param("u", usuarioId)
         .param("h", utc(ahora))
@@ -232,15 +268,17 @@ public class FueraDeZonaRepositorio {
 
   public int sinAtender() {
     return jdbc.sql(
-            "SELECT count(*) FROM alerta WHERE tipo = 'FUERA_GEOCERCA' AND silenciada_por IS NULL"
-                + " AND fin IS NULL")
+            "SELECT count(*) FROM alerta WHERE tipo IN "
+                + DE_ESTE_PANEL
+                + " AND silenciada_por IS NULL AND fin IS NULL")
         .query(Integer.class)
         .single();
   }
 
   /**
-   * Al terminar el turno, las que nadie atendió dejan de estar activas (las del turno siguiente
-   * empiezan de cero). Quedan en la lista de su turno.
+   * Al terminar el turno, las de «salió de su puesto» que nadie atendió dejan de estar activas (las
+   * del turno siguiente empiezan de cero). Quedan en la lista de su turno. Las de ubicación
+   * simulada no se cierran así (D247): siguen hasta que alguien las atienda.
    */
   public int cerrarDeOtrosTurnos(LocalDate fecha, String turno, Instant ahora) {
     return jdbc.sql(

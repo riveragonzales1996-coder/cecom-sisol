@@ -213,6 +213,17 @@ class AppUbicacionIT extends ConBaseDeDatos {
    * edadMs (null = el celular no pudo medir la edad).
    */
   String lectura(String uuid, double metros, double precision, Long edadMs, boolean simulada) {
+    return lectura(uuid, metros, precision, edadMs, simulada, "gps");
+  }
+
+  /** Igual, diciendo quién la tomó: «gps» o «network» (Wi-Fi o antenas, D246). */
+  String lectura(
+      String uuid,
+      double metros,
+      double precision,
+      Long edadMs,
+      boolean simulada,
+      String proveedor) {
     double[] p = sede();
     double lat = p[0] + Math.toDegrees(metros / Geo.RADIO_TIERRA_M);
     Instant tomada = reloj.instant().minusMillis(edadMs == null ? 150_000 : edadMs);
@@ -220,7 +231,7 @@ class AppUbicacionIT extends ConBaseDeDatos {
         Locale.ROOT,
         "{\"uuid\":\"%s\",\"latitud\":%.6f,\"longitud\":%.6f,\"precision\":%.1f,\"bateria\":77,"
             + "\"horaCelular\":\"%s\",\"edadMs\":%s,\"secuencia\":%d,\"simulada\":%s,"
-            + "\"proveedor\":\"gps\"}",
+            + "\"proveedor\":\"%s\"}",
         uuid,
         lat,
         p[1],
@@ -228,7 +239,8 @@ class AppUbicacionIT extends ConBaseDeDatos {
         tomada,
         edadMs == null ? "null" : edadMs.toString(),
         SERIE.incrementAndGet(),
-        simulada);
+        simulada,
+        proveedor);
   }
 
   static String envio(String... lecturas) {
@@ -463,6 +475,9 @@ class AppUbicacionIT extends ConBaseDeDatos {
     assertThat(r.<List<Double>>json(filtro + ".distanciaM").get(0)).isBetween(9.0, 11.0);
     assertThat(r.<List<Boolean>>json(filtro + ".confiable")).containsExactly(true);
     assertThat(r.<List<Boolean>>json(filtro + ".simulada")).containsExactly(false);
+    assertThat(r.<List<Boolean>>json(filtro + ".aproximada"))
+        .as("la tomó el GPS")
+        .containsExactly(false);
 
     // La más nueva manda: a 400 m queda fuera de rango (80 m de radio y tránsito hasta 240 m).
     enviar(secreto, lectura(UUID.randomUUID().toString(), 400, 8, 1_000L, false));
@@ -646,5 +661,149 @@ class AppUbicacionIT extends ConBaseDeDatos {
 
     // Un usuario sin permiso de ver ubicaciones/alertas (el televisor) no entra.
     assertThat(ejecutar(get("/api/v1/fuera-de-puesto")).estado()).isEqualTo(401);
+  }
+
+  @Test
+  @DisplayName(
+      "D246: «fuera» solo cuenta cuando es seguro (en el borde no); con la ubicación de la red"
+          + " (Wi-Fi o antenas) hace falta el doble de lecturas, y el mapa dice que es aproximada")
+  void fueraSeguroYUbicacionDeLaRed() throws Exception {
+    esperarLejosDelCambioDeTurno();
+    Cookie admin = admin();
+    long id = agente("49309002", "Borde Y Red");
+    titular(id);
+    String secreto = celular(admin, id, "49309002", true);
+    String alertas = "SELECT count(*) FROM alerta WHERE tipo = 'FUERA_GEOCERCA' AND agente_id = :a";
+
+    // Llega a su puesto. Después, dos lecturas del GPS en el borde: a 100 m con ±30 m (radio
+    // 80 m) puede estar dentro. No prueban nada: ni alerta ni envío más seguido.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 280_000L, false));
+    Respuesta r = enviar(secreto, lectura(UUID.randomUUID().toString(), 100, 30, 260_000L, false));
+    assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(120);
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 105, 30, 240_000L, false));
+    assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(120);
+    assertThat(contar(alertas, id)).isZero();
+
+    // Solo con la ubicación de la red, lejos: tres lecturas seguidas todavía no alertan...
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 300, 20, 220_000L, false, "network"));
+    assertThat(r.<Integer>json("$.recibido.intervaloSeg")).as("confirma más seguido").isEqualTo(30);
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 305, 20, 200_000L, false, "network"));
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 300, 20, 180_000L, false, "network"));
+    assertThat(contar(alertas, id)).isZero();
+    // ...la cuarta, sí (el doble que con el GPS), y la alerta dice que es aproximada.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 310, 20, 160_000L, false, "network"));
+    assertThat(contar(alertas, id)).isEqualTo(1);
+    assertThat(
+            jdbc.sql("SELECT detalle FROM alerta WHERE tipo = 'FUERA_GEOCERCA' AND agente_id = :a")
+                .param("a", id)
+                .query(String.class)
+                .single())
+        .contains("Ubicación aproximada");
+    // El mapa avisa de que esa ubicación no es del GPS.
+    Respuesta mapa = ejecutar(get("/api/v1/mapa/agentes").cookie(admin));
+    assertThat(
+            mapa.<List<Boolean>>json("$.agentes[?(@.agente == 'Borde Y Red, Prueba')].aproximada"))
+        .containsExactly(true);
+
+    // Vuelve (lo ve el GPS): se cierra sola.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 12, 8, 140_000L, false));
+    assertThat(
+            contar(
+                "SELECT count(*) FROM alerta WHERE tipo = 'FUERA_GEOCERCA' AND agente_id = :a"
+                    + " AND fin IS NULL",
+                id))
+        .isZero();
+    // Sale otra vez: una de la red y una del GPS bastan (la del GPS confirma).
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 300, 20, 120_000L, false, "network"));
+    assertThat(contar(alertas, id)).isEqualTo(1);
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 310, 8, 100_000L, false));
+    assertThat(contar(alertas, id)).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName(
+      "D247: una ubicación simulada (GPS falso) avisa al centro de control; no se cierra sola ni"
+          + " al cambiar el turno; se atiende con nota y, si sigue pasado el plazo, salta otra")
+  void ubicacionSimuladaAvisaAlCentroDeControl() throws Exception {
+    Cookie admin = admin();
+    long id = agente("49309003", "Gps Falso");
+    titular(id);
+    String secreto = celular(admin, id, "49309003", true);
+    String falsas =
+        "SELECT count(*) FROM alerta WHERE tipo = 'UBICACION_SIMULADA' AND agente_id = :a";
+
+    // La primera ubicación simulada abre la alerta; las siguientes son la misma.
+    Respuesta r = enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 90_000L, true));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(contar(falsas, id)).isEqualTo(1);
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 80_000L, true));
+    assertThat(contar(falsas, id)).isEqualTo(1);
+    // No es «salió de su puesto», y esa ubicación no lo pone en su puesto.
+    assertThat(
+            contar(
+                "SELECT count(*) FROM alerta WHERE tipo = 'FUERA_GEOCERCA' AND agente_id = :a", id))
+        .isZero();
+    assertThat(
+            contar(
+                "SELECT count(*) FROM estado_agente_actual WHERE agente_id = :a"
+                    + " AND en_puesto_en IS NOT NULL",
+                id))
+        .isZero();
+    assertThat(
+            jdbc.sql("SELECT count(*) FROM bitacora WHERE accion = 'UBICACION_SIMULADA_DETECTADA'")
+                .query(Integer.class)
+                .single())
+        .isGreaterThanOrEqualTo(1);
+
+    Respuesta panel = ejecutar(get("/api/v1/fuera-de-puesto").cookie(admin));
+    assertThat(panel.estado()).as(panel.cuerpo()).isEqualTo(200);
+    String suya = "$.alertas[?(@.agente == 'Gps Falso, Prueba')]";
+    assertThat(panel.<List<String>>json(suya + ".tipo")).containsExactly("UBICACION_SIMULADA");
+    assertThat(panel.<List<String>>json(suya + ".estado")).containsExactly("SIN_ATENDER");
+    assertThat(panel.<List<String>>json(suya + ".detalle").get(0)).contains("GPS falso");
+    assertThat(panel.<Integer>json("$.sinAtender")).isGreaterThanOrEqualTo(1);
+
+    // No se cierra al cambiar el turno: aunque sea de un turno anterior, sigue sin atender.
+    long alerta =
+        jdbc.sql("SELECT id FROM alerta WHERE tipo = 'UBICACION_SIMULADA' AND agente_id = :a")
+            .param("a", id)
+            .query(Long.class)
+            .single();
+    jdbc.sql("UPDATE alerta SET fecha_operativa = fecha_operativa - 1 WHERE id = :id")
+        .param("id", alerta)
+        .update();
+    panel = ejecutar(get("/api/v1/fuera-de-puesto").cookie(admin));
+    assertThat(panel.<List<String>>json(suya + ".estado")).containsExactly("SIN_ATENDER");
+    assertThat(contar(falsas + " AND fin IS NULL", id)).isEqualTo(1);
+
+    // Se atiende con una nota y queda en la bitácora.
+    Respuesta atendida =
+        ejecutar(
+            post("/api/v1/fuera-de-puesto/alertas/" + alerta + "/atender")
+                .cookie(admin)
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nota\":\"Se le llamó: tenía una app de GPS falso y la quitó\"}"));
+    assertThat(atendida.estado()).as(atendida.cuerpo()).isEqualTo(200);
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM bitacora"
+                        + " WHERE accion = 'ALERTA_UBICACION_SIMULADA_ATENDIDA'")
+                .query(Integer.class)
+                .single())
+        .isGreaterThanOrEqualTo(1);
+
+    // Recién atendida, tiene un plazo para quitarla: otra simulada no abre otra alerta...
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 60_000L, true));
+    assertThat(contar(falsas, id)).isEqualTo(1);
+    // ...pero si sigue pasados los 15 minutos, salta otra.
+    jdbc.sql(
+            "UPDATE alerta SET silenciada_en = silenciada_en - interval '20 minutes',"
+                + " fin = fin - interval '20 minutes' WHERE id = :id")
+        .param("id", alerta)
+        .update();
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 10_000L, true));
+    assertThat(contar(falsas, id)).isEqualTo(2);
+    assertThat(contar(falsas + " AND fin IS NULL", id)).isEqualTo(1);
   }
 }

@@ -129,20 +129,58 @@ public final class ReglasGps {
         : ultimoEstado;
   }
 
+  /** Qué prueba una lectura para la alerta «salió de su puesto» (D246). */
+  public enum Evidencia {
+    /** Confiable y dentro de la geocerca. */
+    EN_PUESTO,
+    /** Confiable y fuera con certeza: ni restándole su margen de error entra en la geocerca. */
+    FUERA,
+    /** No prueba nada: es dudosa, o está tan cerca del borde que el agente podría estar dentro. */
+    NINGUNA
+  }
+
   /**
-   * Cuenta lecturas fuera consecutivas. Las lecturas no confiables no suman ni reinician.
+   * D246: lo que una lectura prueba para la alerta de salida. «Fuera» solo cuando es seguro: la
+   * distancia menos el margen de error que declara el celular sigue siendo mayor que el radio. Un
+   * agente a 85 m con ±45 m (radio 80 m) puede estar dentro: esa lectura no prueba nada. No cambia
+   * la clasificación ni la lectura (regla 2), ni lo que vale para la llegada o el reporte (ahí hay
+   * que estar dentro del radio).
+   *
+   * @param radioM radio del punto de geocerca contra el que se midió
+   * @param precisionM margen de error que declaró el celular
+   */
+  public Evidencia evidencia(Resultado r, int radioM, double precisionM) {
+    if (!r.confiable()) {
+      return Evidencia.NINGUNA; // regla 3
+    }
+    if (r.estado() == EstadoGps.EN_PUESTO) {
+      return Evidencia.EN_PUESTO;
+    }
+    return r.distanciaM() - precisionM > radioM ? Evidencia.FUERA : Evidencia.NINGUNA;
+  }
+
+  /**
+   * Cuenta lecturas fuera consecutivas. Solo suman las que prueban que está fuera; una dentro
+   * reinicia; las que no prueban nada no suman ni reinician.
    *
    * @return el nuevo contador
    */
-  public int actualizarContadorFuera(int contadorActual, Resultado r) {
-    if (!r.confiable()) {
-      return contadorActual;
-    }
-    return r.estado() == EstadoGps.EN_PUESTO ? 0 : contadorActual + 1;
+  public int actualizarContadorFuera(int contadorActual, Evidencia e) {
+    return switch (e) {
+      case EN_PUESTO -> 0;
+      case FUERA -> contadorActual + 1;
+      case NINGUNA -> contadorActual;
+    };
   }
 
-  /** ¿Se debe generar alerta de "fuera de geocerca" con este contador? */
-  public boolean debeAlertarFuera(int contador) {
-    return contador >= p.lecturasFueraParaAlerta();
+  /**
+   * ¿Se debe generar alerta de "fuera de geocerca" con este contador? D246: la ubicación de la red
+   * (Wi-Fi o antenas, sin GPS) es aproximada y a veces se equivoca por mucho, así que por sí sola
+   * necesita el doble de lecturas seguidas que la del GPS.
+   *
+   * @param delGps si la lectura que se acaba de recibir la tomó el GPS
+   */
+  public boolean debeAlertarFuera(int contador, boolean delGps) {
+    return contador >= p.lecturasFueraParaAlerta() * (delGps ? 1 : 2);
   }
 }

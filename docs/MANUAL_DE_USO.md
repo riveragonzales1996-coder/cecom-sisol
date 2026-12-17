@@ -166,7 +166,9 @@ Pulsa un marcador o elige la sede en la lista para ver su punto, su radio y el *
 
 - **Verde:** en su puesto. **Ámbar:** en tránsito (cerca de su sede). **Rojo:** fuera de rango. **Gris:** sin señal; el punto es su última ubicación. **Celeste:** retén en espera (todavía sin puesto).
 - El **círculo claro** alrededor del punto es la precisión del GPS: el agente está en algún lugar dentro de él.
-- Pasa el mouse sobre el punto para ver quién es, su sede, a cuántos metros está del punto, la precisión y hace cuántos minutos se tomó. Una ubicación que el celular marcó como simulada se avisa.
+- Pasa el mouse sobre el punto para ver quién es, su sede, a cuántos metros está del punto, la precisión y hace cuántos minutos se tomó.
+- **Punto con borde punteado y relleno claro (D246):** la ubicación es **aproximada**. El celular no tenía GPS en ese momento (por ejemplo, bajo techo) y mandó la de Wi-Fi o antenas, que puede fallar por decenas de metros y a veces por más.
+- **Punto negro con borde rojo (D247):** el celular envió una **ubicación simulada** (una app de «GPS falso»). No se sabe dónde está ese agente. Salta además una alerta en «Reportes y alertas».
 - Encima del mapa dice cuántos agentes se ven y cuántos tienen turno pero **todavía no mandaron su ubicación** (por ejemplo, no abrieron la app).
 - Se actualiza solo cada 30 segundos. El filtro de zona también filtra a los agentes.
 - Lo ven el administrador, el operador y los supervisores (todas las zonas). **Nunca se muestra una ubicación de fuera del turno** ni el recorrido del día, y **cada consulta queda registrada** con quién y cuándo (regla 8).
@@ -340,6 +342,13 @@ La pestaña **Reportes y alertas** muestra el reporte periódico que todos los a
 - **Quién ve y quién hace.** Administrador, operador y supervisor ven la pantalla (de todas las zonas). Atienden alarmas el supervisor, el operador y el administrador. Solo el administrador cambia los minutos.
 - La pantalla se actualiza sola cada medio minuto.
 
+**Agentes que salieron de su puesto o con ubicación simulada** (en la misma pestaña, D227, D246, D247):
+
+- **Salió de su puesto.** Salta cuando un agente que ya estuvo en su puesto en ese turno queda fuera de la geocerca de su sede **con seguridad**: 2 ubicaciones seguidas del GPS en las que la distancia, menos el margen de error del celular, supera el radio. Si el celular solo tiene la ubicación aproximada (Wi-Fi o antenas, sin GPS), hacen falta 4 seguidas. Una ubicación en el borde, con mala precisión o simulada no cuenta. Si el agente vuelve, la alerta se cierra sola. No se abren alertas en los últimos 10 minutos del turno.
+- **Ubicación simulada (GPS falso).** Salta cuando el celular de un agente envía una ubicación que el propio celular marca como simulada. Mientras siga así, su llegada y sus reportes no valen. **No se cierra sola**, ni al cambiar el turno: queda hasta que alguien la atienda. Si 15 minutos después de atendida el celular sigue igual, salta otra.
+- Las dos se atienden igual: llama al agente o a su sede, pulsa **Atender…** y escribe qué se hizo. Cuentan en el número rojo de la pestaña y quedan en la bitácora.
+- **Lo que el sistema no detecta:** una ubicación falsa hecha con un celular modificado (root), porque Android no la marca como simulada.
+
 **Mientras no exista la app del celular**, en la PC de pruebas los reportes se envían desde el **Simulador**: primero «Todos dentro de su geocerca» y después «Enviar el reporte de todos». Solo funciona cuando hay una ronda abierta.
 
 ### 7.4.1 Confirmación de asistencia
@@ -504,6 +513,7 @@ Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a 
 
 1. A la hora de la ronda **el celular suena como despertador**, con una alarma fuerte y vibración, aunque esté en silencio o en vibración (D199, D203), y aunque la app esté cerrada o la pantalla apagada. El sonido lo pone la propia app: mientras suena, sube el volumen de alarma al máximo y al callarse lo deja como estaba. Se calla al abrir la app o al quitar su aviso. Suena unos 30 segundos y vuelve a sonar cada minuto hasta que el agente envía su reporte o se cierra la ronda (10 minutos).
 2. El agente abre la app y toca **«Enviar mi reporte»** desde su puesto. La app manda su ubicación de ese momento y **el servidor decide** si vale: dentro de la geocerca y con el GPS preciso. Si no vale, la app dice por qué («Estás fuera de la zona de la sede», «Tu GPS no está preciso») y ofrece **«Intentar de nuevo»** mientras la ronda siga abierta.
+   **Desde la app 0.6.8 (D248)** el reporte se decide siempre con la ubicación del GPS de ese momento. Si el celular tiene activada una ubicación simulada, la app le dice que la desactive (D247).
    **Mientras se envía (desde la app 0.6.7, D244)** la app dice qué está haciendo: «Buscando tu ubicación… puede tardar hasta 25 segundos. No cierres la app.» y luego «Enviando tu reporte…». Bajo techo el GPS tarda: es normal. Si el agente cierra la app antes de ver la respuesta, el reporte queda guardado y sale solo en el siguiente envío.
 3. **Sin señal:** el reporte queda guardado con la hora en que lo hizo y se envía solo cuando vuelve la señal. Si llega con la ronda ya cerrada, no se acepta solo: la consola lo muestra junto a la alarma («Reporte tardío: lo hizo a las 13:04 sin señal; llegó a las 13:16») y **decide quien la atiende** (D198).
 

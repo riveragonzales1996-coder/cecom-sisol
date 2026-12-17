@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
 import pe.sisol.cecom.asistencia.ServicioAsistencia;
+import pe.sisol.cecom.dominio.ReglasPulso;
 import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.reportes.ServicioReportes;
 
@@ -181,7 +182,15 @@ public class ServicioAppReportes {
               ronda,
               vista);
       case RECHAZADO ->
-          new ResultadoReporte(e.motivo().name(), false, textoRechazo(e), ronda, vista);
+          new ResultadoReporte(
+              e.motivo().name(),
+              false,
+              textoRechazo(
+                  e,
+                  e.motivo() == ReglasPulso.Motivo.BAJA_PRECISION
+                      && reportes.conUbicacionSimulada(quien.agenteId(), e.hecho())),
+              ronda,
+              vista);
       case LLEGO_TARDE ->
           new ResultadoReporte(
               "LO_DECIDE_EL_OPERADOR", false, ServicioReportes.textoRechazo(e), ronda, vista);
@@ -207,8 +216,12 @@ public class ServicioAppReportes {
     };
   }
 
-  /** Por qué no se aceptó y qué hacer, en palabras sencillas. */
-  private static String textoRechazo(ServicioReportes.Evaluacion e) {
+  /**
+   * Por qué no se aceptó y qué hacer, en palabras sencillas.
+   *
+   * @param simulada la ubicación con la que se evaluó estaba marcada como simulada (D247)
+   */
+  private static String textoRechazo(ServicioReportes.Evaluacion e, boolean simulada) {
     String que =
         switch (e.motivo()) {
           case FUERA_GEOCERCA ->
@@ -218,8 +231,11 @@ public class ServicioAppReportes {
               "no llegó una ubicación reciente de tu celular. Revisa que el GPS esté encendido e"
                   + " intenta de nuevo.";
           case BAJA_PRECISION ->
-              "tu GPS no está preciso. Sal a un lugar abierto, espera unos segundos e intenta de"
-                  + " nuevo.";
+              simulada
+                  ? "tu celular indica una ubicación simulada. Desactívala en los ajustes del"
+                      + " celular e intenta de nuevo."
+                  : "tu GPS no está preciso. Sal a un lugar abierto, espera unos segundos e intenta"
+                      + " de nuevo.";
           case FUERA_DE_VENTANA -> "llegó fuera de la hora de la ronda.";
         };
     return "Tu reporte de las " + e.ronda() + " no se aceptó: " + que;

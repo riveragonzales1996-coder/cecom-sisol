@@ -21,6 +21,8 @@ const MAPA = (function () {
     SIN_SENAL: ['Sin señal', '#6b7280'],
     EN_ESPERA: ['Retén en espera', '#0e7490']
   };
+  const SIMULADA_FONDO = '#111827';  // D247: ubicación simulada (GPS falso)
+  const SIMULADA_BORDE = '#dc2626';
   const SIN_PRECISION_M = 9999;      // la app la manda así cuando el celular no informa precisión
   const CIRCULO_MAXIMO_M = 1000;     // un círculo de precisión más grande no ayuda a ubicar a nadie
   const AGENTES_CADA_MS = 30000;
@@ -617,7 +619,8 @@ const MAPA = (function () {
     if (a.distanciaM !== null && a.distanciaM !== undefined) { t += ' · a ' + metrosAgente(a.distanciaM) + ' del punto'; }
     t += ' · precisión ' + (a.precisionM >= SIN_PRECISION_M ? 'desconocida' : '±' + metrosAgente(a.precisionM));
     t += (a.estado === 'SIN_SENAL' ? ' · última ubicación hace ' : ' · hace ') + a.minutos + ' min';
-    if (a.simulada) { t += ' · UBICACIÓN SIMULADA'; } else if (!a.confiable) { t += ' · lectura NO confiable'; }
+    if (!a.simulada && !a.confiable) { t += ' · lectura NO confiable'; }
+    if (a.aproximada) { t += ' · ubicación aproximada (Wi-Fi o antenas, sin GPS)'; }
     return t;
   }
 
@@ -630,19 +633,25 @@ const MAPA = (function () {
     for (const a of visibles) {
       const e = AGENTE[a.estado] || [a.estado, '#334155'];
       const centro = [a.latitud, a.longitud];
-      if (a.precisionM < CIRCULO_MAXIMO_M) {
+      // D247: una ubicación simulada (GPS falso) no dice dónde está el agente. Se pinta distinta
+      // (negra con borde rojo, sin círculo de precisión) para que nadie la tome por real.
+      // D246: la aproximada (Wi-Fi o antenas, sin GPS) va con borde punteado y relleno claro.
+      if (!a.simulada && a.precisionM < CIRCULO_MAXIMO_M) {
         capasAgentes.push(L.circle(centro, {
-          pane: 'agentes', radius: a.precisionM, color: e[1], weight: 1, opacity: 0.7, fillColor: e[1], fillOpacity: 0.1, interactive: false
+          pane: 'agentes', radius: a.precisionM, color: e[1], weight: 1, opacity: 0.7, dashArray: a.aproximada ? '4 4' : null, fillColor: e[1], fillOpacity: 0.1, interactive: false
         }).addTo(mapa));
       }
       // Sin propagar el clic al mapa: tocar a un agente nunca mueve una geocerca que se está editando.
-      const punto = L.circleMarker(centro, {
-        pane: 'agentes', radius: 7, color: '#ffffff', weight: 2, fillColor: e[1], fillOpacity: 1, bubblingMouseEvents: false
-      }).addTo(mapa);
-      punto.bindTooltip(N('span', { texto: textoAgente(a, e[0]) }), { direction: 'top' });
+      const punto = L.circleMarker(centro, a.simulada
+        ? { pane: 'agentes', radius: 8, color: SIMULADA_BORDE, weight: 3, fillColor: SIMULADA_FONDO, fillOpacity: 1, bubblingMouseEvents: false }
+        : { pane: 'agentes', radius: 7, color: a.aproximada ? e[1] : '#ffffff', weight: 2, dashArray: a.aproximada ? '3 3' : null, fillColor: e[1], fillOpacity: a.aproximada ? 0.35 : 1, bubblingMouseEvents: false }
+      ).addTo(mapa);
+      punto.bindTooltip(N('span', { texto: textoAgente(a, a.simulada ? 'UBICACIÓN SIMULADA (GPS falso): no se sabe dónde está' : e[0]) }), { direction: 'top' });
       capasAgentes.push(punto);
     }
     let t = 'Agentes del turno en el mapa: ' + visibles.length + (z ? ' en la zona ' + (ZONAS[z] || z) : '');
+    const falsas = visibles.filter(function (a) { return a.simulada; }).length;
+    if (falsas > 0) { t += ' · ' + falsas + ' con UBICACIÓN SIMULADA (GPS falso)'; }
     if (agentes.sinUbicacion > 0) {
       t += ' · ' + agentes.sinUbicacion + (agentes.sinUbicacion === 1 ? ' agente con turno todavía no mandó' : ' agentes con turno todavía no mandaron') + ' su ubicación (todas las zonas)';
     }

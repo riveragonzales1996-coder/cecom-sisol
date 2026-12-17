@@ -27,8 +27,18 @@ import pe.sisol.cecom.dominio.Turnos;
 @Service
 public class ServicioTablero {
 
+  /**
+   * @param aproximada la ubicación la dio la red (Wi-Fi o antenas), no el GPS (D246)
+   * @param simulada el celular la marcó como simulada (GPS falso, D247)
+   */
   public record Gps(
-      String estado, Double distanciaM, Double precisionM, Long minutos, boolean confiable) {}
+      String estado,
+      Double distanciaM,
+      Double precisionM,
+      Long minutos,
+      boolean confiable,
+      boolean aproximada,
+      boolean simulada) {}
 
   public record SolicitudVista(
       long id,
@@ -257,7 +267,7 @@ public class ServicioTablero {
       double factor,
       Instant ahora) {
     if (l == null) {
-      return new Gps(EstadoGps.SIN_SENAL.name(), null, null, null, false);
+      return new Gps(EstadoGps.SIN_SENAL.name(), null, null, null, false, false, false);
     }
     Geo.Medida m =
         Geo.medir(
@@ -280,7 +290,9 @@ public class ServicioTablero {
         estado == EstadoGps.SIN_SENAL ? null : d,
         l.precisionM(),
         Math.max(0, l.edadSegundos() / 60),
-        l.confiable());
+        l.confiable(),
+        l.aproximada(),
+        l.simulada());
   }
 
   private static PuestoVista vista(
