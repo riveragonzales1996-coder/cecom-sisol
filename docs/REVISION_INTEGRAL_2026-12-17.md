@@ -165,12 +165,23 @@ El sistema ya trabaja con datos reales desde el 13/12 (decisión del usuario).
 
 **Probado a mano en el navegador integrado (datos ficticios):**
 
-- las 8 pantallas de la consola que cambiaron cargan sin errores;
+- los 8 archivos de la consola que cambiaron se leen sin errores de escritura;
 - el «Motivo» y la nota de la emergencia sobreviven al refresco, con el cursor en su lugar;
 - un doble clic envía una sola vez;
 - sin red aparece el aviso.
 
-**Resultado de los 9 filtros:** se completa al terminar la corrida en GitHub.
+**Resultado de los 9 filtros en GitHub** (rama `revision-integral`, corrida a mano para que no reemplace la app de los agentes):
+
+| Filtro | Resultado |
+|---|---|
+| Base de datos (PostgreSQL real) | 586 de 586 comprobaciones bien, con V39 y las 10 nuevas |
+| Java | 109 pruebas de unidad y 114 de integración, sin fallas; análisis sin hallazgos. La primera corrida pidió solo ajustar el formato de 4 archivos (comentarios), y se ajustó |
+| App Android | 98 pruebas de la app sin fallas; el análisis (lint) pasó; la app 0.6.10 compila y se firma |
+| Servidor | El instalador de Linux terminó bien, con HTTPS; el respaldo nuevo (sin sesiones) se restauró y se comprobó (39 migraciones) |
+| Seguridad, instalación con Docker, instalador de Windows, prototipo | Bien |
+| Entrega de la app (`apk-pruebas`) | No corrió, a propósito: la app de los agentes no cambia hasta que la rama pase a `main` |
+
+**Corrida final** (commit b65e50b, con el formato ya ajustado): **los 9 filtros en verde**.
 
 **No se probó:**
 
