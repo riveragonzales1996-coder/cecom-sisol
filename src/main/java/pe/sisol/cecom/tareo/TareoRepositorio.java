@@ -80,8 +80,8 @@ public class TareoRepositorio {
    * zona, solo las de esa zona (el supervisor ve solo la suya).
    *
    * <p>Hallazgo 181: ya de baja, también quien ese mes solo tuvo días libres (vacaciones, descanso
-   * médico, feriado libre…), horas extras o correcciones del tareo: esos días también se pagan o
-   * se descuentan, y sin la fila no aparecían.
+   * médico, feriado libre…), horas extras o correcciones del tareo: esos días también se pagan o se
+   * descuentan, y sin la fila no aparecían.
    */
   public List<Persona> personas(LocalDate desde, LocalDate hasta, Short zona) {
     return personas(desde, hasta, zona, null);

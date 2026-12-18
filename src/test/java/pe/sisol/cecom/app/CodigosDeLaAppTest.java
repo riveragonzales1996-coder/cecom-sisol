@@ -44,8 +44,7 @@ class CodigosDeLaAppTest {
             StandardCharsets.UTF_8);
     String envio =
         Files.readString(
-            Path.of(
-                "app-android/app/src/main/java/pe/cecom/agente/celular/EnvioDeEmergencia.kt"),
+            Path.of("app-android/app/src/main/java/pe/cecom/agente/celular/EnvioDeEmergencia.kt"),
             StandardCharsets.UTF_8);
     assertThat(servicio).contains("\"UBICACION_NO_GUARDADA\"");
     assertThat(envio).contains("UBICACION_NO_GUARDADA = \"UBICACION_NO_GUARDADA\"");

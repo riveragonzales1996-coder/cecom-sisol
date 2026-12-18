@@ -169,8 +169,8 @@ public class ServicioAppEmergencia {
    * emergencia sin atender, va a esa: es la que el centro de control tiene delante (pulsar otra vez
    * no crea otra alarma, D154).
    *
-   * @return si el centro de control tiene esa ubicación (recién guardada o ya guardada antes); false
-   *     si llegó incompleta o si la emergencia ya tiene todas las que admite
+   * @return si el centro de control tiene esa ubicación (recién guardada o ya guardada antes);
+   *     false si llegó incompleta o si la emergencia ya tiene todas las que admite
    */
   private boolean agregar(
       AgenteActual quien, EmergenciaRepositorio.Aviso enviada, UbicacionApp u, Instant ahora) {

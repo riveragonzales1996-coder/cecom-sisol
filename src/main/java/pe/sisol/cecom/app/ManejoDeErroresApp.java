@@ -31,9 +31,9 @@ public class ManejoDeErroresApp {
 
   /**
    * Hallazgo 180: un corte pasajero de la base (se reinició, se cortó la conexión, una consulta
-   * tardó demasiado o dos operaciones se trabaron) no es una regla incumplida: se responde «ocupado»
-   * (503) y el celular lo vuelve a intentar. Antes salía 409 («rompe una regla»), y la app daba la
-   * emergencia por rechazada y la borraba sin reintentar.
+   * tardó demasiado o dos operaciones se trabaron) no es una regla incumplida: se responde
+   * «ocupado» (503) y el celular lo vuelve a intentar. Antes salía 409 («rompe una regla»), y la
+   * app daba la emergencia por rechazada y la borraba sin reintentar.
    */
   @ExceptionHandler({
     TransientDataAccessException.class,
