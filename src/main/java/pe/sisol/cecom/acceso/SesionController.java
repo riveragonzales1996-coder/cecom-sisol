@@ -42,11 +42,16 @@ public class SesionController {
 
   public record CambioDeClave(String actual, String nueva) {}
 
+  /**
+   * @param zonas todas sus zonas: la principal y las adicionales de un supervisor (D217, hallazgo
+   *     172); vacía si no tiene zona
+   */
   public record Yo(
       String usuario,
       String nombre,
       String rol,
       String zona,
+      List<String> zonas,
       boolean debeCambiarClave,
       List<String> permisos) {}
 
@@ -112,23 +117,44 @@ public class SesionController {
   }
 
   @PostMapping("/clave")
-  public Map<String, String> cambiarClave(
+  public ResponseEntity<Map<String, String>> cambiarClave(
       @AuthenticationPrincipal UsuarioActual quien,
       @RequestBody CambioDeClave c,
       HttpServletRequest pedido) {
-    ingreso.cambiarClavePropia(quien, c.actual(), c.nueva());
+    // Hallazgo 164: comprobar la clave es caro a propósito; entra en el mismo tope que el ingreso.
+    Boolean hecho =
+        CUPO.ejecutar(
+            () -> {
+              ingreso.cambiarClavePropia(
+                  quien,
+                  c.actual(),
+                  c.nueva(),
+                  pedido.getRemoteAddr(),
+                  pedido.getHeader("User-Agent"));
+              return Boolean.TRUE;
+            },
+            () -> Boolean.FALSE);
+    if (!Boolean.TRUE.equals(hecho)) {
+      return ResponseEntity.status(429)
+          .body(
+              Map.of(
+                  "mensaje",
+                  "El servidor está atendiendo muchos ingresos a la vez. Espera unos segundos e"
+                      + " intenta de nuevo."));
+    }
     // Quien tuviera abierta otra sesión con la clave anterior queda fuera.
     HttpSession actual = pedido.getSession(false);
     usuarios.cerrarSesiones(quien.usuario(), actual == null ? null : actual.getId());
-    return Map.of("mensaje", "Clave cambiada.");
+    return ResponseEntity.ok(Map.of("mensaje", "Clave cambiada."));
   }
 
-  private static Yo vista(UsuarioActual u) {
+  private Yo vista(UsuarioActual u) {
     return new Yo(
         u.usuario(),
         u.nombre(),
         u.rol(),
         u.zona(),
+        usuarios.zonasDe(u),
         u.debeCambiarClave(),
         u.permisos().stream().sorted().toList());
   }

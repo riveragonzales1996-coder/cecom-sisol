@@ -1000,27 +1000,31 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             perderRegistro(null)
             return
         }
-        val uuid = UUID.randomUUID().toString()
         val ubicar = conUbicacion && UbicacionDeEmergencia.permitida(contexto)
         val rapida = if (ubicar) UbicacionDeEmergencia.reciente(contexto, EmergenciaReglas.UBICACION_RAPIDA_MS) else null
-        EnvioDeEmergencia.guardar(
+        // Hallazgo 193: si la anterior todavía no salió, se junta con ella (el mismo número).
+        val guardada = EnvioDeEmergencia.guardar(
             contexto,
             EmergenciaPendiente(
-                uuid = uuid,
+                uuid = UUID.randomUUID().toString(),
                 texto = texto.trim().take(Modelos.MAXIMO_TEXTO_EMERGENCIA).ifEmpty { null },
                 creadaMs = System.currentTimeMillis(),
                 conUbicacion = ubicar,
                 ubicacion = rapida,
+                relojMs = SystemClock.elapsedRealtime(),
+                arranque = Celular.arranque(contexto),
             ),
         )
+        val uuid = guardada.uuid
+        val va = if (guardada.conUbicacion) guardada.ubicacion else null
         val desde = horaServidor() ?: Instant.now()
         emergencia = EnvioEmergencia(
             FaseEmergencia.ENVIANDO,
             "Enviando tu emergencia…",
             when {
-                !ubicar -> "Va sin tu ubicación."
-                rapida != null -> textoUbicacion(rapida, enviada = false)
-                else -> "Buscando tu ubicación…"
+                va != null -> textoUbicacion(va, enviada = false)
+                ubicar -> "Buscando tu ubicación…"
+                else -> "Va sin tu ubicación."
             },
             desde,
         )
@@ -1028,10 +1032,11 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         pantalla = Pantalla.EmergenciaEnviada
         val nueva = if (ubicar) alcance.async { UbicacionDeEmergencia.nueva(contexto, EmergenciaReglas.ESPERA_UBICACION_MS) } else null
         alcance.launch {
-            val desdeMs = System.currentTimeMillis()
+            // El tiempo de esta pantalla se mide con el reloj interno (no con la hora del celular).
+            val desdeReloj = SystemClock.elapsedRealtime()
             var enviadaCon: Double? = null
             // La ubicación que va guardada con la emergencia (para decir después que se envió).
-            var saliente: UbicacionEmergencia? = rapida
+            var saliente: UbicacionEmergencia? = va
             while (true) {
                 // Si la ubicación nueva ya llegó, sale con la emergencia.
                 if (nueva != null && nueva.isCompleted) {
@@ -1047,28 +1052,45 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                 val r = withContext(Dispatchers.IO) { EnvioDeEmergencia.enviarPendiente(contexto, base, secreto) }
                 when (r) {
                     is EnvioDeEmergencia.Intento.Enviada -> {
-                        enviadaCon = antes?.ubicacion?.precisionM
+                        val salio = antes?.takeIf { it.conUbicacion }?.ubicacion
+                        enviadaCon = salio?.precisionM
+                        val textoUbic = when {
+                            salio != null -> textoUbicacion(salio, enviada = true)
+                            ubicar -> "Buscando tu ubicación…"
+                            else -> "Va sin tu ubicación."
+                        }
                         emergencia = emergencia?.copy(
                             fase = FaseEmergencia.RECIBIDA,
                             mensaje = r.resultado.mensaje,
-                            ubicacion = if (!ubicar) {
-                                "Va sin tu ubicación."
-                            } else {
-                                antes?.ubicacion?.let { textoUbicacion(it, enviada = true) } ?: "Buscando tu ubicación…"
-                            },
-                        ) ?: EnvioEmergencia(
-                            FaseEmergencia.RECIBIDA,
-                            r.resultado.mensaje,
-                            if (!ubicar) {
-                                "Va sin tu ubicación."
-                            } else {
-                                antes?.ubicacion?.let { textoUbicacion(it, enviada = true) } ?: "Buscando tu ubicación…"
-                            },
-                        )
+                            ubicacion = textoUbic,
+                        ) ?: EnvioEmergencia(FaseEmergencia.RECIBIDA, r.resultado.mensaje, textoUbic)
                         break
                     }
-                    // La envió el envío de fondo (por ejemplo, el del turno) mientras tanto.
+                    // Hallazgo 186: pasaron 30 minutos sin poder enviarla. NO es «recibida».
+                    EnvioDeEmergencia.Intento.Vencida -> {
+                        nueva?.cancel()
+                        emergencia = EnvioEmergencia(
+                            FaseEmergencia.NO_SALIO,
+                            "Tu emergencia NO salió: pasaron 30 minutos sin señal. Llama a la central o pide ayuda.",
+                            null,
+                            desde,
+                        )
+                        return@launch
+                    }
+                    // Ya no está guardada: o la envió el envío de fondo (por ejemplo, el del turno)
+                    // mientras tanto, o no salió (venció o el servidor no la aceptó). Hallazgo 186:
+                    // solo se dice «recibida» si de verdad llegó.
                     EnvioDeEmergencia.Intento.SinPendiente -> {
+                        if (!EnvioDeEmergencia.entregada(contexto, uuid)) {
+                            nueva?.cancel()
+                            emergencia = EnvioEmergencia(
+                                FaseEmergencia.NO_SALIO,
+                                "Tu emergencia NO salió. Llama a la central o pide ayuda.",
+                                null,
+                                desde,
+                            )
+                            return@launch
+                        }
                         val salio = antes?.ubicacion ?: saliente
                         enviadaCon = salio?.precisionM
                         emergencia = emergencia?.copy(
@@ -1089,7 +1111,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                         return@launch
                     }
                     EnvioDeEmergencia.Intento.SinConexion -> {
-                        if (!EmergenciaReglas.vigente(desdeMs, System.currentTimeMillis())) {
+                        if (!EmergenciaReglas.vigenteConEdad(SystemClock.elapsedRealtime() - desdeReloj)) {
                             nueva?.cancel()
                             emergencia = EnvioEmergencia(
                                 FaseEmergencia.NO_SALIO,
@@ -1117,11 +1139,20 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             }
             if (!EmergenciaReglas.mejor(enviadaCon, fresca.precisionM)) return@launch
             repeat(6) {
-                if (withContext(Dispatchers.IO) { EnvioDeEmergencia.enviarUbicacion(base, secreto, uuid, fresca) }) {
-                    emergencia = emergencia?.copy(ubicacion = textoUbicacion(fresca, enviada = true))
-                    return@launch
+                when (withContext(Dispatchers.IO) { EnvioDeEmergencia.enviarUbicacion(base, secreto, uuid, fresca) }) {
+                    EnvioDeEmergencia.EnvioUbicacion.ENVIADA -> {
+                        emergencia = emergencia?.copy(ubicacion = textoUbicacion(fresca, enviada = true))
+                        return@launch
+                    }
+                    // Hallazgo 157: si no se guardó, no se dice «se envió».
+                    EnvioDeEmergencia.EnvioUbicacion.NO_GUARDADA -> {
+                        emergencia = emergencia?.copy(
+                            ubicacion = "Tu ubicación nueva no llegó al centro de control: si te moviste, llama a la central.",
+                        )
+                        return@launch
+                    }
+                    EnvioDeEmergencia.EnvioUbicacion.OTRA_VEZ -> delay(EmergenciaReglas.REINTENTO_MS)
                 }
-                delay(EmergenciaReglas.REINTENTO_MS)
             }
         }
     }

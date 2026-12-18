@@ -63,7 +63,18 @@ const MURO = (function () {
     if (!r.bien) { avisar(mensaje(r, 'No se pudo leer el muro.'), 'aviso-error'); return false; }
     datos = r.datos;
     anotarVistos();
+    soltarLoQueSalio();
     return true;
+  }
+
+  /* Hallazgo 175: la consola queda abierta días enteros (D215). Las fotos y las marcas de «nuevo»
+     de lo que ya salió del muro (pasadas las 24 horas) se sueltan de la memoria; lo que sigue en
+     el muro se conserva (no se piden otra vez ni llenan la bitácora). */
+  function soltarLoQueSalio() {
+    const ids = new Set(datos.mensajes.map(function (m) { return String(m.id); }));
+    for (const id of Object.keys(fotos)) { if (!ids.has(id)) { delete fotos[id]; } }
+    const claves = new Set(datos.mensajes.map(function (m) { return m.clave; }).concat(datos.reportes.map(function (x) { return x.clave; })));
+    for (const c of Array.from(vistos.keys())) { if (!claves.has(c)) { vistos.delete(c); } }
   }
 
   /* ---------- fotos ---------- */
@@ -276,7 +287,7 @@ const MURO = (function () {
     if (!visible) {
       // Las fotos ya pedidas se guardan solo en la memoria de esta página (no en el navegador):
       // así volver a Inicio no las pide otra vez ni llena la bitácora. Se sueltan al salir o
-      // recargar la consola.
+      // recargar la consola, y las de lo que ya salió del muro, al leerlo (hallazgo 175).
       cajasFotos = {};
       atendiendo = null;
       cerrarVisor();

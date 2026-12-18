@@ -154,6 +154,16 @@ class Almacen(contexto: Context) {
             preferencias.edit().putString(EMERGENCIA_PENDIENTE, valor).commit()
         }
 
+    /**
+     * La última emergencia que llegó al servidor (su número). Hallazgo 186: así la pantalla sabe si
+     * la emergencia que ya no está guardada la envió el fondo o si nunca salió.
+     */
+    var emergenciaEntregada: String?
+        get() = preferencias.getString(EMERGENCIA_ENTREGADA, null)
+        set(valor) {
+            preferencias.edit().putString(EMERGENCIA_ENTREGADA, valor).commit()
+        }
+
     /** Para saber si ya se pidió un permiso (si se negó dos veces, hay que ir a los ajustes). */
     fun yaSePidio(permiso: String): Boolean = preferencias.getBoolean(PEDIDO + permiso, false)
 
@@ -180,5 +190,6 @@ class Almacen(contexto: Context) {
         const val REPORTES_PENDIENTES = "reportes_pendientes"
         const val OCURRENCIAS_PENDIENTES = "ocurrencias_pendientes"
         const val EMERGENCIA_PENDIENTE = "emergencia_pendiente"
+        const val EMERGENCIA_ENTREGADA = "emergencia_entregada"
     }
 }

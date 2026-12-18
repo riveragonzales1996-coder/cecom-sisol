@@ -32,4 +32,22 @@ class CodigosDeLaAppTest {
                 StandardCharsets.UTF_8))
         .contains("\"DEMASIADAS_EMERGENCIAS\"");
   }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 157: la app reconoce el código de la ubicación que no se guardó y no dice «se"
+          + " envió»")
+  void ubicacionNoGuardada() throws IOException {
+    String servicio =
+        Files.readString(
+            Path.of("src/main/java/pe/sisol/cecom/app/ServicioAppEmergencia.java"),
+            StandardCharsets.UTF_8);
+    String envio =
+        Files.readString(
+            Path.of(
+                "app-android/app/src/main/java/pe/cecom/agente/celular/EnvioDeEmergencia.kt"),
+            StandardCharsets.UTF_8);
+    assertThat(servicio).contains("\"UBICACION_NO_GUARDADA\"");
+    assertThat(envio).contains("UBICACION_NO_GUARDADA = \"UBICACION_NO_GUARDADA\"");
+  }
 }

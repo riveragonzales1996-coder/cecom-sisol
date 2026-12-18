@@ -399,9 +399,18 @@ const REPORTES = (function () {
     const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
     const listo = N('button', { type: 'button', clase: 'boton', texto: activar ? 'Sí, activar los reportes' : 'Sí, desactivar los reportes' });
     listo.addEventListener('click', async function () {
+      if (listo.disabled) { return; }
       listo.disabled = true;
-      const r = await ctx.pedir('POST', '/api/v1/reportes/activar', { activo: activar });
-      listo.disabled = false;
+      let r;
+      try {
+        r = await ctx.pedir('POST', '/api/v1/reportes/activar', { activo: activar });
+      } catch (e) {
+        // Hallazgo 174: sin red el botón no se queda apagado para siempre y se avisa.
+        if (!(e && e.message === 'sin sesion')) { error.textContent = 'Sin conexión con el servidor: no se sabe si se guardó. Actualiza la pantalla antes de repetirlo.'; error.hidden = false; }
+        return;
+      } finally {
+        listo.disabled = false;
+      }
       if (!r.bien) { error.textContent = mensaje(r, 'No se pudo guardar.'); error.hidden = false; return; }
       cambiandoActivo = false;
       avisar(mensaje(r, 'Guardado.'), 'aviso-bien');

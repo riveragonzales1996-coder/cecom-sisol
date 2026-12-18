@@ -36,7 +36,9 @@ class TrabajoRefresco : JobService() {
             } catch (e: RuntimeException) {
                 false
             }
-            jobFinished(parametros, !bien)
+            // Hallazgo 187: el envío de lo guardado sin señal se repite mientras quede algo.
+            val otraVez = !bien || (parametros.jobId == ENVIOS && EnviosGuardados.hay(c))
+            jobFinished(parametros, otraVez)
         }.apply { start() }
         return true
     }
@@ -49,8 +51,25 @@ class TrabajoRefresco : JobService() {
     companion object {
         private const val PERIODICO = 3001
         private const val AL_ARRANCAR = 3002
+        private const val ENVIOS = 3003
         private const val CADA_MS = 60L * 60 * 1000
         private const val MARGEN_MS = 15L * 60 * 1000
+        private const val REINTENTO_MS = 30L * 1000
+
+        /**
+         * Hallazgo 187: lo que quedó guardado sin señal (la emergencia, una ocurrencia) sale apenas
+         * Android vea internet, aunque la app esté cerrada y el agente fuera de turno: no espera al
+         * refresco de cada hora. Mientras quede algo por enviar, Android lo vuelve a intentar.
+         */
+        fun enviarCuandoHayaRed(c: Context): Boolean = seguro {
+            val planificador = c.getSystemService(JobScheduler::class.java) ?: return@seguro false
+            planificador.schedule(
+                JobInfo.Builder(ENVIOS, ComponentName(c, TrabajoRefresco::class.java))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setBackoffCriteria(REINTENTO_MS, JobInfo.BACKOFF_POLICY_LINEAR)
+                    .build(),
+            ) == JobScheduler.RESULT_SUCCESS
+        }
 
         /**
          * Cada hora, con internet; sigue después de reiniciar el celular. false si el celular no lo
@@ -84,6 +103,7 @@ class TrabajoRefresco : JobService() {
                 val planificador = c.getSystemService(JobScheduler::class.java) ?: return@seguro false
                 planificador.cancel(PERIODICO)
                 planificador.cancel(AL_ARRANCAR)
+                planificador.cancel(ENVIOS)
                 true
             }
         }
@@ -111,13 +131,17 @@ object Refresco {
         val almacen = Almacen(c)
         val base = Servidor.vigente(BuildConfig.SERVIDOR, almacen.servidor, BuildConfig.SERVIDOR_EDITABLE) ?: return true
         val secreto = almacen.secreto() ?: return true
+        // Hallazgo 187: la emergencia y las ocurrencias guardadas salen primero.
+        if (EnviosGuardados.hay(c) && !EnviosGuardados.enviar(c, base, secreto)) {
+            perderRegistro(c)
+            return true
+        }
         return when (val r = Api(base, secreto).get(RUTA_INICIO)) {
             is Api.Respuesta.Bien -> {
                 val datos = Modelos.inicio(r.cuerpo) ?: return true
                 almacen.guardarRelojServidor(datos.ahora.toEpochMilli(), SystemClock.elapsedRealtime(), Celular.arranque(c))
                 guardar(c, datos)
                 if (!EnvioDeReportes.enviarPendientes(c, base, secreto)) perderRegistro(c)
-                if (EnviosGuardados.hay(c) && !EnviosGuardados.enviar(c, base, secreto)) perderRegistro(c)
                 true
             }
             is Api.Respuesta.Rechazo -> {

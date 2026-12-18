@@ -62,9 +62,57 @@ const CECOM = (function () {
     while (elemento.firstChild) { elemento.removeChild(elemento.firstChild); }
   }
 
+  /* Hallazgo 170: lo que se escribe en un campo sobrevive a que la pantalla se vuelva a dibujar
+     sola (el refresco automático rehace las filas cada 20 o 30 segundos). Cada campo lleva una
+     clave fija (por ejemplo, la solicitud que se decide): al dibujarlo de nuevo recupera lo escrito
+     y, si tenía el cursor, también el cursor. */
+  const escritos = {};
+  let claveConCursor = null;
+  function campoQueRecuerda(campo, clave) {
+    if (escritos[clave]) { campo.value = escritos[clave]; }
+    campo.addEventListener('input', function () {
+      claveConCursor = clave;   // quien escribe tiene el cursor ahí
+      if (campo.value) { escritos[clave] = campo.value; } else { delete escritos[clave]; }
+    });
+    campo.addEventListener('focus', function () { claveConCursor = clave; });
+    campo.addEventListener('blur', function () { if (campo.isConnected && claveConCursor === clave) { claveConCursor = null; } });
+    if (claveConCursor === clave) {
+      window.setTimeout(function () {
+        const activo = document.activeElement;
+        if (campo.isConnected && (!activo || activo === document.body)) {
+          campo.focus();
+          try { campo.setSelectionRange(campo.value.length, campo.value.length); } catch (e) { /* campo sin cursor de texto */ }
+        }
+      }, 0);
+    }
+    return campo;
+  }
+  /* Después de enviar lo escrito (ya no hace falta recordarlo). */
+  function olvidarEscrito(clave) {
+    delete escritos[clave];
+    if (claveConCursor === clave) { claveConCursor = null; }
+  }
+
+  /* Hallazgo 174: un botón no envía dos veces lo mismo (doble clic) y, si se corta la red, se
+     avisa en vez de no hacer nada. «accion» recibe el botón pulsado y devuelve una promesa. */
+  async function unaVez(botonPulsado, accion, alFallarRed) {
+    if (botonPulsado && botonPulsado.disabled) { return; }
+    if (botonPulsado) { botonPulsado.disabled = true; }
+    try {
+      await accion();
+    } catch (e) {
+      if (!(e && e.message === 'sin sesion') && alFallarRed) { alFallarRed(); }
+    } finally {
+      if (botonPulsado) { botonPulsado.disabled = false; }
+    }
+  }
+
   /* D219: horario de los turnos vigente hoy. La consola lo lee al iniciar (/api/v1/horario-turnos). */
   const horario = { dia: '07:00', noche: '19:00' };
   function tramo(turno) { return turno === 'NOCTURNO' ? horario.noche + ' a ' + horario.dia : horario.dia + ' a ' + horario.noche; }
 
-  return { api: api, nodo: nodo, vaciar: vaciar, horario: horario, tramo: tramo };
+  return {
+    api: api, nodo: nodo, vaciar: vaciar, horario: horario, tramo: tramo,
+    campoQueRecuerda: campoQueRecuerda, olvidarEscrito: olvidarEscrito, unaVez: unaVez
+  };
 })();

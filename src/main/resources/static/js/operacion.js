@@ -125,11 +125,14 @@ const OPERACION = (function () {
     ]));
   }
 
-  /* El supervisor ve todas las sedes (D134), pero solo actúa en las de su zona. */
+  /* El supervisor ve todas las sedes (D134), pero solo actúa en las de sus zonas: la principal y
+     las adicionales que le dio el administrador (D217, hallazgo 172). */
   function fueraDeMiZona() {
     const yo = ctx.yo();
     const s = tablero && tablero.sedes.find(function (x) { return x.id === sedeAbierta; });
-    return !!(yo && yo.zona && s && String(s.zona).toUpperCase() !== String(yo.zona).toUpperCase());
+    if (!yo || !yo.zona || !s) { return false; }
+    const mias = (yo.zonas && yo.zonas.length ? yo.zonas : [yo.zona]).map(function (z) { return String(z).toUpperCase(); });
+    return mias.indexOf(String(s.zona).toUpperCase()) < 0;
   }
 
   function sedesVisibles() {
@@ -374,18 +377,34 @@ const OPERACION = (function () {
     pintarDetalle();
   }
 
+  /* Hallazgo 174: mientras una acción va al servidor, otro clic no la repite; si se corta la red,
+     se avisa (antes no pasaba nada en la pantalla). */
+  const SIN_RED = 'Sin conexión con el servidor: no se sabe si se guardó. Revisa la pantalla antes de repetirlo.';
+  let enviando = false;
+
   async function accion(ruta, cuerpo) {
-    const r = await ctx.pedir('POST', ruta, cuerpo);
-    ctx.avisar('rel-aviso', mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar la acción.'), r.bien ? 'aviso-bien' : 'aviso-error');
-    if (r.bien) { formAbierto = null; }
-    await cargarRelevos();
-    porId('rel-aviso').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (enviando) { return; }
+    enviando = true;
+    await CECOM.unaVez(null, async function () {
+      const r = await ctx.pedir('POST', ruta, cuerpo);
+      ctx.avisar('rel-aviso', mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar la acción.'), r.bien ? 'aviso-bien' : 'aviso-error');
+      if (r.bien) { formAbierto = null; }
+      await cargarRelevos();
+      porId('rel-aviso').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, function () { ctx.avisar('rel-aviso', SIN_RED, 'aviso-error'); });
+    enviando = false;
   }
 
   async function decidir(id, verbo, motivo, aviso, recargar) {
-    const r = await ctx.pedir('POST', '/api/v1/solicitudes/' + id + '/' + verbo, motivo ? { motivo: motivo } : {});
-    ctx.avisar(aviso, mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar.'), r.bien ? 'aviso-bien' : 'aviso-error');
-    await recargar();
+    if (enviando) { return; }
+    enviando = true;
+    await CECOM.unaVez(null, async function () {
+      const r = await ctx.pedir('POST', '/api/v1/solicitudes/' + id + '/' + verbo, motivo ? { motivo: motivo } : {});
+      ctx.avisar(aviso, mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar.'), r.bien ? 'aviso-bien' : 'aviso-error');
+      if (r.bien) { CECOM.olvidarEscrito('solicitud-' + id); CECOM.olvidarEscrito('solicitud-urgente-' + id); }
+      await recargar();
+    }, function () { ctx.avisar(aviso, SIN_RED, 'aviso-error'); });
+    enviando = false;
   }
 
   // ==================================================================== SOLICITUDES
@@ -400,7 +419,8 @@ const OPERACION = (function () {
     const s = item.solicitud;
     const acc = N('div', { clase: 'acciones' });
     if (item.puedoDecidir) {
-      const motivo = N('input', { type: 'text', maxlength: '500', placeholder: urgente ? 'Motivo (obligatorio)' : 'Motivo (opcional)', 'aria-label': 'Motivo' });
+      // Hallazgo 170: lo escrito no se borra cuando la lista se actualiza sola.
+      const motivo = CECOM.campoQueRecuerda(N('input', { type: 'text', maxlength: '500', placeholder: urgente ? 'Motivo (obligatorio)' : 'Motivo (opcional)', 'aria-label': 'Motivo' }), (urgente ? 'solicitud-urgente-' : 'solicitud-') + s.id);
       acc.appendChild(motivo);
       acc.appendChild(boton(urgente ? 'Autorizar (urgente)' : 'Autorizar', function () { decidir(s.id, 'autorizar', motivo.value, 'sol-aviso', cargarSolicitudes); }, 'boton'));
       if (!urgente) { acc.appendChild(boton('Rechazar', function () { decidir(s.id, 'rechazar', motivo.value, 'sol-aviso', cargarSolicitudes); }, 'boton-2 boton-peligro')); }

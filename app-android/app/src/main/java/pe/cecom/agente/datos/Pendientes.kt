@@ -24,6 +24,8 @@ data class OcurrenciaPendiente(
  *
  * @param conUbicacion si va con la ubicación de ese momento (D204)
  * @param ubicacion la que se tenga al enviarla (puede llegar después)
+ * @param relojMs el reloj interno del celular (elapsedRealtime) al crearla, y [arranque] el número
+ *   de encendido: con ellos se mide su edad aunque cambie la hora del celular (hallazgo 186)
  */
 data class EmergenciaPendiente(
     val uuid: String,
@@ -31,6 +33,8 @@ data class EmergenciaPendiente(
     val creadaMs: Long,
     val conUbicacion: Boolean,
     val ubicacion: UbicacionEmergencia?,
+    val relojMs: Long? = null,
+    val arranque: Int? = null,
 )
 
 /** Lo que espera señal en el celular, guardado como texto JSON. */
@@ -87,6 +91,8 @@ object Pendientes {
             .put("creada", e.creadaMs)
             .put("conUbicacion", e.conUbicacion)
         e.texto?.let { o.put("texto", it) }
+        e.relojMs?.let { o.put("reloj", it) }
+        e.arranque?.let { o.put("arranque", it) }
         e.ubicacion?.let {
             o.put(
                 "ubicacion",
@@ -122,6 +128,8 @@ object Pendientes {
                         simulada = it.optBoolean("simulada", false),
                     )
                 },
+                relojMs = if (o.has("reloj")) o.getLong("reloj") else null,
+                arranque = if (o.has("arranque")) o.getInt("arranque") else null,
             )
         } catch (e: JSONException) {
             null

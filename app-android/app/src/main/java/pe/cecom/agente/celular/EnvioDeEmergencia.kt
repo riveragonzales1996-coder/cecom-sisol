@@ -1,6 +1,7 @@
 package pe.cecom.agente.celular
 
 import android.content.Context
+import android.os.SystemClock
 import java.time.Instant
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.Api
@@ -13,9 +14,10 @@ import pe.cecom.agente.logica.EmergenciaReglas
 
 /**
  * Envío de la emergencia (F2.4). Se guarda antes de enviarla: si no hay señal o la app se cierra,
- * se sigue intentando sola (al abrir la app, con el envío de ubicaciones del turno o con el
- * refresco de cada hora) hasta 30 minutos; después ya no, porque llegaría como nueva. La ubicación
- * va solo si toca (D204), aparte de las del turno.
+ * se sigue intentando sola (al abrir la app, con el envío de ubicaciones del turno, apenas Android
+ * vea internet y con el refresco de cada hora) hasta 30 minutos; después ya no, porque llegaría como
+ * nueva, y el agente recibe el aviso de que NO salió. La ubicación va solo si toca (D204), aparte de
+ * las del turno.
  */
 object EnvioDeEmergencia {
 
@@ -31,13 +33,38 @@ object EnvioDeEmergencia {
 
         /** El servidor no la aceptó (por ejemplo, demasiadas seguidas): no se reintenta. */
         data class Rechazada(val mensaje: String) : Intento
+
+        /** Pasaron 30 minutos sin poder enviarla: ya no se envía. Hallazgo 186: no es «recibida». */
+        data object Vencida : Intento
     }
 
-    fun guardar(c: Context, e: EmergenciaPendiente) {
-        synchronized(candado) { Almacen(c).emergenciaPendiente = Pendientes.emergenciaAJson(e) }
+    /**
+     * Guarda la emergencia que se va a enviar y devuelve la que quedó guardada. Hallazgo 193: si la
+     * anterior todavía no salió, se junta con ella (el mismo número, su hora y su ubicación, más el
+     * texto nuevo): pulsar otra vez sin señal no borra la primera. Hallazgo 187: pide a Android que
+     * la envíe apenas haya internet, aunque la app se cierre.
+     */
+    fun guardar(c: Context, e: EmergenciaPendiente): EmergenciaPendiente {
+        val guardada = synchronized(candado) {
+            val almacen = Almacen(c)
+            val anterior = Pendientes.emergenciaDeJson(almacen.emergenciaPendiente)?.takeIf { vigente(c, it) }
+            val junta = anterior?.copy(
+                texto = listOfNotNull(anterior.texto, e.texto).distinct().joinToString(" · ")
+                    .take(Modelos.MAXIMO_TEXTO_EMERGENCIA).ifEmpty { null },
+                conUbicacion = anterior.conUbicacion || e.conUbicacion,
+                ubicacion = e.ubicacion ?: anterior.ubicacion,
+            ) ?: e
+            almacen.emergenciaPendiente = Pendientes.emergenciaAJson(junta)
+            junta
+        }
+        TrabajoRefresco.enviarCuandoHayaRed(c)
+        return guardada
     }
 
     fun pendiente(c: Context): EmergenciaPendiente? = Pendientes.emergenciaDeJson(Almacen(c).emergenciaPendiente)
+
+    /** Si la emergencia con ese número ya llegó al servidor (la envió la pantalla o el fondo). */
+    fun entregada(c: Context, uuid: String): Boolean = Almacen(c).emergenciaEntregada == uuid
 
     /** Llegó una ubicación mientras la emergencia esperaba señal: sale con ella. */
     fun conUbicacion(c: Context, uuid: String, u: UbicacionEmergencia) {
@@ -49,55 +76,103 @@ object EnvioDeEmergencia {
         }
     }
 
-    /** Envía la emergencia guardada, si hay una y todavía vale. Fuera del hilo de la pantalla. */
+    /**
+     * Envía la emergencia guardada, si hay una y todavía vale. Fuera del hilo de la pantalla.
+     *
+     * Hallazgo 190: el candado no se retiene mientras se habla con el servidor (puede tardar hasta
+     * 30 segundos): guardar otra emergencia desde la pantalla no queda esperando. Si dos envíos salen
+     * a la vez, el servidor reconoce el mismo número y no la duplica.
+     */
     fun enviarPendiente(c: Context, base: String, secreto: String): Intento {
-        synchronized(candado) {
-            val almacen = Almacen(c)
-            val e = Pendientes.emergenciaDeJson(almacen.emergenciaPendiente) ?: return Intento.SinPendiente
-            if (!EmergenciaReglas.vigente(e.creadaMs, System.currentTimeMillis())) {
+        val almacen = Almacen(c)
+        val e = synchronized(candado) {
+            val guardada = Pendientes.emergenciaDeJson(almacen.emergenciaPendiente) ?: return Intento.SinPendiente
+            if (!vigente(c, guardada)) {
                 almacen.emergenciaPendiente = null
-                return Intento.SinPendiente
+                return Intento.Vencida
             }
-            val cuerpo = Modelos.cuerpoEmergencia(
-                e.uuid,
-                e.texto,
-                Instant.ofEpochMilli(e.creadaMs),
-                if (e.conUbicacion) e.ubicacion else null,
-            )
-            return when (val r = Api(base, secreto).post(RUTA, cuerpo)) {
-                is Api.Respuesta.Bien -> {
-                    almacen.emergenciaPendiente = null
-                    val resultado = Modelos.resultadoEmergencia(r.cuerpo)
-                        ?: ResultadoEmergencia("RECIBIDA", "El centro de control recibió tu emergencia.", null)
-                    Intento.Enviada(resultado)
+            guardada
+        }
+        val cuerpo = Modelos.cuerpoEmergencia(
+            e.uuid,
+            e.texto,
+            Instant.ofEpochMilli(e.creadaMs),
+            if (e.conUbicacion) e.ubicacion else null,
+        )
+        return when (val r = Api(base, secreto).post(RUTA, cuerpo)) {
+            is Api.Respuesta.Bien -> {
+                synchronized(candado) {
+                    almacen.emergenciaEntregada = e.uuid
+                    quitar(almacen, e.uuid)
                 }
-                is Api.Respuesta.Rechazo -> when {
-                    r.estado == 401 -> {
-                        almacen.emergenciaPendiente = null
-                        Intento.SinRegistro
-                    }
-                    // Ocupado o «espera un minuto»: no se pierde, se sigue intentando.
-                    EmergenciaReglas.seReintenta(r.estado, r.codigo) -> Intento.SinConexion
-                    else -> {
-                        almacen.emergenciaPendiente = null
-                        Intento.Rechazada(r.mensaje.ifBlank { "El servidor no aceptó la emergencia (código ${r.estado})." })
-                    }
-                }
-                is Api.Respuesta.SinConexion -> Intento.SinConexion
+                val resultado = Modelos.resultadoEmergencia(r.cuerpo)
+                    ?: ResultadoEmergencia("RECIBIDA", "El centro de control recibió tu emergencia.", null)
+                Intento.Enviada(resultado)
             }
+            is Api.Respuesta.Rechazo -> when {
+                r.estado == 401 -> {
+                    synchronized(candado) { quitar(almacen, e.uuid) }
+                    Intento.SinRegistro
+                }
+                // Ocupado o «espera»: no se pierde, se sigue intentando.
+                EmergenciaReglas.seReintenta(r.estado, r.codigo) -> Intento.SinConexion
+                else -> {
+                    synchronized(candado) { quitar(almacen, e.uuid) }
+                    Intento.Rechazada(r.mensaje.ifBlank { "El servidor no aceptó la emergencia (código ${r.estado})." })
+                }
+            }
+            is Api.Respuesta.SinConexion -> Intento.SinConexion
         }
     }
 
-    /**
-     * Una ubicación mejor de una emergencia que ya salió. false si no se pudo enviar (sin señal). Fuera
-     * del hilo de la pantalla.
-     */
-    fun enviarUbicacion(base: String, secreto: String, uuid: String, u: UbicacionEmergencia): Boolean =
+    /** Qué pasó con una ubicación mejor de una emergencia que ya salió. */
+    enum class EnvioUbicacion {
+        /** El centro de control la tiene. */
+        ENVIADA,
+
+        /**
+         * No se guardó (la emergencia ya tiene todas las que admite o ya pasó): no se insiste y la
+         * pantalla no dice «se envió» (hallazgo 157).
+         */
+        NO_GUARDADA,
+
+        /** Sin señal, ocupado o «espera»: se intenta después. */
+        OTRA_VEZ,
+    }
+
+    /** Una ubicación mejor de una emergencia que ya salió. Fuera del hilo de la pantalla. */
+    fun enviarUbicacion(base: String, secreto: String, uuid: String, u: UbicacionEmergencia): EnvioUbicacion =
         when (val r = Api(base, secreto).post("$RUTA/$uuid/ubicacion", Modelos.cuerpoUbicacion(u))) {
-            is Api.Respuesta.Bien -> true
-            // Rechazada (por ejemplo, la emergencia ya pasó): no se insiste. Ocupado o «espera un
-            // minuto»: se intenta después.
-            is Api.Respuesta.Rechazo -> !EmergenciaReglas.seReintenta(r.estado, r.codigo)
-            is Api.Respuesta.SinConexion -> false
+            is Api.Respuesta.Bien ->
+                if (Modelos.resultadoEmergencia(r.cuerpo)?.codigo == UBICACION_NO_GUARDADA) {
+                    EnvioUbicacion.NO_GUARDADA
+                } else {
+                    EnvioUbicacion.ENVIADA
+                }
+            is Api.Respuesta.Rechazo ->
+                if (EmergenciaReglas.seReintenta(r.estado, r.codigo)) EnvioUbicacion.OTRA_VEZ else EnvioUbicacion.NO_GUARDADA
+            is Api.Respuesta.SinConexion -> EnvioUbicacion.OTRA_VEZ
         }
+
+    /** Lo que responde el servidor si la ubicación nueva no se guardó (hallazgo 157). */
+    private const val UBICACION_NO_GUARDADA = "UBICACION_NO_GUARDADA"
+
+    /** Si la emergencia guardada todavía vale la pena enviarla (30 minutos, medidos con el reloj interno). */
+    private fun vigente(c: Context, e: EmergenciaPendiente): Boolean =
+        EmergenciaReglas.vigenteConEdad(
+            EmergenciaReglas.edadMs(
+                creadaMs = e.creadaMs,
+                ahoraMs = System.currentTimeMillis(),
+                relojCreadaMs = e.relojMs,
+                relojAhoraMs = SystemClock.elapsedRealtime(),
+                mismoArranque = e.arranque != null && e.arranque == Celular.arranque(c),
+            ),
+        )
+
+    /** Quita la emergencia guardada solo si sigue siendo esa. Con el candado tomado. */
+    private fun quitar(almacen: Almacen, uuid: String) {
+        if (Pendientes.emergenciaDeJson(almacen.emergenciaPendiente)?.uuid == uuid) {
+            almacen.emergenciaPendiente = null
+        }
+    }
 }

@@ -439,6 +439,13 @@ class RelevosIT extends ConBaseDeDatos {
                     .param("u", idNoche)
                     .update())
         .hasMessageContaining("ZONA_INVALIDA");
+    // Hallazgo 172: la consola sabe todas sus zonas (para mostrarle sus botones en cada una).
+    Respuesta yo = leer(noche, "/api/v1/sesion/yo");
+    assertThat(yo.estado()).as(yo.cuerpo()).isEqualTo(200);
+    List<String> zonas = yo.json("$.zonas");
+    assertThat(zonas).containsExactlyInAnyOrder("NORTE", "SUR", "ESTE", "CENTRO");
+    List<String> unaSola = leer(soloNorte, "/api/v1/sesion/yo").json("$.zonas");
+    assertThat(unaSola).containsExactly("NORTE");
     Respuesta r =
         enviar(
             op,

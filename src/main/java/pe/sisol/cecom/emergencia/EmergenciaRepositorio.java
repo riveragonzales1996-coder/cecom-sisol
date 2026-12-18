@@ -113,6 +113,7 @@ public class EmergenciaRepositorio {
             """
             SELECT id FROM lectura_ubicacion
              WHERE agente_id = :a AND coalesce(hora_toma, hora_celular) >= :d
+               AND NOT hora_futura -- hallazgo 151: con la hora adelantada puede ser vieja
              ORDER BY coalesce(hora_toma, hora_celular) DESC LIMIT 1
             """)
         .param("a", agenteId)
@@ -317,6 +318,25 @@ public class EmergenciaRepositorio {
     return jdbc.sql("SELECT count(*) FROM emergencia_ubicacion WHERE novedad_id = :n")
         .param("n", avisoId)
         .query(Integer.class)
+        .single();
+  }
+
+  /**
+   * Si esa misma ubicación (lugar y hora de la toma) ya está guardada en el aviso: un reintento del
+   * celular, que no se guarda otra vez (hallazgo 157).
+   */
+  public boolean yaTieneUbicacion(long avisoId, double latitud, double longitud, Instant horaToma) {
+    return jdbc.sql(
+            """
+            SELECT EXISTS (SELECT 1 FROM emergencia_ubicacion
+                            WHERE novedad_id = :n AND hora_toma = :ht
+                              AND latitud = :la AND longitud = :lo)
+            """)
+        .param("n", avisoId)
+        .param("ht", utc(horaToma))
+        .param("la", BigDecimal.valueOf(latitud).setScale(6, RoundingMode.HALF_UP))
+        .param("lo", BigDecimal.valueOf(longitud).setScale(6, RoundingMode.HALF_UP))
+        .query(Boolean.class)
         .single();
   }
 

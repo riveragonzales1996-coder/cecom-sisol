@@ -319,13 +319,15 @@ public class OperacionRepositorio {
               JOIN sede s ON s.id = r.sede_id
               JOIN zona z ON z.id = s.zona_id
               LEFT JOIN usuario uv ON uv.id = r.validado_por
-              -- Solo la última lectura de ESTE turno (hallazgo 105, regla 8), como el mapa.
+              -- Solo la última lectura de ESTE turno (hallazgo 105, regla 8), como el mapa. Una
+              -- con la hora del celular adelantada no tapa a las reales (hallazgo 151).
               LEFT JOIN LATERAL (
                 SELECT %s FROM lectura_ubicacion l
                  WHERE l.agente_id = ag.id
                    AND l.hora_recepcion >= a.inicio - interval '10 minutes'
                    AND coalesce(l.hora_toma, l.hora_celular)
                        BETWEEN a.inicio - interval '10 minutes' AND a.fin
+                   AND NOT l.hora_futura
                  ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1) lu ON true
               LEFT JOIN LATERAL (
                 SELECT * FROM solicitud x WHERE x.relevo_id = r.id
@@ -518,12 +520,15 @@ public class OperacionRepositorio {
         .optional();
   }
 
-  /** Última lectura del agente (la más reciente según la hora del celular). */
+  /**
+   * Última lectura del agente (la más reciente según la hora del celular). Una con la hora del
+   * celular adelantada no cuenta como la última: taparía a las reales durante horas (hallazgo 151).
+   */
   public Optional<Lectura> ultimaLectura(long agenteId) {
     return jdbc.sql(
             "SELECT "
                 + CAMPOS_LECTURA
-                + " FROM lectura_ubicacion l WHERE l.agente_id = :a"
+                + " FROM lectura_ubicacion l WHERE l.agente_id = :a AND NOT l.hora_futura"
                 + " ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1")
         .param("a", agenteId)
         .query((rs, n) -> leerLectura(rs))
@@ -1137,6 +1142,7 @@ public class OperacionRepositorio {
                    AND l.hora_recepcion >= a.inicio - interval '10 minutes'
                    AND coalesce(l.hora_toma, l.hora_celular)
                        BETWEEN a.inicio - interval '10 minutes' AND a.fin
+                   AND NOT l.hora_futura
                  ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1) lu ON true
              WHERE a.estado <> 'CANCELADA'
                AND CAST(:h AS timestamptz) BETWEEN a.inicio - interval '10 minutes' AND a.fin
@@ -1411,6 +1417,7 @@ public class OperacionRepositorio {
                 + CAMPOS_LECTURA
                 + ", l.simulada, l.tardia, l.hora_toma IS NOT NULL AS con_toma, l.dispositivo_id"
                 + " FROM lectura_ubicacion l WHERE l.agente_id = :a AND l.origen = 'APP'"
+                + " AND NOT l.hora_futura" // hallazgo 151
                 + " ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1")
         .param("a", agenteId)
         .query(

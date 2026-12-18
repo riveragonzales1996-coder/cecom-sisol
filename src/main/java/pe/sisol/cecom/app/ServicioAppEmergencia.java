@@ -54,7 +54,8 @@ public class ServicioAppEmergencia {
   public record EmergenciaVista(String estado, String recibida, String atendida, String nota) {}
 
   /**
-   * @param codigo RECIBIDA, YA_LA_TIENEN (tenía otra sin atender) o UBICACION_RECIBIDA
+   * @param codigo RECIBIDA, YA_LA_TIENEN (tenía otra sin atender), UBICACION_RECIBIDA o
+   *     UBICACION_NO_GUARDADA (la emergencia ya tiene todas las ubicaciones que admite)
    */
   public record ResultadoEmergencia(String codigo, String mensaje, EmergenciaVista emergencia) {}
 
@@ -136,7 +137,14 @@ public class ServicioAppEmergencia {
     if (valida(ubicacion) == null) {
       throw new ErrorDeApp(400, "UBICACION_INVALIDA", "La ubicación llegó incompleta.");
     }
-    agregar(quien, aviso, ubicacion, ahora);
+    if (!agregar(quien, aviso, ubicacion, ahora)) {
+      // Hallazgo 157: si no se guardó, no se le dice «ya ve dónde estás».
+      return new ResultadoEmergencia(
+          "UBICACION_NO_GUARDADA",
+          "El centro de control ya tiene varias ubicaciones de tu emergencia y esta no se guardó. Si"
+              + " te moviste, llama a la central y di dónde estás.",
+          vista(quien.agenteId(), ahora).orElse(null));
+    }
     return new ResultadoEmergencia(
         "UBICACION_RECIBIDA",
         "El centro de control ya ve dónde estás.",
@@ -160,16 +168,24 @@ public class ServicioAppEmergencia {
    * Guarda la ubicación si llegó bien y la emergencia todavía admite otra. Si el agente tiene una
    * emergencia sin atender, va a esa: es la que el centro de control tiene delante (pulsar otra vez
    * no crea otra alarma, D154).
+   *
+   * @return si el centro de control tiene esa ubicación (recién guardada o ya guardada antes); false
+   *     si llegó incompleta o si la emergencia ya tiene todas las que admite
    */
-  private void agregar(
+  private boolean agregar(
       AgenteActual quien, EmergenciaRepositorio.Aviso enviada, UbicacionApp u, Instant ahora) {
     Instant horaToma = valida(u);
     if (horaToma == null) {
-      return;
+      return false;
     }
     EmergenciaRepositorio.Aviso aviso = repo.avisoActivo(quien.agenteId()).orElse(enviada);
+    // Hallazgo 157: un reintento del celular (la respuesta no le llegó) trae la misma ubicación: no
+    // se guarda otra vez ni gasta el tope de ubicaciones de la emergencia.
+    if (repo.yaTieneUbicacion(aviso.id(), u.latitud(), u.longitud(), horaToma)) {
+      return true;
+    }
     if (repo.ubicacionesDe(aviso.id()) >= UBICACIONES_MAX) {
-      return;
+      return false;
     }
     String proveedor = u.proveedor() == null ? null : TextoSeguro.limpiar(u.proveedor(), 20);
     repo.guardarUbicacion(
@@ -182,6 +198,7 @@ public class ServicioAppEmergencia {
         Boolean.TRUE.equals(u.simulada()),
         enTurno(quien.agenteId(), ahora),
         ahora);
+    return true;
   }
 
   /** La hora de la ubicación si está completa y es posible; null si no. */

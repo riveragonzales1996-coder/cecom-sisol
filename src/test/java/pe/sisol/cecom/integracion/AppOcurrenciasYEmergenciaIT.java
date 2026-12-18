@@ -472,6 +472,34 @@ class AppOcurrenciasYEmergenciaIT extends ConBaseDeDatos {
     assertThat(i.<String>json("$.emergencia.estado")).isEqualTo("ATENDIDA");
     assertThat(i.<String>json("$.emergencia.nota")).isEqualTo("Va el supervisor y la policía");
 
+    // Hallazgo 157: un reintento con la misma ubicación (la respuesta no le llegó al celular) no
+    // la guarda otra vez ni gasta el tope de la emergencia.
+    assertThat(
+            emergencia(s, e1, ubicacion(-12.0501, -77.0301, 25, ahora.minusSeconds(20)))
+                .<String>json("$.codigo"))
+        .isEqualTo("RECIBIDA");
+    assertThat(contar("SELECT count(*) FROM emergencia_ubicacion WHERE novedad_id = :v", aviso))
+        .isEqualTo(3);
+    // Con 5 ubicaciones guardadas, la siguiente no se guarda y el celular no oye «ya ve dónde
+    // estás».
+    for (int n = 1; n <= 2; n++) {
+      Respuesta otraMas =
+          app(
+              "/api/app/v1/emergencia/" + e1 + "/ubicacion",
+              s,
+              ubicacion(-12.0510 - n * 0.0001, -77.0310, 5, ahora.minusSeconds(4 - n)));
+      assertThat(otraMas.<String>json("$.codigo")).isEqualTo("UBICACION_RECIBIDA");
+    }
+    Respuesta sobra =
+        app(
+            "/api/app/v1/emergencia/" + e1 + "/ubicacion",
+            s,
+            ubicacion(-12.0520, -77.0320, 4, ahora.minusSeconds(1)));
+    assertThat(sobra.estado()).as(sobra.cuerpo()).isEqualTo(200);
+    assertThat(sobra.<String>json("$.codigo")).isEqualTo("UBICACION_NO_GUARDADA");
+    assertThat(contar("SELECT count(*) FROM emergencia_ubicacion WHERE novedad_id = :v", aviso))
+        .isEqualTo(5);
+
     // Como máximo 5 en 10 minutos por agente: ya envió 2; 3 más pasan y la sexta no.
     for (int n = 0; n < 3; n++) {
       assertThat(emergencia(s, UUID.randomUUID().toString(), null).estado()).isEqualTo(200);

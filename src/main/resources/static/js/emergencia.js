@@ -10,6 +10,7 @@ const EMERGENCIA = (function () {
   let ctx = null;
   let datos = null;        // { activas, atendidas, puedoAtender }
   let atendiendo = null;   // id de la emergencia cuyo formulario está abierto
+  let notaEscrita = '';    // lo que lleva escrito en la nota de esa emergencia (hallazgo 171)
   let pintadas = '';       // ids de las activas ya pintadas (para no repintar sin motivo)
   let audio = null;
   let reloj = null;
@@ -72,19 +73,31 @@ const EMERGENCIA = (function () {
   /* ---------- barra ---------- */
   function formulario(e) {
     const nota = N('textarea', { rows: '2', maxlength: '300', 'aria-label': 'Qué se hizo' });
+    // Hallazgo 171: si la barra se vuelve a dibujar (llega otra emergencia o una ubicación nueva)
+    // mientras se escribe, lo escrito no se pierde.
+    nota.value = notaEscrita;
+    nota.addEventListener('input', function () { notaEscrita = nota.value; });
     const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
+    const enviar = N('button', { type: 'submit', clase: 'boton', texto: 'Marcar como atendida' });
     const f = N('form', { clase: 'formulario', novalidate: '' }, [
       N('label', { clase: 'campo campo-ancho' }, ['Qué se hizo (por ejemplo: «Se llamó a la policía y al supervisor; el agente está bien»)', nota]),
-      N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Marcar como atendida' }), boton('Cancelar', function () { atendiendo = null; pintadas = ''; pintar(); })]),
+      N('div', { clase: 'acciones' }, [enviar, boton('Cancelar', function () { atendiendo = null; notaEscrita = ''; pintadas = ''; pintar(); })]),
       error
     ]);
     f.addEventListener('submit', async function (ev) {
       ev.preventDefault();
-      const r = await ctx.pedir('POST', '/api/v1/emergencias/' + e.id + '/atender', { nota: nota.value });
-      if (!r.bien) { error.textContent = mensaje(r, 'No se pudo atender la emergencia.'); error.hidden = false; return; }
-      atendiendo = null;
-      pintadas = '';
-      await cargar();
+      if (enviar.disabled) { return; }
+      enviar.disabled = true;   // hallazgo 174: un doble clic no la envía dos veces
+      try {
+        const r = await ctx.pedir('POST', '/api/v1/emergencias/' + e.id + '/atender', { nota: nota.value });
+        if (!r.bien) { error.textContent = mensaje(r, 'No se pudo atender la emergencia.'); error.hidden = false; return; }
+        atendiendo = null;
+        notaEscrita = '';
+        pintadas = '';
+        await cargar();
+      } finally {
+        enviar.disabled = false;
+      }
     });
     return f;
   }
@@ -98,6 +111,8 @@ const EMERGENCIA = (function () {
     if (atendiendo !== null && activas.some(function (e) { return e.id === atendiendo; }) && huellaPintada === pintadas) { return; }
     if (huellaPintada === pintadas && activas.length) { for (const s of barra.querySelectorAll('[data-min]')) { const e = activas.find(function (x) { return String(x.id) === s.dataset.min; }); if (e) { s.textContent = 'hace ' + e.minutos + ' min'; } } return; }
     pintadas = huellaPintada;
+    // Hallazgo 171: quien estaba escribiendo la nota sigue escribiendo después de redibujar.
+    const escribiendo = document.activeElement !== null && document.activeElement.tagName === 'TEXTAREA' && barra.contains(document.activeElement);
     CECOM.vaciar(barra);
     barra.hidden = activas.length === 0;
     if (!activas.length) { return; }
@@ -113,10 +128,12 @@ const EMERGENCIA = (function () {
       ubicacion(caja, e);
       if (datos.puedoAtender) {
         if (atendiendo === e.id) { caja.appendChild(formulario(e)); }
-        else { caja.appendChild(boton('Atender…', function () { atendiendo = e.id; pintadas = ''; pintar(); }, 'boton')); }
+        else { caja.appendChild(boton('Atender…', function () { atendiendo = e.id; notaEscrita = ''; pintadas = ''; pintar(); }, 'boton')); }
       }
       barra.appendChild(caja);
     }
+    const nota = escribiendo ? barra.querySelector('textarea') : null;
+    if (nota) { nota.focus(); nota.setSelectionRange(nota.value.length, nota.value.length); }
   }
 
   /* Dónde está el agente: la ubicación que envió con la emergencia (D204) o la última de su turno

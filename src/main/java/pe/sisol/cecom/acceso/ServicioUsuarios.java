@@ -49,6 +49,14 @@ public class ServicioUsuarios {
     return usuarios.listar();
   }
 
+  /**
+   * Hallazgo 172: los códigos de todas las zonas de la persona (la principal y las adicionales de
+   * D217), para que la consola le muestre sus botones en cada una. Vacío si no tiene zona.
+   */
+  public List<String> zonasDe(UsuarioActual u) {
+    return usuarios.codigosDeZonas(u.todasSusZonas());
+  }
+
   @Transactional
   public ClaveEntregada crear(
       UsuarioActual quien, String usuario, String nombre, String rol, String zona) {
@@ -101,7 +109,7 @@ public class ServicioUsuarios {
 
   @Transactional
   public void bloquear(UsuarioActual quien, long id) {
-    UsuarioActual otro = buscar(id);
+    UsuarioActual otro = noDadoDeBaja(id);
     protegerAccesoPropioYUltimoAdmin(quien, otro, "bloquear");
     usuarios.cambiarEstado(id, "BLOQUEADO");
     cerrarSesiones(otro.usuario());
@@ -110,7 +118,7 @@ public class ServicioUsuarios {
 
   @Transactional
   public void desbloquear(UsuarioActual quien, long id) {
-    UsuarioActual otro = buscar(id);
+    UsuarioActual otro = noDadoDeBaja(id);
     usuarios.cambiarEstado(id, "ACTIVO");
     bitacora.deUsuario(quien, "USUARIO_DESBLOQUEADO", Map.of("usuario", otro.usuario()));
   }
@@ -192,6 +200,19 @@ public class ServicioUsuarios {
   }
 
   /**
+   * Hallazgo 165: bloquear o desbloquear no le devuelve el acceso a quien fue dado de baja. La baja
+   * es definitiva, como al pedir una clave temporal para él.
+   */
+  private UsuarioActual noDadoDeBaja(long id) {
+    UsuarioRepositorio.ParaIngresar f =
+        usuarios.porId(id).orElseThrow(() -> ErrorDeNegocio.noExiste("Ese usuario no existe."));
+    if ("BAJA".equals(f.estado())) {
+      throw ErrorDeNegocio.conflicto("Ese usuario está dado de baja.");
+    }
+    return f.usuario();
+  }
+
+  /**
    * D217: zonas adicionales de un supervisor (el de noche, las otras tres). Sin repetir ni incluir
    * la principal. Quien no es supervisor (zona principal null) no lleva ninguna.
    */
@@ -229,6 +250,11 @@ public class ServicioUsuarios {
       UsuarioActual quien, UsuarioActual otro, String verbo) {
     if (otro.id() == quien.id()) {
       throw ErrorDeNegocio.conflicto("No puedes " + verbo + " tu propio usuario.");
+    }
+    if ("ADMIN".equals(otro.rol())) {
+      // Hallazgo 166: si dos administradores se quitan el acceso el uno al otro a la vez, el
+      // segundo espera al primero y cuenta de nuevo: el sistema no se queda sin ninguno.
+      usuarios.esperarTurnoDeAdministradores();
     }
     if ("ADMIN".equals(otro.rol()) && usuarios.otrosAdministradoresActivos(otro.id()) == 0) {
       throw ErrorDeNegocio.conflicto(

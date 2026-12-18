@@ -113,14 +113,42 @@ public class ServicioIngreso {
     return new Resultado(false, false, null);
   }
 
-  /** La persona cambia su propia clave. Debe saber la actual. */
-  @Transactional
-  public void cambiarClavePropia(UsuarioActual quien, String actual, String nueva) {
+  /**
+   * La persona cambia su propia clave. Debe saber la actual.
+   *
+   * <p>Hallazgo 164: cada clave actual equivocada cuenta como un intento fallido de ingreso (queda
+   * en el historial y, a los N seguidos, bloquea unos minutos), así que quien encuentre una consola
+   * abierta no puede probar claves sin límite. Lo que se anota no se deshace al rechazar el cambio.
+   */
+  @Transactional(noRollbackFor = ErrorDeNegocio.class)
+  public void cambiarClavePropia(
+      UsuarioActual quien, String actual, String nueva, String ip, String navegador) {
     UsuarioRepositorio.ParaIngresar f =
         usuarios
-            .porId(quien.id())
+            .porIdReservado(quien.id())
             .orElseThrow(() -> ErrorDeNegocio.noExiste("El usuario ya no existe."));
-    if (actual == null || !codificador.matches(actual, f.huellaClave())) {
+    if (f.bloqueadoAhora()) {
+      throw ErrorDeNegocio.conflicto(
+          "Demasiados intentos con la clave actual equivocada. Espera unos minutos e intenta de"
+              + " nuevo.");
+    }
+    if (actual == null
+        || actual.length() > CLAVE_MAXIMA
+        || !codificador.matches(actual, f.huellaClave())) {
+      boolean quedoBloqueado =
+          usuarios.registrarFallo(
+              quien.id(),
+              usuarios.entero("seguridad.intentos_bloqueo", 5),
+              usuarios.entero("seguridad.bloqueo_min", 15));
+      usuarios.historial(
+          quien.id(),
+          TextoSeguro.limpiar(quien.usuario(), 60),
+          ip,
+          TextoSeguro.limpiar(navegador, 300),
+          "CLAVE_INCORRECTA");
+      if (quedoBloqueado) {
+        bitacora.delSistema("INGRESO_BLOQUEADO_POR_INTENTOS", Map.of("usuario", quien.usuario()));
+      }
       throw ErrorDeNegocio.invalido("La clave actual no es correcta.");
     }
     validarClaveNueva(nueva, quien.usuario());

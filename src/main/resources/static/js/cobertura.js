@@ -25,10 +25,18 @@ const COBERTURA = (function () {
   }
   function dia(f) { const p = String(f || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] : String(f || ''); }
 
+  /* Hallazgo 174: mientras la decisión va al servidor, otro clic no la repite; sin red, se avisa. */
+  let enviando = false;
   async function decidir(id, verbo, motivo, aviso, despues) {
-    const r = await ctx.pedir('POST', '/api/v1/coberturas/' + id + '/' + verbo, motivo ? { motivo: motivo } : {});
-    ctx.avisar(aviso, mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar.'), r.bien ? 'aviso-bien' : 'aviso-error');
-    await despues();
+    if (enviando) { return; }
+    enviando = true;
+    await CECOM.unaVez(null, async function () {
+      const r = await ctx.pedir('POST', '/api/v1/coberturas/' + id + '/' + verbo, motivo ? { motivo: motivo } : {});
+      ctx.avisar(aviso, mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar.'), r.bien ? 'aviso-bien' : 'aviso-error');
+      if (r.bien) { CECOM.olvidarEscrito('cobertura-cob-aviso-' + id); CECOM.olvidarEscrito('cobertura-rel-aviso-' + id); }
+      await despues();
+    }, function () { ctx.avisar(aviso, 'Sin conexión con el servidor: no se sabe si se guardó. Revisa la pantalla antes de repetirlo.', 'aviso-error'); });
+    enviando = false;
   }
 
   function acciones(item, aviso, despues) {
@@ -37,7 +45,8 @@ const COBERTURA = (function () {
     if (item.vencida) { acc.appendChild(N('span', { clase: 'nota', texto: 'El turno ya terminó.' })); }
     if (item.aviso && item.puedoDecidir) { acc.appendChild(N('strong', { clase: 'aviso-turno-seguido', texto: item.aviso })); }
     if (item.puedoDecidir) {
-      const motivo = N('input', { type: 'text', maxlength: '500', placeholder: 'Motivo (opcional)', 'aria-label': 'Motivo de la decisión' });
+      // Hallazgo 170: lo escrito no se borra cuando la lista se actualiza sola.
+      const motivo = CECOM.campoQueRecuerda(N('input', { type: 'text', maxlength: '500', placeholder: 'Motivo (opcional)', 'aria-label': 'Motivo de la decisión' }), 'cobertura-' + aviso + '-' + s.id);
       acc.appendChild(motivo);
       if (!item.vencida) { acc.appendChild(boton('Autorizar', function () { decidir(s.id, 'autorizar', motivo.value, aviso, despues); }, 'boton')); }
       acc.appendChild(boton('Rechazar', function () { decidir(s.id, 'rechazar', motivo.value, aviso, despues); }, 'boton-2 boton-peligro'));

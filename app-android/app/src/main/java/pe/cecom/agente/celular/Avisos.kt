@@ -166,6 +166,10 @@ object Avisos {
     /** La emergencia que esperaba señal llegó al centro de control (F2.4). */
     fun emergenciaEnviada(c: Context, mensaje: String) = sencillo(c, ID_EMERGENCIA, "Tu emergencia llegó", mensaje)
 
+    /** Hallazgo 186: la emergencia guardada NO llegó (venció sin señal o el servidor no la aceptó). */
+    fun emergenciaNoSalio(c: Context, mensaje: String) =
+        sencillo(c, ID_EMERGENCIA, "Tu emergencia NO salió: llama a la central", mensaje)
+
     private fun sencillo(c: Context, id: Int, titulo: String, mensaje: String) = publicar(
         c,
         id,

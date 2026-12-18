@@ -3,6 +3,13 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Corregido
+- **Revisión integral del 17/12** (`docs/REVISION_INTEGRAL_2026-12-17.md`, hallazgos 151 a 193, migración V39):
+  - **Emergencia en la app 0.6.10** (D259): dice «Recibida» solo si el servidor la confirmó; si en 30 minutos no salió, avisa «Tu emergencia NO salió: llama a la central» (pantalla y notificación); se envía sola cuando vuelve la señal, también fuera del turno; un 429 o un error pasajero ya no la borran; una segunda pulsación se junta con la primera; y si una ubicación extra no se guardó, la app lo dice.
+  - **Hora del celular adelantada** (D253): ya no congela el estado del agente ni apaga sus alertas.
+  - **El borrado de ubicaciones a los 90 días ya no se traba** con los relevos validados por el sistema (D254), y el texto del aviso de ubicación ya no se puede cambiar desde la aplicación (D255).
+  - **Seguridad:** los respaldos ya no llevan las sesiones abiertas (D256); «Mi clave» bloquea tras 5 intentos (D257); un usuario de baja no se puede bloquear ni desbloquear; nunca se queda el sistema sin administrador; el modo Wi-Fi usa la dirección real (D258).
+  - **Consola** (D260): no se borra lo que se está escribiendo al refrescar (motivos y nota de la emergencia); sin doble envío; aviso si no hay conexión; «Salir» avisa si no pudo cerrar la sesión; el supervisor con varias zonas puede pedir cambios de sede en todas.
+  - **«Sin señal»** ya no salta para quien no aceptó el aviso de ubicación (D261), y el **tareo** ya no pierde a quien está de baja con solo días libres en el mes (D262).
 - **Dos turnos el mismo día** (D251): si una persona hace doble turno (de día y de noche el mismo día), la Semana de la consola dice los dos («D + N · S07») y «Mi semana» de la app muestra los dos. Antes cada una mostraba uno distinto.
 - **Mapa: el aviso «No se pudo leer la ubicación de los agentes» ya no se queda pegado** (14/12, prueba en campo): si una lectura falla (por ejemplo, mientras el servidor se reinicia) y la siguiente funciona, el aviso rojo se quita solo. Si falla, ahora dice el código del error o que no hay conexión, y que se reintenta cada 30 s.
 

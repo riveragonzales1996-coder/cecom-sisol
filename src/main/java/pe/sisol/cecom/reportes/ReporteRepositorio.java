@@ -297,6 +297,7 @@ public class ReporteRepositorio {
                    NOT (baja_confianza OR salto_imposible OR hora_futura OR simulada) AS ok,
                    coalesce(estado = 'EN_PUESTO', false) AS en_puesto, simulada
               FROM lectura_ubicacion WHERE agente_id = :a
+               AND NOT hora_futura -- hallazgo 151: no tapa a las lecturas reales
              ORDER BY coalesce(hora_toma, hora_celular) DESC LIMIT 1
             """)
         .param("a", agenteId)

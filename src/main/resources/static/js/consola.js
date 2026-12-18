@@ -237,7 +237,11 @@
     // D219: horario de los turnos vigente hoy, para los textos de todas las pantallas.
     const h = await pedir('GET', '/api/v1/horario-turnos');
     if (h.bien) { CECOM.horario.dia = h.datos.dia; CECOM.horario.noche = h.datos.noche; }
-    porId('quien').textContent = yo.usuario + ' · ' + (ROLES[yo.rol] || yo.rol) + (yo.zona ? ' · Zona ' + ZONAS[yo.zona] : '');
+    // Hallazgo 172: el supervisor con varias zonas (D217) ve todas.
+    const zonas = yo.zonas && yo.zonas.length > 1
+      ? ' · Zonas ' + yo.zonas.map(function (z) { return ZONAS[z] || z; }).join(', ')
+      : (yo.zona ? ' · Zona ' + ZONAS[yo.zona] : '');
+    porId('quien').textContent = yo.usuario + ' · ' + (ROLES[yo.rol] || yo.rol) + zonas;
     porId('saludo').textContent = 'Hola, ' + yo.nombre + '. Entraste como ' + (ROLES[yo.rol] || yo.rol) + '.';
     if (yo.debeCambiarClave) {
       // Con clave temporal no se puede usar nada más hasta cambiarla.
@@ -265,8 +269,23 @@
     mostrar(!vistaActual || vistaActual === 'clave' ? inicial : vistaActual);
   }
 
+  /* Hallazgo 173: solo se va a la pantalla de ingreso si el servidor de verdad cerró la sesión. Si
+     no (sin red o servidor reiniciando), la sesión sigue abierta en esta PC y hay que decirlo. */
   porId('salir').addEventListener('click', async function () {
-    try { await CECOM.api('POST', '/api/v1/sesion/salir'); } finally { irAlIngreso(); }
+    const b = porId('salir');
+    if (b.disabled) { return; }
+    b.disabled = true;
+    let cerrada = false;
+    try {
+      const r = await CECOM.api('POST', '/api/v1/sesion/salir');
+      cerrada = r.bien || r.estado === 401;
+    } catch (e) {
+      cerrada = false;
+    } finally {
+      b.disabled = false;
+    }
+    if (cerrada) { irAlIngreso(); return; }
+    avisar('aviso-general', 'No se pudo cerrar la sesión: revisa la conexión y vuelve a pulsar «Salir». Mientras tanto, tu sesión sigue abierta en esta computadora.', 'aviso-error');
   });
   OPERACION.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });
   MAPA.iniciar({ pedir: pedir, avisar: avisar, yo: function () { return yo; } });

@@ -29,6 +29,10 @@ public class RevisorDeReportes {
 
   private static final Logger LOG = LoggerFactory.getLogger(RevisorDeReportes.class);
 
+  /** Código de los candados de la base (p. ej. «VALIDACION_SISTEMA: …»). */
+  private static final java.util.regex.Pattern CODIGO =
+      java.util.regex.Pattern.compile("ERROR:\\s+([A-Z][A-Z_]{3,}):");
+
   private final ServicioReportes reportes;
   private final ServicioAsistencia asistencia;
   private final ServicioOcurrencias ocurrencias;
@@ -114,7 +118,8 @@ public class RevisorDeReportes {
       }
     } catch (RuntimeException e) {
       // Si la base rechaza un grupo, no se borra nada de ese grupo y se reintenta en una hora.
-      LOG.warn("No se pudo borrar las ubicaciones vencidas: {}", e.getClass().getSimpleName());
+      // Hallazgo 152: se anota qué candado lo rechazó, para que no pase inadvertido.
+      LOG.warn("No se pudo borrar las ubicaciones vencidas: {}", causa(e));
     }
     try {
       int borradas = retencion.borrarUbicacionesDeEmergenciaVencidas(reloj.instant());
@@ -122,9 +127,7 @@ public class RevisorDeReportes {
         LOG.info("Ubicaciones de emergencias borradas por retención: {}", borradas);
       }
     } catch (RuntimeException e) {
-      LOG.warn(
-          "No se pudo borrar las ubicaciones de emergencia vencidas: {}",
-          e.getClass().getSimpleName());
+      LOG.warn("No se pudo borrar las ubicaciones de emergencia vencidas: {}", causa(e));
     }
     try {
       int borrados = retencion.borrarIntentosDeActivacionVencidos(reloj.instant());
@@ -132,9 +135,26 @@ public class RevisorDeReportes {
         LOG.info("Intentos de activación de la app borrados por retención: {}", borrados);
       }
     } catch (RuntimeException e) {
-      LOG.warn(
-          "No se pudo borrar los intentos de activación vencidos: {}",
-          e.getClass().getSimpleName());
+      LOG.warn("No se pudo borrar los intentos de activación vencidos: {}", causa(e));
     }
+  }
+
+  /**
+   * Por qué falló, sin datos de nadie: el tipo de error, el código del candado de la base que lo
+   * rechazó (si lo hay) y el código SQLState. El texto completo puede llevar valores de una fila, y
+   * no se anota.
+   */
+  static String causa(RuntimeException e) {
+    for (Throwable t = e; t != null; t = t.getCause()) {
+      if (t instanceof java.sql.SQLException s) {
+        java.util.regex.Matcher c = CODIGO.matcher(s.getMessage() == null ? "" : s.getMessage());
+        return e.getClass().getSimpleName()
+            + (c.find() ? " " + c.group(1) : "")
+            + " (SQLState "
+            + s.getSQLState()
+            + ")";
+      }
+    }
+    return e.getClass().getSimpleName();
   }
 }

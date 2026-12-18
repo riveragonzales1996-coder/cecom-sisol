@@ -56,11 +56,38 @@ class OcurrenciaYEmergenciaTest {
         assertTrue(EmergenciaReglas.seReintenta(429, "DEMASIADAS_PETICIONES"))
         assertTrue(EmergenciaReglas.seReintenta(500, ""))
         assertTrue(EmergenciaReglas.seReintenta(503, ""))
+        // Hallazgo 188: el tope por conexión (D225), que comparten los celulares de una misma red,
+        // también es «espera»: la emergencia no se borra.
+        assertTrue(EmergenciaReglas.seReintenta(429, "DEMASIADOS_INTENTOS"))
+        assertTrue(EmergenciaReglas.seReintenta(429, ""))
         // La sexta en 10 minutos es un rechazo (D206): el agente ve «llama a la central».
         assertFalse(EmergenciaReglas.seReintenta(429, "DEMASIADAS_EMERGENCIAS"))
         // Un rechazo de verdad (datos inválidos, ya no existe) no se reintenta.
         assertFalse(EmergenciaReglas.seReintenta(400, "DATOS_INVALIDOS"))
         assertFalse(EmergenciaReglas.seReintenta(404, ""))
         assertFalse(EmergenciaReglas.seReintenta(409, ""))
+    }
+
+    @Test
+    fun laEdadDeLaEmergenciaNoDependeDeLaHoraDelCelular() {
+        // Hallazgo 186: sin reiniciar el celular vale su reloj interno, aunque la hora del celular
+        // haya cambiado (aquí retrocedió una hora al volver la señal).
+        val edad = EmergenciaReglas.edadMs(
+            creadaMs = 10_000_000L,
+            ahoraMs = 10_000_000L - 3_600_000L,
+            relojCreadaMs = 500_000L,
+            relojAhoraMs = 500_000L + 5 * 60_000L,
+            mismoArranque = true,
+        )
+        assertEquals(5 * 60_000L, edad)
+        assertTrue(EmergenciaReglas.vigenteConEdad(edad))
+        // Si el celular se reinició, vale la hora del celular.
+        assertEquals(
+            31 * 60_000L,
+            EmergenciaReglas.edadMs(0L, 31 * 60_000L, 500_000L, 1_000L, mismoArranque = false),
+        )
+        assertFalse(EmergenciaReglas.vigenteConEdad(31 * 60_000L))
+        // Una guardada por la versión anterior (sin reloj interno) se mide con la hora del celular.
+        assertEquals(60_000L, EmergenciaReglas.edadMs(0L, 60_000L, null, 9_999L, mismoArranque = true))
     }
 }

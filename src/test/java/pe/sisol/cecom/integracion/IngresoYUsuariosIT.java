@@ -397,11 +397,46 @@ class IngresoYUsuariosIT extends ConBaseDeDatos {
             post("/api/v1/sesion/clave")
                 .cookie(sesion)
                 .with(csrf())
+                .with(desde(ipNueva()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"actual\":\"" + actual + "\",\"nueva\":\"" + nueva + "\"}"))
         .andReturn()
         .getResponse()
         .getStatus();
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 164: cambiar la clave con la actual equivocada cuenta como intento fallido; a los 5"
+          + " seguidos se bloquea y ni la clave correcta sirve hasta que pase el bloqueo")
+  void cambiarClaveTieneLimiteDeIntentos() throws Exception {
+    String u = nombreNuevo("operador.");
+    long id = crear(u, "OPERADOR", null, false);
+    Cookie sesion = entrar(u, CLAVE);
+    for (int n = 0; n < 5; n++) {
+      assertThat(cambiarClave(sesion, "No-Es-La-Actual-" + n, "Nueva-Clave-Larga-2026"))
+          .as("intento " + n)
+          .isEqualTo(400);
+    }
+    // Bloqueado: ni con la clave actual correcta se cambia, ni se puede ingresar.
+    assertThat(cambiarClave(sesion, CLAVE, "Nueva-Clave-Larga-2026")).isEqualTo(409);
+    assertThat(intentar(u, CLAVE, ipNueva()).getResponse().getStatus()).isEqualTo(401);
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM ingreso_historial WHERE usuario_id = :id"
+                        + " AND resultado = 'CLAVE_INCORRECTA'")
+                .param("id", id)
+                .query(Long.class)
+                .single())
+        .isEqualTo(5);
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM bitacora WHERE accion = 'INGRESO_BLOQUEADO_POR_INTENTOS'"
+                        + " AND detalle ->> 'usuario' = :u")
+                .param("u", u)
+                .query(Long.class)
+                .single())
+        .isEqualTo(1);
   }
 
   @Test
@@ -474,6 +509,15 @@ class IngresoYUsuariosIT extends ConBaseDeDatos {
             .getStatus();
     assertThat(cambio).isEqualTo(200);
     assertThat(estado(post("/api/v1/usuarios/" + id + "/baja"), sesion)).isEqualTo(200);
+    // Hallazgo 165: la baja es definitiva; bloquear y desbloquear no le devuelven el acceso.
+    assertThat(estado(post("/api/v1/usuarios/" + id + "/bloquear"), sesion)).isEqualTo(409);
+    assertThat(estado(post("/api/v1/usuarios/" + id + "/desbloquear"), sesion)).isEqualTo(409);
+    assertThat(
+            jdbc.sql("SELECT estado FROM usuario WHERE id = :id")
+                .param("id", id)
+                .query(String.class)
+                .single())
+        .isEqualTo("BAJA");
     assertThat(
             jdbc.sql(
                     "SELECT string_agg(accion, ',' ORDER BY id) FROM bitacora"

@@ -60,16 +60,32 @@ object EmergenciaReglas {
     /** Lo que contesta el servidor cuando el celular pasó su tope de pedidos por minuto. */
     const val ESPERA_UN_MINUTO = "DEMASIADAS_PETICIONES"
 
+    /** La sexta emergencia en 10 minutos (D206): el único «espera» que es un rechazo. */
+    const val DEMASIADAS_EMERGENCIAS = "DEMASIADAS_EMERGENCIAS"
+
     /**
      * Si con esta respuesta la emergencia (o su ubicación mejor) se sigue intentando en vez de darse
-     * por rechazada: el servidor está ocupado (500 o más) o pidió esperar un minuto (el tope de
-     * pedidos por minuto del celular). Revisión de la F2: antes, ese «espera» la daba por rechazada y
-     * la emergencia no llegaba. La sexta emergencia en 10 minutos (D206) sí es un rechazo: el agente
-     * ve «Si sigues en peligro, llama a la central».
+     * por rechazada: el servidor está ocupado (500 o más) o pidió esperar (429). Revisión de la F2:
+     * antes, ese «espera» la daba por rechazada y la emergencia no llegaba. Hallazgo 188: cualquier
+     * 429 es «espera» (también el tope por conexión, que comparten los celulares de una misma red),
+     * salvo la sexta emergencia en 10 minutos (D206), que sí es un rechazo: el agente ve «Si sigues
+     * en peligro, llama a la central».
      */
     fun seReintenta(estado: Int, codigo: String): Boolean =
-        estado >= 500 || (estado == 429 && codigo == ESPERA_UN_MINUTO)
+        estado >= 500 || (estado == 429 && codigo != DEMASIADAS_EMERGENCIAS)
 
     /** Si la emergencia guardada todavía vale la pena enviarla. */
-    fun vigente(creadaMs: Long, ahoraMs: Long): Boolean = ahoraMs - creadaMs in 0..VENCE_MS
+    fun vigente(creadaMs: Long, ahoraMs: Long): Boolean = vigenteConEdad(ahoraMs - creadaMs)
+
+    /** Si una emergencia guardada hace [edadMs] todavía vale la pena enviarla. */
+    fun vigenteConEdad(edadMs: Long): Boolean = edadMs in 0..VENCE_MS
+
+    /**
+     * Cuánto lleva guardada una emergencia (hallazgo 186). Si el celular no se reinició desde que se
+     * guardó, se mide con su reloj interno: un cambio de la hora del celular (por ejemplo, la que
+     * corrige la red al volver la señal) no la hace vencer ni la deja vigente de más. Si se reinició
+     * (o es una guardada por una versión anterior de la app), con la hora del celular.
+     */
+    fun edadMs(creadaMs: Long, ahoraMs: Long, relojCreadaMs: Long?, relojAhoraMs: Long, mismoArranque: Boolean): Long =
+        if (relojCreadaMs != null && mismoArranque) relojAhoraMs - relojCreadaMs else ahoraMs - creadaMs
 }

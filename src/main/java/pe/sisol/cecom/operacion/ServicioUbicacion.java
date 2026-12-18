@@ -196,6 +196,12 @@ public class ServicioUbicacion {
     if (id.isEmpty()) {
       return Optional.empty(); // el mismo envío ya había llegado: no se duplica
     }
+    // Hallazgo 151: una lectura sin edad medida y con la hora del celular adelantada no puede dejar
+    // el estado del agente «en el futuro»: congelaba el contador de lecturas fuera (sin alerta de
+    // salida), tapaba la alerta «sin señal» y escondía las lecturas reales siguientes. La lectura
+    // se guarda tal como llegó (regla 4); el estado y las alertas usan, como mucho, la hora en que
+    // llegó al servidor.
+    Instant horaEstado = horaReal.isAfter(recepcion) ? recepcion : horaReal;
     // D245: una ubicación que el celular marcó como simulada es dudosa (regla 3): no cuenta como
     // «en su puesto» ni como «fuera», así que no reinicia el contador ni abre o cierra la alerta
     // de salida. D247: en cambio, avisa al centro de control.
@@ -208,7 +214,7 @@ public class ServicioUbicacion {
     repo.actualizarEstadoAgente(
         agenteId,
         id.get(),
-        horaReal,
+        horaEstado,
         r.estado().name(),
         r.distanciaM(),
         precisionM,
@@ -217,7 +223,7 @@ public class ServicioUbicacion {
     // D249: llegó una ubicación: si tenía una alerta «sin señal», vuelve.
     fueraDeZona.llegoUbicacion(agenteId, g.sedeId(), recepcion);
     if (simulada) {
-      fueraDeZona.revisarSimulada(agenteId, g.sedeId(), id.get(), horaReal);
+      fueraDeZona.revisarSimulada(agenteId, g.sedeId(), id.get(), horaEstado);
     } else {
       // D227: si ya estuvo en su puesto y salió, alerta a la central.
       fueraDeZona.revisar(
@@ -225,7 +231,7 @@ public class ServicioUbicacion {
           g.sedeId(),
           punto.radioM(),
           id.get(),
-          horaReal,
+          horaEstado,
           r,
           evidencia,
           fuera,

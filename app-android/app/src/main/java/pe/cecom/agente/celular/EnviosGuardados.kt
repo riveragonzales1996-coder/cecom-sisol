@@ -14,6 +14,12 @@ object EnviosGuardados {
         when (val e = EnvioDeEmergencia.enviarPendiente(c, base, secreto)) {
             EnvioDeEmergencia.Intento.SinRegistro -> return false
             is EnvioDeEmergencia.Intento.Enviada -> Avisos.emergenciaEnviada(c, e.resultado.mensaje)
+            // Hallazgo 186: si no salió, el agente lo sabe aunque no tenga la app abierta.
+            EnvioDeEmergencia.Intento.Vencida -> Avisos.emergenciaNoSalio(
+                c,
+                "Pasaron 30 minutos sin poder enviarla y ya no se envía. Si necesitas ayuda, llama a la central.",
+            )
+            is EnvioDeEmergencia.Intento.Rechazada -> Avisos.emergenciaNoSalio(c, e.mensaje)
             else -> Unit
         }
         val o = EnvioDeOcurrencias.enviarPendientes(c, base, secreto)

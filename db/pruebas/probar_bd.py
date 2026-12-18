@@ -1607,6 +1607,40 @@ PRUEBAS += [
    "SELECT count(*) FROM app_intento WHERE hora < now() - interval '95 days'", ("valor", "0")),
 ]
 
+# --- Revisión integral del 17/12 (V39) ---
+# Hallazgo 152: la lectura de una llegada validada por el sistema también se borra a los 90 días.
+# Se usa el puesto PL validado por el sistema en la sección de V26.
+LPL = lect('a2600000-0000-0000-0000-000000000001')
+PRUEBAS += [
+  ("revisión 17/12: mientras la lectura exista, la aplicación no quita la prueba de una llegada del sistema", "cecom_app",
+   f"UPDATE relevo SET lectura_id=NULL WHERE id={PL}", ("error", "VALIDACION_SISTEMA")),
+  ("revisión 17/12: ni el dueño de la base la quita mientras la lectura exista", "cecom_owner",
+   f"UPDATE relevo SET lectura_id=NULL WHERE id={PL}", ("error", "VALIDACION_SISTEMA")),
+  ("revisión 17/12: (preparación) la lectura de esa llegada cumple 100 días", "postgres",
+   "BEGIN; SET LOCAL session_replication_role = replica; "
+   "UPDATE lectura_ubicacion SET hora_celular=now()-interval '100 days 1 minute', "
+   "hora_toma=now()-interval '100 days 1 minute', hora_recepcion=now()-interval '100 days' "
+   "WHERE uuid='a2600000-0000-0000-0000-000000000001'; COMMIT;", ("ok", None)),
+  ("revisión 17/12: el borrado de 90 días ya no se traba con una llegada validada por el sistema", "cecom_app",
+   "DELETE FROM lectura_ubicacion WHERE id IN (SELECT id FROM lectura_ubicacion "
+   "WHERE hora_recepcion < now() - interval '90 days 1 hour' ORDER BY id LIMIT 5000)", ("ok", None)),
+  ("revisión 17/12: la lectura vencida ya no existe", "cecom_app",
+   "SELECT count(*) FROM lectura_ubicacion WHERE uuid='a2600000-0000-0000-0000-000000000001'", ("valor", "0")),
+  ("revisión 17/12: el puesto sigue validado por el sistema, con su hora y su distancia, sin el enlace", "cecom_app",
+   f"SELECT estado||'/'||validado_por_sistema||'/'||(distancia_m=3)||'/'||(validado_en IS NOT NULL)||'/'||coalesce(lectura_id::text,'sin') "
+   f"FROM relevo WHERE id={PL}", ("valor", "VALIDADO/true/true/true/sin")),
+  ("revisión 17/12: sin el enlace, nadie le pone otra lectura", "cecom_app",
+   f"UPDATE relevo SET lectura_id={lect('a2600000-0000-0000-0000-000000000005')} WHERE id={PL}", ("error", "VALIDACION_SISTEMA")),
+  # Hallazgo 158: el texto del aviso que aceptaron los agentes no lo cambia la aplicación.
+  ("revisión 17/12: la aplicación no cambia el texto del aviso", "cecom_app",
+   "UPDATE texto_consentimiento SET texto='Otro texto' WHERE version='0.1'", ("error", "permission denied")),
+  ("revisión 17/12: la aplicación no agrega versiones del aviso", "cecom_app",
+   "INSERT INTO texto_consentimiento (version, texto) VALUES ('9.9','Texto de prueba')",
+   ("error", "permission denied")),
+  ("revisión 17/12: la aplicación sigue leyendo el aviso vigente", "cecom_app",
+   "SELECT count(*) FROM texto_consentimiento WHERE version='0.1'", ("valor", "1")),
+]
+
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---
 for ts, esperado, nombre in [
     ("2026-12-03 06:59:59-05", "2026-12-02 NOCTURNO", "06:59:59 pertenece al nocturno del día anterior"),

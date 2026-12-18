@@ -427,4 +427,39 @@ class TareoIT extends ConBaseDeDatos {
           .update();
     }
   }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 181: quien ya está de baja aparece en el tareo del mes en que solo tuvo días"
+          + " libres (por ejemplo, vacaciones)")
+  void deBajaConSoloDiasLibres() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    long adminId =
+        jdbc.sql("SELECT id FROM usuario WHERE usuario = :u")
+            .param("u", ultimoUsuario)
+            .query(Long.class)
+            .single();
+    short s19 = jdbc.sql("SELECT id FROM sede WHERE codigo = 'S19'").query(Short.class).single();
+    long v = agente("49500011", "Zztareo Vacaciones", "DIURNO");
+    try {
+      libre(v, "2025-05-12", "VACACIONES", adminId);
+      jdbc.sql(
+              "UPDATE agente SET activo = false, baja_por = :u, baja_motivo ="
+                  + " 'Prueba del hallazgo 181' WHERE id = :a")
+          .param("u", adminId)
+          .param("a", v)
+          .update();
+      Respuesta t = leer(admin, "/api/v1/tareo?mes=2025-05&sede=" + s19);
+      assertThat(t.estado()).as(t.cuerpo()).isEqualTo(200);
+      List<String> estado = t.json("$.filas[?(@.id == " + v + ")].dias[11].estado");
+      assertThat(estado).containsExactly("VACACIONES");
+    } finally {
+      jdbc.sql(
+              "UPDATE agente SET activo = false, baja_por = :u, baja_motivo ="
+                  + " 'Fin de la prueba automática' WHERE id = :a AND activo")
+          .param("u", adminId)
+          .param("a", v)
+          .update();
+    }
+  }
 }

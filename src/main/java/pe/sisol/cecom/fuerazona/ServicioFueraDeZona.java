@@ -260,7 +260,7 @@ public class ServicioFueraDeZona {
     }
     int minutos = repo.sinUbicacionMin();
     Instant limite = ahora.minus(Duration.ofMinutes(minutos));
-    Map<Long, FueraDeZonaRepositorio.Senal> senales = repo.senales();
+    Map<Long, FueraDeZonaRepositorio.Senal> senales = repo.senales(ahora);
     java.util.Set<Long> abiertas = repo.sinUbicacionAbiertas(t.fechaOperativa(), t.turno().name());
     int nuevas = 0;
     for (ReporteRepositorio.EnServicio e :

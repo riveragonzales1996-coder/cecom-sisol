@@ -224,8 +224,12 @@ public class FueraDeZonaRepositorio {
   /**
    * De cada agente con la app activada (un celular vigente): cuándo llegó su última ubicación y qué
    * informó su celular. Quien no tiene la app activada no aparece: no se le puede pedir.
+   *
+   * <p>Hallazgo 155: tampoco aparece quien no aceptó el aviso de ubicación vigente (o no lo ha
+   * respondido): sin él, la app no envía su ubicación (regla 8), y la alerta «sin señal» sería
+   * falsa.
    */
-  public java.util.Map<Long, Senal> senales() {
+  public java.util.Map<Long, Senal> senales(Instant ahora) {
     java.util.Map<Long, Senal> m = new java.util.HashMap<>();
     jdbc.sql(
             """
@@ -234,7 +238,15 @@ public class FueraDeZonaRepositorio {
               FROM app_dispositivo d
               LEFT JOIN estado_agente_actual ea ON ea.agente_id = d.agente_id
              WHERE d.revocado_en IS NULL
+               AND (SELECT k.aceptado FROM consentimiento k
+                     WHERE k.agente_id = d.agente_id
+                       AND k.version = (SELECT t.version FROM texto_consentimiento t
+                                         WHERE t.vigente_desde IS NOT NULL
+                                           AND t.vigente_desde <= :h
+                                         ORDER BY t.vigente_desde DESC, t.version DESC LIMIT 1)
+                     ORDER BY k.id DESC LIMIT 1) IS TRUE
             """)
+        .param("h", utc(ahora))
         .query(
             (rs, n) -> {
               boolean gps = rs.getBoolean("gps_activo");

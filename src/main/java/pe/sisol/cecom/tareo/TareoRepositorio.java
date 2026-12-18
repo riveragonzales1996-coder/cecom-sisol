@@ -78,6 +78,10 @@ public class TareoRepositorio {
   /**
    * Personas del tareo de un mes: las vigentes y las que, ya de baja, tuvieron turnos ese mes. Con
    * zona, solo las de esa zona (el supervisor ve solo la suya).
+   *
+   * <p>Hallazgo 181: ya de baja, también quien ese mes solo tuvo días libres (vacaciones, descanso
+   * médico, feriado libre…), horas extras o correcciones del tareo: esos días también se pagan o
+   * se descuentan, y sin la fila no aparecían.
    */
   public List<Persona> personas(LocalDate desde, LocalDate hasta, Short zona) {
     return personas(desde, hasta, zona, null);
@@ -90,9 +94,18 @@ public class TareoRepositorio {
             SELECT a.id, a.apellidos || ', ' || a.nombres AS nombre, a.tipo, a.sede_id,
                    s.nombre AS sede, a.turno, z.codigo AS zona, a.activo
               FROM agente a JOIN zona z ON z.id = a.zona_id LEFT JOIN sede s ON s.id = a.sede_id
-             WHERE (a.activo OR EXISTS (SELECT 1 FROM asignacion x
-                                         WHERE x.agente_id = a.id AND x.estado <> 'CANCELADA'
-                                           AND x.fecha_operativa BETWEEN :d AND :h))
+             WHERE (a.activo
+                    OR EXISTS (SELECT 1 FROM asignacion x
+                                WHERE x.agente_id = a.id AND x.estado <> 'CANCELADA'
+                                  AND x.fecha_operativa BETWEEN :d AND :h)
+                    OR EXISTS (SELECT 1 FROM dia_libre l
+                                WHERE l.agente_id = a.id AND l.activo
+                                  AND l.fecha BETWEEN :d AND :h)
+                    OR EXISTS (SELECT 1 FROM hora_extra e
+                                WHERE e.agente_id = a.id
+                                  AND e.fecha_operativa BETWEEN :d AND :h)
+                    OR EXISTS (SELECT 1 FROM tareo_correccion c
+                                WHERE c.agente_id = a.id AND c.fecha BETWEEN :d AND :h))
                AND (CAST(:z AS smallint) IS NULL OR a.zona_id = CAST(:z AS smallint))
                AND (CAST(:ag AS bigint) IS NULL OR a.id = CAST(:ag AS bigint))
              ORDER BY a.apellidos, a.nombres, a.id

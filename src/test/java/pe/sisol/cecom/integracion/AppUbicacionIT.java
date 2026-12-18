@@ -664,6 +664,73 @@ class AppUbicacionIT extends ConBaseDeDatos {
     assertThat(ejecutar(get("/api/v1/fuera-de-puesto")).estado()).isEqualTo(401);
   }
 
+  /** Una lectura sin edad medida (el celular se reinició) con la hora que dice el celular. */
+  String lecturaSinEdad(String uuid, double metros, Instant horaCelular) {
+    double[] p = sede();
+    double lat = p[0] + Math.toDegrees(metros / Geo.RADIO_TIERRA_M);
+    return String.format(
+        Locale.ROOT,
+        "{\"uuid\":\"%s\",\"latitud\":%.6f,\"longitud\":%.6f,\"precision\":8.0,\"bateria\":77,"
+            + "\"horaCelular\":\"%s\",\"edadMs\":null,\"secuencia\":%d,\"simulada\":false,"
+            + "\"proveedor\":\"gps\"}",
+        uuid,
+        lat,
+        p[1],
+        horaCelular,
+        SERIE.incrementAndGet());
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 151: una lectura sin edad medida y con la hora del celular adelantada se guarda tal"
+          + " cual, pero no deja al agente «en el futuro»: las lecturas reales siguientes cuentan y"
+          + " la alerta de salida salta igual")
+  void horaAdelantadaNoCongelaElEstado() throws Exception {
+    esperarLejosDelCambioDeTurno();
+    Cookie admin = admin();
+    long id = agente("49309051", "Reloj Adelantado");
+    titular(id);
+    String secreto = celular(admin, id, "49309051", true);
+
+    // Llega a su puesto.
+    Respuesta r = enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 100_000L, false));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    // Reinicia el celular, que tiene la hora 10 minutos adelantada: llega una lectura sin edad.
+    r =
+        enviar(
+            secreto,
+            lecturaSinEdad(UUID.randomUUID().toString(), 10, reloj.instant().plusSeconds(600)));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    // Se guarda tal como llegó (regla 4), marcada con la hora adelantada...
+    assertThat(
+            contar(
+                "SELECT count(*) FROM lectura_ubicacion WHERE agente_id = :a AND hora_futura", id))
+        .isEqualTo(1);
+    // ...pero el resumen del agente no queda en el futuro.
+    assertThat(
+            contar(
+                "SELECT count(*) FROM estado_agente_actual WHERE agente_id = :a"
+                    + " AND hora_ultima_lectura > now()",
+                id))
+        .isZero();
+
+    // Sale de su puesto: las dos lecturas reales siguientes cuentan y la alerta salta.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 300, 8, 0L, false));
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 310, 8, 0L, false));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(
+            contar(
+                "SELECT count(*) FROM alerta WHERE tipo = 'FUERA_GEOCERCA' AND agente_id = :a"
+                    + " AND fin IS NULL",
+                id))
+        .isEqualTo(1);
+    assertThat(
+            contar(
+                "SELECT lecturas_fuera_consecutivas FROM estado_agente_actual WHERE agente_id = :a",
+                id))
+        .isEqualTo(2);
+  }
+
   @Test
   @DisplayName(
       "D246: «fuera» solo cuenta cuando es seguro (en el borde no); con la ubicación de la red"
@@ -846,11 +913,17 @@ class AppUbicacionIT extends ConBaseDeDatos {
     long id = agente("49309004", "Sin Senal");
     enServicioDesdeHace(titular(id), 20);
     String secreto = celular(admin, id, "49309004", true);
+    // Hallazgo 155: con la app pero sin aceptar el aviso de ubicación, la app no la envía: no
+    // alerta.
+    long sinAviso = agente("49309052", "Sin Aviso");
+    enServicioDesdeHace(titular(sinAviso), 20);
+    celular(admin, sinAviso, "49309052", false);
 
     assertThat(fueraDeZona.revisarSinUbicacion(reloj.instant())).isGreaterThanOrEqualTo(1);
     assertThat(contar(suyas, id)).isEqualTo(1);
     assertThat(contar(suyas, sinApp)).isZero();
     assertThat(contar(suyas, reciente)).isZero();
+    assertThat(contar(suyas, sinAviso)).isZero();
     // La revisión corre cada medio minuto: no la duplica.
     fueraDeZona.revisarSinUbicacion(reloj.instant());
     assertThat(contar(suyas, id)).isEqualTo(1);

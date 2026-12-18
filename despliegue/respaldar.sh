@@ -21,13 +21,19 @@ if [[ -z "$CLAVE" ]]; then
 fi
 
 ARCHIVO="$DESTINO/cecom-$(date +%Y%m%d-%H%M%S).dump"
+# Hallazgo 168: si el respaldo se corta a la mitad (disco lleno, base caída), el archivo a medias no
+# se queda ocupando el disco. Uno que haya quedado de un corte anterior (más de un día) se borra.
+find "$DESTINO" -maxdepth 1 -name 'cecom-*.dump.parcial' -mtime +0 -delete
+trap 'rm -f "$ARCHIVO.parcial"' EXIT
 # La clave entra por la entrada estándar: no aparece en la lista de procesos del servidor.
+# Hallazgo 163: las sesiones abiertas de la consola (spring_session) no van en el respaldo: con
+# una copia del respaldo nadie puede entrar como otra persona. Al restaurar, cada uno vuelve a
+# ingresar con su contraseña.
 # shellcheck disable=SC2016
 printf '%s\n' "$CLAVE" | docker compose exec -T bd sh -c \
-  'read -r PGPASSWORD; export PGPASSWORD; exec pg_dump -h 127.0.0.1 -U cecom_backup -d cecom -Fc' \
+  'read -r PGPASSWORD; export PGPASSWORD; exec pg_dump -h 127.0.0.1 -U cecom_backup -d cecom -Fc --exclude-table-data=spring_session --exclude-table-data=spring_session_attributes' \
   >"$ARCHIVO.parcial"
 if [[ ! -s "$ARCHIVO.parcial" ]]; then
-  rm -f "$ARCHIVO.parcial"
   echo "ERROR: el respaldo salió vacío." >&2
   exit 1
 fi

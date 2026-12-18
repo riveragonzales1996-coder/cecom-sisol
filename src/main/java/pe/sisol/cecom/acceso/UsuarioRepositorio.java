@@ -105,6 +105,29 @@ public class UsuarioRepositorio {
         .optional();
   }
 
+  /**
+   * Como {@link #porId}, pero deja la fila reservada hasta que termine la transacción (hallazgo
+   * 164, como el 142 del ingreso): los cambios de clave de una misma persona se comprueban de uno
+   * en uno y no se prueban más claves que las que permite el bloqueo.
+   */
+  public Optional<ParaIngresar> porIdReservado(long id) {
+    return jdbc.sql("SELECT " + CAMPOS + "WHERE u.id = :id FOR UPDATE OF u")
+        .param("id", id)
+        .query((rs, n) -> leer(rs))
+        .optional();
+  }
+
+  /** Códigos de las zonas dadas (NORTE, SUR, ESTE, CENTRO), en el orden de la tabla. */
+  public List<String> codigosDeZonas(java.util.Collection<Short> ids) {
+    if (ids.isEmpty()) {
+      return List.of();
+    }
+    return jdbc.sql("SELECT codigo FROM zona WHERE id IN (:ids) ORDER BY id")
+        .param("ids", ids)
+        .query(String.class)
+        .list();
+  }
+
   /** El usuario solo si sigue ACTIVO. Se consulta en cada petición. */
   public Optional<UsuarioActual> vigente(String usuario) {
     return jdbc.sql("SELECT " + CAMPOS + "WHERE lower(u.usuario) = :u AND u.estado = 'ACTIVO'")
@@ -243,6 +266,14 @@ public class UsuarioRepositorio {
           .param("z", z)
           .update();
     }
+  }
+
+  /**
+   * Hallazgo 166: hace esperar a cualquier otra operación que quite acceso a un administrador hasta
+   * que termine esta (se libera al terminar la transacción).
+   */
+  public void esperarTurnoDeAdministradores() {
+    jdbc.sql("SELECT pg_advisory_xact_lock(7413, 0)").query((rs, n) -> 0).single();
   }
 
   /** Administradores activos distintos de la persona indicada. */
