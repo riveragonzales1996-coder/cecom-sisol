@@ -1,5 +1,6 @@
 package pe.sisol.cecom.app;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -69,12 +70,17 @@ public class ServicioAppUbicacion {
   private final ServicioUbicacion ubicacion;
   private final AppRepositorio repo;
   private final ServicioFueraDeZona fueraDeZona;
+  private final Clock reloj;
 
   public ServicioAppUbicacion(
-      ServicioUbicacion ubicacion, AppRepositorio repo, ServicioFueraDeZona fueraDeZona) {
+      ServicioUbicacion ubicacion,
+      AppRepositorio repo,
+      ServicioFueraDeZona fueraDeZona,
+      Clock reloj) {
     this.ubicacion = ubicacion;
     this.repo = repo;
     this.fueraDeZona = fueraDeZona;
+    this.reloj = reloj;
   }
 
   /** Regla 8: sin el aviso aceptado no se recibe ninguna ubicación. */
@@ -128,11 +134,15 @@ public class ServicioAppUbicacion {
         descartadas++;
       }
     }
-    Optional<OperacionRepositorio.Objetivo> objetivo = ubicacion.objetivo(quien.agenteId(), ahora);
+    // D265: se decide con la hora de después de guardar. Si una de estas lecturas prueba que ya
+    // entregó su puesto y se fue, su celular deja de enviar desde esta misma respuesta (regla 8).
+    Instant despues = reloj.instant();
+    Optional<OperacionRepositorio.Objetivo> objetivo =
+        ubicacion.objetivo(quien.agenteId(), despues);
     // D265: a quien ya marcó su llegada antes de tiempo se le dice cuándo termina ese turno, para
     // que su celular siga enviando; a quien todavía no llega, solo desde 10 minutos antes.
     Instant empiezaHasta =
-        ahora.plus(objetivo.isPresent() ? Turnos.LLEGADA_DESDE : Duration.ofMinutes(10));
+        despues.plus(objetivo.isPresent() ? Turnos.LLEGADA_DESDE : Duration.ofMinutes(10));
     int normal = repo.entero("gps.intervalo_envio_seg", 120);
     return new Recibido(
         aceptadas,
@@ -141,9 +151,9 @@ public class ServicioAppUbicacion {
         objetivo.isPresent(),
         // D228: si salió de su puesto, el celular envía más seguido hasta confirmar o volver.
         objetivo
-            .map(o -> fueraDeZona.intervaloSeg(quien.agenteId(), o.sedeId(), ahora, normal))
+            .map(o -> fueraDeZona.intervaloSeg(quien.agenteId(), o.sedeId(), despues, normal))
             .orElse(normal),
-        repo.turno(quien.agenteId(), ahora)
+        repo.turno(quien.agenteId(), despues)
             .filter(t -> !t.inicio().isAfter(empiezaHasta))
             .map(t -> t.fin().toString())
             .orElse(null));
