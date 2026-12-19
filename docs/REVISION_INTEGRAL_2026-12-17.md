@@ -216,4 +216,12 @@ El sistema ya trabaja con datos reales desde el 13/12 (decisión del usuario).
 
 **Lo que esas pruebas no pueden comprobar:** que Android haga sonar la alarma a su hora en un celular de verdad. Eso se prueba a mano: modo avión, enviar una emergencia de prueba, cerrar la app y esperar 31 minutos.
 
+**Resultado en GitHub** (commit 385fb13, corrida a mano): los 8 filtros en verde.
+
+- App: 104 pruebas sin fallas (las 98 de antes y 6 nuevas); compila y se firma con la misma llave de pruebas. El análisis no tiene avisos en los archivos cambiados; su único aviso nuevo es ajeno a esta corrección (hay una versión más reciente de una librería).
+- Java: 109 pruebas de unidad y 114 de integración, sin fallas. Base de datos: 586 de 586.
+- La entrega de la app (`apk-pruebas`) no corrió, a propósito: la app de los agentes no cambia hasta que la rama pase a `main`.
+
+**No se probó en un celular real.**
+
 **Observación menor, sin corregir:** si el agente vuelve a pulsar EMERGENCIA cuando a la primera le queda poco (por ejemplo, en el minuto 29), las dos vencen juntas en el minuto 30. Con esta corrección el agente recibe el aviso y puede volver a pulsar o llamar.
