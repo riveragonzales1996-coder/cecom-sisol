@@ -61,6 +61,12 @@
             android:name=".celular.ReceptorVigia"
             android:exported="false" />
 
+        <!-- Si la emergencia no pudo salir en 30 minutos, avisa al agente aunque siga sin señal y
+             con la app cerrada (hallazgo 194). Lo despierta solo la alarma de la propia app. -->
+        <receiver
+            android:name=".celular.ReceptorEmergencia"
+            android:exported="false" />
+
         <!-- Al encender el celular: si el turno sigue, avisa al agente (no envía nada solo) y
              vuelve a programar las alarmas. También si cambian la hora o la zona del celular.
              Solo Android envía estos avisos. -->

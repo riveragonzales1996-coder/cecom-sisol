@@ -73,6 +73,20 @@ class ManifiestoTest {
     }
 
     @Test
+    fun elAvisoDeLaEmergenciaNoEsperaInternet() {
+        // Sin señal, el agente no se enteraba de que su emergencia NO salió: el aviso dependía de un
+        // trabajo que espera internet (hallazgo 194). Ahora lo despierta una alarma del celular, que
+        // se pone al guardar la emergencia, al encender el celular y al volver a la app.
+        val receptor = Regex("""<receiver\s+android:name="\.celular\.ReceptorEmergencia"[^>]*>""").find(manifiesto)?.value
+        assertTrue("El aviso de la emergencia debe estar declarado", receptor != null)
+        assertTrue("Solo lo despierta la propia app", receptor!!.contains("android:exported=\"false\""))
+        for (ruta in listOf("celular/EnvioDeEmergencia.kt", "celular/Vigia.kt", "EstadoApp.kt")) {
+            val codigo = archivo("java/pe/cecom/agente/$ruta").readText()
+            assertTrue("$ruta debe vigilar la emergencia", codigo.contains("VigiaEmergencia.revisar("))
+        }
+    }
+
+    @Test
     fun loQueNoDebePedirNunca() {
         // Nunca ubicación «todo el tiempo», cámara, contactos ni pantalla completa (diseño F2 §1).
         for (prohibido in listOf("ACCESS_BACKGROUND_LOCATION", "CAMERA", "READ_CONTACTS", "USE_FULL_SCREEN_INTENT")) {

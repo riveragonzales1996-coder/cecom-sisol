@@ -90,4 +90,20 @@ class OcurrenciaYEmergenciaTest {
         // Una guardada por la versión anterior (sin reloj interno) se mide con la hora del celular.
         assertEquals(60_000L, EmergenciaReglas.edadMs(0L, 60_000L, null, 9_999L, mismoArranque = true))
     }
+
+    @Test
+    fun elAvisoDeQueNoSalioSuenaCuandoYaVencio() {
+        // Hallazgo 194: la alarma se pone al guardar la emergencia, y otra vez al abrir la app o al
+        // encender el celular. Suene cuando suene, la emergencia ya venció y se puede avisar.
+        for (minutos in listOf(0L, 1L, 10L, 29L, 30L)) {
+            val edad = minutos * 60_000L
+            assertFalse(EmergenciaReglas.vigenteConEdad(edad + EmergenciaReglas.esperaDelAvisoMs(edad)))
+        }
+        assertEquals(30 * 60_000L + EmergenciaReglas.MARGEN_AVISO_MS, EmergenciaReglas.esperaDelAvisoMs(0L))
+        // Un envío que empezó justo antes de los 30 minutos puede tardar 30 segundos en responder.
+        assertTrue(EmergenciaReglas.MARGEN_AVISO_MS > 30_000L)
+        // Una hora rara del celular no deja el aviso para dentro de horas.
+        assertEquals(EmergenciaReglas.MARGEN_AVISO_MS, EmergenciaReglas.esperaDelAvisoMs(99 * 60_000L))
+        assertEquals(EmergenciaReglas.esperaDelAvisoMs(0L), EmergenciaReglas.esperaDelAvisoMs(-5 * 60_000L))
+    }
 }

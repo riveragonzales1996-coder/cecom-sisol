@@ -170,6 +170,12 @@ object Avisos {
     fun emergenciaNoSalio(c: Context, mensaje: String) =
         sencillo(c, ID_EMERGENCIA, "Tu emergencia NO salió: llama a la central", mensaje)
 
+    /** Hallazgos 186 y 194: pasaron 30 minutos sin poder enviar la emergencia. */
+    fun emergenciaVencida(c: Context) = emergenciaNoSalio(
+        c,
+        "Pasaron 30 minutos sin poder enviarla y ya no se envía. Si necesitas ayuda, llama a la central.",
+    )
+
     private fun sencillo(c: Context, id: Int, titulo: String, mensaje: String) = publicar(
         c,
         id,

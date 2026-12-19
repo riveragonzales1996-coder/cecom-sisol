@@ -4,6 +4,8 @@ Pedido del usuario: «analiza todo el código de CECOM, busca fallas, corrígela
 
 Rama: `revision-integral` (sale de `main` en aa59fe2, que es lo que hoy está instalado en el servidor). **Fuera de `main` y sin instalar** hasta el visto bueno expreso del usuario.
 
+> **Adenda del 2026-12-19:** al preparar la prueba en el celular se encontró una falla más, la **194** (alta): sin señal, el aviso «Tu emergencia NO salió» no llegaba a los 30 minutos. Está corregida en la rama `aviso-emergencia-30min` (app **0.6.11**), que sale de esta y la incluye. Ver §10.
+
 > **Importante:** esta revisión la hizo Claude leyendo el código y probando en GitHub. **No reemplaza una auditoría independiente** hecha por una persona o empresa especializada (D239: el usuario decidió no hacerla por ahora; se recomienda reconsiderarla, sobre todo por la emergencia y los datos personales).
 
 ## 1. Resumen en palabras sencillas
@@ -124,7 +126,7 @@ Cada corrección lleva su prueba automática para que no vuelva a pasar (§8).
 ## 6. Qué debe revisar una persona técnica externa
 
 1. **La migración V39** sobre una copia de la base de producción, antes de instalarla. Comprobar que el borrado de los 90 días funciona y que los relevos siguen VALIDADO.
-2. **La app 0.6.10 en celulares reales** de varias marcas y versiones de Android (sobre todo Xiaomi). Probar una emergencia sin señal, con la app cerrada, el aviso «NO salió» a los 30 minutos y el envío cuando vuelve la señal.
+2. **La app 0.6.11 (§10) en celulares reales** de varias marcas y versiones de Android (sobre todo Xiaomi). Probar una emergencia sin señal, con la app cerrada, el aviso «NO salió» a los 30 minutos y el envío cuando vuelve la señal.
 3. **El cambio de instalación del hallazgo 159** (migrador aparte) y la protección de los respaldos: cifrado y copia fuera del servidor.
 4. **La entrega de la app** (hallazgo 169): quién puede publicar una app que llega a los agentes.
 5. **Lo legal** (Ley 29733 y su reglamento):
@@ -142,7 +144,7 @@ El sistema ya trabaja con datos reales desde el 13/12 (decisión del usuario).
   1. pasan los 9 filtros de GitHub;
   2. el usuario la prueba en un celular;
   3. con su visto bueno, pasa a `main` y se instala en el servidor;
-  4. cada agente instala la app 0.6.10.
+  4. cada agente instala la app 0.6.11 (§10).
 - **Mientras tanto, se recomienda indicar a los agentes:** ante una emergencia, si no reciben una llamada o no ven «Atendida» en pocos minutos, que llamen a la central.
 - Quedan además 3 hallazgos altos pendientes: 153, 159 y 169.
 
@@ -193,5 +195,25 @@ El sistema ya trabaja con datos reales desde el 13/12 (decisión del usuario).
 
 - Se instala con el comando de siempre desde `main`.
 - La base pasa sola a V39. Esa actualización también arregla, una sola vez, los estados de agentes que hubieran quedado con hora futura.
-- La página de descarga entrega la app 0.6.10.
+- La página de descarga entrega la app 0.6.11 (§10).
 - **Sobre los respaldos (163):** los 7 respaldos que ya existen todavía llevan las sesiones de la consola. Se van borrando solos en 7 días. Se recomienda que, después de instalar, todos cierren sesión y vuelvan a ingresar, para que esas sesiones guardadas ya no sirvan.
+
+## 10. Adenda del 2026-12-19: hallazgo 194
+
+| # | Qué pasaba | Gravedad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 194 | Si la emergencia no podía salir y el agente seguía **sin señal** con la app cerrada, a los 30 minutos **no llegaba ningún aviso**: el «NO salió» esperaba a que volviera internet. Con la app abierta y el celular en el bolsillo, solo cambiaba la pantalla, sin sonido | Alta | `EnvioDeEmergencia.kt`, `EnviosGuardados.kt`, `TrabajoRefresco.kt`, `EstadoApp.kt` | Una alarma del celular, que no necesita internet, avisa a los 30 minutos (`VigiaEmergencia.kt`). Se vuelve a poner al encender el celular y se revisa al abrir la app | Corregido (app 0.6.11) |
+
+**Cómo se encontró:** leyendo el código de la 0.6.10 antes de dársela al usuario para probarla. El hallazgo 187 corrigió el envío con la app cerrada, pero su aviso seguía dependiendo de un trabajo que Android solo corre con internet.
+
+**Decisión:** D263. El manual de uso (§7.13) ya lo explica, con sus límites.
+
+**Pruebas automáticas nuevas (app):**
+
+- `EmergenciaVencidaTest`: sin red ni servidor, la emergencia vence, se quita y se avisa una sola vez; mientras se intenta no se avisa; la segunda pulsación no atrasa el aviso de la primera.
+- `OcurrenciaYEmergenciaTest`: la alarma suena siempre cuando la emergencia ya venció.
+- `ManifiestoTest`: la alarma está declarada, solo la despierta la propia app, y se pone al guardar la emergencia, al encender el celular y al volver a la app.
+
+**Lo que esas pruebas no pueden comprobar:** que Android haga sonar la alarma a su hora en un celular de verdad. Eso se prueba a mano: modo avión, enviar una emergencia de prueba, cerrar la app y esperar 31 minutos.
+
+**Observación menor, sin corregir:** si el agente vuelve a pulsar EMERGENCIA cuando a la primera le queda poco (por ejemplo, en el minuto 29), las dos vencen juntas en el minuto 30. Con esta corrección el agente recibe el aviso y puede volver a pulsar o llamar.

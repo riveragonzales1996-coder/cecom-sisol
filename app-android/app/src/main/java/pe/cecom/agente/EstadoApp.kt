@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import pe.cecom.agente.celular.Alarmas
+import pe.cecom.agente.celular.Avisos
 import pe.cecom.agente.celular.Celular
 import pe.cecom.agente.celular.EnvioDeEmergencia
 import pe.cecom.agente.celular.EnvioDeOcurrencias
@@ -33,6 +34,7 @@ import pe.cecom.agente.celular.ServicioTurno
 import pe.cecom.agente.celular.TrabajoRefresco
 import pe.cecom.agente.celular.UbicacionDeEmergencia
 import pe.cecom.agente.celular.Vigia
+import pe.cecom.agente.celular.VigiaEmergencia
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.Api
 import pe.cecom.agente.datos.Asistencia
@@ -1069,6 +1071,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     // Hallazgo 186: pasaron 30 minutos sin poder enviarla. NO es «recibida».
                     EnvioDeEmergencia.Intento.Vencida -> {
                         nueva?.cancel()
+                        // Hallazgo 194: puede tener la app abierta y el celular en el bolsillo.
+                        Avisos.emergenciaVencida(contexto)
                         emergencia = EnvioEmergencia(
                             FaseEmergencia.NO_SALIO,
                             "Tu emergencia NO salió: pasaron 30 minutos sin señal. Llama a la central o pide ayuda.",
@@ -1336,6 +1340,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         vueltas++
         // Con la app a la vista, la alarma deja de sonar (el aviso queda mientras falte responder).
         Alarmas.callar(contexto)
+        // Hallazgo 194: si la emergencia venció sin señal y la alarma no sonó, se avisa ahora.
+        VigiaEmergencia.revisar(contexto)
         refrescar()
     }
 

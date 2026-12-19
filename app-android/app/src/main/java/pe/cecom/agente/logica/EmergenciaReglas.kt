@@ -40,6 +40,12 @@ object EmergenciaReglas {
      */
     const val VENCE_MS = 30 * 60_000L
 
+    /**
+     * Margen del aviso de que NO salió (hallazgo 194): un envío que empezó justo antes de los 30
+     * minutos puede tardar 30 segundos en saber si llegó (10 para conectar y 20 para la respuesta).
+     */
+    const val MARGEN_AVISO_MS = 45_000L
+
     /** Mientras espera que la atiendan, con la app abierta, pregunta cada 20 segundos (D205). */
     const val CONSULTA_MS = 20_000L
 
@@ -88,4 +94,10 @@ object EmergenciaReglas {
      */
     fun edadMs(creadaMs: Long, ahoraMs: Long, relojCreadaMs: Long?, relojAhoraMs: Long, mismoArranque: Boolean): Long =
         if (relojCreadaMs != null && mismoArranque) relojAhoraMs - relojCreadaMs else ahoraMs - creadaMs
+
+    /**
+     * Cuánto falta para la alarma que le avisa al agente que su emergencia, guardada hace [edadMs],
+     * NO salió (hallazgo 194). Suena siempre cuando ya venció: antes todavía se está intentando.
+     */
+    fun esperaDelAvisoMs(edadMs: Long): Long = (VENCE_MS - edadMs).coerceIn(0L, VENCE_MS) + MARGEN_AVISO_MS
 }

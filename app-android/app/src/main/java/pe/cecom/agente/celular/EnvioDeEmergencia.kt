@@ -16,8 +16,8 @@ import pe.cecom.agente.logica.EmergenciaReglas
  * Envío de la emergencia (F2.4). Se guarda antes de enviarla: si no hay señal o la app se cierra,
  * se sigue intentando sola (al abrir la app, con el envío de ubicaciones del turno, apenas Android
  * vea internet y con el refresco de cada hora) hasta 30 minutos; después ya no, porque llegaría como
- * nueva, y el agente recibe el aviso de que NO salió. La ubicación va solo si toca (D204), aparte de
- * las del turno.
+ * nueva, y el agente recibe el aviso de que NO salió, aunque siga sin señal ([VigiaEmergencia]). La
+ * ubicación va solo si toca (D204), aparte de las del turno.
  */
 object EnvioDeEmergencia {
 
@@ -34,7 +34,10 @@ object EnvioDeEmergencia {
         /** El servidor no la aceptó (por ejemplo, demasiadas seguidas): no se reintenta. */
         data class Rechazada(val mensaje: String) : Intento
 
-        /** Pasaron 30 minutos sin poder enviarla: ya no se envía. Hallazgo 186: no es «recibida». */
+        /**
+         * Pasaron 30 minutos sin poder enviarla: ya no se envía. Hallazgo 186: no es «recibida». Quien
+         * llama muestra [Avisos.emergenciaVencida].
+         */
         data object Vencida : Intento
     }
 
@@ -58,10 +61,28 @@ object EnvioDeEmergencia {
             junta
         }
         TrabajoRefresco.enviarCuandoHayaRed(c)
+        // Hallazgo 194: ese envío espera internet; el aviso de que NO salió no puede depender de él.
+        VigiaEmergencia.revisar(c)
         return guardada
     }
 
     fun pendiente(c: Context): EmergenciaPendiente? = Pendientes.emergenciaDeJson(Almacen(c).emergenciaPendiente)
+
+    /**
+     * Hallazgo 194: quita la emergencia guardada si ya venció, sin hablar con el servidor. Si
+     * devuelve true, quien llama le avisa al agente que NO salió: una sola vez, porque la siguiente
+     * revisión ya no la encuentra.
+     */
+    fun quitarSiVencio(c: Context): Boolean = synchronized(candado) {
+        val almacen = Almacen(c)
+        val guardada = Pendientes.emergenciaDeJson(almacen.emergenciaPendiente)
+        val vencio = guardada != null && !vigente(c, guardada)
+        if (vencio) almacen.emergenciaPendiente = null
+        vencio
+    }
+
+    /** Cuánto falta para la alarma del aviso de que NO salió; null si no hay ninguna esperando. */
+    fun avisarEnMs(c: Context): Long? = pendiente(c)?.let { EmergenciaReglas.esperaDelAvisoMs(edadMs(c, it)) }
 
     /** Si la emergencia con ese número ya llegó al servidor (la envió la pantalla o el fondo). */
     fun entregada(c: Context, uuid: String): Boolean = Almacen(c).emergenciaEntregada == uuid
@@ -158,16 +179,16 @@ object EnvioDeEmergencia {
     private const val UBICACION_NO_GUARDADA = "UBICACION_NO_GUARDADA"
 
     /** Si la emergencia guardada todavía vale la pena enviarla (30 minutos, medidos con el reloj interno). */
-    private fun vigente(c: Context, e: EmergenciaPendiente): Boolean =
-        EmergenciaReglas.vigenteConEdad(
-            EmergenciaReglas.edadMs(
-                creadaMs = e.creadaMs,
-                ahoraMs = System.currentTimeMillis(),
-                relojCreadaMs = e.relojMs,
-                relojAhoraMs = SystemClock.elapsedRealtime(),
-                mismoArranque = e.arranque != null && e.arranque == Celular.arranque(c),
-            ),
-        )
+    private fun vigente(c: Context, e: EmergenciaPendiente): Boolean = EmergenciaReglas.vigenteConEdad(edadMs(c, e))
+
+    /** Cuánto lleva guardada. */
+    private fun edadMs(c: Context, e: EmergenciaPendiente): Long = EmergenciaReglas.edadMs(
+        creadaMs = e.creadaMs,
+        ahoraMs = System.currentTimeMillis(),
+        relojCreadaMs = e.relojMs,
+        relojAhoraMs = SystemClock.elapsedRealtime(),
+        mismoArranque = e.arranque != null && e.arranque == Celular.arranque(c),
+    )
 
     /** Quita la emergencia guardada solo si sigue siendo esa. Con el candado tomado. */
     private fun quitar(almacen: Almacen, uuid: String) {

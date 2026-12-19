@@ -120,7 +120,8 @@ class ReceptorVigia : BroadcastReceiver() {
 
 /**
  * Al encender el celular: si el turno sigue, se avisa al agente para que abra la app, y apenas haya
- * internet se vuelven a programar las alarmas (el reinicio las borra). Si cambian la hora o la zona
+ * internet se vuelven a programar las alarmas (el reinicio las borra). Si una emergencia esperaba
+ * señal, se avisa que NO salió o se vuelve a vigilar (hallazgo 194). Si cambian la hora o la zona
  * del celular, las alarmas se vuelven a calcular (se cuentan con la hora del servidor, D168).
  */
 class ReceptorArranque : BroadcastReceiver() {
@@ -128,6 +129,7 @@ class ReceptorArranque : BroadcastReceiver() {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED -> {
                 Vigia.revisar(c)
+                VigiaEmergencia.revisar(c)
                 if (Almacen(c).tieneSesion()) TrabajoRefresco.alArrancar(c)
             }
             Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED ->

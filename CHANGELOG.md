@@ -3,6 +3,7 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Corregido
+- **El aviso «Tu emergencia NO salió» llega aunque el celular siga sin señal** (D263, hallazgo 194, app 0.6.11): a los 30 minutos lo despierta una alarma del celular, también con la app cerrada o el celular en el bolsillo. Antes esperaba a que volviera internet.
 - **Revisión integral del 17/12** (`docs/REVISION_INTEGRAL_2026-12-17.md`, hallazgos 151 a 193, migración V39):
   - **Emergencia en la app 0.6.10** (D259): dice «Recibida» solo si el servidor la confirmó; si en 30 minutos no salió, avisa «Tu emergencia NO salió: llama a la central» (pantalla y notificación); se envía sola cuando vuelve la señal, también fuera del turno; un 429 o un error pasajero ya no la borran; una segunda pulsación se junta con la primera; y si una ubicación extra no se guardó, la app lo dice.
   - **Hora del celular adelantada** (D253): ya no congela el estado del agente ni apaga sus alertas.
