@@ -261,3 +261,20 @@ Pedido del usuario: «si instala todo corre las pruebas detecta errores y corrig
 **Observación, sin cambiar a propósito:** si quien marcó temprano se va y sigue fuera cuando cambia el turno, salta otra alerta en el turno nuevo. Las alertas empiezan de cero en cada turno para que las vea quien entra a la central; a quien hace doble turno ya le pasaba igual.
 
 Esta revisión la hizo Claude y **no reemplaza una auditoría independiente**. Una persona técnica externa debería revisar, sobre todo, la emergencia de la app, los permisos de la consola y el servidor en Google Cloud.
+
+### Resultado de las pruebas
+
+Los 9 filtros en verde en f4c6eb5:
+
+| Filtro | Resultado |
+|---|---|
+| Base de datos | 610 de 610 |
+| Java | 115 pruebas de unidad y 122 de integración, sin fallas; análisis (SpotBugs) 0 |
+| App Android | 106 pruebas sin fallas, análisis y firma con la misma llave de pruebas |
+| Celular virtual (nuevo, D266) | 23 comprobaciones: de activar con la app 0.6.9 a irse ya relevado, sin alertas ni cierres |
+| Seguridad | Sin claves expuestas; dependencias como dice el punto 11 |
+| Servidor, instalación, instalador de Windows y prototipo | Sin fallas; respaldo hecho y restaurado |
+
+Dos corridas anteriores salieron en rojo por causas externas (el almacén público de Maven rechazó por un momento a las máquinas de GitHub); al repetirlas pasaron.
+
+**Sin probar en un celular real:** la batería, el GPS bajo techo y los ajustes de cada marca solo se comprueban en campo.
