@@ -58,6 +58,7 @@ class AppUbicacionIT extends ConBaseDeDatos {
   @Autowired Turnos turnos;
   @Autowired Clock reloj;
   @Autowired pe.sisol.cecom.fuerazona.ServicioFueraDeZona fueraDeZona;
+  @Autowired pe.sisol.cecom.operacion.PreparadorDeTurnos preparador;
 
   // ---------------------------------------------------------------- ayudas
 
@@ -149,22 +150,26 @@ class AppUbicacionIT extends ConBaseDeDatos {
         .single();
   }
 
+  /** Lo programa como titular de la sede en ese turno, igual que la consola: sin su puesto. */
+  long programar(long agenteId) {
+    Turnos.TurnoOperativo t = turnos.propuesto(reloj.instant());
+    return jdbc.sql(
+            "INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa,"
+                + " turno, inicio, fin) SELECT :a, 'TITULAR', s.id, s.zona_id, :f, :t, :i,"
+                + " :fin FROM sede s WHERE s.codigo = :s RETURNING id")
+        .param("a", agenteId)
+        .param("s", SEDE)
+        .param("f", t.fechaOperativa())
+        .param("t", t.turno().name())
+        .param("i", OffsetDateTime.ofInstant(turnos.inicio(t), ZoneOffset.UTC))
+        .param("fin", OffsetDateTime.ofInstant(turnos.fin(t), ZoneOffset.UTC))
+        .query(Long.class)
+        .single();
+  }
+
   /** Titular de la sede en el turno de ahora (o el que empieza en 10 minutos): su relevo. */
   long titular(long agenteId) {
-    Turnos.TurnoOperativo t = turnos.propuesto(reloj.instant());
-    long asig =
-        jdbc.sql(
-                "INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa,"
-                    + " turno, inicio, fin) SELECT :a, 'TITULAR', s.id, s.zona_id, :f, :t, :i,"
-                    + " :fin FROM sede s WHERE s.codigo = :s RETURNING id")
-            .param("a", agenteId)
-            .param("s", SEDE)
-            .param("f", t.fechaOperativa())
-            .param("t", t.turno().name())
-            .param("i", OffsetDateTime.ofInstant(turnos.inicio(t), ZoneOffset.UTC))
-            .param("fin", OffsetDateTime.ofInstant(turnos.fin(t), ZoneOffset.UTC))
-            .query(Long.class)
-            .single();
+    long asig = programar(agenteId);
     return jdbc.sql(
             "INSERT INTO relevo (asignacion_id, sede_id, fecha_operativa, turno) SELECT id,"
                 + " sede_id, fecha_operativa, turno FROM asignacion WHERE id = :a RETURNING id")
@@ -359,6 +364,39 @@ class AppUbicacionIT extends ConBaseDeDatos {
                     + " AND (hora_toma IS NULL) = (edad_envio_ms IS NULL)",
                 id))
         .isEqualTo(6);
+  }
+
+  @Test
+  @DisplayName(
+      "D264: sin que nadie abra la consola, el servidor crea el puesto, la app muestra «Reportar mi"
+          + " llegada» y la llegada queda registrada")
+  void llegadaSinAbrirLaConsola() throws Exception {
+    esperarSiSeAbreLaVentana(turnos, reloj);
+    Cookie admin = admin();
+    long id = agente("49300011", "Llegada Sin Consola");
+    programar(id);
+    String secreto = celular(admin, id, "49300011", true);
+    String suyos =
+        "SELECT count(*) FROM relevo r JOIN asignacion a ON a.id = r.asignacion_id"
+            + " WHERE a.agente_id = :a";
+
+    // La falla: está programado, pero sin su puesto la app no le muestra el botón.
+    assertThat(contar(suyos, id)).isZero();
+    assertThat(inicio(secreto).<Object>json("$.turno.llegada")).isNull();
+    assertThat(llegada(secreto)).isEqualTo("SIN_PUESTO");
+
+    // Lo que el servidor hace solo cada medio minuto.
+    preparador.revisar();
+    assertThat(contar(suyos, id)).isEqualTo(1);
+    assertThat(inicio(secreto).<String>json("$.turno.llegada")).isEqualTo("PENDIENTE");
+    Respuesta r = enviar(secreto, lectura(UUID.randomUUID().toString(), 5, 8, 1000L, false));
+    assertThat(r.<String>json("$.llegada.codigo")).isEqualTo("DENTRO");
+    assertThat(inicio(secreto).<String>json("$.turno.llegada")).isEqualTo("REGISTRADA");
+
+    // La vuelta siguiente no lo repite ni deshace la llegada.
+    preparador.revisar();
+    assertThat(contar(suyos, id)).isEqualTo(1);
+    assertThat(contar(suyos + " AND r.estado = 'VALIDADO'", id)).isEqualTo(1);
   }
 
   @Test

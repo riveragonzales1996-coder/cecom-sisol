@@ -143,7 +143,7 @@ Cada tarjeta es una sede del turno. El estado va escrito (no solo con color):
 | **Pendiente** | Ningún puesto listo todavía (antes de los +21 minutos) |
 | **Sin relevo** | Pasaron 21 minutos del inicio del turno y falta al menos un puesto |
 
-Arriba ves el turno, la **fase** (1 normal hasta +10 min, 2 ámbar hasta +20, 3 sin relevo desde +21) y la hora del servidor. La pantalla se actualiza sola cada 20 segundos. Puedes filtrar por zona o ver otro turno con su fecha.
+Arriba ves el turno, la **fase** (1 normal hasta +10 min, 2 ámbar hasta +20, 3 sin relevo desde +21) y la hora del servidor. La pantalla se actualiza sola cada 20 segundos. Puedes filtrar por zona o ver otro turno con su fecha. Los puestos de cada turno los crea el servidor solo, desde 15 minutos antes: no hace falta tener esta pantalla abierta para que los agentes marquen su llegada (D264).
 
 Pulsa una sede para ver sus puestos. En cada puesto:
 
@@ -487,6 +487,16 @@ Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a 
 
 1. **Abre la app al empezar su turno** (desde 10 minutos antes). La app empieza sola a enviar su ubicación y muestra la notificación fija **«CECOM · Turno en curso»**. Después puede bloquear el celular y guardarlo: el envío sigue.
 2. **Al llegar a la sede**, casi siempre la llegada se valida sola y le llega la notificación **«Llegada validada»**. Si no, toca **«Reportar mi llegada»**: la app toma su ubicación de ese momento (hasta 25 segundos) y muestra lo que decidió el servidor, por ejemplo «Todavía estás fuera de la zona de la sede» o «Tu GPS no está preciso», con **«Intentar de nuevo»**. El botón aparece solo mientras le falta llegar: cuando la llegada queda registrada, desaparece (lo decide el servidor, D197).
+
+   **Si a un agente no le aparece el botón**, mira qué dice su tarjeta del turno:
+   - «Tu llegada está registrada»: ya se marcó sola; no tiene que hacer nada.
+   - «Tu próximo turno», y faltan más de 10 minutos: todavía no se puede marcar.
+   - Otro día u otra hora, o «No tienes turnos programados por ahora»: revisa su turno en **Programación → Semana**.
+   - «Retén»: le aparece cuando lo envían a un puesto.
+   - «El puesto lo cubre…»: ya lo cubre otra persona; lo resuelve el operador.
+   - «La app no usará tu ubicación»: no aceptó el aviso; tiene que pulsar «Ver o cambiar mi respuesta».
+   - Nada de eso: que pulse **«Actualizar»**.
+
 3. **Relevo de equipos:** el botón **«Relevo de equipos»** aparece cuando la llegada ya está registrada. Marca lo que recibió y responde si recibe arma. Lo que no marque se avisa a la base como faltante; su relevo sigue normal. Una vez registrado, el botón desaparece.
 4. Al terminar el turno, el envío se detiene solo y la notificación desaparece.
 

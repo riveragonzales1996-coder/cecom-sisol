@@ -3,6 +3,7 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Corregido
+- **A algunos agentes no les aparecía «Reportar mi llegada»** (D264, solo el servidor): los puestos de cada turno solo se creaban al abrir «Sedes y relevos» en la consola. Ahora los crea el servidor solo, desde 15 minutos antes de cada turno.
 - **Dos turnos el mismo día** (D251): si una persona hace doble turno (de día y de noche el mismo día), la Semana de la consola dice los dos («D + N · S07») y «Mi semana» de la app muestra los dos. Antes cada una mostraba uno distinto.
 - **Mapa: el aviso «No se pudo leer la ubicación de los agentes» ya no se queda pegado** (14/12, prueba en campo): si una lectura falla (por ejemplo, mientras el servidor se reinicia) y la siguiente funciona, el aviso rojo se quita solo. Si falla, ahora dice el código del error o que no hay conexión, y que se reintenta cada 30 s.
 
