@@ -575,6 +575,112 @@ jobs:
             app-android/app/build/test-results/
           if-no-files-found: ignore
 
+  # La app dentro de un Android virtual, contra el sistema recién instalado en esta máquina (D265):
+  # actualiza la app que hoy tienen los agentes y toca los botones como lo haría una persona. Nunca
+  # usa el servidor real. Tarda unos 15 minutos: corre al pasar a main y cuando se pide a mano, no
+  # en cada subida a una rama (D184).
+  celular:
+    name: Filtro celular (Android virtual, de punta a punta)
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANDROID_VIRTUAL: "system-images;android-34;default;x86_64"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # La app que hoy tienen los agentes (0.6.9). Se cambia cuando ya tengan otra.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: aa59fe216df84afbf8ee413d7c0e28e74889a763
+          path: anterior
+          persist-credentials: false
+      # Las dos cosas tardan: avanzan mientras se compilan las apps.
+      - name: Instalar el sistema y bajar el Android virtual (en segundo plano)
+        run: |
+          python3 -m py_compile herramientas/celular_virtual.py
+          nohup bash -c 'pwsh -NoProfile -File ./instalar.ps1; echo $? > /tmp/sistema.fin' \
+            > /tmp/sistema.log 2>&1 < /dev/null &
+          nohup bash -c '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$ANDROID_VIRTUAL"; echo $? > /tmp/android.fin' \
+            > /tmp/android.log 2>&1 < /dev/null &
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            app-android/*.gradle.kts
+            app-android/app/*.gradle.kts
+      - name: Instalar Gradle 9.6.1 (huella comprobada)
+        run: |
+          V=9.6.1
+          curl -sSfL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-$V-bin.zip"
+          echo "9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14  /tmp/gradle.zip" | sha256sum -c -
+          unzip -q /tmp/gradle.zip -d /tmp
+          echo "/tmp/gradle-$V/bin" >> "$GITHUB_PATH"
+      # Copias solo para esta prueba: hablan por http con el sistema de esta máquina (el Android
+      # virtual la ve como 10.0.2.2). Todo lo demás es igual a la app que se entrega.
+      - name: Compilar la app de hoy y la nueva
+        run: |
+          for D in anterior .; do
+            A="$D/app-android/app"
+            sed -i 's#https://cecomcontrol.com#http://10.0.2.2:8080#' "$A/build.gradle.kts"
+            grep -q 'http://10.0.2.2:8080' "$A/build.gradle.kts"
+            mkdir -p "$A/src/pruebas/res/xml"
+            cp "$A/src/debug/res/xml/red.xml" "$A/src/pruebas/res/xml/red.xml"
+            (cd "$D/app-android" && gradle --stacktrace :app:assemblePruebas)
+          done
+          gradle --stop
+      - name: Encender el Android virtual
+        run: |
+          timeout 600 bash -c 'until [ -f /tmp/android.fin ]; do sleep 1; done'
+          test "$(cat /tmp/android.fin)" = "0" || { tail -40 /tmp/android.log; exit 1; }
+          # Sin este permiso el Android virtual no usa la aceleración de la máquina y va muy lento.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME="$HOME/.android/avd" PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n cecom -k "$ANDROID_VIRTUAL" -d pixel_5
+          sed -i '/^hw.keyboard *=/d' "$ANDROID_AVD_HOME/cecom.avd/config.ini"
+          echo 'hw.keyboard=yes' >> "$ANDROID_AVD_HOME/cecom.avd/config.ini"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd cecom -no-window -no-audio -no-boot-anim \
+            -no-snapshot -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none \
+            -timezone America/Lima > /tmp/emulador.log 2>&1 < /dev/null &
+          timeout 300 adb wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done' \
+            || { tail -60 /tmp/emulador.log; exit 1; }
+          for escala in window_animation_scale transition_animation_scale animator_duration_scale; do
+            adb shell settings put global $escala 0
+          done
+          adb shell cmd location set-location-enabled true
+          adb shell svc power stayon true
+          adb shell wm dismiss-keyguard
+      - name: La app en el celular virtual, de punta a punta
+        env:
+          SALIDA: celular-virtual
+        run: |
+          timeout 900 bash -c 'until [ -f /tmp/sistema.fin ]; do sleep 1; done'
+          test "$(cat /tmp/sistema.fin)" = "0" || { tail -60 /tmp/sistema.log; exit 1; }
+          APK=app-android/app/build/outputs/apk/pruebas/app-pruebas.apk
+          python3 herramientas/celular_virtual.py "anterior/$APK" "$APK"
+      - name: Guardar las capturas de pantalla
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: celular-virtual
+          path: celular-virtual/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Registros si algo falló
+        if: failure()
+        run: |
+          docker compose logs --tail 80 app || true
+          tail -30 /tmp/emulador.log || true
+          adb logcat -d | grep -iE "cecom|AndroidRuntime" | tail -120 || true
+
   # Deja el archivo instalable en la rama apk-pruebas para poder entregárselo al usuario (desde el
   # entorno de Claude no se pueden descargar los archivos de GitHub Actions). Este trabajo NO
   # ejecuta código del proyecto: solo copia el archivo que dejó el filtro anterior.
