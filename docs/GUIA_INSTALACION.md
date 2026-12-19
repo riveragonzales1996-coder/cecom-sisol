@@ -43,7 +43,7 @@ Instalación de Docker Desktop:
 6. En github.com → *Settings → General*: el repositorio debe decir **Private**.
 
 **Después de subir (cualquiera de los dos caminos):**
-1. En github.com abre tu repositorio → pestaña **Actions**. Verás «doble-filtro» ejecutándose (3 a 8 minutos), con seis filtros: base de datos, Java, seguridad, instalación, instalador de Windows y prototipo.
+1. En github.com abre tu repositorio → pestaña **Actions**. Verás «doble-filtro» ejecutándose (de 10 a 20 minutos), con nueve filtros: base de datos, Java, seguridad, instalación, instalador de Windows, prototipo, servidor, app Android y celular virtual (este último solo en `main` o si se pide a mano).
    - ✅ verde = pasó. ❌ rojo = algo falló: entra, copia el texto rojo del paso que falló y pégamelo.
    - Si falla el paso de formato, no es grave: pide a Claude que aplique el formato pendiente.
 2. Activa las alertas de seguridad: *Settings → Code security* → activa **Dependabot alerts** y **Dependabot security updates**. Si aparece **Secret scanning**, actívalo también (en repositorios privados gratuitos puede no estar disponible; el filtro automático ya busca secretos con gitleaks).

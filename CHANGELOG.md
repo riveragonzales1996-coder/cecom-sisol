@@ -18,6 +18,7 @@
 
 ### Agregado
 - **La llegada se puede marcar desde una hora antes del turno** (D265, migración V40, app 0.6.12): para las sedes que se relevan a las 06:00 o a las 06:30. Tan temprano no se marca sola: el agente toca «Reportar mi llegada» y la app usa una sola ubicación. El tareo usa como salida de cada uno la llegada que lo liberó, y quien ya llegó no tiene que confirmar su asistencia. Desde que marca responde por el puesto: si se va o su celular deja de enviar, salta la alerta.
+- **Prueba de la app en un celular virtual** (`herramientas/celular_virtual.py`, filtro «celular»): antes de publicar, un Android virtual en la máquina de pruebas instala la app que hoy tienen los agentes, la actualiza a la nueva y marca la llegada temprana tocando la pantalla como una persona. Nunca toca el servidor real. No reemplaza la prueba en un celular de verdad.
 - **Carnet de extranjería** (D252, app 0.6.9): al registrar un agente se elige su documento, DNI o carnet de extranjería (de 9 a 12 números). El agente extranjero activa la app con el número de su carnet. También entra por el Excel de importación (columna «Documento») y sale en el Excel del tareo (columna «DNI / CE»).
 - **Alerta «sin señal»** (D249): salta en «Reportes y alertas» cuando un agente en servicio con la app activada deja de enviar su ubicación 10 minutos (se cambia en Configuración); se cierra sola cuando vuelve.
 - **Pitido en la consola** (D250): mientras haya alguien fuera de su puesto, sin señal o con GPS falso sin atender, suena un aviso corto cada medio minuto en cualquier pantalla.

@@ -151,13 +151,15 @@ class OtroCelular:
             raise Falla(f"{ruta} respondió {e.code}: {e.read().decode(errors='replace')}") from e
 
     def enviar(self, latitud, longitud):
+        """Envía una ubicación y devuelve lo que el servidor le contesta sobre el envío."""
         self.secuencia += 1
-        hora = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        ahora = datetime.now(timezone.utc)
+        hora = ahora.isoformat(timespec="milliseconds").replace("+00:00", "Z")
         lectura = {
             "uuid": str(uuid.uuid4()), "latitud": round(latitud, 6), "longitud": round(longitud, 6),
             "precision": 8.0, "bateria": 80, "horaCelular": hora, "edadMs": 0,
             "secuencia": self.secuencia, "simulada": False, "proveedor": "gps"}
-        return self.pedir("POST", "/lecturas", {"lecturas": [lectura]})
+        return self.pedir("POST", "/lecturas", {"lecturas": [lectura]})["recibido"]
 
 
 # ---------------------------------------------------------------------- el celular virtual
@@ -209,6 +211,8 @@ class Celular:
         medidas = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1]
         self.ancho, self.alto = int(medidas[0]), int(medidas[1])
         self.capturas = 0
+        # Se escribe como con un teclado aparte: el de la pantalla taparía los botones.
+        adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "0")
 
     def nodos(self):
         """Lo que se ve ahora en la pantalla."""
@@ -296,12 +300,20 @@ class Celular:
         return textos
 
     def escribir(self, orden, texto):
-        campos = [n for n in self.nodos() if n.clase == "android.widget.EditText"]
-        if len(campos) <= orden:
-            raise Falla(f"La pantalla no tiene el casillero {orden + 1}")
-        x, y = campos[orden].centro
+        """Escribe en un casillero y comprueba que quedó completo."""
+
+        def casillero():
+            campos = [n for n in self.nodos() if n.clase == "android.widget.EditText"]
+            if len(campos) <= orden:
+                raise Falla(f"La pantalla no tiene el casillero {orden + 1}")
+            return campos[orden]
+
+        x, y = casillero().centro
         adb("shell", "input", "tap", str(x), str(y))
         adb("shell", "input", "text", texto)
+        esperado = re.sub(r"\W", "", texto).upper()
+        esperar_a(lambda: esperado in re.sub(r"\W", "", casillero().texto).upper(), 20,
+                  f"El casillero {orden + 1} quedó completo", pausa=1.0)
 
     def captura(self, nombre):
         self.capturas += 1
@@ -488,6 +500,7 @@ def probar(c, app_de_hoy, app_nueva):
 
     decir("--- El agente que sale se va antes de la hora")
     otro.enviar(*al_norte(400))
+    time.sleep(2)
     exigir(otro.enviar(*al_norte(410))["seguir"] is False,
            "El celular de quien ya fue relevado deja de enviar")
     relevo = sql(f"""

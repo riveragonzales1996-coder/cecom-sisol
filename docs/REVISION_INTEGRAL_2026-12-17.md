@@ -227,3 +227,36 @@ El sistema ya trabaja con datos reales desde el 13/12 (decisión del usuario).
 **No se probó en un celular real.**
 
 **Observación menor, sin corregir:** si el agente vuelve a pulsar EMERGENCIA cuando a la primera le queda poco (por ejemplo, en el minuto 29), las dos vencen juntas en el minuto 30. Con esta corrección el agente recibe el aviso y puede volver a pulsar o llamar.
+
+## 11. Adenda del 2026-12-19: doble filtro antes de instalar
+
+Pedido del usuario: «si instala todo corre las pruebas detecta errores y corrige pasa doble filtro de pruebas». Se revisó todo lo que entra a `main` con la rama `llegada-una-hora-antes` (D253 a D265, migraciones V39 y V40, app 0.6.12).
+
+### Errores encontrados y corregidos
+
+| # | Hallazgo | Gravedad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 197 | La base no podía actualizarse a V40: una condición sin paréntesis. El servidor no habría arrancado | Crítica | `V40__llegada_una_hora_antes.sql` | Paréntesis; la encontró el filtro de la base de datos antes de salir de GitHub | Corregido |
+| 198 | Quien marcaba su llegada temprano y apagaba el celular o se iba no tenía alerta «sin señal» hasta que empezara su turno, y quien salía ya estaba libre | Media | `ServicioFueraDeZona.revisarSinUbicacion` | Desde que marca se le vigila como a cualquiera en servicio | Corregido |
+| 199 | El celular de quien ya se había ido relevado enviaba una ubicación más (la hora de decidir se tomaba antes de guardar) | Baja | `ServicioAppUbicacion` | Se decide con la hora de después de guardar | Corregido |
+
+### Los 12 puntos
+
+| Punto | Resultado | Con qué se comprobó |
+|---|---|---|
+| 1. Permisos en el servidor | OK | Ninguna ruta nueva ni cambiada; cada una pide su permiso o el registro del celular |
+| 2. Autenticación | OK | `IngresoYUsuariosIT` (17 pruebas): bloqueo por intentos, sesión y cambio de clave |
+| 3. Inyección y XSS | OK | Consultas siempre con parámetros; la consola no inserta texto como HTML |
+| 4. Geocerca | OK | La decide el servidor; ninguna ubicación se mueve ni se corrige |
+| 5. Bitácora | OK | `salida_por_relevo` es solo de agregar; la salida queda anotada como `AGENTE_RELEVADO` |
+| 6. Excepciones | OK | Sin cambios: solo con motivo escrito de un operador |
+| 7. Secretos | OK | Detector de claves (gitleaks) en todo el historial: sin hallazgos |
+| 8. Datos personales | OK en el código, **falta el abogado** | Antes de los 10 minutos previos al turno, la ubicación se usa solo si el agente toca el botón; desde que marca, se le sigue como a cualquiera en servicio, y a quien ya se fue relevado se le deja de seguir. El aviso que aceptan los agentes dice «solo durante su turno asignado» |
+| 9. Transporte y respaldo | OK | Filtro del servidor: HTTPS, respaldo hecho y restaurado |
+| 10. Casos límite | OK | `LlegadaTempranaIT` (6 pruebas): dos que salen y uno que llega, sin señal, quien se va antes de que llegue su relevo, quien hace doble turno |
+| 11. Dependencias | OK, con dos pendientes de antes | Ninguna nueva. Servidor: el escáner (OSV) no encontró nada, pero solo alcanza a revisar 1 de sus 15 (hallazgo 138). App: siguen los 10 avisos en herramientas de compilación, 1 crítico y 4 altos, que no viajan en el celular (hallazgo 130) |
+| 12. Exportaciones | OK | El tareo usa la llegada que liberó a cada uno; no agrega datos personales |
+
+**Observación, sin cambiar a propósito:** si quien marcó temprano se va y sigue fuera cuando cambia el turno, salta otra alerta en el turno nuevo. Las alertas empiezan de cero en cada turno para que las vea quien entra a la central; a quien hace doble turno ya le pasaba igual.
+
+Esta revisión la hizo Claude y **no reemplaza una auditoría independiente**. Una persona técnica externa debería revisar, sobre todo, la emergencia de la app, los permisos de la consola y el servidor en Google Cloud.
