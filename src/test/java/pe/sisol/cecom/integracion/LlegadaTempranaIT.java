@@ -499,6 +499,40 @@ class LlegadaTempranaIT extends ConBaseDeDatos {
 
   @Test
   @DisplayName(
+      "D265: quien marcó su llegada antes de la hora ya responde por el puesto: si deja de enviar"
+          + " su ubicación salta «sin señal» y, si se va, salta «salió de su puesto»")
+  void quienMarcaYSeVaSeNota() throws Exception {
+    Cookie admin = admin();
+    Persona marca = persona(admin, "49310051", "Marca Y Se Va", "S17");
+    Persona falta = persona(admin, "49310052", "Viene En Camino", "S17");
+    programar(marca, "S17", empieza);
+    programar(falta, "S17", empieza);
+    preparador.revisar();
+    Respuesta r = enviar(marca, lectura("S17", 10, 60_000));
+    assertThat(r.<String>json("$.llegada.codigo")).isEqualTo("DENTRO");
+
+    // Todavía no pasan los 10 minutos sin ubicación.
+    fueraDeZona.revisarSinUbicacion(reloj.instant().plus(Duration.ofMinutes(5)));
+    assertThat(contar(SIN_SENAL, marca)).isZero();
+
+    // Pasan, y aún falta para su hora: una sola alerta, aunque la revisión corra cada medio minuto.
+    // De quien todavía no llega no se avisa nada.
+    Instant enUnRato = reloj.instant().plus(Duration.ofMinutes(15));
+    fueraDeZona.revisarSinUbicacion(enUnRato);
+    fueraDeZona.revisarSinUbicacion(enUnRato);
+    assertThat(contar(SIN_SENAL, marca)).isEqualTo(1);
+    assertThat(contar(SIN_SENAL, falta)).isZero();
+
+    // Vuelve la señal, pero ya está lejos: se cierra esa alerta y salta la de salida.
+    r = seVa(marca, "S17");
+    assertThat(r.<Boolean>json("$.recibido.seguir")).isTrue();
+    assertThat(contar(SIN_SENAL + " AND fin IS NOT NULL", marca)).isEqualTo(1);
+    assertThat(contar(FUERA, marca)).isEqualTo(1);
+    assertThat(contar(SALIDAS, marca)).isZero();
+  }
+
+  @Test
+  @DisplayName(
       "D265: quien ya marcó su llegada no tiene que confirmar su asistencia, y su alerta «sin"
           + " confirmar» se cierra sola")
   void quienYaLlegoNoConfirma() throws Exception {

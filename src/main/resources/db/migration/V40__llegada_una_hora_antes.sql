@@ -112,7 +112,7 @@ BEGIN
      OR sal.fecha_operativa <> NEW.fecha_operativa OR sal.turno <> NEW.turno
      OR ent.turno = sal.turno
      OR ent.fecha_operativa <> sal.fecha_operativa
-                               + CASE sal.turno WHEN 'NOCTURNO' THEN 1 ELSE 0 END
+                               + (CASE sal.turno WHEN 'NOCTURNO' THEN 1 ELSE 0 END)
      OR ent.estado NOT IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION', 'CUBIERTO_RETEN',
                            'CUBIERTO_CAMBIO_SEDE')
      OR ent.validado_en IS DISTINCT FROM NEW.relevo_llego_en

@@ -284,7 +284,8 @@ public class ServicioFueraDeZona {
    * en servicio o desde la última que llegó) abre una alerta «sin señal». Una sola por cada vez que
    * se pierde: atendida o no, no salta otra hasta que la señal vuelva y se pierda de nuevo. En los
    * últimos minutos del turno no se abren (como la de salida), ni en la última hora si ya llegó
-   * alguien a relevarlo: puede haberse ido con el celular apagado (D265).
+   * alguien a relevarlo: puede haberse ido con el celular apagado (D265). Quien ya marcó su llegada
+   * al turno que empieza sí entra, sin esperar a la hora: el puesto ya depende de él.
    *
    * <p>Quien no tiene la app activada no entra: no se le puede pedir su ubicación.
    *
@@ -301,9 +302,20 @@ public class ServicioFueraDeZona {
     Instant limite = ahora.minus(Duration.ofMinutes(minutos));
     Map<Long, FueraDeZonaRepositorio.Senal> senales = repo.senales(ahora);
     java.util.Set<Long> abiertas = repo.sinUbicacionAbiertas(t.fechaOperativa(), t.turno().name());
+    List<ReporteRepositorio.EnServicio> enServicio =
+        new ArrayList<>(
+            reportes.enServicio(t.fechaOperativa(), t.turno().name(), turnos.inicio(t), fin));
+    Turnos.TurnoOperativo empieza = turnos.porEmpezar(ahora);
+    if (!empieza.equals(t)) {
+      enServicio.addAll(
+          reportes.enServicio(
+              empieza.fechaOperativa(),
+              empieza.turno().name(),
+              turnos.inicio(empieza),
+              turnos.fin(empieza)));
+    }
     int nuevas = 0;
-    for (ReporteRepositorio.EnServicio e :
-        reportes.enServicio(t.fechaOperativa(), t.turno().name(), turnos.inicio(t), fin)) {
+    for (ReporteRepositorio.EnServicio e : enServicio) {
       FueraDeZonaRepositorio.Senal s = senales.get(e.agenteId());
       if (s == null
           || e.desde() == null
@@ -341,6 +353,7 @@ public class ServicioFueraDeZona {
       if (id.isEmpty()) {
         continue;
       }
+      abiertas.add(e.agenteId());
       Map<String, String> d = new LinkedHashMap<>();
       d.put("alerta", String.valueOf(id.get()));
       d.put("agente_id", String.valueOf(e.agenteId()));
