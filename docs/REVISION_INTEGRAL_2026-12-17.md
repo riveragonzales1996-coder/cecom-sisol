@@ -2,7 +2,7 @@
 
 Pedido del usuario: «analiza todo el código de CECOM, busca fallas, corrígelas y preséntame un informe al finalizar».
 
-Rama: `revision-integral` (sale de `main` en aa59fe2, que es lo que hoy está instalado en el servidor). **Fuera de `main` y sin instalar** hasta el visto bueno expreso del usuario.
+Rama: `revision-integral` (sale de `main` en aa59fe2). **Pasó a `main` el 2026-12-19** con el visto bueno del usuario, junto con las correcciones de las dos adendas de abajo (§11).
 
 > **Adenda del 2026-12-19:** al preparar la prueba en el celular se encontró una falla más, la **194** (alta): sin señal, el aviso «Tu emergencia NO salió» no llegaba a los 30 minutos. Está corregida en la rama `aviso-emergencia-30min` (app **0.6.11**), que sale de esta y la incluye. Ver §10.
 
@@ -239,6 +239,7 @@ Pedido del usuario: «si instala todo corre las pruebas detecta errores y corrig
 | 197 | La base no podía actualizarse a V40: una condición sin paréntesis. El servidor no habría arrancado | Crítica | `V40__llegada_una_hora_antes.sql` | Paréntesis; la encontró el filtro de la base de datos antes de salir de GitHub | Corregido |
 | 198 | Quien marcaba su llegada temprano y apagaba el celular o se iba no tenía alerta «sin señal» hasta que empezara su turno, y quien salía ya estaba libre | Media | `ServicioFueraDeZona.revisarSinUbicacion` | Desde que marca se le vigila como a cualquiera en servicio | Corregido |
 | 199 | El celular de quien ya se había ido relevado enviaba una ubicación más (la hora de decidir se tomaba antes de guardar) | Baja | `ServicioAppUbicacion` | Se decide con la hora de después de guardar | Corregido |
+| 200 | Marcando temprano, quien se acercaba a la sede y volvía a tocar antes de medio minuto seguía «fuera»: Android entregaba la ubicación que ya tenía. Lo encontró la prueba en el celular virtual | Baja | `UbicacionDeLlegada` (app) | Si la ubicación es de antes de tocar, la app espera hasta 8 segundos una nueva. La prueba ahora exige que el primer intento funcione | Corregido |
 
 ### Los 12 puntos
 

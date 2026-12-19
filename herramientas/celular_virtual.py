@@ -474,11 +474,11 @@ def probar(c, app_de_hoy, app_nueva):
 
     decir("--- Marca en la sede")
     gps.punto = al_norte(5)
-    for _ in range(4):
-        c.tocar("Intentar de nuevo", 60)
-        if c.aparece("Llegada validada", 40):
-            break
-    c.hallar("Llegada validada", 5)
+    time.sleep(3)
+    # A los pocos segundos, como quien se acercó y vuelve a tocar: Android todavía tiene guardada la
+    # ubicación de antes, y la app no debe usarla (hallazgo 200).
+    c.tocar("Intentar de nuevo", 60)
+    exigir(c.aparece("Llegada validada", 40), "Al volver a tocar vale dónde está en ese momento")
     recibidas = ubicaciones(entra)
     c.captura("llegada-validada")
     estado, antes_de_hora = puesto(entra)

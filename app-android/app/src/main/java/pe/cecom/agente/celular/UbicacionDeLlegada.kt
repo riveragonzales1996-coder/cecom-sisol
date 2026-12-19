@@ -5,11 +5,15 @@ import android.content.Context
 import android.location.Location
 import android.location.LocationManager
 import android.os.CancellationSignal
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationCompat
+import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
+import androidx.core.location.LocationRequestCompat
 import java.util.UUID
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -30,6 +34,12 @@ object UbicacionDeLlegada {
     /** Lo que se envía cuando el celular no informa la precisión (el servidor la trata con cuidado). */
     private const val SIN_PRECISION = 9999.0
 
+    /** Hasta estos segundos antes de tocar el botón, la ubicación todavía es «la de este momento». */
+    private const val ANTES_DE_TOCAR_NS = 3_000_000_000L
+
+    /** Cuánto se espera una ubicación nueva cuando el celular entregó una que ya tenía. */
+    private const val ESPERA_NUEVA_MS = 8_000L
+
     /**
      * La del GPS. Si no responde en [esperaMs] (por ejemplo, bajo techo), la de la red, que se pidió
      * al mismo tiempo: igual que en el turno. null si el celular no dio ninguna.
@@ -38,9 +48,52 @@ object UbicacionDeLlegada {
         val gestor = c.getSystemService(LocationManager::class.java) ?: return null
         val ubicacion = coroutineScope {
             val red = async { pedir(c, gestor, LocationManager.NETWORK_PROVIDER, esperaMs) }
-            pedir(c, gestor, LocationManager.GPS_PROVIDER, esperaMs)?.also { red.cancel() } ?: red.await()
+            delGps(c, gestor, esperaMs)?.also { red.cancel() } ?: red.await()
         }
         return ubicacion?.let { convertir(c, it) }
+    }
+
+    /**
+     * Android puede entregar una ubicación que ya tenía, de hasta 30 segundos antes: a quien se
+     * acercó a la sede y volvió a tocar le saldría otra vez «fuera» (hallazgo 200). Si es de antes de
+     * tocar, se espera un poco la siguiente del GPS; si no llega (por ejemplo, bajo techo), vale esa.
+     */
+    private suspend fun delGps(c: Context, gestor: LocationManager, esperaMs: Long): Location? {
+        val alTocar = SystemClock.elapsedRealtimeNanos()
+        val primera = pedir(c, gestor, LocationManager.GPS_PROVIDER, esperaMs) ?: return null
+        if (primera.elapsedRealtimeNanos >= alTocar - ANTES_DE_TOCAR_NS) return primera
+        return siguienteDelGps(c, gestor, alTocar) ?: primera
+    }
+
+    /** La primera ubicación del GPS tomada después de tocar; null si no llega en ese rato. */
+    @SuppressLint("MissingPermission")
+    private suspend fun siguienteDelGps(c: Context, gestor: LocationManager, alTocar: Long): Location? {
+        val pedido = LocationRequestCompat.Builder(1_000L)
+            .setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY)
+            .build()
+        val nueva = CompletableDeferred<Location>()
+        val oyente = LocationListenerCompat { if (it.elapsedRealtimeNanos >= alTocar) nueva.complete(it) }
+        return try {
+            LocationManagerCompat.requestLocationUpdates(
+                gestor,
+                LocationManager.GPS_PROVIDER,
+                pedido,
+                ContextCompat.getMainExecutor(c),
+                oyente,
+            )
+            withTimeoutOrNull(ESPERA_NUEVA_MS) { nueva.await() }
+        } catch (e: SecurityException) {
+            null
+        } catch (e: IllegalArgumentException) {
+            null
+        } finally {
+            // Se deja de escuchar siempre: fue una sola ubicación, no un rastreo (regla 8).
+            try {
+                LocationManagerCompat.removeUpdates(gestor, oyente)
+            } catch (e: SecurityException) {
+                // Sin el permiso ya no hay nada que escuchar.
+            }
+        }
     }
 
     @SuppressLint("MissingPermission")
