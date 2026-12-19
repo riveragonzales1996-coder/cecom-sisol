@@ -6,6 +6,8 @@ Rama: `revision-integral` (sale de `main` en aa59fe2, que es lo que hoy está in
 
 > **Adenda del 2026-12-19:** al preparar la prueba en el celular se encontró una falla más, la **194** (alta): sin señal, el aviso «Tu emergencia NO salió» no llegaba a los 30 minutos. Está corregida en la rama `aviso-emergencia-30min` (app **0.6.11**), que sale de esta y la incluye. Ver §10.
 
+> **Otra adenda del 2026-12-19:** dos hallazgos más, por reportes del usuario: **195** (crítico, D264: sin abrir «Sedes y relevos» en la consola, a los agentes no les aparecía «Reportar mi llegada») y **196** (medio, D265: a quien se iba con su relevo ya en el puesto le saltaba «Salió de su puesto»). Están corregidos en la rama `llegada-una-hora-antes`, que incluye esta revisión. Su app es la **0.6.12**: donde más abajo dice 0.6.11, vale la 0.6.12.
+
 > **Importante:** esta revisión la hizo Claude leyendo el código y probando en GitHub. **No reemplaza una auditoría independiente** hecha por una persona o empresa especializada (D239: el usuario decidió no hacerla por ahora; se recomienda reconsiderarla, sobre todo por la emergencia y los datos personales).
 
 ## 1. Resumen en palabras sencillas

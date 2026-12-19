@@ -19,8 +19,8 @@ public class PreparadorDeTurnos {
 
   private static final Logger LOG = LoggerFactory.getLogger(PreparadorDeTurnos.class);
 
-  /** La llegada se puede marcar desde 10 minutos antes del turno: para entonces ya están. */
-  static final Duration ANTES_DEL_TURNO = Duration.ofMinutes(15);
+  /** La llegada se puede marcar desde una hora antes del turno (D265): para entonces ya están. */
+  static final Duration ANTES_DEL_TURNO = Turnos.LLEGADA_DESDE.plusMinutes(15);
 
   private final OperacionRepositorio repo;
   private final Turnos turnos;

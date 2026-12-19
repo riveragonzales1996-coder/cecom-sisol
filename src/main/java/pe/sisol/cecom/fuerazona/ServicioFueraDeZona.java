@@ -26,8 +26,11 @@ import pe.sisol.cecom.reportes.ReporteRepositorio;
  * (D229). Si vuelve, la alerta anota la hora y, si nadie la había atendido, se cierra sola.
  *
  * <p>Todo lo decide el servidor con la lectura tal como llegó (reglas 1 y 2). Las lecturas dudosas
- * no abren ni cierran nada (regla 3). En los últimos minutos del turno (cuando ya puede llegar el
- * relevo) no se abren alertas nuevas.
+ * no abren ni cierran nada (regla 3). En los últimos minutos del turno no se abren alertas nuevas.
+ *
+ * <p>D265: en la última hora del turno, quien sale cuando ya llegó alguien a relevarlo no abre una
+ * alerta: entregó su puesto. Cada llegada libera a uno solo de los que salen; si se van dos y llegó
+ * uno, el segundo sí la abre. Quien se fue antes de que llegara su relevo conserva su alerta.
  *
  * <p>D246: «fuera» cuenta solo cuando es seguro (la distancia menos el margen de error del celular
  * supera el radio), y con la ubicación de la red (sin GPS) hace falta el doble de lecturas.
@@ -41,7 +44,7 @@ import pe.sisol.cecom.reportes.ReporteRepositorio;
 @Service
 public class ServicioFueraDeZona {
 
-  /** Desde estos minutos antes del fin del turno ya no se abren alertas (se abre el relevo). */
+  /** Desde estos minutos antes del fin del turno ya no se abren alertas. */
   static final int SIN_ALERTA_ANTES_DEL_FIN_MIN = 10;
 
   /**
@@ -154,7 +157,7 @@ public class ServicioFueraDeZona {
     }
     // Solo si ya estuvo en ESTE puesto en este turno: antes de llegar no «salió», todavía no llega
     // (eso lo ve el relevo). Un cambio de sede empieza de cero en la sede nueva.
-    Instant inicio = turnos.inicio(t).minus(Duration.ofMinutes(10));
+    Instant inicio = turnos.inicio(t).minus(Turnos.LLEGADA_DESDE);
     Optional<FueraDeZonaRepositorio.EnPuesto> estuvo = repo.enPuesto(agenteId);
     if (estuvo.isEmpty()
         || estuvo.get().sedeId() != sedeId
@@ -162,12 +165,15 @@ public class ServicioFueraDeZona {
         || estuvo.get().hora().isAfter(hora)) {
       return false;
     }
+    if (repo.abierta(agenteId, t.fechaOperativa(), t.turno().name()).isPresent()) {
+      return false; // sigue fuera: es la misma salida
+    }
+    if (entregoElPuesto(agenteId, sedeId, t, hora)) {
+      return false; // D265: ya llegó quien lo releva
+    }
     Instant fin = turnos.fin(t);
     if (!hora.isBefore(fin.minus(Duration.ofMinutes(SIN_ALERTA_ANTES_DEL_FIN_MIN)))) {
       return false;
-    }
-    if (repo.abierta(agenteId, t.fechaOperativa(), t.turno().name()).isPresent()) {
-      return false; // sigue fuera: es la misma salida
     }
     String detalle =
         "A "
@@ -199,6 +205,38 @@ public class ServicioFueraDeZona {
     d.put("radio_m", String.valueOf(radioM));
     bitacora.delSistema(sedeId, "AGENTE_FUERA_DE_SU_PUESTO", d);
     return true;
+  }
+
+  /**
+   * D265: si el agente que está fuera entregó su puesto, porque ya llegó alguien a relevarlo. Desde
+   * una hora antes del fin de su turno, la primera llegada que nadie usó lo libera a él y a nadie
+   * más; desde ese momento el sistema deja de pedirle su ubicación (regla 8).
+   */
+  private boolean entregoElPuesto(
+      long agenteId, short sedeId, Turnos.TurnoOperativo t, Instant hora) {
+    if (hora.isBefore(turnos.fin(t).minus(Turnos.LLEGADA_DESDE))) {
+      return false;
+    }
+    // Dos intentos: si otro que también sale usa esa llegada en el mismo instante, se busca otra.
+    for (int intento = 0; intento < 2; intento++) {
+      if (repo.salioPorRelevo(agenteId, t)) {
+        return true; // una lectura atrasada, de antes de irse
+      }
+      Optional<FueraDeZonaRepositorio.RelevoLibre> relevo =
+          repo.relevoLibre(agenteId, sedeId, t, hora);
+      if (relevo.isEmpty()) {
+        return false;
+      }
+      if (repo.anotarSalida(agenteId, relevo.get(), hora)) {
+        Map<String, String> d = new LinkedHashMap<>();
+        d.put("agente_id", String.valueOf(agenteId));
+        d.put("relevo_llego", hora(relevo.get().llego()));
+        d.put("se_fue", hora(hora));
+        bitacora.delSistema(sedeId, "AGENTE_RELEVADO", d);
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -245,7 +283,8 @@ public class ServicioFueraDeZona {
    * que no llega ninguna ubicación desde hace los minutos de Configuración (cuenta desde que entró
    * en servicio o desde la última que llegó) abre una alerta «sin señal». Una sola por cada vez que
    * se pierde: atendida o no, no salta otra hasta que la señal vuelva y se pierda de nuevo. En los
-   * últimos minutos del turno no se abren (como la de salida).
+   * últimos minutos del turno no se abren (como la de salida), ni en la última hora si ya llegó
+   * alguien a relevarlo: puede haberse ido con el celular apagado (D265).
    *
    * <p>Quien no tiene la app activada no entra: no se le puede pedir su ubicación.
    *
@@ -275,7 +314,9 @@ public class ServicioFueraDeZona {
       }
       boolean nunca = s.ultima() == null || s.ultima().isBefore(e.desde());
       Instant ultima = nunca ? e.desde() : s.ultima();
-      if (ultima.isAfter(limite)) {
+      if (ultima.isAfter(limite)
+          || (!ahora.isBefore(fin.minus(Turnos.LLEGADA_DESDE))
+              && repo.relevoLibre(e.agenteId(), e.sedeId(), t, ahora).isPresent())) {
         continue;
       }
       Optional<Long> id =
@@ -373,7 +414,7 @@ public class ServicioFueraDeZona {
     Instant fin = turnos.fin(t);
     if (ahora.isBefore(fin.minus(Duration.ofMinutes(SIN_ALERTA_ANTES_DEL_FIN_MIN)))
         && repo.fueraTrasEstarEnPuesto(
-            agenteId, sedeId, turnos.inicio(t).minus(Duration.ofMinutes(10)))) {
+            agenteId, sedeId, turnos.inicio(t).minus(Turnos.LLEGADA_DESDE))) {
       return Math.min(normal, INTERVALO_CONFIRMANDO_SEG);
     }
     return normal;

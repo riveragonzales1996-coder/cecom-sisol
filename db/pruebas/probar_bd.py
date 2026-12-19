@@ -1641,6 +1641,88 @@ PRUEBAS += [
    "SELECT count(*) FROM texto_consentimiento WHERE version='0.1'", ("valor", "1")),
 ]
 
+# --- La llegada desde una hora antes (V40, D265) ---
+# El turno diurno del 04/08/2031 en S17 lo dejan dos (01 y 02) y un tercero (05) sigue en el
+# nocturno. Al nocturno llega 03 a las 18:05 y 05 a las 18:52; 04 todavía no llega. 06 llega a
+# las 18:10, pero a otra sede (S10), adonde también va 01.
+def asig40(dni, turno='NOCTURNO'):
+    return f"(SELECT id FROM asignacion WHERE agente_id={ag(dni)} AND fecha_operativa='2031-08-04' AND turno='{turno}')"
+def puesto40(dni, turno='NOCTURNO'):
+    return f"(SELECT id FROM relevo WHERE asignacion_id={asig40(dni, turno)})"
+def llego40(dni, turno, hora):
+    return f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en='{hora}' WHERE id={puesto40(dni, turno)}; "
+def salida40(sale, entra, quien, llego='e.validado_en', salio='2031-08-04 23:55Z'):
+    return (f"INSERT INTO salida_por_relevo (saliente_id,entrante_id,agente_id,sede_id,fecha_operativa,turno,relevo_llego_en,salida_en) "
+            f"SELECT s.id, e.id, {ag(quien)}, s.sede_id, s.fecha_operativa, s.turno, {llego}, '{salio}' "
+            f"FROM relevo s, relevo e WHERE s.id={sale} AND e.id={entra}")
+NOCHE40 = ('2031-08-04', 'NOCTURNO', '2031-08-05 00:00Z', '2031-08-05 12:00Z')
+DIA40 = ('2031-08-04', 'DIURNO', '2031-08-04 12:00Z', '2031-08-05 00:00Z')
+PRUEBAS += [
+  ("relevo temprano: (preparación) quién sale y quién llega", "cecom_app",
+   "INSERT INTO agente (dni,nombres,apellidos,zona_id) VALUES ('49000001','Uno','Sale',2),('49000002','Dos','Sale',2),"
+   "('49000003','Uno','Entra',2),('49000004','Falta','Entra',2),('49000005','Sigue','Doble',2),('49000006','Otra','Sede',2); " +
+   tit('49000001', 'S17', 2, *DIA40) + tit('49000002', 'S17', 2, *DIA40) + tit('49000005', 'S17', 2, *DIA40) +
+   tit('49000003', 'S17', 2, *NOCHE40) + tit('49000004', 'S17', 2, *NOCHE40) + tit('49000005', 'S17', 2, *NOCHE40) +
+   tit('49000006', 'S10', 2, *NOCHE40) + tit('49000001', 'S10', 2, *NOCHE40) +
+   "INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) "
+   "SELECT id,sede_id,fecha_operativa,turno FROM asignacion WHERE fecha_operativa='2031-08-04'; " +
+   llego40('49000001', 'DIURNO', '2031-08-04 12:00Z') + llego40('49000002', 'DIURNO', '2031-08-04 12:01Z') +
+   llego40('49000005', 'DIURNO', '2031-08-04 12:02Z') + llego40('49000003', 'NOCTURNO', '2031-08-04 23:05Z') +
+   llego40('49000005', 'NOCTURNO', '2031-08-04 23:52Z') + llego40('49000006', 'NOCTURNO', '2031-08-04 23:10Z'),
+   ("ok", None)),
+  ("relevo temprano: un puesto lo ocupa su titular", "cecom_app",
+   f"SELECT (ocupante_del_puesto({puesto40('49000001', 'DIURNO')}) = {ag('49000001')})::text", ("valor", "true")),
+  ("relevo temprano: el cubierto, quien lo cubrió (retén, doble turno o cambio de sede)", "cecom_app",
+   f"SELECT (ocupante_del_puesto({R05}) = {AG3})||'/'||(ocupante_del_puesto({P05}) = {ag('40000013')})||'/'||"
+   f"(ocupante_del_puesto({P13}) = {ag('40000012')})", ("valor", "true/true/true")),
+  ("relevo temprano: el de quien se fue a cubrir otra sede no lo ocupa nadie", "cecom_app",
+   f"SELECT coalesce(ocupante_del_puesto({puesto('S07', '40000012')})::text, 'nadie')", ("valor", "nadie")),
+  ("relevo temprano: cuándo llegó cada uno a su turno (también el retén y el del cambio de sede)", "cecom_app",
+   f"SELECT (llegada_a_su_turno({asig40('49000003')}) = '2031-08-04 23:05Z')||'/'||"
+   f"coalesce(llegada_a_su_turno({asig40('49000004')})::text, 'no llega')||'/'||"
+   f"(llegada_a_su_turno({RET}) = (SELECT llegada_en FROM envio_reten WHERE relevo_id={R05} AND estado='LLEGO'))||'/'||"
+   f"(llegada_a_su_turno((SELECT asignacion_id FROM relevo WHERE id={puesto('S07', '40000012')})) IS NOT NULL)",
+   ("valor", "true/no llega/true/true")),
+  ("relevo temprano: las ubicaciones cuentan desde una hora antes del turno", "cecom_app",
+   f"SELECT (ubicaciones_desde({asig40('49000004')}) = '2031-08-04 23:00Z')::text", ("valor", "true")),
+  ("relevo temprano: a quien viene del turno anterior, desde 10 minutos antes o desde que llegó (hallazgo 105)", "cecom_app",
+   f"SELECT (ubicaciones_desde({asig40('49000001')}) = '2031-08-04 23:50Z')||'/'||"
+   f"(ubicaciones_desde({asig40('49000005')}) = '2031-08-04 23:47Z')", ("valor", "true/true")),
+  ("relevo temprano: quien todavía no llega no libera a nadie", "cecom_app",
+   salida40(puesto40('49000001', 'DIURNO'), puesto40('49000004'), '49000001', "'2031-08-04 23:05Z'"), ("error", "SALIDA_INCOHERENTE")),
+  ("relevo temprano: una llegada a otra sede no libera", "cecom_app",
+   salida40(puesto40('49000001', 'DIURNO'), puesto40('49000006'), '49000001'), ("error", "SALIDA_INCOHERENTE")),
+  ("relevo temprano: solo vale el turno que sigue", "cecom_app",
+   salida40(puesto40('49000003'), puesto40('49000001', 'DIURNO'), '49000003'), ("error", "SALIDA_INCOHERENTE")),
+  ("relevo temprano: nadie se releva a sí mismo", "cecom_app",
+   salida40(puesto40('49000005', 'DIURNO'), puesto40('49000005'), '49000005'), ("error", "SALIDA_INCOHERENTE")),
+  ("relevo temprano: solo sale quien ocupaba ese puesto", "cecom_app",
+   salida40(puesto40('49000001', 'DIURNO'), puesto40('49000003'), '49000002'), ("error", "SALIDA_INCOHERENTE")),
+  ("relevo temprano: la hora de la llegada es la registrada", "cecom_app",
+   salida40(puesto40('49000001', 'DIURNO'), puesto40('49000003'), '49000001', "'2031-08-04 23:00Z'"), ("error", "SALIDA_INCOHERENTE")),
+  ("relevo temprano: nadie queda libre antes de que llegue su relevo", "cecom_app",
+   salida40(puesto40('49000001', 'DIURNO'), puesto40('49000003'), '49000001', salio='2031-08-04 23:04Z'),
+   ("error", "salida_por_relevo_despues_de_llegar")),
+  ("relevo temprano: el primero que sale queda libre", "cecom_app",
+   salida40(puesto40('49000001', 'DIURNO'), puesto40('49000003'), '49000001', salio='2031-08-04 23:20Z'), ("ok", None)),
+  ("relevo temprano: esa llegada no libera a un segundo", "cecom_app",
+   salida40(puesto40('49000002', 'DIURNO'), puesto40('49000003'), '49000002'), ("error", "duplicate key")),
+  ("relevo temprano: quien ya salió no gasta otra llegada", "cecom_app",
+   salida40(puesto40('49000001', 'DIURNO'), puesto40('49000005'), '49000001'), ("error", "duplicate key")),
+  ("relevo temprano: la segunda llegada sí libera al segundo", "cecom_app",
+   salida40(puesto40('49000002', 'DIURNO'), puesto40('49000005'), '49000002'), ("ok", None)),
+  ("relevo temprano: la app no cambia quién salió", "cecom_app",
+   "UPDATE salida_por_relevo SET salida_en = now()", ("error", "permission denied")),
+  ("relevo temprano: la app no borra una salida", "cecom_app", "DELETE FROM salida_por_relevo", ("error", "permission denied")),
+  ("relevo temprano: ni el dueño de la base la cambia", "cecom_owner",
+   "UPDATE salida_por_relevo SET hora = now()", ("error", "SOLO_AGREGAR")),
+  ("relevo temprano: ni el dueño de la base la borra", "cecom_owner", "DELETE FROM salida_por_relevo", ("error", "SOLO_AGREGAR")),
+  ("relevo temprano: el respaldo la lee", "cecom_backup", "SELECT count(*) FROM salida_por_relevo", ("valor", "2")),
+  ("relevo temprano: las funciones nuevas son solo de la aplicación", "cecom_app",
+   "SELECT string_agg(has_function_privilege('cecom_backup', f, 'EXECUTE')::text, '/') FROM unnest(ARRAY["
+   "'ocupante_del_puesto(bigint)','llegada_a_su_turno(bigint)','ubicaciones_desde(bigint)']) f", ("valor", "false/false/false")),
+]
+
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---
 for ts, esperado, nombre in [
     ("2026-12-03 06:59:59-05", "2026-12-02 NOCTURNO", "06:59:59 pertenece al nocturno del día anterior"),

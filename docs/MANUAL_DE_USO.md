@@ -143,7 +143,9 @@ Cada tarjeta es una sede del turno. El estado va escrito (no solo con color):
 | **Pendiente** | Ningún puesto listo todavía (antes de los +21 minutos) |
 | **Sin relevo** | Pasaron 21 minutos del inicio del turno y falta al menos un puesto |
 
-Arriba ves el turno, la **fase** (1 normal hasta +10 min, 2 ámbar hasta +20, 3 sin relevo desde +21) y la hora del servidor. La pantalla se actualiza sola cada 20 segundos. Puedes filtrar por zona o ver otro turno con su fecha. Los puestos de cada turno los crea el servidor solo, desde 15 minutos antes: no hace falta tener esta pantalla abierta para que los agentes marquen su llegada (D264).
+Arriba ves el turno, la **fase** (1 normal hasta +10 min, 2 ámbar hasta +20, 3 sin relevo desde +21) y la hora del servidor. La pantalla se actualiza sola cada 20 segundos. Puedes filtrar por zona o ver otro turno con su fecha. Los puestos de cada turno los crea el servidor solo, desde una hora y cuarto antes: no hace falta tener esta pantalla abierta para que los agentes marquen su llegada (D264, D265).
+
+**Relevos temprano (D265).** La llegada se puede marcar desde **una hora antes** del turno: a las 06:00 para el de las 07:00 y a las 18:00 para el de las 19:00. Esta pantalla pasa sola al turno nuevo 10 minutos antes de que empiece. Para ver antes quién ya llegó, elige la fecha y el turno en «Otro turno» y pulsa **«Ver ese turno»**.
 
 Pulsa una sede para ver sus puestos. En cada puesto:
 
@@ -299,7 +301,7 @@ El **retén** se sigue enviando como siempre, sin este pedido. El administrador 
 
 La pestaña **Tareo** muestra la asistencia del mes: una fila por persona y una columna por cada día. Nadie la llena a mano: el sistema la arma con la programación y con la hora real de cada relevo validado.
 
-- **Día trabajado:** arriba la hora de ingreso, en medio la hora de salida y abajo la sede, por su nombre abreviado («S. Mirones», «S. V. Salvador»). La salida es la hora en que llegó su relevo; si nadie lo relevó, es el fin de su turno y lleva un asterisco (*).
+- **Día trabajado:** arriba la hora de ingreso, en medio la hora de salida y abajo la sede, por su nombre abreviado («S. Mirones», «S. V. Salvador»). La salida es la hora en que llegó su relevo; si nadie lo relevó, es el fin de su turno y lleva un asterisco (*). Si de la misma sede salen varios, a cada uno le cuenta la llegada que lo liberó (D265); cuando el sistema no sabe cuál fue, la primera.
 - **FALTA:** tenía turno y no llegó, o su puesto lo cubrió otra persona. Aparece sola cuando termina el turno.
 - **X** descanso · **P** permiso · **M** descanso médico · **V** vacaciones · **F** feriado libre · **R** retén · **·** programado (aún no llega ese día).
 - En azul oscuro, **feriado trabajado** (se paga doble). **+12 h** es un doble turno. **cob.** marca el día en que cubrió un puesto sin asignar, con autorización (ver 7.2.5).
@@ -345,7 +347,8 @@ La pestaña **Reportes y alertas** muestra el reporte periódico que todos los a
 **Agentes fuera de su puesto, sin señal o con ubicación simulada** (en la misma pestaña, D227, D246, D247, D249):
 
 - **Salió de su puesto.** Salta cuando un agente que ya estuvo en su puesto en ese turno queda fuera de la geocerca de su sede **con seguridad**: 2 ubicaciones seguidas del GPS en las que la distancia, menos el margen de error del celular, supera el radio. Si el celular solo tiene la ubicación aproximada (Wi-Fi o antenas, sin GPS), hacen falta 4 seguidas. Una ubicación en el borde, con mala precisión o simulada no cuenta. Si el agente vuelve, la alerta se cierra sola. No se abren alertas en los últimos 10 minutos del turno.
-- **Sin señal (D249).** Salta cuando un agente **en servicio** (su llegada ya está registrada) y con la app activada lleva **10 minutos** sin que llegue ninguna ubicación de su celular: el celular cerró la app, tiene el GPS apagado o se quedó sin datos. El detalle dice desde qué hora y si el celular sigue conectado o tampoco responde. Se cierra sola cuando vuelve a llegar una ubicación. Atendida, no insiste hasta que la señal vuelva y se pierda otra vez. Los minutos los cambia el administrador en **Configuración → Ubicación del celular** (de 5 a 120). Quien todavía no tiene la app activada no alerta.
+  - **Si ya llegó su relevo (D265):** desde una hora antes del fin de su turno, el que sale se va sin alerta y el sistema deja de seguir su ubicación. Cada llegada libera a **uno solo**, el primero que se va: si se van dos y llegó uno, el segundo sí abre la alerta. También la abre quien se va **antes** de que su relevo marque. La regla para los agentes: **primero marca el que entra y después se va el que sale**.
+- **Sin señal (D249).** Salta cuando un agente **en servicio** (su llegada ya está registrada) y con la app activada lleva **10 minutos** sin que llegue ninguna ubicación de su celular: el celular cerró la app, tiene el GPS apagado o se quedó sin datos. El detalle dice desde qué hora y si el celular sigue conectado o tampoco responde. Se cierra sola cuando vuelve a llegar una ubicación. Atendida, no insiste hasta que la señal vuelva y se pierda otra vez. Los minutos los cambia el administrador en **Configuración → Ubicación del celular** (de 5 a 120). Quien todavía no tiene la app activada no alerta. En la última hora del turno tampoco alerta si ya llegó alguien que todavía no liberó a nadie: puede haberse ido con el celular apagado (D265).
 - **Ubicación simulada (GPS falso).** Salta cuando el celular de un agente envía una ubicación que el propio celular marca como simulada. Mientras siga así, su llegada y sus reportes no valen. **No se cierra sola**, ni al cambiar el turno: queda hasta que alguien la atienda. Si 15 minutos después de atendida el celular sigue igual, salta otra.
 - Las tres se atienden igual: llama al agente o a su sede, pulsa **Atender…** y escribe qué se hizo. Cuentan en el número rojo de la pestaña y quedan en la bitácora.
 - **Pitido (D250).** Mientras haya alguna de estas alertas sin atender, la consola da un **pitido corto** cada medio minuto, en cualquier pantalla (y enseguida cuando aparece una nueva). Deja de sonar cuando se atienden o se cierran solas. El navegador solo deja sonar después de que pulsas algo en la página: al entrar, haz clic en cualquier parte. Es distinto del sonido de emergencia, que es más fuerte y seguido.
@@ -361,7 +364,7 @@ En la misma pestaña (que ahora se llama **Reportes y alertas**), abajo, está l
 - Si **avisa que no irá**, escribe el motivo y aparece aquí de inmediato como alerta «Avisó que no irá». Ese aviso no reemplaza el permiso formal.
 - Si faltan **50 minutos** para el turno y no respondió, aparece la alerta «No confirmó», con su nombre y su sede.
 - **Quién atiende:** el supervisor (de cualquier zona), el operador y el administrador. Pulsan **Atender…** y escriben qué se hizo: «Se le llamó: confirma que viene», «Se pidió un retén»… El sistema **no cambia la programación** por su cuenta.
-- Si el agente confirma después de la alerta, la alerta se cierra sola («Ya no aplica»). Cuando el turno empieza, estas alertas dejan de estar activas: desde ahí manda el relevo.
+- Si el agente confirma después de la alerta, la alerta se cierra sola («Ya no aplica»). También si ya marcó su llegada: cuenta como que confirmó (D265). Cuando el turno empieza, estas alertas dejan de estar activas: desde ahí manda el relevo.
 - El **administrador** cambia los dos tiempos con «Cambiar los tiempos…».
 - No se guarda la ubicación del agente: todavía no está en su turno.
 
@@ -486,11 +489,15 @@ Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a 
 **Qué hace el agente**
 
 1. **Abre la app al empezar su turno** (desde 10 minutos antes). La app empieza sola a enviar su ubicación y muestra la notificación fija **«CECOM · Turno en curso»**. Después puede bloquear el celular y guardarlo: el envío sigue.
+
+   **Si llega antes** (desde la app 0.6.12, D265): desde **una hora antes** del turno, el inicio muestra la tarjeta **«¿Ya llegaste a tu puesto?»** con el botón **«Reportar mi llegada»**. Tan temprano la llegada **no se marca sola**: hay que tocar el botón. La app toma una sola ubicación, la de ese momento. Cuando la llegada queda registrada, empieza el envío del turno. Quien todavía está trabajando el turno anterior puede marcar desde 10 minutos antes, como siempre.
+
+   **Quien sale** no marca nada: su salida es la llegada de su relevo (D178). Cuando su relevo ya marcó y él se va, la app deja de enviar su ubicación y muestra su próximo turno.
 2. **Al llegar a la sede**, casi siempre la llegada se valida sola y le llega la notificación **«Llegada validada»**. Si no, toca **«Reportar mi llegada»**: la app toma su ubicación de ese momento (hasta 25 segundos) y muestra lo que decidió el servidor, por ejemplo «Todavía estás fuera de la zona de la sede» o «Tu GPS no está preciso», con **«Intentar de nuevo»**. El botón aparece solo mientras le falta llegar: cuando la llegada queda registrada, desaparece (lo decide el servidor, D197).
 
    **Si a un agente no le aparece el botón**, mira qué dice su tarjeta del turno:
    - «Tu llegada está registrada»: ya se marcó sola; no tiene que hacer nada.
-   - «Tu próximo turno», y faltan más de 10 minutos: todavía no se puede marcar.
+   - «Tu próximo turno», y falta más de una hora: todavía no se puede marcar. Si falta menos de una hora, que pulse «Actualizar». Si sigue sin salirle, su app es anterior a la 0.6.12 o todavía está en el turno anterior: le saldrá 10 minutos antes.
    - Otro día u otra hora, o «No tienes turnos programados por ahora»: revisa su turno en **Programación → Semana**.
    - «Retén»: le aparece cuando lo envían a un puesto.
    - «El puesto lo cubre…»: ya lo cubre otra persona; lo resuelve el operador.

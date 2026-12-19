@@ -1,7 +1,6 @@
 package pe.sisol.cecom.operacion;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -78,7 +77,7 @@ public class ServicioLlegada {
    */
   @Transactional
   public Resultado reportar(long agenteId, long celularId, String agente, Instant ahora) {
-    List<Turnos.TurnoOperativo> candidatos = candidatos(ahora);
+    List<Turnos.TurnoOperativo> candidatos = candidatos(agenteId, ahora);
     Mision m = misionQueToca(agenteId, candidatos).orElse(null);
     if (m == null) {
       for (Turnos.TurnoOperativo t : candidatos) {
@@ -103,7 +102,7 @@ public class ServicioLlegada {
     if (m.tipo() == Tipo.TITULAR && fase == Turnos.Fase.ANTES_DE_VENTANA) {
       return Resultado.de(
           "FUERA_DE_VENTANA",
-          "Todavía es temprano: tu llegada se puede validar desde 10 minutos antes del turno.");
+          "Todavía es temprano: tu llegada se puede validar desde una hora antes del turno.");
     }
     if (otraCoberturaEnCamino(m)) {
       return Resultado.de(
@@ -295,7 +294,7 @@ public class ServicioLlegada {
    */
   @Transactional(readOnly = true)
   public boolean llegadaPendiente(long agenteId, Instant ahora) {
-    return misionQueToca(agenteId, candidatos(ahora))
+    return misionQueToca(agenteId, candidatos(agenteId, ahora))
         .map(m -> "PENDIENTE".equals(m.relevo().estado()))
         .orElse(false);
   }
@@ -307,7 +306,7 @@ public class ServicioLlegada {
    */
   @Transactional(readOnly = true)
   public Optional<Long> puestoConLlegada(long agenteId, Instant ahora) {
-    for (Turnos.TurnoOperativo t : candidatos(ahora)) {
+    for (Turnos.TurnoOperativo t : candidatos(agenteId, ahora)) {
       Optional<Long> id = repo.puestoOcupado(agenteId, t.fechaOperativa(), t.turno().name());
       if (id.isPresent()) {
         return id;
@@ -326,15 +325,23 @@ public class ServicioLlegada {
     };
   }
 
-  /** El turno en curso y, si falta poco, el que empieza. */
-  private List<Turnos.TurnoOperativo> candidatos(Instant ahora) {
-    List<Turnos.TurnoOperativo> candidatos = new ArrayList<>();
-    candidatos.add(turnos.de(ahora));
-    Turnos.TurnoOperativo siguiente = turnos.propuesto(ahora);
-    if (!candidatos.contains(siguiente)) {
-      candidatos.add(siguiente);
+  /**
+   * El turno en curso y, si falta poco, el que empieza: desde una hora antes (D265). Quien todavía
+   * está trabajando el turno en curso no puede llegar tan temprano al siguiente (está en su puesto,
+   * y el sistema lo daría por llegado solo): para él vale desde 10 minutos antes. Si ya entregó el
+   * puesto a su relevo, el turno en curso terminó para él.
+   */
+  private List<Turnos.TurnoOperativo> candidatos(long agenteId, Instant ahora) {
+    Turnos.TurnoOperativo actual = turnos.de(ahora);
+    String turno = actual.turno().name();
+    if (repo.salioPorRelevo(agenteId, actual.fechaOperativa(), turno)) {
+      return List.of(turnos.porEmpezar(ahora));
     }
-    return candidatos;
+    Turnos.TurnoOperativo siguiente =
+        repo.trabajaEn(agenteId, actual.fechaOperativa(), turno)
+            ? turnos.propuesto(ahora)
+            : turnos.porEmpezar(ahora);
+    return siguiente.equals(actual) ? List.of(actual) : List.of(actual, siguiente);
   }
 
   /**

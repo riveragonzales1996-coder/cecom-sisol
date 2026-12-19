@@ -62,10 +62,11 @@ class TurnosTest {
   }
 
   @Test
-  @DisplayName("Ventana: −11 min antes de ventana; −10 min Fase 1")
+  @DisplayName("D265: la ventana se abre una hora antes: 05:59:59 todavía no; 06:00 Fase 1")
   void bordeInicial() {
-    assertEquals(Fase.ANTES_DE_VENTANA, t.fase(DIURNO_3, lima("2026-12-03T06:49:59")));
-    assertEquals(Fase.FASE_1, t.fase(DIURNO_3, lima("2026-12-03T06:50:00")));
+    assertEquals(Fase.ANTES_DE_VENTANA, t.fase(DIURNO_3, lima("2026-12-03T05:59:59")));
+    assertEquals(Fase.FASE_1, t.fase(DIURNO_3, lima("2026-12-03T06:00:00")));
+    assertEquals(Fase.FASE_1, t.fase(DIURNO_3, lima("2026-12-03T06:30:00")));
   }
 
   @Test
@@ -86,7 +87,8 @@ class TurnosTest {
   @Test
   @DisplayName("Ventana nocturna 19:00: mismos bordes")
   void ventanaNocturna() {
-    assertEquals(Fase.FASE_1, t.fase(NOCTURNO_3, lima("2026-12-03T18:50:00")));
+    assertEquals(Fase.ANTES_DE_VENTANA, t.fase(NOCTURNO_3, lima("2026-12-03T17:59:59")));
+    assertEquals(Fase.FASE_1, t.fase(NOCTURNO_3, lima("2026-12-03T18:00:00")));
     assertEquals(Fase.FASE_2, t.fase(NOCTURNO_3, lima("2026-12-03T19:11:00")));
     assertEquals(Fase.FASE_3, t.fase(NOCTURNO_3, lima("2026-12-03T19:21:00")));
   }
@@ -98,6 +100,27 @@ class TurnosTest {
     assertEquals(
         new TurnoOperativo(LocalDate.of(2026, 12, 2), Turno.NOCTURNO),
         t.propuesto(lima("2026-12-03T06:49:59")));
+  }
+
+  @Test
+  @DisplayName(
+      "D265: el turno al que se puede llegar es el que empieza desde 06:00 y desde 18:00; antes,"
+          + " el que está en curso")
+  void porEmpezar() {
+    TurnoOperativo nocturno2 = new TurnoOperativo(LocalDate.of(2026, 12, 2), Turno.NOCTURNO);
+    assertEquals(nocturno2, t.porEmpezar(lima("2026-12-03T05:59:59")));
+    assertEquals(DIURNO_3, t.porEmpezar(lima("2026-12-03T06:00:00")));
+    assertEquals(DIURNO_3, t.porEmpezar(lima("2026-12-03T17:59:59")));
+    assertEquals(NOCTURNO_3, t.porEmpezar(lima("2026-12-03T18:00:00")));
+  }
+
+  @Test
+  @DisplayName("El siguiente del día es la noche; el de la noche, el día de mañana")
+  void siguiente() {
+    assertEquals(NOCTURNO_3, Turnos.siguiente(DIURNO_3));
+    TurnoOperativo diurno4 = new TurnoOperativo(LocalDate.of(2026, 12, 4), Turno.DIURNO);
+    assertEquals(diurno4, Turnos.siguiente(NOCTURNO_3));
+    assertEquals(NOCTURNO_3, Turnos.anterior(diurno4));
   }
 
   @Test

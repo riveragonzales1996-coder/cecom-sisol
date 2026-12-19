@@ -52,10 +52,10 @@ Sin aceptar el aviso de ubicación (D173, por defecto): no hay llegada, ubicaci�
 
 ## 4. La ubicación: solo durante el turno
 
-- Empieza cuando el agente toca **«Reportar mi llegada»** (desde 10 minutos antes de su turno) o abre la app con su turno ya en curso.
+- Empieza cuando el agente toca **«Reportar mi llegada»** o abre la app con su turno en curso o a 10 minutos de empezar. Desde una hora antes puede marcar su llegada (D265): ahí se usa una sola ubicación, la de ese momento, y el envío seguido empieza cuando el servidor la registra.
 - Mientras se envía, el celular muestra un **aviso fijo**: «Turno en curso · tu ubicación se envía hasta las 19:00».
 - Se envía una ubicación cada **2 minutos** (D167, editable en Configuración).
-- Se **apaga sola** al terminar el turno. Si el servidor responde que el agente ya no está de turno, también se apaga.
+- Se **apaga sola** al terminar el turno. Si el servidor responde que el agente ya no está de turno, también se apaga: por ejemplo, si ya llegó su relevo y él se fue, hasta una hora antes del fin (D265).
 - El servidor tampoco guarda nada fuera del turno (D81). Son dos candados: el del celular y el del servidor.
 - Si el celular se reinicia o el sistema cierra la app a mitad de turno, Android no deja que la app vuelva a enviar la ubicación por su cuenta. La app avisa con sonido: «Toca aquí para continuar tu turno». La consola muestra a ese agente como «sin señal».
 

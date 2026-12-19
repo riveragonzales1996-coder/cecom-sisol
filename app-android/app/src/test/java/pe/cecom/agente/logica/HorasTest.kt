@@ -58,6 +58,38 @@ class HorasTest {
         assertFalse(Horas.enTurno(Instant.parse("2026-12-11T03:00:00Z"), inicio, fin))
     }
 
+    /** D265: hay sedes que se relevan a las 06:00 o a las 06:30 para el turno de las 07:00. */
+    @Test
+    fun quienMarcoSuLlegadaAntesDeLaHoraYaEstaDeServicio() {
+        val inicio = Instant.parse("2026-12-10T12:00:00Z")
+        val fin = Instant.parse("2026-12-11T00:00:00Z")
+        val seis = Instant.parse("2026-12-10T11:00:00Z")
+        // A las 06:00 no se sigue a quien todavía no llega (regla 8); a quien ya llegó, sí.
+        assertFalse(Horas.deServicio(seis, inicio, fin, null))
+        assertFalse(Horas.deServicio(seis, inicio, fin, "PENDIENTE"))
+        assertTrue(Horas.deServicio(seis, inicio, fin, "REGISTRADA"))
+        // Desde las 06:50, como siempre, aunque falte llegar. Al terminar el turno, nada.
+        assertTrue(Horas.deServicio(Instant.parse("2026-12-10T11:50:15Z"), inicio, fin, "PENDIENTE"))
+        assertTrue(Horas.deServicio(Instant.parse("2026-12-10T15:00:00Z"), inicio, fin, null))
+        assertFalse(Horas.deServicio(fin, inicio, fin, "REGISTRADA"))
+        // Más de una hora antes nunca, diga lo que diga el servidor.
+        assertFalse(Horas.deServicio(Instant.parse("2026-12-10T10:30:00Z"), inicio, fin, "REGISTRADA"))
+    }
+
+    @Test
+    fun elBotonSaleAntesDeLaHoraSoloSiElServidorLoAbre() {
+        val inicio = Instant.parse("2026-12-10T12:00:00Z")
+        val seis = Instant.parse("2026-12-10T11:00:00Z")
+        assertTrue(Horas.llegadaTemprana(seis, inicio, "PENDIENTE"))
+        // El servidor todavía no lo abre (falta más de una hora, o no conoce esta regla), o ya llegó.
+        assertFalse(Horas.llegadaTemprana(seis, inicio, null))
+        assertFalse(Horas.llegadaTemprana(seis, inicio, "REGISTRADA"))
+        // Desde las 06:50 sale el botón de siempre, con el envío del turno funcionando.
+        assertTrue(Horas.llegadaTemprana(Instant.parse("2026-12-10T11:50:14Z"), inicio, "PENDIENTE"))
+        assertFalse(Horas.llegadaTemprana(Instant.parse("2026-12-10T11:50:15Z"), inicio, "PENDIENTE"))
+        assertFalse(Horas.llegadaTemprana(Instant.parse("2026-12-10T15:00:00Z"), inicio, "PENDIENTE"))
+    }
+
     @Test
     fun recordatorioNueveMinutosAntes() {
         val inicio = Instant.parse("2026-12-10T12:00:00Z")

@@ -1,5 +1,6 @@
 package pe.sisol.cecom.app;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -8,6 +9,7 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.dominio.EstadoCelular;
+import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.fuerazona.ServicioFueraDeZona;
 import pe.sisol.cecom.operacion.OperacionRepositorio;
 import pe.sisol.cecom.operacion.ServicioUbicacion;
@@ -127,6 +129,10 @@ public class ServicioAppUbicacion {
       }
     }
     Optional<OperacionRepositorio.Objetivo> objetivo = ubicacion.objetivo(quien.agenteId(), ahora);
+    // D265: a quien ya marcó su llegada antes de tiempo se le dice cuándo termina ese turno, para
+    // que su celular siga enviando; a quien todavía no llega, solo desde 10 minutos antes.
+    Instant empiezaHasta =
+        ahora.plus(objetivo.isPresent() ? Turnos.LLEGADA_DESDE : Duration.ofMinutes(10));
     int normal = repo.entero("gps.intervalo_envio_seg", 120);
     return new Recibido(
         aceptadas,
@@ -138,7 +144,7 @@ public class ServicioAppUbicacion {
             .map(o -> fueraDeZona.intervaloSeg(quien.agenteId(), o.sedeId(), ahora, normal))
             .orElse(normal),
         repo.turno(quien.agenteId(), ahora)
-            .filter(t -> !t.inicio().isAfter(ahora.plusSeconds(600)))
+            .filter(t -> !t.inicio().isAfter(empiezaHasta))
             .map(t -> t.fin().toString())
             .orElse(null));
   }

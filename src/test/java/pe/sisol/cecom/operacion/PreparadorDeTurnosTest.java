@@ -50,19 +50,19 @@ class PreparadorDeTurnosTest {
   }
 
   @Test
-  @DisplayName("Los puestos de día ya están antes de las 06:50, cuando se puede marcar")
+  @DisplayName("Los puestos de día ya están antes de las 06:00, cuando se puede marcar (D265)")
   void antesDelTurnoDeDia() {
-    assertEquals(List.of("2026-12-18 NOCTURNO"), preparadosALas("2026-12-19T06:44:59"));
+    assertEquals(List.of("2026-12-18 NOCTURNO"), preparadosALas("2026-12-19T05:44:59"));
     assertEquals(
-        List.of("2026-12-18 NOCTURNO", "2026-12-19 DIURNO"), preparadosALas("2026-12-19T06:45:00"));
+        List.of("2026-12-18 NOCTURNO", "2026-12-19 DIURNO"), preparadosALas("2026-12-19T05:45:00"));
   }
 
   @Test
-  @DisplayName("Los puestos de noche ya están antes de las 18:50")
+  @DisplayName("Los puestos de noche ya están antes de las 18:00 (D265)")
   void antesDelTurnoDeNoche() {
-    assertEquals(List.of("2026-12-19 DIURNO"), preparadosALas("2026-12-19T18:44:59"));
+    assertEquals(List.of("2026-12-19 DIURNO"), preparadosALas("2026-12-19T17:44:59"));
     assertEquals(
-        List.of("2026-12-19 DIURNO", "2026-12-19 NOCTURNO"), preparadosALas("2026-12-19T18:45:00"));
+        List.of("2026-12-19 DIURNO", "2026-12-19 NOCTURNO"), preparadosALas("2026-12-19T17:45:00"));
   }
 
   @Test

@@ -435,7 +435,10 @@ public class AppRepositorio {
 
   // ------------------------------------------------------------------ turno
 
-  /** El turno en curso del agente o, si no tiene, el próximo que le toca. */
+  /**
+   * El turno en curso del agente o, si no tiene, el próximo que le toca. El que ya entregó a su
+   * relevo terminó para él, aunque falten unos minutos para la hora (D265).
+   */
   public Optional<Turno> turno(long agenteId, Instant ahora) {
     return jdbc.sql(
             """
@@ -446,6 +449,9 @@ public class AppRepositorio {
               LEFT JOIN sede s ON s.id = coalesce(a.sede_despacho_id, a.sede_id)
               LEFT JOIN relevo r ON r.asignacion_id = a.id
              WHERE a.agente_id = :a AND a.estado <> 'CANCELADA' AND a.fin > :h
+               AND NOT EXISTS (SELECT 1 FROM salida_por_relevo v
+                                WHERE v.agente_id = a.agente_id AND v.turno = a.turno
+                                  AND v.fecha_operativa = a.fecha_operativa)
              ORDER BY a.inicio LIMIT 1
             """)
         .param("a", agenteId)

@@ -66,13 +66,15 @@ public class ReporteRepositorio {
   /**
    * Quiénes están en servicio en un turno y desde cuándo: los titulares (y quienes cubren un puesto
    * sin asignar) con el relevo validado, los retenes cuya llegada se confirmó y los agentes con un
-   * doble turno autorizado (por sus horas). Cada agente sale una sola vez.
+   * doble turno autorizado (por sus horas). Cada agente sale una sola vez. Quien entregó el puesto
+   * a su relevo antes de la hora está en servicio hasta que se fue (D265).
    */
   private static final String EN_SERVICIO =
       """
       SELECT DISTINCT ON (x.agente_id)
              x.agente_id, ag.apellidos || ', ' || ag.nombres AS agente, s.id AS sede_id,
-             s.codigo, s.nombre, z.codigo AS zona, x.desde, x.hasta
+             s.codigo, s.nombre, z.codigo AS zona, x.desde,
+             least(x.hasta, v.salida_en) AS hasta
         FROM (
               SELECT a.agente_id, a.sede_id, r.validado_en AS desde, a.fin AS hasta
                 FROM asignacion a JOIN relevo r ON r.asignacion_id = a.id
@@ -95,6 +97,8 @@ public class ReporteRepositorio {
         JOIN agente ag ON ag.id = x.agente_id
         JOIN sede s ON s.id = x.sede_id
         JOIN zona z ON z.id = s.zona_id
+        LEFT JOIN salida_por_relevo v ON v.agente_id = x.agente_id AND v.fecha_operativa = :f
+                                     AND v.turno = :t
        ORDER BY x.agente_id, x.desde
       """;
 

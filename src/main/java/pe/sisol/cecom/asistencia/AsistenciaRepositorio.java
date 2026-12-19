@@ -18,7 +18,12 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class AsistenciaRepositorio {
 
-  /** Una persona programada en un turno, con su última respuesta (si respondió). */
+  /**
+   * Una persona programada en un turno, con su última respuesta (si respondió).
+   *
+   * @param llegoEn cuándo marcó su llegada a ese turno, o null; si ya llegó, cuenta como que
+   *     confirmó (D265)
+   */
   public record Programado(
       long asignacionId,
       long agenteId,
@@ -29,7 +34,8 @@ public class AsistenciaRepositorio {
       String zona,
       Boolean asistira,
       String motivo,
-      Instant respondioEn) {}
+      Instant respondioEn,
+      Instant llegoEn) {}
 
   /** El próximo turno de un agente (el que tendrá que confirmar), con su última respuesta. */
   public record Proximo(
@@ -85,7 +91,8 @@ public class AsistenciaRepositorio {
             SELECT a.id, a.agente_id, ag.apellidos || ', ' || ag.nombres AS agente, a.sede_id,
                    CASE WHEN s.id IS NULL THEN 'Retén' ELSE s.codigo || ' · ' || s.nombre END
                      AS puesto,
-                   a.zona_id, z.codigo AS zona, c.asistira, c.motivo, c.hora_recepcion
+                   a.zona_id, z.codigo AS zona, c.asistira, c.motivo, c.hora_recepcion,
+                   llegada_a_su_turno(a.id) AS llego_en
               FROM asignacion a
               JOIN agente ag ON ag.id = a.agente_id
               JOIN zona z ON z.id = a.zona_id
@@ -103,6 +110,9 @@ public class AsistenciaRepositorio {
             (rs, n) -> {
               boolean asistira = rs.getBoolean("asistira");
               Boolean respuesta = rs.wasNull() ? null : asistira;
+              Instant llego = instante(rs.getTimestamp("llego_en"));
+              // Ya está en su puesto: no tiene nada que confirmar, aunque no haya respondido.
+              boolean llegoSinResponder = llego != null && !Boolean.TRUE.equals(respuesta);
               return new Programado(
                   rs.getLong("id"),
                   rs.getLong("agente_id"),
@@ -111,16 +121,18 @@ public class AsistenciaRepositorio {
                   rs.getString("puesto"),
                   rs.getShort("zona_id"),
                   rs.getString("zona"),
-                  respuesta,
-                  rs.getString("motivo"),
-                  instante(rs.getTimestamp("hora_recepcion")));
+                  llegoSinResponder ? Boolean.TRUE : respuesta,
+                  llegoSinResponder ? null : rs.getString("motivo"),
+                  llegoSinResponder ? llego : instante(rs.getTimestamp("hora_recepcion")),
+                  llego);
             })
         .list();
   }
 
   /**
    * El próximo turno del agente que todavía no empieza (no el que está en curso), con su última
-   * respuesta. Lo pide la app para sonar a tiempo aunque esté cerrada (F2.3).
+   * respuesta. Lo pide la app para sonar a tiempo aunque esté cerrada (F2.3). Un turno al que ya
+   * llegó antes de la hora no se confirma (D265).
    */
   public Optional<Proximo> proximoDe(long agenteId, Instant ahora) {
     return jdbc.sql(
@@ -136,6 +148,7 @@ public class AsistenciaRepositorio {
                                   WHERE x.asignacion_id = a.id
                                   ORDER BY x.id DESC LIMIT 1) c ON true
              WHERE a.agente_id = :a AND a.estado <> 'CANCELADA' AND a.inicio > :h
+               AND llegada_a_su_turno(a.id) IS NULL
              ORDER BY a.inicio LIMIT 1
             """)
         .param("a", agenteId)
@@ -225,6 +238,22 @@ public class AsistenciaRepositorio {
             """)
         .param("h", utc(ahora))
         .param("c", tipo + ":" + asignacionId)
+        .update();
+  }
+
+  /**
+   * D265: cierra las alertas de ese turno de quienes ya marcaron su llegada antes de la hora (nadie
+   * tiene que llamarlos).
+   */
+  public int cerrarDeQuienesLlegaron(LocalDate fecha, String turno, Instant ahora) {
+    return jdbc.sql(
+            "UPDATE alerta SET fin = :h WHERE tipo IN "
+                + TIPOS
+                + " AND fin IS NULL AND fecha_operativa = :f AND turno = :t"
+                + " AND llegada_a_su_turno(asignacion_id) IS NOT NULL")
+        .param("h", utc(ahora))
+        .param("f", fecha)
+        .param("t", turno)
         .update();
   }
 

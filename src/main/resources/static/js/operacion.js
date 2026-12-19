@@ -22,7 +22,7 @@ const OPERACION = (function () {
   const TIPO = { DOBLE_TURNO: 'Doble turno', CAMBIO_SEDE: 'Cambio de sede' };
   const ESTADO_SOL = { PENDIENTE: 'Pendiente', AUTORIZADA: 'Autorizada', RECHAZADA: 'Rechazada', SIN_EFECTO: 'Sin efecto' };
   const ACCIONES = {
-    RELEVO_VALIDADO: 'Relevo validado', RELEVO_VALIDADO_APP: 'Llegada validada por la app', RETEN_LLEGADA_APP: 'Llegada del retén validada por la app', CAMBIO_SEDE_LLEGADA_APP: 'Llegada por cambio de sede validada por la app', RELEVO_EQUIPOS: 'Relevo de equipos', RELEVO_EXCEPCION: 'Relevo validado con excepción', RETEN_DESPACHADO: 'Retén enviado',
+    RELEVO_VALIDADO: 'Relevo validado', RELEVO_VALIDADO_APP: 'Llegada validada por la app', AGENTE_RELEVADO: 'Agente entregó el puesto a su relevo', RETEN_LLEGADA_APP: 'Llegada del retén validada por la app', CAMBIO_SEDE_LLEGADA_APP: 'Llegada por cambio de sede validada por la app', RELEVO_EQUIPOS: 'Relevo de equipos', RELEVO_EXCEPCION: 'Relevo validado con excepción', RETEN_DESPACHADO: 'Retén enviado',
     RETEN_LLEGADA: 'Llegada del retén', RETEN_CANCELADO: 'Envío de retén cancelado', RETEN_SIN_LLEGADA: 'Retén ya no hace falta (vuelve a su zona)',
     CAMBIO_SEDE_SIN_LLEGADA: 'Cambio de sede sin llegada (vuelve a su sede)', CAMBIO_SEDE_FUERZA_MAYOR: 'Cambio de sede por fuerza mayor', GEOCERCA_CAMBIADA: 'Geocerca cambiada',
     GEOCERCA_PIN_AGREGADO: 'Pin de geocerca agregado', GEOCERCA_PIN_ELIMINADO: 'Pin de geocerca eliminado',

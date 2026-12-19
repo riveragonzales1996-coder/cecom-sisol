@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import pe.sisol.cecom.dominio.Geo;
 import pe.sisol.cecom.dominio.ReglasGps;
+import pe.sisol.cecom.dominio.Turnos;
 
 /**
  * Consultas de relevos, solicitudes, contingencias y lecturas. Siempre con parámetros: nunca se
@@ -319,14 +320,16 @@ public class OperacionRepositorio {
               JOIN sede s ON s.id = r.sede_id
               JOIN zona z ON z.id = s.zona_id
               LEFT JOIN usuario uv ON uv.id = r.validado_por
+              -- Desde cuándo cuentan sus ubicaciones para este turno (D265). Se calcula una sola
+              -- vez por puesto (OFFSET 0), no una por cada lectura.
+              CROSS JOIN LATERAL (SELECT ubicaciones_desde(a.id) AS hora OFFSET 0) desde
               -- Solo la última lectura de ESTE turno (hallazgo 105, regla 8), como el mapa. Una
               -- con la hora del celular adelantada no tapa a las reales (hallazgo 151).
               LEFT JOIN LATERAL (
                 SELECT %s FROM lectura_ubicacion l
                  WHERE l.agente_id = ag.id
-                   AND l.hora_recepcion >= a.inicio - interval '10 minutes'
-                   AND coalesce(l.hora_toma, l.hora_celular)
-                       BETWEEN a.inicio - interval '10 minutes' AND a.fin
+                   AND l.hora_recepcion >= desde.hora
+                   AND coalesce(l.hora_toma, l.hora_celular) BETWEEN desde.hora AND a.fin
                    AND NOT l.hora_futura
                  ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1) lu ON true
               LEFT JOIN LATERAL (
@@ -1066,9 +1069,13 @@ public class OperacionRepositorio {
   /**
    * Geocerca a la que debe estar el agente en ese instante: la del puesto que cubre por un doble
    * turno o un cambio de sede autorizados en ese turno; si no, la de su retén despachado o la de su
-   * propio puesto.
+   * propio puesto. Ninguna si ya entregó el puesto a su relevo y se fue (D265).
+   *
+   * @param minutosAntes desde cuántos minutos antes de su inicio cuenta un turno
    */
-  public Optional<Objetivo> objetivo(long agenteId, Instant hora, LocalDate fecha, String turno) {
+  public Optional<Objetivo> objetivo(
+      long agenteId, Instant hora, LocalDate fecha, String turno, long minutosAntes) {
+    OffsetDateTime h = OffsetDateTime.ofInstant(hora, java.time.ZoneOffset.UTC);
     Optional<Objetivo> porSolicitud =
         jdbc.sql(
                 """
@@ -1077,11 +1084,16 @@ public class OperacionRepositorio {
                  WHERE x.agente_id = :a AND x.estado = 'AUTORIZADA'
                    AND x.fecha_operativa = :f AND x.turno = :t
                    AND (x.tipo = 'DOBLE_TURNO' OR cambio_vigente(x))
+                   AND NOT EXISTS (SELECT 1 FROM salida_por_relevo v
+                                    WHERE v.agente_id = x.agente_id AND v.turno = x.turno
+                                      AND v.fecha_operativa = x.fecha_operativa
+                                      AND v.salida_en <= CAST(:h AS timestamptz))
                  ORDER BY x.id DESC LIMIT 1
                 """)
             .param("a", agenteId)
             .param("f", fecha)
             .param("t", turno)
+            .param("h", h)
             .query(OperacionRepositorio::leerObjetivo)
             .optional();
     if (porSolicitud.isPresent()) {
@@ -1093,13 +1105,51 @@ public class OperacionRepositorio {
               FROM asignacion a
               JOIN sede s ON s.id = coalesce(a.sede_despacho_id, a.sede_id)
              WHERE a.agente_id = :a AND a.estado <> 'CANCELADA'
-               AND CAST(:h AS timestamptz) BETWEEN a.inicio - interval '10 minutes' AND a.fin
+               AND CAST(:h AS timestamptz)
+                   BETWEEN a.inicio - make_interval(mins => CAST(:m AS integer)) AND a.fin
+               AND NOT EXISTS (SELECT 1 FROM salida_por_relevo v
+                                WHERE v.agente_id = a.agente_id AND v.turno = a.turno
+                                  AND v.fecha_operativa = a.fecha_operativa
+                                  AND v.salida_en <= CAST(:h AS timestamptz))
              ORDER BY a.inicio DESC LIMIT 1
             """)
         .param("a", agenteId)
-        .param("h", OffsetDateTime.ofInstant(hora, java.time.ZoneOffset.UTC))
+        .param("h", h)
+        .param("m", minutosAntes)
         .query(OperacionRepositorio::leerObjetivo)
         .optional();
+  }
+
+  /** Si el agente ya entregó su puesto de ese turno a quien llegó a relevarlo (D265). */
+  public boolean salioPorRelevo(long agenteId, LocalDate fecha, String turno) {
+    return jdbc.sql(
+            """
+            SELECT EXISTS (SELECT 1 FROM salida_por_relevo
+                            WHERE agente_id = :a AND fecha_operativa = :f AND turno = :t)
+            """)
+        .param("a", agenteId)
+        .param("f", fecha)
+        .param("t", turno)
+        .query(Boolean.class)
+        .single();
+  }
+
+  /** Si el agente trabaja ese turno: está programado, o cubre un puesto con una autorización. */
+  public boolean trabajaEn(long agenteId, LocalDate fecha, String turno) {
+    return jdbc.sql(
+            """
+            SELECT EXISTS (SELECT 1 FROM asignacion
+                            WHERE agente_id = :a AND fecha_operativa = :f AND turno = :t
+                              AND estado <> 'CANCELADA')
+                OR EXISTS (SELECT 1 FROM solicitud
+                            WHERE agente_id = :a AND fecha_operativa = :f AND turno = :t
+                              AND estado = 'AUTORIZADA')
+            """)
+        .param("a", agenteId)
+        .param("f", fecha)
+        .param("t", turno)
+        .query(Boolean.class)
+        .single();
   }
 
   static Objetivo leerObjetivo(ResultSet rs, int n) throws SQLException {
@@ -1117,6 +1167,9 @@ public class OperacionRepositorio {
    * 8). La sede es la misma con la que el sistema mide sus lecturas ({@link #objetivo}): la de un
    * doble turno o un cambio de sede autorizado, la del despacho del retén o la propia; el retén en
    * espera no tiene. Si alguien tiene dos turnos que se tocan (doble turno), vale el más nuevo.
+   *
+   * <p>D265: quien ya marcó su llegada aparece desde una hora antes, y quien ya entregó el puesto a
+   * su relevo y se fue deja de aparecer.
    */
   public List<AgenteEnTurno> agentesEnTurno(Instant ahora) {
     return jdbc.sql(
@@ -1136,20 +1189,28 @@ public class OperacionRepositorio {
                    AND (x.tipo = 'DOBLE_TURNO' OR cambio_vigente(x))
                  ORDER BY x.id DESC LIMIT 1) so ON true
               LEFT JOIN sede s ON s.id = coalesce(so.sede_id, a.sede_despacho_id, a.sede_id)
+              CROSS JOIN LATERAL (SELECT ubicaciones_desde(a.id) AS hora OFFSET 0) desde
               LEFT JOIN LATERAL (
                 SELECT %s FROM lectura_ubicacion l
                  WHERE l.agente_id = a.agente_id
-                   AND l.hora_recepcion >= a.inicio - interval '10 minutes'
-                   AND coalesce(l.hora_toma, l.hora_celular)
-                       BETWEEN a.inicio - interval '10 minutes' AND a.fin
+                   AND l.hora_recepcion >= desde.hora
+                   AND coalesce(l.hora_toma, l.hora_celular) BETWEEN desde.hora AND a.fin
                    AND NOT l.hora_futura
                  ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1) lu ON true
              WHERE a.estado <> 'CANCELADA'
-               AND CAST(:h AS timestamptz) BETWEEN a.inicio - interval '10 minutes' AND a.fin
+               AND CAST(:h AS timestamptz)
+                   BETWEEN a.inicio - make_interval(mins => CAST(:m AS integer)) AND a.fin
+               AND (CAST(:h AS timestamptz) >= a.inicio - interval '10 minutes'
+                    OR llegada_a_su_turno(a.id) IS NOT NULL)
+               AND NOT EXISTS (SELECT 1 FROM salida_por_relevo v
+                                WHERE v.agente_id = a.agente_id AND v.turno = a.turno
+                                  AND v.fecha_operativa = a.fecha_operativa
+                                  AND v.salida_en <= CAST(:h AS timestamptz))
              ORDER BY a.agente_id, a.inicio DESC
             """
                 .formatted(CAMPOS_LECTURA))
         .param("h", OffsetDateTime.ofInstant(ahora, java.time.ZoneOffset.UTC))
+        .param("m", Turnos.LLEGADA_DESDE.toMinutes())
         .query(
             (rs, n) -> {
               Short sede = rs.getShort("sede_id");

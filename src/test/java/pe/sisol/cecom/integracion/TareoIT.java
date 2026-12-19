@@ -462,4 +462,61 @@ class TareoIT extends ConBaseDeDatos {
           .update();
     }
   }
+
+  @Test
+  @DisplayName(
+      "D265: si salen dos y llegan dos, la salida de quien se fue es la llegada de quien lo relevó;"
+          + " la del otro, la primera que nadie usó")
+  void salidaConQuienLoRelevo() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    long adminId =
+        jdbc.sql("SELECT id FROM usuario WHERE usuario = :u")
+            .param("u", ultimoUsuario)
+            .query(Long.class)
+            .single();
+    short s19 = jdbc.sql("SELECT id FROM sede WHERE codigo = 'S19'").query(Short.class).single();
+    long a = agente("49500021", "Zzsale A", "DIURNO");
+    long b = agente("49500022", "Zzsale B", "DIURNO");
+    long x = agente("49500023", "Zzentra X", "NOCTURNO");
+    long y = agente("49500024", "Zzentra Y", "NOCTURNO");
+    try {
+      turno(a, "2025-06-05", "DIURNO", "2025-06-05 06:58:00-05", adminId);
+      turno(b, "2025-06-05", "DIURNO", "2025-06-05 06:59:00-05", adminId);
+      turno(x, "2025-06-05", "NOCTURNO", "2025-06-05 18:05:00-05", adminId);
+      turno(y, "2025-06-05", "NOCTURNO", "2025-06-05 18:40:00-05", adminId);
+      // A se fue a las 18:20 con la llegada de X: lo anota el sistema.
+      jdbc.sql(
+              "INSERT INTO salida_por_relevo (saliente_id, entrante_id, agente_id, sede_id,"
+                  + " fecha_operativa, turno, relevo_llego_en, salida_en) SELECT s.id, e.id, :a,"
+                  + " s.sede_id, s.fecha_operativa, s.turno, e.validado_en, e.validado_en"
+                  + " + interval '15 minutes' FROM relevo s, relevo e"
+                  + " WHERE s.asignacion_id = (SELECT id FROM asignacion WHERE agente_id = :a)"
+                  + " AND e.asignacion_id = (SELECT id FROM asignacion WHERE agente_id = :x)")
+          .param("a", a)
+          .param("x", x)
+          .update();
+
+      Respuesta t = leer(admin, "/api/v1/tareo?mes=2025-06&sede=" + s19);
+      assertThat(t.estado()).as(t.cuerpo()).isEqualTo(200);
+      List<String> salidaA = t.json("$.filas[?(@.id == " + a + ")].dias[4].salida");
+      List<String> salidaB = t.json("$.filas[?(@.id == " + b + ")].dias[4].salida");
+      assertThat(salidaA).containsExactly("18:05");
+      assertThat(salidaB).containsExactly("18:40");
+      // Llegar una hora antes no es una tardanza ni cambia el día trabajado.
+      List<String> estadoX = t.json("$.filas[?(@.id == " + x + ")].dias[4].estado");
+      List<String> ingresoX = t.json("$.filas[?(@.id == " + x + ")].dias[4].ingreso");
+      assertThat(estadoX).containsExactly("TRABAJADO");
+      assertThat(ingresoX).containsExactly("18:05");
+    } finally {
+      jdbc.sql(
+              "UPDATE agente SET activo = false, baja_por = :u, baja_motivo ="
+                  + " 'Fin de la prueba automática' WHERE id IN (:a, :b, :x, :y) AND activo")
+          .param("u", adminId)
+          .param("a", a)
+          .param("b", b)
+          .param("x", x)
+          .param("y", y)
+          .update();
+    }
+  }
 }

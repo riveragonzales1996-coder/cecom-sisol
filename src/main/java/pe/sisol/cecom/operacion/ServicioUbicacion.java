@@ -1,6 +1,7 @@
 package pe.sisol.cecom.operacion;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,6 +26,9 @@ public class ServicioUbicacion {
   /** Así llama Android al GPS. Cualquier otro proveedor (la red) da una ubicación aproximada. */
   public static final String PROVEEDOR_GPS = "gps";
 
+  /** Desde cuánto antes del turno se sigue la ubicación de quien todavía no marcó su llegada. */
+  private static final Duration ANTES_DE_LLEGAR = Duration.ofMinutes(10);
+
   /** Resultado de registrar una lectura. */
   public record Registro(
       long lecturaId, String sede, Double distanciaM, String estado, boolean confiable) {}
@@ -42,17 +46,37 @@ public class ServicioUbicacion {
     this.fueraDeZona = fueraDeZona;
   }
 
-  /** Geocerca donde debe estar el agente en ese instante (si tiene un puesto en ese turno). */
+  /**
+   * Geocerca donde debe estar el agente en ese instante (si tiene un puesto en ese turno).
+   *
+   * <p>El turno que empieza vale desde 10 minutos antes; desde una hora antes, solo para quien ya
+   * marcó su llegada (D265). A quien todavía no llega no se le sigue tan temprano (regla 8).
+   */
   public Optional<OperacionRepositorio.Objetivo> objetivo(long agenteId, Instant hora) {
-    Turnos.TurnoOperativo t = turnos.de(hora);
     Optional<OperacionRepositorio.Objetivo> o =
-        repo.objetivo(agenteId, hora, t.fechaOperativa(), t.turno().name());
+        objetivo(agenteId, hora, turnos.de(hora), ANTES_DE_LLEGAR);
     if (o.isEmpty()) {
-      // 10 minutos antes del turno ya vale la geocerca del turno que empieza.
-      Turnos.TurnoOperativo siguiente = turnos.propuesto(hora);
-      o = repo.objetivo(agenteId, hora, siguiente.fechaOperativa(), siguiente.turno().name());
+      o = objetivo(agenteId, hora, turnos.propuesto(hora), ANTES_DE_LLEGAR);
+    }
+    Turnos.TurnoOperativo t = turnos.porEmpezar(hora);
+    if (o.isEmpty()
+        && repo.puestoOcupado(agenteId, t.fechaOperativa(), t.turno().name()).isPresent()) {
+      o = objetivo(agenteId, hora, t, Turnos.LLEGADA_DESDE);
     }
     return o;
+  }
+
+  /**
+   * La geocerca del puesto al que el agente puede llegar ya (D265): sirve solo para medir la
+   * ubicación que él envía al tocar «Reportar mi llegada» antes de que empiece su turno.
+   */
+  private Optional<OperacionRepositorio.Objetivo> puestoPorLlegar(long agenteId, Instant hora) {
+    return objetivo(agenteId, hora, turnos.porEmpezar(hora), Turnos.LLEGADA_DESDE);
+  }
+
+  private Optional<OperacionRepositorio.Objetivo> objetivo(
+      long agenteId, Instant hora, Turnos.TurnoOperativo t, Duration antes) {
+    return repo.objetivo(agenteId, hora, t.fechaOperativa(), t.turno().name(), antes.toMinutes());
   }
 
   @Transactional
@@ -66,7 +90,9 @@ public class ServicioUbicacion {
       Instant horaCelular,
       String origen) {
     validar(latitud, longitud, precisionM, bateria);
-    Optional<OperacionRepositorio.Objetivo> objetivo = objetivo(agenteId, horaCelular);
+    Optional<OperacionRepositorio.Objetivo> enTurno = objetivo(agenteId, horaCelular);
+    Optional<OperacionRepositorio.Objetivo> objetivo =
+        enTurno.or(() -> puestoPorLlegar(agenteId, horaCelular));
     if (objetivo.isEmpty()) {
       // Regla 8 (Ley 29733): solo se rastrea durante el turno asignado. Fuera de él, nada se
       // guarda.
@@ -85,7 +111,8 @@ public class ServicioUbicacion {
         reloj.instant(),
         origen,
         null,
-        objetivo.get());
+        objetivo.get(),
+        enTurno.isPresent());
   }
 
   /** Qué pasó con una lectura de la app. */
@@ -118,7 +145,9 @@ public class ServicioUbicacion {
     Instant recepcion = reloj.instant();
     Instant horaReal =
         app.edadMs() == null ? horaCelular : recepcion.minusMillis(app.edadMs().longValue());
-    Optional<OperacionRepositorio.Objetivo> objetivo = objetivo(agenteId, horaReal);
+    Optional<OperacionRepositorio.Objetivo> enTurno = objetivo(agenteId, horaReal);
+    Optional<OperacionRepositorio.Objetivo> objetivo =
+        enTurno.or(() -> puestoPorLlegar(agenteId, horaReal));
     if (objetivo.isEmpty()) {
       return Recepcion.FUERA_DE_TURNO;
     }
@@ -134,7 +163,8 @@ public class ServicioUbicacion {
                 recepcion,
                 "APP",
                 app,
-                objetivo.get())
+                objetivo.get(),
+                enTurno.isPresent())
             .isPresent()
         ? Recepcion.NUEVA
         : Recepcion.REPETIDA;
@@ -154,6 +184,7 @@ public class ServicioUbicacion {
   /**
    * @param horaCelular la hora que dice el celular (se guarda tal cual, regla 4)
    * @param horaReal la hora con la que se aplican las reglas
+   * @param enTurno false si todavía no empieza a trabajar y solo se mide si ya llegó (D265)
    */
   private Optional<Registro> guardar(
       UUID uuid,
@@ -167,7 +198,8 @@ public class ServicioUbicacion {
       Instant recepcion,
       String origen,
       OperacionRepositorio.DatosApp app,
-      OperacionRepositorio.Objetivo g) {
+      OperacionRepositorio.Objetivo g,
+      boolean enTurno) {
     ReglasGps reglas = new ReglasGps(repo.parametrosGps());
     ReglasGps.Lectura anterior =
         repo.anteriorConfiable(agenteId, horaReal)
@@ -224,8 +256,9 @@ public class ServicioUbicacion {
     fueraDeZona.llegoUbicacion(agenteId, g.sedeId(), recepcion);
     if (simulada) {
       fueraDeZona.revisarSimulada(agenteId, g.sedeId(), id.get(), horaEstado);
-    } else {
-      // D227: si ya estuvo en su puesto y salió, alerta a la central.
+    } else if (enTurno || evidencia == ReglasGps.Evidencia.EN_PUESTO) {
+      // D227: si ya estuvo en su puesto y salió, alerta a la central. Quien todavía no llega a su
+      // turno (D265) no «salió» de ningún puesto, aunque antes haya trabajado en esa sede.
       fueraDeZona.revisar(
           agenteId,
           g.sedeId(),

@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import pe.sisol.cecom.dominio.Turnos;
 
 /**
  * Alertas «salió de su puesto» (D227, tipo FUERA_GEOCERCA de la tabla alerta), «ubicación simulada»
@@ -58,6 +59,15 @@ public class FueraDeZonaRepositorio {
 
   /** Dónde estuvo el agente dentro de su geocerca por última vez. */
   public record EnPuesto(short sedeId, Instant hora) {}
+
+  /**
+   * D265: una llegada del turno que empieza que todavía no liberó a nadie.
+   *
+   * @param salienteId el puesto que se entrega
+   * @param entranteId el puesto del turno siguiente, en la misma sede, al que ya llegó alguien
+   * @param llego cuándo llegó
+   */
+  public record RelevoLibre(long salienteId, long entranteId, Instant llego) {}
 
   private final JdbcClient jdbc;
 
@@ -117,6 +127,98 @@ public class FueraDeZonaRepositorio {
             .query(Integer.class)
             .single()
         > 0;
+  }
+
+  // ------------------------------------------------------------------ quien entrega (D265)
+
+  /** Si el agente ya entregó su puesto de ese turno a quien llegó a relevarlo. */
+  public boolean salioPorRelevo(long agenteId, Turnos.TurnoOperativo t) {
+    return jdbc.sql(
+            """
+            SELECT EXISTS (SELECT 1 FROM salida_por_relevo
+                            WHERE agente_id = :a AND fecha_operativa = :f AND turno = :t)
+            """)
+        .param("a", agenteId)
+        .param("f", t.fechaOperativa())
+        .param("t", t.turno().name())
+        .query(Boolean.class)
+        .single();
+  }
+
+  /**
+   * La llegada más antigua del turno siguiente, en la misma sede, que puede liberar al agente que
+   * ocupa un puesto en ese turno: registrada a esa hora o antes y sin usar por otro que salió. No
+   * cuenta la de alguien que también entrega un puesto en esa sede. Vacío si no hay ninguna, o si
+   * el agente sigue en la misma sede en el turno siguiente (no entrega nada).
+   */
+  public Optional<RelevoLibre> relevoLibre(
+      long agenteId, short sedeId, Turnos.TurnoOperativo t, Instant hora) {
+    Turnos.TurnoOperativo siguiente = Turnos.siguiente(t);
+    return jdbc.sql(
+            """
+            SELECT sal.id AS saliente, ent.id AS entrante, ent.validado_en
+              FROM relevo sal
+              JOIN relevo ent ON ent.sede_id = sal.sede_id
+                             AND ent.fecha_operativa = :fs AND ent.turno = :ts
+             WHERE sal.sede_id = :s AND sal.fecha_operativa = :f AND sal.turno = :t
+               AND ocupante_del_puesto(sal.id) = :a
+               AND ent.estado IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION', 'CUBIERTO_RETEN',
+                                  'CUBIERTO_CAMBIO_SEDE')
+               AND ent.validado_en <= :h
+               AND ocupante_del_puesto(ent.id) IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM salida_por_relevo v
+                                WHERE v.saliente_id = sal.id OR v.entrante_id = ent.id)
+               AND NOT EXISTS (SELECT 1 FROM relevo o
+                                WHERE o.sede_id = sal.sede_id AND o.turno = sal.turno
+                                  AND o.fecha_operativa = sal.fecha_operativa
+                                  AND ocupante_del_puesto(o.id) = ocupante_del_puesto(ent.id))
+               AND NOT EXISTS (SELECT 1 FROM asignacion n
+                                WHERE n.agente_id = :a AND n.estado <> 'CANCELADA'
+                                  AND n.fecha_operativa = :fs AND n.turno = :ts
+                                  AND coalesce(n.sede_despacho_id, n.sede_id) = sal.sede_id)
+               AND NOT EXISTS (SELECT 1 FROM solicitud n
+                                WHERE n.agente_id = :a AND n.estado = 'AUTORIZADA'
+                                  AND n.fecha_operativa = :fs AND n.turno = :ts
+                                  AND n.tipo = 'DOBLE_TURNO' AND n.sede_id = sal.sede_id)
+             ORDER BY ent.validado_en, ent.id, sal.id LIMIT 1
+            """)
+        .param("a", agenteId)
+        .param("s", sedeId)
+        .param("f", t.fechaOperativa())
+        .param("t", t.turno().name())
+        .param("fs", siguiente.fechaOperativa())
+        .param("ts", siguiente.turno().name())
+        .param("h", utc(hora))
+        .query(
+            (rs, n) ->
+                new RelevoLibre(
+                    rs.getLong("saliente"),
+                    rs.getLong("entrante"),
+                    instante(rs.getTimestamp("validado_en"))))
+        .optional();
+  }
+
+  /**
+   * Anota que el agente se fue con esa llegada. Devuelve false si en ese mismo instante la usó otro
+   * que también salía (una llegada no libera a dos: lo cuida la base).
+   */
+  public boolean anotarSalida(long agenteId, RelevoLibre r, Instant hora) {
+    return jdbc.sql(
+                """
+                INSERT INTO salida_por_relevo (saliente_id, entrante_id, agente_id, sede_id,
+                       fecha_operativa, turno, relevo_llego_en, salida_en)
+                SELECT sal.id, ent.id, :a, sal.sede_id, sal.fecha_operativa, sal.turno,
+                       ent.validado_en, :h
+                  FROM relevo sal CROSS JOIN relevo ent
+                 WHERE sal.id = :sal AND ent.id = :ent
+                ON CONFLICT DO NOTHING
+                """)
+            .param("a", agenteId)
+            .param("h", utc(hora))
+            .param("sal", r.salienteId())
+            .param("ent", r.entranteId())
+            .update()
+        == 1;
   }
 
   // ------------------------------------------------------------------ alertas

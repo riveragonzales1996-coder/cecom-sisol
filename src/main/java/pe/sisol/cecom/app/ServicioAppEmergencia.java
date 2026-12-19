@@ -219,10 +219,17 @@ public class ServicioAppEmergencia {
     }
   }
 
-  /** Si su turno está en curso: si no, la ubicación la eligió enviar él (D204). */
+  /**
+   * Si su turno está en curso, o si marcó su llegada antes de la hora (D265): si no, la ubicación
+   * la eligió enviar él (D204).
+   */
   private boolean enTurno(long agenteId, Instant ahora) {
     return app.turno(agenteId, ahora)
-        .map(t -> !t.inicio().isAfter(ahora) && ahora.isBefore(t.fin()))
+        .map(t -> ahora.isBefore(t.fin()) && (!t.inicio().isAfter(ahora) || llego(t.relevo())))
         .orElse(false);
+  }
+
+  private static boolean llego(String relevo) {
+    return "VALIDADO".equals(relevo) || "VALIDADO_CON_EXCEPCION".equals(relevo);
   }
 }

@@ -3,7 +3,8 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Corregido
-- **A algunos agentes no les aparecía «Reportar mi llegada»** (D264, solo el servidor): los puestos de cada turno solo se creaban al abrir «Sedes y relevos» en la consola. Ahora los crea el servidor solo, desde 15 minutos antes de cada turno.
+- **A quien se iba con su relevo ya en el puesto le saltaba «Salió de su puesto»** (D265, hallazgo 196): en la última hora del turno, si ya llegó su relevo, se va sin alerta y el sistema deja de seguirlo. Cada llegada libera a uno solo de los que salen.
+- **A algunos agentes no les aparecía «Reportar mi llegada»** (D264, solo el servidor): los puestos de cada turno solo se creaban al abrir «Sedes y relevos» en la consola. Ahora los crea el servidor solo, desde una hora y cuarto antes de cada turno.
 - **El aviso «Tu emergencia NO salió» llega aunque el celular siga sin señal** (D263, hallazgo 194, app 0.6.11): a los 30 minutos lo despierta una alarma del celular, también con la app cerrada o el celular en el bolsillo. Antes esperaba a que volviera internet.
 - **Revisión integral del 17/12** (`docs/REVISION_INTEGRAL_2026-12-17.md`, hallazgos 151 a 193, migración V39):
   - **Emergencia en la app 0.6.10** (D259): dice «Recibida» solo si el servidor la confirmó; si en 30 minutos no salió, avisa «Tu emergencia NO salió: llama a la central» (pantalla y notificación); se envía sola cuando vuelve la señal, también fuera del turno; un 429 o un error pasajero ya no la borran; una segunda pulsación se junta con la primera; y si una ubicación extra no se guardó, la app lo dice.
@@ -16,6 +17,7 @@
 - **Mapa: el aviso «No se pudo leer la ubicación de los agentes» ya no se queda pegado** (14/12, prueba en campo): si una lectura falla (por ejemplo, mientras el servidor se reinicia) y la siguiente funciona, el aviso rojo se quita solo. Si falla, ahora dice el código del error o que no hay conexión, y que se reintenta cada 30 s.
 
 ### Agregado
+- **La llegada se puede marcar desde una hora antes del turno** (D265, migración V40, app 0.6.12): para las sedes que se relevan a las 06:00 o a las 06:30. Tan temprano no se marca sola: el agente toca «Reportar mi llegada» y la app usa una sola ubicación. El tareo usa como salida de cada uno la llegada que lo liberó, y quien ya llegó no tiene que confirmar su asistencia.
 - **Carnet de extranjería** (D252, app 0.6.9): al registrar un agente se elige su documento, DNI o carnet de extranjería (de 9 a 12 números). El agente extranjero activa la app con el número de su carnet. También entra por el Excel de importación (columna «Documento») y sale en el Excel del tareo (columna «DNI / CE»).
 - **Alerta «sin señal»** (D249): salta en «Reportes y alertas» cuando un agente en servicio con la app activada deja de enviar su ubicación 10 minutos (se cambia en Configuración); se cierra sola cuando vuelve.
 - **Pitido en la consola** (D250): mientras haya alguien fuera de su puesto, sin señal o con GPS falso sin atender, suena un aviso corto cada medio minuto en cualquier pantalla.

@@ -33,7 +33,11 @@ public class TareoRepositorio {
       String zona,
       boolean activo) {}
 
-  /** Un turno programado y vigente, con lo que pasó en su relevo. */
+  /**
+   * Un turno programado y vigente, con lo que pasó en su relevo.
+   *
+   * @param relevoLlego cuándo llegó quien lo relevó (D265); null si el sistema no sabe quién fue
+   */
   public record Turno(
       long agenteId,
       LocalDate fecha,
@@ -51,7 +55,8 @@ public class TareoRepositorio {
       boolean cobertura,
       Integer coberturaHoras,
       String sedeNombre,
-      String sedeDespachoNombre) {}
+      String sedeDespachoNombre,
+      Instant relevoLlego) {}
 
   public record Libre(long agenteId, LocalDate fecha, String tipo) {}
 
@@ -143,7 +148,7 @@ public class TareoRepositorio {
                    coalesce(fm.llegada, r.validado_en) AS validado_en, a.inicio, a.fin,
                    sd.codigo AS sede_despacho, a.sede_despacho_id, e.llegada_en,
                    c.id IS NOT NULL AS cobertura, c.horas AS cobertura_horas,
-                   s.nombre AS sede_nombre, sd.nombre AS sede_despacho_nombre
+                   s.nombre AS sede_nombre, sd.nombre AS sede_despacho_nombre, v.relevo_llego_en
               FROM asignacion a
               LEFT JOIN sede s ON s.id = a.sede_id
               LEFT JOIN relevo r ON r.asignacion_id = a.id
@@ -154,6 +159,8 @@ public class TareoRepositorio {
               LEFT JOIN sede sd ON sd.id = a.sede_despacho_id
               LEFT JOIN envio_reten e ON e.asignacion_reten_id = a.id AND e.estado = 'LLEGO'
               LEFT JOIN cobertura c ON c.asignacion_id = a.id
+              LEFT JOIN salida_por_relevo v ON v.agente_id = a.agente_id AND v.turno = a.turno
+                                           AND v.fecha_operativa = a.fecha_operativa
              WHERE a.estado <> 'CANCELADA' AND a.fecha_operativa BETWEEN :d AND :h
                AND (CAST(:ag AS bigint) IS NULL OR a.agente_id = CAST(:ag AS bigint))
              ORDER BY a.id
@@ -180,7 +187,8 @@ public class TareoRepositorio {
                     rs.getBoolean("cobertura"),
                     rs.getObject("cobertura_horas", Integer.class),
                     rs.getString("sede_nombre"),
-                    rs.getString("sede_despacho_nombre")))
+                    rs.getString("sede_despacho_nombre"),
+                    instante(rs, "relevo_llego_en")))
         .list();
   }
 
@@ -251,20 +259,22 @@ public class TareoRepositorio {
 
   /**
    * Primera llegada validada de cada sede en cada turno: «sede|fecha|turno» → hora. Sirve para la
-   * hora de salida de quien sale (D115: sale cuando llega su relevo).
+   * hora de salida de quien sale (D115: sale cuando llega su relevo). La llegada que ya liberó a
+   * otro de los que salían no cuenta (D265).
    */
   public Map<String, Instant> primerasLlegadas(LocalDate desde, LocalDate hasta) {
     Map<String, Instant> r = new HashMap<>();
     jdbc.sql(
             """
             SELECT sede_id, fecha_operativa, turno, min(llegada) AS primera
-              FROM (SELECT sede_id, fecha_operativa, turno, validado_en AS llegada FROM relevo
+              FROM (SELECT id, sede_id, fecha_operativa, turno, validado_en AS llegada FROM relevo
                      WHERE estado IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION')
                     UNION ALL
                     -- Quien llegó y luego se fue por fuerza mayor igual relevó al que salía (D226).
-                    SELECT sede_origen_id, fecha_operativa, turno, validado_en_antes
+                    SELECT relevo_id, sede_origen_id, fecha_operativa, turno, validado_en_antes
                       FROM cambio_fuerza_mayor WHERE validado_en_antes IS NOT NULL) l
              WHERE fecha_operativa BETWEEN :d AND :h
+               AND NOT EXISTS (SELECT 1 FROM salida_por_relevo v WHERE v.entrante_id = l.id)
              GROUP BY sede_id, fecha_operativa, turno
             """)
         .param("d", desde)

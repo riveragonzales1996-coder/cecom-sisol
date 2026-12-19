@@ -64,6 +64,12 @@ object Horas {
      */
     val ANTES_DEL_TURNO: Duration = Duration.ofMinutes(10).minusSeconds(15)
 
+    /**
+     * D265: el servidor deja marcar la llegada desde una hora antes del turno. Aquí va un minuto más,
+     * por la pequeña diferencia entre los dos relojes.
+     */
+    private val LLEGADA_ANTES: Duration = Duration.ofMinutes(61)
+
     /** El recordatorio del próximo turno suena cuando la app ya puede empezar el envío. */
     val RECORDATORIO_ANTES: Duration = Duration.ofMinutes(9)
 
@@ -74,6 +80,22 @@ object Horas {
      */
     fun enTurno(ahora: Instant, inicio: Instant, fin: Instant): Boolean =
         ahora.isBefore(fin) && Duration.between(ahora, inicio) <= ANTES_DEL_TURNO
+
+    /**
+     * Si el agente está de servicio y toca enviar su ubicación (regla 8): en su turno ([enTurno]) o,
+     * si marcó su llegada antes de la hora (D265), desde que el servidor la registró. A quien todavía
+     * no llega no se le sigue tan temprano.
+     */
+    fun deServicio(ahora: Instant, inicio: Instant, fin: Instant, llegada: String?): Boolean =
+        enTurno(ahora, inicio, fin) ||
+            (llegada == "REGISTRADA" && ahora.isBefore(fin) && Duration.between(ahora, inicio) <= LLEGADA_ANTES)
+
+    /**
+     * Si ya puede marcar su llegada aunque todavía no toque enviar la ubicación del turno (D265). Lo
+     * abre el servidor, que desde una hora antes responde PENDIENTE: la app solo obedece.
+     */
+    fun llegadaTemprana(ahora: Instant, inicio: Instant, llegada: String?): Boolean =
+        llegada == "PENDIENTE" && Duration.between(ahora, inicio) > ANTES_DEL_TURNO
 
     /** Cuánto falta para el recordatorio del próximo turno; null si ese momento ya pasó. */
     fun faltaParaRecordar(ahora: Instant, inicio: Instant): Duration? =

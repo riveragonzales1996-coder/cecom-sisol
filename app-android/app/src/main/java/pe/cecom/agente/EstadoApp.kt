@@ -33,6 +33,7 @@ import pe.cecom.agente.celular.Refresco
 import pe.cecom.agente.celular.ServicioTurno
 import pe.cecom.agente.celular.TrabajoRefresco
 import pe.cecom.agente.celular.UbicacionDeEmergencia
+import pe.cecom.agente.celular.UbicacionDeLlegada
 import pe.cecom.agente.celular.Vigia
 import pe.cecom.agente.celular.VigiaEmergencia
 import pe.cecom.agente.datos.Almacen
@@ -370,14 +371,26 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     // ------------------------------------------------------------------ turno (F2.2)
 
     /**
-     * Si es momento de enviar la ubicación (regla 8): el aviso aceptado y el turno en curso, o el
-     * que empieza dentro de 10 minutos (con la hora del servidor; ver [Horas.enTurno]).
+     * Si es momento de enviar la ubicación (regla 8): el aviso aceptado y el turno en curso, el que
+     * empieza dentro de 10 minutos o uno al que ya llegó (con la hora del servidor; ver
+     * [Horas.deServicio]).
      */
     fun turnoActivo(): Boolean {
         val datos = inicio ?: return false
         if (datos.aviso?.respuesta != "ACEPTO") return false
         val t = datos.turno ?: return false
-        return Horas.enTurno(horaServidor() ?: datos.ahora, t.inicio, t.fin)
+        return Horas.deServicio(horaServidor() ?: datos.ahora, t.inicio, t.fin, t.llegada)
+    }
+
+    /**
+     * Si ya puede marcar su llegada antes de que empiece el envío del turno (D265): el aviso
+     * aceptado y el servidor lo abrió (desde una hora antes; ver [Horas.llegadaTemprana]).
+     */
+    fun llegadaTemprana(): Boolean {
+        val datos = inicio ?: return false
+        if (datos.aviso?.respuesta != "ACEPTO") return false
+        val t = datos.turno ?: return false
+        return Horas.llegadaTemprana(horaServidor() ?: datos.ahora, t.inicio, t.llegada)
     }
 
     fun ubicacionPermitida(): Boolean = Celular.tienePrecisa(contexto)
@@ -471,17 +484,27 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             return
         }
         if (ocupado) return
+        val antesDeHora = llegadaTemprana()
+        if (antesDeHora && !Celular.tienePrecisa(contexto)) {
+            mostrarError("Falta el permiso de ubicación precisa: actívalo en «Revisión del celular».")
+            return
+        }
         ocupado = true
         mensaje = null
         alcance.launch {
             try {
-                if (!ServicioTurno.activo) {
-                    // Si el envío no estaba funcionando, se empieza (la app está a la vista).
-                    revisarTurno(avisar = true)
-                    withTimeoutOrNull(ESPERA_INICIO_MS) { while (!ServicioTurno.activo) delay(200) }
+                val r = if (antesDeHora) {
+                    pedirLlegadaAntesDeHora(base, secreto)
+                } else {
+                    if (!ServicioTurno.activo) {
+                        // Si el envío no estaba funcionando, se empieza (la app está a la vista).
+                        revisarTurno(avisar = true)
+                        withTimeoutOrNull(ESPERA_INICIO_MS) { while (!ServicioTurno.activo) delay(200) }
+                    }
+                    ServicioTurno.enviarAhora(ESPERA_UBICACION_MS)
+                    pedir { Api(base, secreto).post(RUTA_LLEGADA, JSONObject()) }
                 }
-                ServicioTurno.enviarAhora(ESPERA_UBICACION_MS)
-                when (val r = pedir { Api(base, secreto).post(RUTA_LLEGADA, JSONObject()) }) {
+                when (r) {
                     is Api.Respuesta.Bien -> {
                         val resultado = Modelos.llegada(r.cuerpo)
                             ?: ResultadoLlegada("RESPUESTA_INVALIDA", "El servidor respondió algo que la app no entiende.", null)
@@ -509,8 +532,14 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     is Api.Respuesta.SinConexion -> pantalla = Pantalla.Llegada(
                         ResultadoLlegada(
                             "SIN_CONEXION",
-                            textoSinConexion(base) + " Tus ubicaciones quedan guardadas y se envían " +
-                                "solas al volver la señal. Después vuelve a tocar «Reportar mi llegada».",
+                            textoSinConexion(base) +
+                                if (antesDeHora) {
+                                    " Tu llegada todavía no quedó registrada: cuando tengas señal, vuelve a " +
+                                        "tocar «Reportar mi llegada»."
+                                } else {
+                                    " Tus ubicaciones quedan guardadas y se envían " +
+                                        "solas al volver la señal. Después vuelve a tocar «Reportar mi llegada»."
+                                },
                             null,
                         ),
                     )
@@ -519,6 +548,30 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                 ocupado = false
             }
         }
+    }
+
+    /**
+     * La llegada antes de que empiece el envío del turno (D265): se toma una sola ubicación, la de
+     * este momento, y se envía. Si con ella el servidor validó la llegada, esa es la respuesta; si
+     * no, se le pregunta qué falta, como siempre. Sin señal no se guarda nada: se vuelve a tocar.
+     */
+    private suspend fun pedirLlegadaAntesDeHora(base: String, secreto: String): Api.Respuesta {
+        val ubicacion = UbicacionDeLlegada.tomar(contexto, ESPERA_UBICACION_MS)
+        if (ubicacion != null) {
+            val envio = pedir {
+                val relojAhora = SystemClock.elapsedRealtime()
+                val arranque = Celular.arranque(contexto)
+                val cuerpo = Modelos.cuerpoLecturas(
+                    listOf(ubicacion),
+                    { Cola.edadMs(it, relojAhora, arranque) },
+                    Celular.estado(contexto),
+                )
+                Api(base, secreto).post(RUTA_LECTURAS, cuerpo)
+            }
+            if (envio !is Api.Respuesta.Bien) return envio
+            envio.cuerpo.optJSONObject("llegada")?.let { return Api.Respuesta.Bien(it) }
+        }
+        return pedir { Api(base, secreto).post(RUTA_LLEGADA, JSONObject()) }
     }
 
     fun abrirEquipos() {
@@ -1411,6 +1464,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         const val RUTA_INICIO = "/api/app/v1/inicio"
         const val RUTA_AVISO = "/api/app/v1/consentimiento"
         const val RUTA_SALIR = "/api/app/v1/salir"
+        const val RUTA_LECTURAS = "/api/app/v1/lecturas"
         const val RUTA_LLEGADA = "/api/app/v1/llegada"
         const val RUTA_EQUIPOS = "/api/app/v1/equipos"
         const val RUTA_REPORTES = "/api/app/v1/reportes"

@@ -119,10 +119,7 @@ public class ServicioAsistencia {
 
   /** El turno que viene después del que está en curso: el que hay que confirmar. */
   public Turnos.TurnoOperativo proximo(Instant ahora) {
-    Turnos.TurnoOperativo t = turnos.de(ahora);
-    return t.turno() == Turnos.Turno.DIURNO
-        ? new Turnos.TurnoOperativo(t.fechaOperativa(), Turnos.Turno.NOCTURNO)
-        : new Turnos.TurnoOperativo(t.fechaOperativa().plusDays(1), Turnos.Turno.DIURNO);
+    return Turnos.siguiente(turnos.de(ahora));
   }
 
   private int confirmarAntes() {
@@ -278,6 +275,12 @@ public class ServicioAsistencia {
       throw ErrorDeNegocio.conflicto(
           "Todavía no toca confirmar: se abre a las " + hora(abre) + ".");
     }
+    if (!asistira && p.llegoEn() != null) {
+      throw ErrorDeNegocio.conflicto(
+          "La llegada a ese turno ya está registrada (a las "
+              + hora(p.llegoEn())
+              + "). Si tiene que irse, avisen al operador.");
+    }
     String motivo = null;
     if (!asistira) {
       motivo = TextoSeguro.limpiar(texto == null ? "" : texto, 300);
@@ -321,6 +324,7 @@ public class ServicioAsistencia {
   public int revisar(Instant ahora) {
     Turnos.TurnoOperativo t = proximo(ahora);
     repo.cerrarDeOtrosTurnos(t.fechaOperativa(), t.turno().name(), ahora);
+    repo.cerrarDeQuienesLlegaron(t.fechaOperativa(), t.turno().name(), ahora);
     Instant limite = turnos.inicio(t).minus(Duration.ofMinutes(alertaAntes()));
     if (ahora.isBefore(limite)) {
       return 0;

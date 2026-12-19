@@ -72,13 +72,13 @@ public class Puestos {
     }
   }
 
-  /** Para validar con el celular: la ventana de relevo ya se abrió (10 minutos antes). */
+  /** Para validar con el celular: la ventana de relevo ya se abrió (una hora antes, D265). */
   public Turnos.Fase exigirVentana(OperacionRepositorio.Relevo r) {
     exigirTurnoAbierto(r);
     Turnos.Fase f = fase(r);
     if (f == Turnos.Fase.ANTES_DE_VENTANA) {
       throw ErrorDeNegocio.conflicto(
-          "Aún no empieza la ventana de relevo: se abre 10 minutos antes del turno.");
+          "Aún no empieza la ventana de relevo: se abre una hora antes del turno.");
     }
     return f;
   }

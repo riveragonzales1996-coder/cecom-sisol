@@ -443,7 +443,11 @@ public class ServicioTareo {
           LocalDate f2 = diurno ? f : f.plusDays(1);
           String t2 = diurno ? "NOCTURNO" : "DIURNO";
           Integer sigue = extraDe.get(p.id() + "|" + f2 + "|" + t2);
-          Instant relevo = llegadas.get(sedeDeTrabajo + "|" + f2 + "|" + t2);
+          // D265: quien lo relevó, si se sabe cuál de los que llegaron fue; si no, el primero.
+          Instant relevo =
+              t.relevoLlego() != null
+                  ? t.relevoLlego()
+                  : llegadas.get(sedeDeTrabajo + "|" + f2 + "|" + t2);
           if (sigue != null) {
             salida = t.fin().plus(Duration.ofHours(sigue));
           } else if (relevo != null && relevo.isAfter(ingreso)) {

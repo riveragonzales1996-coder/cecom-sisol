@@ -23,6 +23,12 @@ public final class Turnos {
 
   public static final ZoneId LIMA = ZoneId.of("America/Lima");
 
+  /**
+   * Desde cuánto antes del turno se puede marcar la llegada (D265): hay sedes que se relevan a las
+   * 06:00 o a las 06:30 para el turno de las 07:00.
+   */
+  public static final Duration LLEGADA_DESDE = Duration.ofMinutes(60);
+
   public enum Turno {
     DIURNO,
     NOCTURNO
@@ -107,6 +113,13 @@ public final class Turnos {
         : new TurnoOperativo(t.fechaOperativa(), Turno.DIURNO);
   }
 
+  /** Turno inmediatamente siguiente: el de quien llega a relevar. */
+  public static TurnoOperativo siguiente(TurnoOperativo t) {
+    return t.turno() == Turno.DIURNO
+        ? new TurnoOperativo(t.fechaOperativa(), Turno.NOCTURNO)
+        : new TurnoOperativo(t.fechaOperativa().plusDays(1), Turno.DIURNO);
+  }
+
   public Instant inicio(TurnoOperativo t) {
     Horario h = horario(t.fechaOperativa());
     LocalTime hora = t.turno() == Turno.DIURNO ? h.inicioDiurno() : h.inicioNocturno();
@@ -125,22 +138,27 @@ public final class Turnos {
   }
 
   /**
-   * Turno que la consola propone: el que corresponde a la hora actual, o el siguiente si ya se
-   * abrió su ventana de relevo (10 minutos antes de su inicio).
+   * Turno que la consola propone: el que corresponde a la hora actual, o el siguiente desde 10
+   * minutos antes de su inicio.
    */
   public TurnoOperativo propuesto(Instant ahora) {
     return de(ahora.plus(Duration.ofMinutes(10)));
   }
 
+  /** El turno en curso, o el que empieza si ya se puede marcar la llegada a él (D265). */
+  public TurnoOperativo porEmpezar(Instant ahora) {
+    return de(ahora.plus(LLEGADA_DESDE));
+  }
+
   /**
    * Fase de la ventana de relevo. Se cuentan minutos enteros desde el inicio del turno, redondeando
-   * hacia abajo (06:49:59 es −11; 07:10:59 es +10; 07:11:00 es +11). Fase 1: −10…+10 · Fase 2:
+   * hacia abajo (05:59:59 es −61; 07:10:59 es +10; 07:11:00 es +11). Fase 1: −60…+10 · Fase 2:
    * +11…+20 · Fase 3: +21 en adelante.
    */
   public Fase fase(TurnoOperativo t, Instant ahora) {
     long segundos = Duration.between(inicio(t), ahora).getSeconds();
     long minutos = Math.floorDiv(segundos, 60);
-    if (minutos < -10) {
+    if (minutos < -LLEGADA_DESDE.toMinutes()) {
       return Fase.ANTES_DE_VENTANA;
     }
     if (minutos <= 10) {

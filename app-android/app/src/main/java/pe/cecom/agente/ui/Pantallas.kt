@@ -494,6 +494,8 @@ private fun PantallaInicio(estado: EstadoApp) {
     TarjetaTurno(datos.turno)
     if (estado.turnoActivo()) {
         TarjetaEnvio(estado)
+    } else if (estado.llegadaTemprana()) {
+        TarjetaLlegadaTemprana(estado)
     }
     BotonSecundario("Mi semana", estado::abrirSemana, habilitado = !estado.ocupado)
     BotonSecundario("Mis horas", estado::abrirHoras, habilitado = !estado.ocupado)
@@ -868,6 +870,24 @@ private fun FilaDiaHoras(d: DiaHoras) {
 
 // ---------------------------------------------------------------------- turno: ubicación y llegada (F2.2)
 
+/**
+ * Desde una hora antes del turno ya puede marcar su llegada (D265): hay sedes que se relevan a las
+ * 06:00 o a las 06:30. Lo abre el servidor. Su ubicación se usa solo cuando toca el botón.
+ */
+@Composable
+private fun TarjetaLlegadaTemprana(estado: EstadoApp) {
+    Tarjeta {
+        Subtitulo("¿Ya llegaste a tu puesto?")
+        Parrafo("Ya puedes marcar tu llegada: no tienes que esperar a la hora de tu turno.")
+        BotonPrincipal(
+            if (estado.ocupado) "Revisando tu ubicación…" else "Reportar mi llegada",
+            estado::reportarLlegada,
+            habilitado = !estado.ocupado,
+        )
+        Nota("Tu ubicación se usa solo al tocar el botón y, ya registrada tu llegada, hasta que termine tu turno.")
+    }
+}
+
 @Composable
 private fun TarjetaEnvio(estado: EstadoApp) {
     val envio by ServicioTurno.estado.collectAsState()
@@ -884,6 +904,13 @@ private fun TarjetaEnvio(estado: EstadoApp) {
             esperaVista.value = enEspera
             estado.refrescar()
         }
+    }
+    // Si el envío termina antes de la hora (llegó su relevo y ya se fue, D265), se vuelve a leer su
+    // turno: así no queda a la vista que el envío está «Detenido».
+    val activoVisto = remember { mutableStateOf(envio.activo) }
+    LaunchedEffect(envio.activo) {
+        if (activoVisto.value && !envio.activo) estado.refrescar()
+        activoVisto.value = envio.activo
     }
     // D229: con el envío funcionando, esta tarjeta no se muestra (no es información del turno). Solo
     // aparece cuando el agente tiene que hacer algo: dar el permiso, volver a empezar el envío,
