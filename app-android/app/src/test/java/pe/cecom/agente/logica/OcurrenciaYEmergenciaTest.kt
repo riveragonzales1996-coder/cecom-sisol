@@ -42,6 +42,66 @@ class OcurrenciaYEmergenciaTest {
     }
 
     @Test
+    fun laUbicacionDeUnaPulsacionAnteriorNoTapaALaNueva() {
+        val ahora = 50 * 60_000L
+        // En la misma pulsación (la que el celular ya tenía y, a los segundos, la del GPS): solo si es mejor.
+        assertTrue(EmergenciaReglas.reemplaza(25.0, ahora - 2 * 60_000L, 8.0, ahora))
+        assertFalse(EmergenciaReglas.reemplaza(8.0, ahora - 2 * 60_000L, 25.0, ahora))
+        assertFalse(EmergenciaReglas.reemplaza(8.0, ahora - 150_000L, 25.0, ahora))
+        // Hallazgo 201: la de una pulsación de hace 20 minutos se reemplaza aunque fuera más precisa:
+        // el agente pudo moverse.
+        assertTrue(EmergenciaReglas.reemplaza(5.0, ahora - 20 * 60_000L, 30.0, ahora))
+        // Sin ninguna antes, siempre va.
+        assertTrue(EmergenciaReglas.reemplaza(null, null, 60.0, ahora))
+        // Una hora rara del celular (la «nueva» parece más vieja) no reemplaza a una mejor.
+        assertFalse(EmergenciaReglas.reemplaza(5.0, ahora, 30.0, ahora - 20 * 60_000L))
+    }
+
+    @Test
+    fun atendidaEsSoloSiAtendieronEstaEmergencia() {
+        val pulso = java.time.Instant.parse("2026-12-21T23:10:00Z")
+        val antes = pulso.minusSeconds(40)
+        // Hallazgo 206: atendieron la anterior hace 40 segundos y esta todavía no salió (sin señal).
+        assertFalse(EmergenciaReglas.atendida(recibida = false, atendidaEn = antes, atendidaAntes = antes, desde = pulso))
+        // Ya llegó, pero lo único que el celular sabe es la atención de la anterior: no es de esta.
+        assertFalse(EmergenciaReglas.atendida(recibida = true, atendidaEn = antes, atendidaAntes = antes, desde = pulso))
+        // El centro de control atendió esta.
+        assertTrue(EmergenciaReglas.atendida(recibida = true, atendidaEn = pulso.plusSeconds(90), atendidaAntes = antes, desde = pulso))
+        assertTrue(EmergenciaReglas.atendida(recibida = true, atendidaEn = pulso.plusSeconds(90), atendidaAntes = null, desde = pulso))
+        // La hora que el celular calcula puede ir unos segundos adelantada: igual cuenta.
+        assertTrue(EmergenciaReglas.atendida(recibida = true, atendidaEn = pulso.minusSeconds(30), atendidaAntes = null, desde = pulso))
+        // Una atención de hace una hora es de otra emergencia, aunque el celular no la conociera.
+        assertFalse(EmergenciaReglas.atendida(recibida = true, atendidaEn = pulso.minusSeconds(3600), atendidaAntes = null, desde = pulso))
+        // Sin atender.
+        assertFalse(EmergenciaReglas.atendida(recibida = true, atendidaEn = null, atendidaAntes = antes, desde = pulso))
+    }
+
+    @Test
+    fun laSegundaPulsacionLlevaTambienLoDeLaPrimera() {
+        // Hallazgos 193 y 201: primero lo que acaba de escribir, después a qué hora pulsó antes y qué escribió.
+        assertEquals(
+            "Entraron dos · Pulsó también a las 18:05 · Me amenazan",
+            EmergenciaReglas.textoJunto("Entraron dos", "Me amenazan", "18:05", 300),
+        )
+        // Sin texto en ninguna: queda la hora de la primera pulsación.
+        assertEquals("Pulsó también a las 18:05", EmergenciaReglas.textoJunto(null, null, "18:05", 300))
+        assertEquals("Pulsó también a las 18:05 · Me amenazan", EmergenciaReglas.textoJunto(null, "Me amenazan", "18:05", 300))
+        assertEquals("Ayuda · Pulsó también a las 18:05", EmergenciaReglas.textoJunto("Ayuda", " ", "18:05", 300))
+        // El mismo texto dos veces no se repite.
+        assertEquals("Ayuda · Pulsó también a las 18:05", EmergenciaReglas.textoJunto("Ayuda", "Ayuda", "18:05", 300))
+        // Tres pulsaciones: se conservan las horas de las dos anteriores.
+        val segunda = EmergenciaReglas.textoJunto("Dos", "Uno", "18:05", 300)
+        assertEquals(
+            "Tres · Pulsó también a las 18:09 · Dos · Pulsó también a las 18:05 · Uno",
+            EmergenciaReglas.textoJunto("Tres", segunda, "18:09", 300),
+        )
+        // El servidor guarda 300 letras: se corta lo más antiguo, nunca lo que acaba de escribir.
+        val largo = EmergenciaReglas.textoJunto("N".repeat(280), "A".repeat(280), "18:05", 300)
+        assertEquals(300, largo.length)
+        assertTrue(largo.startsWith("N".repeat(280) + " · Pulsó"))
+    }
+
+    @Test
     fun unaEmergenciaQueNoSalioVenceALosTreintaMinutos() {
         assertTrue(EmergenciaReglas.vigente(0L, 29 * 60_000L))
         assertFalse(EmergenciaReglas.vigente(0L, 31 * 60_000L))

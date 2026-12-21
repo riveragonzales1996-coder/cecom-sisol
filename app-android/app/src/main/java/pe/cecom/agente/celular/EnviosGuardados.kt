@@ -13,7 +13,8 @@ object EnviosGuardados {
     fun enviar(c: Context, base: String, secreto: String): Boolean {
         when (val e = EnvioDeEmergencia.enviarPendiente(c, base, secreto)) {
             EnvioDeEmergencia.Intento.SinRegistro -> return false
-            is EnvioDeEmergencia.Intento.Enviada -> Avisos.emergenciaEnviada(c, e.resultado.mensaje)
+            // Hallazgo 204: si la pantalla de la emergencia ya se lo muestra, no suena nada.
+            is EnvioDeEmergencia.Intento.Enviada -> if (e.avisar) Avisos.emergenciaEnviada(c, e.resultado.mensaje)
             // Hallazgo 186: si no salió, el agente lo sabe aunque no tenga la app abierta.
             EnvioDeEmergencia.Intento.Vencida -> Avisos.emergenciaVencida(c)
             is EnvioDeEmergencia.Intento.Rechazada -> Avisos.emergenciaNoSalio(c, e.mensaje)

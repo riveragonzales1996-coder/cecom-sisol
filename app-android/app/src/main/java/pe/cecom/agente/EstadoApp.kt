@@ -117,6 +117,8 @@ data class EnvioEmergencia(
     val ubicacion: String?,
     /** Cuándo la envió (hora del servidor): lo que se atendió antes no es de esta emergencia. */
     val desde: Instant = Instant.now(),
+    /** La atención que el celular ya conocía cuando pulsó: es de otra emergencia (hallazgo 206). */
+    val atendidaAntes: Instant? = null,
 )
 
 enum class FaseEmergencia { ENVIANDO, SIN_SENAL, RECIBIDA, NO_SALIO }
@@ -1043,6 +1045,17 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     private fun textoUbicacion(u: UbicacionEmergencia, enviada: Boolean): String =
         EmergenciaReglas.textoUbicacion(u.precisionM, enviada)
 
+    /** La emergencia llegó, con esa ubicación (null, sin ella). */
+    private fun recibida(mensaje: String, salida: EnvioDeEmergencia.Salida?, ubicar: Boolean): EnvioEmergencia {
+        val ubicacion = when {
+            salida != null -> EmergenciaReglas.textoUbicacion(salida.precisionM, enviada = true)
+            ubicar -> "Buscando tu ubicación…"
+            else -> "Va sin tu ubicación."
+        }
+        return emergencia?.copy(fase = FaseEmergencia.RECIBIDA, mensaje = mensaje, ubicacion = ubicacion)
+            ?: EnvioEmergencia(FaseEmergencia.RECIBIDA, mensaje, ubicacion)
+    }
+
     /**
      * El agente confirmó la emergencia. Se guarda primero (si no hay señal o la app se cierra, se
      * sigue intentando sola hasta 30 minutos) y sale enseguida: la ubicación nueva, si toca (D204),
@@ -1057,11 +1070,15 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         }
         val ubicar = conUbicacion && UbicacionDeEmergencia.permitida(contexto)
         val rapida = if (ubicar) UbicacionDeEmergencia.reciente(contexto, EmergenciaReglas.UBICACION_RAPIDA_MS) else null
-        // Hallazgo 193: si la anterior todavía no salió, se junta con ella (el mismo número).
+        val uuid = UUID.randomUUID().toString()
+        // Desde aquí la pantalla es de esta emergencia. Va antes de guardarla: el envío de fondo puede
+        // salir enseguida, y con la pantalla abierta no debe sonar (hallazgo 204).
+        EnvioDeEmergencia.enPantalla = uuid
+        // Hallazgos 193 y 201: si la anterior todavía no salió, esta lleva también lo suyo.
         val guardada = EnvioDeEmergencia.guardar(
             contexto,
             EmergenciaPendiente(
-                uuid = UUID.randomUUID().toString(),
+                uuid = uuid,
                 texto = texto.trim().take(Modelos.MAXIMO_TEXTO_EMERGENCIA).ifEmpty { null },
                 creadaMs = System.currentTimeMillis(),
                 conUbicacion = ubicar,
@@ -1070,7 +1087,6 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                 arranque = Celular.arranque(contexto),
             ),
         )
-        val uuid = guardada.uuid
         val va = if (guardada.conUbicacion) guardada.ubicacion else null
         val desde = horaServidor() ?: Instant.now()
         emergencia = EnvioEmergencia(
@@ -1082,55 +1098,60 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                 else -> "Va sin tu ubicación."
             },
             desde,
+            atendidaAntes = inicio?.emergencia?.atendida,
         )
         mensaje = null
         pantalla = Pantalla.EmergenciaEnviada
         val nueva = if (ubicar) alcance.async { UbicacionDeEmergencia.nueva(contexto, EmergenciaReglas.ESPERA_UBICACION_MS) } else null
-        alcance.launch {
+        val envio = alcance.launch {
+            // Hallazgo 201: si el agente pulsa otra vez, la pantalla ya es de la nueva: esta no la cambia.
+            fun mostrar(e: EnvioEmergencia?) {
+                if (EnvioDeEmergencia.enPantalla == uuid) emergencia = e
+            }
             // El tiempo de esta pantalla se mide con el reloj interno (no con la hora del celular).
             val desdeReloj = SystemClock.elapsedRealtime()
-            var enviadaCon: Double? = null
-            // La ubicación que va guardada con la emergencia (para decir después que se envió).
-            var saliente: UbicacionEmergencia? = va
+            // La ubicación que el servidor ya tiene (null: todavía ninguna).
+            var salida: EnvioDeEmergencia.Salida? = null
+            // La ubicación que va guardada con la emergencia.
+            var guardadaCon: UbicacionEmergencia? = va
             while (true) {
                 // Si la ubicación nueva ya llegó, sale con la emergencia.
                 if (nueva != null && nueva.isCompleted) {
                     nueva.await()?.let {
-                        if (saliente != it) {
+                        if (guardadaCon != it) {
                             EnvioDeEmergencia.conUbicacion(contexto, uuid, it)
-                            saliente = it
-                            emergencia = emergencia?.copy(ubicacion = textoUbicacion(it, enviada = false))
+                            guardadaCon = it
+                            mostrar(emergencia?.copy(ubicacion = textoUbicacion(it, enviada = false)))
                         }
                     }
                 }
-                val antes = EnvioDeEmergencia.pendiente(contexto)
-                val r = withContext(Dispatchers.IO) { EnvioDeEmergencia.enviarPendiente(contexto, base, secreto) }
+                val r = withContext(Dispatchers.IO) {
+                    EnvioDeEmergencia.enviarPendiente(contexto, base, secreto, solo = uuid)
+                }
                 when (r) {
                     is EnvioDeEmergencia.Intento.Enviada -> {
-                        val salio = antes?.takeIf { it.conUbicacion }?.ubicacion
-                        enviadaCon = salio?.precisionM
-                        val textoUbic = when {
-                            salio != null -> textoUbicacion(salio, enviada = true)
-                            ubicar -> "Buscando tu ubicación…"
-                            else -> "Va sin tu ubicación."
-                        }
-                        emergencia = emergencia?.copy(
-                            fase = FaseEmergencia.RECIBIDA,
-                            mensaje = r.resultado.mensaje,
-                            ubicacion = textoUbic,
-                        ) ?: EnvioEmergencia(FaseEmergencia.RECIBIDA, r.resultado.mensaje, textoUbic)
+                        salida = r.salida
+                        mostrar(recibida(r.resultado.mensaje, salida, ubicar))
                         break
+                    }
+                    // Hallazgo 201: pulsó otra vez antes de que esta saliera. La nueva lleva lo de esta
+                    // y se envía aparte.
+                    EnvioDeEmergencia.Intento.Reemplazada -> {
+                        nueva?.cancel()
+                        return@launch
                     }
                     // Hallazgo 186: pasaron 30 minutos sin poder enviarla. NO es «recibida».
                     EnvioDeEmergencia.Intento.Vencida -> {
                         nueva?.cancel()
                         // Hallazgo 194: puede tener la app abierta y el celular en el bolsillo.
                         Avisos.emergenciaVencida(contexto)
-                        emergencia = EnvioEmergencia(
-                            FaseEmergencia.NO_SALIO,
-                            "Tu emergencia NO salió: pasaron 30 minutos sin señal. Llama a la central o pide ayuda.",
-                            null,
-                            desde,
+                        mostrar(
+                            EnvioEmergencia(
+                                FaseEmergencia.NO_SALIO,
+                                "Tu emergencia NO salió: pasaron 30 minutos sin señal. Llama a la central o pide ayuda.",
+                                null,
+                                desde,
+                            ),
                         )
                         return@launch
                     }
@@ -1140,21 +1161,20 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     EnvioDeEmergencia.Intento.SinPendiente -> {
                         if (!EnvioDeEmergencia.entregada(contexto, uuid)) {
                             nueva?.cancel()
-                            emergencia = EnvioEmergencia(
-                                FaseEmergencia.NO_SALIO,
-                                "Tu emergencia NO salió. Llama a la central o pide ayuda.",
-                                null,
-                                desde,
+                            mostrar(
+                                EnvioEmergencia(
+                                    FaseEmergencia.NO_SALIO,
+                                    "Tu emergencia NO salió. Llama a la central o pide ayuda.",
+                                    null,
+                                    desde,
+                                ),
                             )
                             return@launch
                         }
-                        val salio = antes?.ubicacion ?: saliente
-                        enviadaCon = salio?.precisionM
-                        emergencia = emergencia?.copy(
-                            fase = FaseEmergencia.RECIBIDA,
-                            mensaje = "El centro de control recibió tu emergencia.",
-                            ubicacion = salio?.let { textoUbicacion(it, enviada = true) } ?: emergencia?.ubicacion,
-                        )
+                        // Hallazgo 203: cuenta la ubicación con la que de verdad salió. La que el celular
+                        // encontró después se envía más abajo; antes la pantalla decía «se envió» y no salía.
+                        salida = EnvioDeEmergencia.salidaEntregada(contexto)
+                        mostrar(recibida("El centro de control recibió tu emergencia.", salida, ubicar))
                         break
                     }
                     EnvioDeEmergencia.Intento.SinRegistro -> {
@@ -1164,23 +1184,27 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     }
                     is EnvioDeEmergencia.Intento.Rechazada -> {
                         nueva?.cancel()
-                        emergencia = EnvioEmergencia(FaseEmergencia.NO_SALIO, r.mensaje, null, desde)
+                        mostrar(EnvioEmergencia(FaseEmergencia.NO_SALIO, r.mensaje, null, desde))
                         return@launch
                     }
                     EnvioDeEmergencia.Intento.SinConexion -> {
                         if (!EmergenciaReglas.vigenteConEdad(SystemClock.elapsedRealtime() - desdeReloj)) {
                             nueva?.cancel()
-                            emergencia = EnvioEmergencia(
-                                FaseEmergencia.NO_SALIO,
-                                "No se pudo enviar la emergencia: no hay señal. Llama a la central o pide ayuda.",
-                                null,
-                                desde,
+                            mostrar(
+                                EnvioEmergencia(
+                                    FaseEmergencia.NO_SALIO,
+                                    "No se pudo enviar la emergencia: no hay señal. Llama a la central o pide ayuda.",
+                                    null,
+                                    desde,
+                                ),
                             )
                             return@launch
                         }
-                        emergencia = emergencia?.copy(
-                            fase = FaseEmergencia.SIN_SENAL,
-                            mensaje = "Sin señal: se sigue intentando cada 5 segundos. Si puedes, llama a la central.",
+                        mostrar(
+                            emergencia?.copy(
+                                fase = FaseEmergencia.SIN_SENAL,
+                                mensaje = "Sin señal: se sigue intentando cada 5 segundos. Si puedes, llama a la central.",
+                            ),
                         )
                         delay(EmergenciaReglas.REINTENTO_MS)
                     }
@@ -1189,28 +1213,38 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             cargarInicio(trasActivar = false, silencioso = true)
             // La ubicación nueva, si es mejor que la que salió (D204): se reintenta unas veces.
             val fresca = nueva?.await() ?: run {
-                if (ubicar && enviadaCon == null) {
-                    emergencia = emergencia?.copy(ubicacion = "No se pudo obtener tu ubicación: el centro de control te llamará.")
+                if (ubicar && salida == null) {
+                    mostrar(emergencia?.copy(ubicacion = "No se pudo obtener tu ubicación: el centro de control te llamará."))
                 }
                 return@launch
             }
-            if (!EmergenciaReglas.mejor(enviadaCon, fresca.precisionM)) return@launch
+            if (!EmergenciaReglas.reemplaza(salida?.precisionM, salida?.horaMs, fresca.precisionM, fresca.horaToma.toEpochMilli())) {
+                return@launch
+            }
+            // Hallazgo 157: si no se guardó, no se dice «se envió».
+            val noLlego = if (salida == null) {
+                "Tu ubicación no llegó al centro de control: si puedes, llama a la central y di dónde estás."
+            } else {
+                "Tu ubicación nueva no llegó al centro de control: si te moviste, llama a la central."
+            }
             repeat(6) {
                 when (withContext(Dispatchers.IO) { EnvioDeEmergencia.enviarUbicacion(base, secreto, uuid, fresca) }) {
                     EnvioDeEmergencia.EnvioUbicacion.ENVIADA -> {
-                        emergencia = emergencia?.copy(ubicacion = textoUbicacion(fresca, enviada = true))
+                        mostrar(emergencia?.copy(ubicacion = textoUbicacion(fresca, enviada = true)))
                         return@launch
                     }
-                    // Hallazgo 157: si no se guardó, no se dice «se envió».
                     EnvioDeEmergencia.EnvioUbicacion.NO_GUARDADA -> {
-                        emergencia = emergencia?.copy(
-                            ubicacion = "Tu ubicación nueva no llegó al centro de control: si te moviste, llama a la central.",
-                        )
+                        mostrar(emergencia?.copy(ubicacion = noLlego))
                         return@launch
                     }
                     EnvioDeEmergencia.EnvioUbicacion.OTRA_VEZ -> delay(EmergenciaReglas.REINTENTO_MS)
                 }
             }
+            mostrar(emergencia?.copy(ubicacion = noLlego))
+        }
+        // Al terminar (o al cerrarse la app), lo que llegue después ya necesita su aviso.
+        envio.invokeOnCompletion {
+            if (EnvioDeEmergencia.enPantalla == uuid) EnvioDeEmergencia.enPantalla = null
         }
     }
 

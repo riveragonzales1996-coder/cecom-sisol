@@ -10,6 +10,7 @@ const OPERACION = (function () {
   let formAbierto = null;    // { relevo, tipo } mientras se escribe en un formulario
   let turnoElegido = null;   // { fecha, turno } o null = turno actual
   let temporizador = null;
+  let pedidoTablero = 0;     // cuántas veces se pidió el tablero: solo se pinta la respuesta del último pedido
 
   const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
   const FASES = { ANTES_DE_VENTANA: 'Antes de la ventana', FASE_1: 'Fase 1 · normal', FASE_2: 'Fase 2 · ámbar', FASE_3: 'Fase 3 · sin relevo' };
@@ -61,7 +62,10 @@ const OPERACION = (function () {
   async function cargarRelevos() {
     let ruta = '/api/v1/tablero';
     if (turnoElegido) { ruta += '?fecha=' + encodeURIComponent(turnoElegido.fecha) + '&turno=' + encodeURIComponent(turnoElegido.turno); }
+    const pedido = ++pedidoTablero;
     const r = await ctx.pedir('GET', ruta);
+    // Hallazgo 202: si mientras tanto se pidió otra vez, esta respuesta ya es vieja y no se pinta.
+    if (pedido !== pedidoTablero) { return; }
     if (!r.bien) { ctx.avisar('rel-aviso', mensaje(r, 'No se pudo leer el tablero.'), 'aviso-error'); return; }
     tablero = r.datos;
     pintarResumen();
@@ -378,33 +382,43 @@ const OPERACION = (function () {
   }
 
   /* Hallazgo 174: mientras una acción va al servidor, otro clic no la repite; si se corta la red,
-     se avisa (antes no pasaba nada en la pantalla). */
+     se avisa (antes no pasaba nada en la pantalla). Hallazgo 202: el candado es de esa acción, no
+     de toda la pantalla: mientras un puesto se guarda, el clic en otro puesto ya no se pierde. */
   const SIN_RED = 'Sin conexión con el servidor: no se sabe si se guardó. Revisa la pantalla antes de repetirlo.';
-  let enviando = false;
+  const enviando = {};
 
   async function accion(ruta, cuerpo) {
-    if (enviando) { return; }
-    enviando = true;
-    await CECOM.unaVez(null, async function () {
-      const r = await ctx.pedir('POST', ruta, cuerpo);
-      ctx.avisar('rel-aviso', mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar la acción.'), r.bien ? 'aviso-bien' : 'aviso-error');
-      if (r.bien) { formAbierto = null; }
-      await cargarRelevos();
-      porId('rel-aviso').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }, function () { ctx.avisar('rel-aviso', SIN_RED, 'aviso-error'); });
-    enviando = false;
+    if (enviando[ruta]) { return; }
+    enviando[ruta] = true;
+    const formulario = formAbierto;
+    try {
+      await CECOM.unaVez(null, async function () {
+        const r = await ctx.pedir('POST', ruta, cuerpo);
+        ctx.avisar('rel-aviso', mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar la acción.'), r.bien ? 'aviso-bien' : 'aviso-error');
+        // Se cierra el formulario desde el que se envió, no otro que se haya abierto mientras tanto.
+        if (r.bien && formAbierto === formulario) { formAbierto = null; }
+        await cargarRelevos();
+        porId('rel-aviso').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, function () { ctx.avisar('rel-aviso', SIN_RED, 'aviso-error'); });
+    } finally {
+      delete enviando[ruta];
+    }
   }
 
   async function decidir(id, verbo, motivo, aviso, recargar) {
-    if (enviando) { return; }
-    enviando = true;
-    await CECOM.unaVez(null, async function () {
-      const r = await ctx.pedir('POST', '/api/v1/solicitudes/' + id + '/' + verbo, motivo ? { motivo: motivo } : {});
-      ctx.avisar(aviso, mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar.'), r.bien ? 'aviso-bien' : 'aviso-error');
-      if (r.bien) { CECOM.olvidarEscrito('solicitud-' + id); CECOM.olvidarEscrito('solicitud-urgente-' + id); }
-      await recargar();
-    }, function () { ctx.avisar(aviso, SIN_RED, 'aviso-error'); });
-    enviando = false;
+    const clave = 'solicitud-' + id;
+    if (enviando[clave]) { return; }
+    enviando[clave] = true;
+    try {
+      await CECOM.unaVez(null, async function () {
+        const r = await ctx.pedir('POST', '/api/v1/solicitudes/' + id + '/' + verbo, motivo ? { motivo: motivo } : {});
+        ctx.avisar(aviso, mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar.'), r.bien ? 'aviso-bien' : 'aviso-error');
+        if (r.bien) { CECOM.olvidarEscrito('solicitud-' + id); CECOM.olvidarEscrito('solicitud-urgente-' + id); }
+        await recargar();
+      }, function () { ctx.avisar(aviso, SIN_RED, 'aviso-error'); });
+    } finally {
+      delete enviando[clave];
+    }
   }
 
   // ==================================================================== SOLICITUDES

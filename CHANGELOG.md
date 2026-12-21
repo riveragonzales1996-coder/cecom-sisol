@@ -3,6 +3,10 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Corregido
+- **Pulsar EMERGENCIA otra vez sin señal ya no se pierde** (D267, hallazgo 201, app 0.6.13): la segunda pulsación sale con su propio número y lleva lo que el agente escribió antes y a qué hora pulsó. Antes podía llegar como un reintento de la primera y no sonar.
+- **La pantalla de la emergencia ya no dice de más** (D267, app 0.6.13): «Tu ubicación se envió» solo si de verdad salió (hallazgo 203); «Atendida» solo si el centro de control atendió esa emergencia, no otra de poco antes (hallazgo 206); y con la pantalla de la emergencia abierta el celular ya no suena «Tu emergencia llegó» (hallazgo 204).
+- **Lo guardado sin señal se sigue reintentando** después de reiniciar el celular o del refresco de cada hora (hallazgo 205, app 0.6.13). Antes hacía un solo intento.
+- **Consola: los botones ya no se quedan sin responder** mientras se guarda otro puesto, y una respuesta atrasada del tablero no tapa a la más nueva (hallazgo 202).
 - **A quien se iba con su relevo ya en el puesto le saltaba «Salió de su puesto»** (D265, hallazgo 196): en la última hora del turno, si ya llegó su relevo, se va sin alerta y el sistema deja de seguirlo. Cada llegada libera a uno solo de los que salen.
 - **A algunos agentes no les aparecía «Reportar mi llegada»** (D264, solo el servidor): los puestos de cada turno solo se creaban al abrir «Sedes y relevos» en la consola. Ahora los crea el servidor solo, desde una hora y cuarto antes de cada turno.
 - **El aviso «Tu emergencia NO salió» llega aunque el celular siga sin señal** (D263, hallazgo 194, app 0.6.11): a los 30 minutos lo despierta una alarma del celular, también con la app cerrada o el celular en el bolsillo. Antes esperaba a que volviera internet.

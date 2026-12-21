@@ -158,11 +158,25 @@ class Almacen(contexto: Context) {
      * La última emergencia que llegó al servidor (su número). Hallazgo 186: así la pantalla sabe si
      * la emergencia que ya no está guardada la envió el fondo o si nunca salió.
      */
-    var emergenciaEntregada: String?
+    val emergenciaEntregada: String?
         get() = preferencias.getString(EMERGENCIA_ENTREGADA, null)
-        set(valor) {
-            preferencias.edit().putString(EMERGENCIA_ENTREGADA, valor).commit()
-        }
+
+    /**
+     * Precisión (metros) y hora de la ubicación con la que llegó esa última emergencia; null si llegó
+     * sin ella. Hallazgo 203: así la pantalla sabe si la que encontró después todavía falta enviarla.
+     */
+    val entregadaPrecision: Double?
+        get() = preferencias.getString(ENTREGADA_PRECISION, null)?.toDoubleOrNull()
+    val entregadaHoraMs: Long?
+        get() = preferencias.getString(ENTREGADA_HORA, null)?.toLongOrNull()
+
+    fun anotarEntregada(uuid: String, precisionM: Double?, horaMs: Long?) {
+        preferencias.edit()
+            .putString(EMERGENCIA_ENTREGADA, uuid)
+            .putString(ENTREGADA_PRECISION, precisionM?.toString())
+            .putString(ENTREGADA_HORA, horaMs?.toString())
+            .commit()
+    }
 
     /** Para saber si ya se pidió un permiso (si se negó dos veces, hay que ir a los ajustes). */
     fun yaSePidio(permiso: String): Boolean = preferencias.getBoolean(PEDIDO + permiso, false)
@@ -191,5 +205,7 @@ class Almacen(contexto: Context) {
         const val OCURRENCIAS_PENDIENTES = "ocurrencias_pendientes"
         const val EMERGENCIA_PENDIENTE = "emergencia_pendiente"
         const val EMERGENCIA_ENTREGADA = "emergencia_entregada"
+        const val ENTREGADA_PRECISION = "emergencia_entregada_precision"
+        const val ENTREGADA_HORA = "emergencia_entregada_hora"
     }
 }

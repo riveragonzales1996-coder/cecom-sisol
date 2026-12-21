@@ -278,3 +278,29 @@ Los 9 filtros en verde en f4c6eb5:
 Dos corridas anteriores salieron en rojo por causas externas (el almacén público de Maven rechazó por un momento a las máquinas de GitHub); al repetirlas pasaron.
 
 **Sin probar en un celular real:** la batería, el GPS bajo techo y los ajustes de cada marca solo se comprueban en campo.
+
+## 12. Adenda del 2026-12-21: segunda pasada antes de instalar
+
+Antes de instalar se volvió a leer, línea por línea, lo que cambiaba en la app 0.6.12 (ya estaba en `main`, pero todavía no en el servidor ni en los celulares). Salieron cinco fallas en la emergencia de la app y una en la consola. Por eso no se instaló el 19/12. Se corrigieron en la app **0.6.13** y en la consola (D267); el servidor y la base no cambian.
+
+### Errores encontrados
+
+| # | Hallazgo | Gravedad | Dónde | Corrección | Estado |
+|---|---|---|---|---|---|
+| 201 | Sin señal, la segunda pulsación de EMERGENCIA conservaba el número de la primera. Si la primera ya había llegado (se perdió la respuesta) y el centro de control ya la había atendido, la segunda entraba como un reintento repetido y **no sonaba** | Alta | `EnvioDeEmergencia.guardar` (app) | Cada pulsación tiene su número; la nueva lleva el texto, la hora y la ubicación de la que no salió | Corregido |
+| 202 | Consola: mientras un puesto se guardaba, los botones de los demás no respondían; y una respuesta atrasada del tablero podía tapar a la más nueva | Baja | `operacion.js`, `cobertura.js` | Un candado por botón; la respuesta atrasada se descarta | Corregido |
+| 203 | La pantalla decía «Tu ubicación se envió» de una ubicación que el celular encontró después y que todavía no había salido | Media | `EstadoApp.enviarEmergencia` (app) | Se muestra la ubicación con la que de verdad salió; la nueva se envía después y solo entonces se dice | Corregido |
+| 204 | Con la pantalla de la emergencia abierta, el celular podía sonar «Tu emergencia llegó» (cuando el envío de fondo llegaba primero) | Media | `EnvioDeEmergencia`, `EnviosGuardados` (app) | El envío de fondo no avisa mientras la app muestra esa emergencia | Corregido |
+| 205 | Después de reiniciar el celular o del refresco de cada hora, lo guardado sin señal se intentaba una sola vez | Media | `TrabajoRefresco` (app) | Si queda algo guardado, se programa el reintento para cuando haya red | Corregido |
+| 206 | La pantalla de una emergencia nueva decía «Atendida» si el centro de control había atendido otra menos de dos minutos antes, aunque la nueva no hubiera salido. Salió al escribir la prueba del celular virtual | Media | `PantallaEmergenciaEnviada` (app) | «Atendida» solo si esta emergencia ya llegó y la atención no es una que el celular ya conocía (`EmergenciaReglas.atendida`) | Corregido |
+| 207 | Mientras una emergencia está sin atender, lo que el agente escribe al pulsar otra vez queda guardado, pero la consola no lo muestra (regla D154, de antes de esta revisión) | Media | `ServicioEmergencias.recibir` y el panel de emergencias | Por decidir con el usuario: mostrarlo en la barra roja de la emergencia | **Pendiente** |
+
+### Pruebas nuevas
+
+- **Reglas de la emergencia** (`OcurrenciaYEmergenciaTest`): cuándo una ubicación reemplaza a otra, cómo se juntan los textos de dos pulsaciones y cuándo una emergencia cuenta como atendida.
+- **Envío de la emergencia contra un servidor de mentira** (`EnvioDeEmergenciaTest`, 6 pruebas): la segunda pulsación llega con su propio número; la respuesta tardía de la primera no toca a la segunda; la ubicación que llegó tarde no cuenta como enviada; el envío de fondo avisa solo si la pantalla no lo muestra.
+- **Servidor** (`AppOcurrenciasYEmergenciaIT`): atendida la primera, otra pulsación abre una alarma nueva con su texto, y sigue valiendo el tope de 5 en 10 minutos.
+- **Celular virtual** (`herramientas/celular_virtual.py`): EMERGENCIA con señal (llega con el texto y la ubicación, la pantalla dice «Recibida» y después «Atendida», y el celular no suena) y sin señal pulsada dos veces (no llega nada mientras tanto; al volver la señal llega una sola alarma con los dos textos).
+- **Consola:** los cambios de `operacion.js` y `cobertura.js` se probaron en un navegador real con un servidor simulado: 13 comprobaciones (dos puestos a la vez, doble clic, respuestas en desorden, falla de red, formulario abierto mientras se guarda). El proyecto todavía no tiene pruebas automáticas de la consola: queda como pendiente.
+
+Esta revisión la hizo Claude y **no reemplaza una auditoría independiente**. Una persona técnica externa debería revisar, sobre todo, la emergencia de la app, los permisos de la consola y el servidor en Google Cloud.

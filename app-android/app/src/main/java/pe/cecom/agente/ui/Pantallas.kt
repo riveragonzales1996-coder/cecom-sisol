@@ -677,8 +677,9 @@ private fun PantallaEmergenciaEnviada(estado: EstadoApp) {
     val e = estado.emergencia
     val vista = estado.inicio?.emergencia
     val atendidaEn = vista?.atendida
-    // Atendida después de enviarla (la de antes, ya atendida, no cuenta).
-    val atendida = e != null && vista?.estado == "ATENDIDA" && atendidaEn != null && !atendidaEn.isBefore(e.desde.minusSeconds(120))
+    // Atendida después de enviarla: la de antes, ya atendida, no cuenta (hallazgo 206).
+    val atendida = e != null && vista?.estado == "ATENDIDA" && atendidaEn != null &&
+        EmergenciaReglas.atendida(e.fase == FaseEmergencia.RECIBIDA, atendidaEn, e.atendidaAntes, e.desde)
     LaunchedEffect(e?.fase, atendida) {
         while (e?.fase == FaseEmergencia.RECIBIDA && !atendida) {
             delay(EmergenciaReglas.CONSULTA_MS)

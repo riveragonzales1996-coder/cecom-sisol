@@ -37,8 +37,11 @@ class TrabajoRefresco : JobService() {
                 false
             }
             // Hallazgo 187: el envío de lo guardado sin señal se repite mientras quede algo.
-            val otraVez = !bien || (parametros.jobId == ENVIOS && EnviosGuardados.hay(c))
-            jobFinished(parametros, otraVez)
+            val quedaAlgo = EnviosGuardados.hay(c)
+            // Hallazgo 205: al encender el celular o en el refresco de cada hora se intentaba una sola
+            // vez; si fallaba, la emergencia vencía sin otro intento. Ahora sigue el que sí insiste.
+            if (quedaAlgo && parametros.jobId != ENVIOS) enviarCuandoHayaRed(c)
+            jobFinished(parametros, !bien || (quedaAlgo && parametros.jobId == ENVIOS))
         }.apply { start() }
         return true
     }

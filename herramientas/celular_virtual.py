@@ -12,6 +12,10 @@ Lo que prueba, tocando la pantalla como lo haría un agente:
   4. Desde ese momento el celular envía su ubicación, también si cierra la app y la vuelve a abrir.
   5. El agente que sale se va antes de la hora: queda anotado quién lo relevó, no hay alerta y su
      celular deja de enviar.
+  6. EMERGENCIA con señal: llega con lo que escribió y con su ubicación, la pantalla dice «Recibida»
+     y el celular no suena (hallazgo 204). El agente ve cuando la atienden.
+  7. EMERGENCIA sin señal, pulsada dos veces: al volver la señal llega una sola, como alarma nueva,
+     con lo que escribió las dos veces (hallazgos 193 y 201).
 
 Uso: celular_virtual.py <app de hoy.apk> <app nueva.apk>
 Las capturas de pantalla quedan en la carpeta de la variable SALIDA.
@@ -415,6 +419,101 @@ def ubicaciones(dni):
          WHERE ag.dni = '{dni}'"""))
 
 
+def emergencias(dni):
+    """Sus emergencias en el servidor: avisos recibidos, alarmas y el texto de la que suena."""
+    fila = sql(f"""
+        SELECT (SELECT count(*) FROM novedad n WHERE n.agente_id = ag.id AND n.tipo = 'EMERGENCIA'),
+               (SELECT count(*) FROM alerta al WHERE al.agente_id = ag.id AND al.tipo = 'EMERGENCIA'),
+               coalesce((SELECT al.detalle FROM alerta al
+                          WHERE al.agente_id = ag.id AND al.tipo = 'EMERGENCIA' AND al.fin IS NULL
+                          ORDER BY al.inicio DESC LIMIT 1), '')
+          FROM agente ag WHERE ag.dni = '{dni}'""")
+    avisos, alarmas, texto = fila.split("|", 2)
+    return int(avisos), int(alarmas), texto.lower()
+
+
+def modo_avion(encendido):
+    """Deja al celular virtual sin Wi-Fi ni datos, o se los devuelve."""
+    adb("shell", "cmd", "connectivity", "airplane-mode", "enable" if encendido else "disable")
+    for red in ("wifi", "data"):
+        adb("shell", "svc", red, "disable" if encendido else "enable", obligatorio=False)
+
+
+def avisos_del_celular():
+    """Los avisos (notificaciones) que hay ahora en el celular virtual."""
+    return adb("shell", "dumpsys", "notification", "--noredact", obligatorio=False)
+
+
+# Así empieza el aviso con sonido «Tu emergencia llegó» (sin la tilde, por si el registro la cambia).
+AVISO_LLEGO = "Tu emergencia lleg"
+
+
+def probar_emergencia(c, consola, dni, punto):
+    """La emergencia de punta a punta, con señal y sin señal (hallazgos 193, 201 y 204)."""
+    decir("--- EMERGENCIA con señal")
+    c.tocar("EMERGENCIA")
+    c.hallar("Estás en tu turno: va con tu ubicación de este momento.", 30)
+    decir("✔ Con la llegada ya marcada, la emergencia va con su ubicación sin preguntarle")
+    c.escribir(0, "Asalto")
+    c.tocar("Enviar emergencia")
+    exigir(c.aparece("Recibida", 60), "La pantalla dice «Recibida»")
+    esperar_a(lambda: any(n.texto.startswith("Tu ubicación se envió") for n in c.nodos()), 90,
+              "La pantalla dice que su ubicación se envió")
+    c.captura("emergencia-recibida")
+    exigir(emergencias(dni) == (1, 1, "asalto"),
+           "El servidor tiene una sola alarma, con lo que escribió")
+    fila = sql(f"""
+        SELECT eu.latitud, eu.longitud, eu.en_turno FROM emergencia_ubicacion eu
+          JOIN novedad n ON n.id = eu.novedad_id JOIN agente ag ON ag.id = n.agente_id
+         WHERE ag.dni = '{dni}' ORDER BY eu.hora_toma DESC LIMIT 1""")
+    exigir(bool(fila), "Su ubicación llegó con la emergencia")
+    latitud, longitud, en_turno = fila.split("|")
+    metros = max(abs(float(latitud) - punto[0]), abs(float(longitud) - punto[1])) * METROS_POR_GRADO
+    exigir(metros < 100 and en_turno == "t",
+           f"Es donde está el celular (a {metros:.0f} m) y cuenta como de su turno")
+    time.sleep(10)
+    avisos = avisos_del_celular()
+    exigir(PAQUETE in avisos, "Se pueden leer los avisos del celular")
+    exigir(AVISO_LLEGO not in avisos,
+           "Con la pantalla de la emergencia abierta, el celular no suena ni avisa (hallazgo 204)")
+
+    alerta = sql(f"""
+        SELECT al.id FROM alerta al JOIN agente ag ON ag.id = al.agente_id
+         WHERE ag.dni = '{dni}' AND al.tipo = 'EMERGENCIA' AND al.fin IS NULL""")
+    consola.pedir(f"/api/v1/emergencias/{alerta}/atender", {"nota": "Prueba del filtro: atendida"})
+    exigir(c.aparece("Atendida", 90), "El agente ve en su pantalla que la atendieron (D205)")
+
+    # Enseguida, sin esperar: la pantalla de la emergencia nueva no debe decir «Atendida» por la
+    # que el centro de control acaba de atender (hallazgo 206).
+    decir("--- EMERGENCIA sin señal, pulsada dos veces")
+    c.tocar("Volver al inicio")
+    modo_avion(True)
+    try:
+        time.sleep(8)
+        for texto in ("Primera", "Segunda"):
+            c.tocar("EMERGENCIA")
+            c.escribir(0, texto)
+            c.tocar("Enviar emergencia")
+            exigir(c.aparece("Sin señal: se sigue intentando", 60),
+                   f"Sin señal, la emergencia «{texto}» queda guardada y se sigue intentando")
+            if texto == "Primera":
+                c.tocar("Volver al inicio")
+        c.captura("emergencia-sin-senal")
+        exigir(emergencias(dni)[:2] == (1, 1), "Mientras no hay señal, al servidor no le llega nada")
+    finally:
+        modo_avion(False)
+    llego = esperar_a(lambda: emergencias(dni)[2], 240,
+                      "Al volver la señal suena una alarma nueva en el servidor", pausa=3.0)
+    exigir(re.fullmatch(r"segunda · pulsó también a las \d\d:\d\d · primera", llego) is not None,
+           f"Lleva lo que escribió las dos veces: «{llego}»")
+    exigir(emergencias(dni)[:2] == (2, 2), "Las dos pulsaciones llegaron como una sola emergencia")
+    exigir(c.aparece("Recibida", 60), "Y la pantalla pasa a «Recibida»")
+    c.captura("emergencia-al-volver-la-senal")
+    time.sleep(10)
+    exigir(AVISO_LLEGO not in avisos_del_celular(),
+           "Tampoco suena al volver la señal, porque la pantalla ya se lo muestra")
+
+
 def activar(c, dni, codigo):
     c.abrir()
     c.hallar("Activar este celular", 90)
@@ -512,6 +611,8 @@ def probar(c, app_de_hoy, app_nueva):
         SELECT count(*) FROM alerta al JOIN agente ag ON ag.id = al.agente_id
          WHERE ag.dni IN ('{sale}', '{entra}') AND al.tipo = 'FUERA_GEOCERCA'""")
     exigir(alertas == "0", "No hubo ninguna alerta por irse")
+
+    probar_emergencia(c, consola, entra, gps.punto)
     exigir(not c.caidas(), "La app no se cerró sola en ningún momento")
 
 

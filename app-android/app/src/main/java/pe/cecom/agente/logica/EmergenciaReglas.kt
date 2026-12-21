@@ -1,5 +1,7 @@
 package pe.cecom.agente.logica
 
+import java.time.Instant
+
 /**
  * Reglas de la emergencia en el celular (F2.4). La emergencia nunca se rechaza por estar fuera de
  * turno ni por no haber aceptado el aviso de ubicación (D154, D173): lo único que cambia es la
@@ -54,6 +56,15 @@ object EmergenciaReglas {
         precisionEnviada == null || precisionNueva < precisionEnviada
 
     /**
+     * Si la ubicación nueva reemplaza a la que ya salió (o a la guardada): es mejor, o la otra quedó
+     * de una pulsación anterior. Esa puede tener media hora y el agente pudo moverse (hallazgo 201).
+     * En una misma pulsación, entre las dos nunca pasan más de esos 2 minutos y medio.
+     */
+    fun reemplaza(precisionAntes: Double?, horaAntesMs: Long?, precisionNueva: Double, horaNuevaMs: Long): Boolean =
+        mejor(precisionAntes, precisionNueva) ||
+            (horaAntesMs != null && horaNuevaMs - horaAntesMs > UBICACION_RAPIDA_MS + ESPERA_UBICACION_MS)
+
+    /**
      * Lo que dice la pantalla de su ubicación. Mientras la emergencia no llega al servidor (por
      * ejemplo, sin señal), la ubicación todavía no se envió: «irá con la emergencia» (falla vista en
      * la prueba del usuario el 10/12: decía «se envió» sin señal).
@@ -79,6 +90,36 @@ object EmergenciaReglas {
      */
     fun seReintenta(estado: Int, codigo: String): Boolean =
         estado >= 500 || (estado == 429 && codigo != DEMASIADAS_EMERGENCIAS)
+
+    private const val SEPARADOR = " · "
+
+    /**
+     * El texto de una emergencia que lleva también lo de la anterior, porque esa todavía no salió
+     * (hallazgos 193 y 201). Primero lo que el agente acaba de escribir, para que nunca sea eso lo
+     * que se corta; después, a qué hora pulsó antes y lo que escribió entonces.
+     */
+    fun textoJunto(nuevo: String?, anterior: String?, horaAnterior: String, maximo: Int): String =
+        (listOfNotNull(nuevo, "Pulsó también a las $horaAnterior") + anterior.orEmpty().split(SEPARADOR))
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(SEPARADOR)
+            .take(maximo)
+
+    /** Lo que pueden diferir la hora que el celular calcula del servidor y la del servidor. */
+    private const val TOLERANCIA_S = 120L
+
+    /**
+     * Si el centro de control atendió ESTA emergencia. No cuenta lo que atendió antes de que el
+     * agente la enviara, ni mientras todavía no le llegó (hallazgo 206: con otra atendida hacía
+     * menos de dos minutos y sin señal, la pantalla decía «Atendida» de una que no había salido).
+     *
+     * @param recibida si el centro de control ya tiene esta emergencia
+     * @param atendidaEn cuándo atendió la última que el celular conoce (null: no está atendida)
+     * @param atendidaAntes la atención que el celular ya conocía cuando el agente pulsó: es de otra
+     * @param desde cuándo pulsó (hora del servidor)
+     */
+    fun atendida(recibida: Boolean, atendidaEn: Instant?, atendidaAntes: Instant?, desde: Instant): Boolean =
+        recibida && atendidaEn != null && atendidaEn != atendidaAntes && !atendidaEn.isBefore(desde.minusSeconds(TOLERANCIA_S))
 
     /** Si la emergencia guardada todavía vale la pena enviarla. */
     fun vigente(creadaMs: Long, ahoraMs: Long): Boolean = vigenteConEdad(ahoraMs - creadaMs)
