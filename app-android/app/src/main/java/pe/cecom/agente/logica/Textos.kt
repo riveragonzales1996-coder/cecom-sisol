@@ -162,4 +162,28 @@ object Textos {
             Envio.DETENIDO -> "El envío de tu ubicación está detenido$pendientes"
         }
     }
+
+    /** Hallazgo 219: lo que se añade al aviso fijo del turno si el «Ahorro de batería» puede cortar la ubicación. */
+    const val AHORRO_DE_BATERIA =
+        "Tienes activado el Ahorro de batería: tu ubicación puede dejar de enviarse con la pantalla apagada."
+
+    /**
+     * El texto del aviso fijo del turno (la notificación): cómo va el envío ([envio]) y, solo si el
+     * celular tiene el «Ahorro de batería» en un modo que corta la ubicación, la advertencia.
+     */
+    fun avisoDelTurno(envio: String, ahorroCortaUbicacion: Boolean): String =
+        if (ahorroCortaUbicacion) "$envio. $AHORRO_DE_BATERIA" else envio
+
+    /** Hallazgo 228: lo que se añade a la respuesta «fuera» si el celular no consiguió una ubicación nueva. */
+    const val SIN_UBICACION_NUEVA = "Tu celular no consiguió una ubicación nueva del GPS en este momento."
+
+    /**
+     * Lo que se le muestra al agente tras «Reportar mi llegada». Decide el servidor (regla 1) y su
+     * mensaje va tal cual. Solo si respondió FUERA y el celular no había conseguido una ubicación
+     * nueva, se AÑADE esa nota: el servidor midió con una ubicación anterior, y el agente tiene que
+     * saber que conviene salir a un lugar abierto y volver a tocar. No se afirma nada de lo que
+     * tiene el servidor.
+     */
+    fun mensajeLlegada(codigo: String, mensaje: String, huboUbicacionNueva: Boolean): String =
+        if (codigo == "FUERA" && !huboUbicacionNueva) "$mensaje $SIN_UBICACION_NUEVA".trim() else mensaje
 }

@@ -19,10 +19,20 @@ object Vigia {
     private const val CADA_MS = 5L * 60 * 1000
     private const val RECORDAR = "pe.cecom.agente.RECORDAR_TURNO"
 
-    /** Programa la próxima revisión (el envío la vuelve a programar en cada vuelta). */
-    fun programar(c: Context) {
+    /**
+     * Hallazgo 220: cuando el agente quita la app de las recientes en pleno turno, la revisión se
+     * adelanta a un minuto: si el celular cerró la app, el aviso para abrirla llega enseguida.
+     */
+    const val TRAS_CERRAR_MS = 60L * 1000
+
+    /**
+     * Programa la próxima revisión (el envío la vuelve a programar en cada vuelta).
+     *
+     * @param dentroDeMs cuánto falta para la revisión (5 minutos si no se dice otra cosa)
+     */
+    fun programar(c: Context, dentroDeMs: Long = CADA_MS) {
         val gestor = c.getSystemService(AlarmManager::class.java) ?: return
-        val cuando = SystemClock.elapsedRealtime() + CADA_MS
+        val cuando = SystemClock.elapsedRealtime() + dentroDeMs
         val pendiente = pendiente(c)
         try {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || gestor.canScheduleExactAlarms()) {

@@ -99,4 +99,15 @@ class HorasTest {
         // A las 06:51 la app ya puede empezar: el recordatorio llega cuando abrirla sirve.
         assertTrue(Horas.enTurno(inicio.minus(Horas.RECORDATORIO_ANTES), inicio, Instant.parse("2026-12-11T00:00:00Z")))
     }
+
+    @Test
+    fun alQuitarLaAppDeLasRecientesElVigiaSeAdelantaSoloSiElTurnoSigue() {
+        val ahora = 1_000_000L
+        // Hallazgo 220: el envío estaba permitido y el turno que la app conoce no terminó.
+        assertTrue(Horas.adelantarVigia(envioPermitido = true, finTurnoMs = ahora + 60_000, ahoraCelularMs = ahora))
+        // Sin turno conocido, con el turno terminado o con el envío detenido no se avisa nada.
+        assertFalse(Horas.adelantarVigia(envioPermitido = true, finTurnoMs = 0, ahoraCelularMs = ahora))
+        assertFalse(Horas.adelantarVigia(envioPermitido = true, finTurnoMs = ahora - 1, ahoraCelularMs = ahora))
+        assertFalse(Horas.adelantarVigia(envioPermitido = false, finTurnoMs = ahora + 60_000, ahoraCelularMs = ahora))
+    }
 }

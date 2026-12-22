@@ -57,6 +57,7 @@ import pe.cecom.agente.logica.Horas
 import pe.cecom.agente.logica.RelojServidor
 import pe.cecom.agente.logica.RespuestaAviso
 import pe.cecom.agente.logica.Servidor
+import pe.cecom.agente.logica.Textos
 import pe.cecom.agente.logica.Validacion
 
 /** Las pantallas de la app (F2.1 a F2.4). */
@@ -359,15 +360,32 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     enviarGuardados(base, secreto)
                 }
             }
-            is Api.Respuesta.Rechazo ->
+            is Api.Respuesta.Rechazo -> {
                 if (!silencioso || r.estado == 401) manejarRechazo(r)
-            is Api.Respuesta.SinConexion ->
+                empezarConLoQueSeSabe(r.estado)
+            }
+            is Api.Respuesta.SinConexion -> {
                 if (inicio == null) {
                     pantalla = Pantalla.SinConexion(textoSinConexion(base))
                 } else if (!silencioso) {
                     mostrarError(textoSinConexion(base))
                 }
+                empezarConLoQueSeSabe(null)
+            }
         }
+    }
+
+    /**
+     * Hallazgo 233: el servidor no respondió (sin señal, o un error suyo) y la app ya tiene en
+     * memoria el turno que él mismo le dio. Si con su hora ya toca enviar la ubicación y el envío no
+     * está funcionando, se empieza solo: antes había que tocar «Empezar a enviar mi ubicación», y
+     * quien llegaba a una sede sin datos no guardaba nada para enviar después. Son los mismos datos
+     * que usa ese botón (regla 8: el turno lo dio el servidor y el envío se detiene solo al terminar).
+     *
+     * @param estadoHttp lo que respondió el servidor; null si no hubo respuesta
+     */
+    private fun empezarConLoQueSeSabe(estadoHttp: Int?) {
+        if (Botones.empezarSinRespuesta(estadoHttp, turnoActivo(), ServicioTurno.activo)) revisarTurno(avisar = false)
     }
 
     // ------------------------------------------------------------------ turno (F2.2)
@@ -495,7 +513,10 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         mensaje = null
         alcance.launch {
             try {
-                val r = if (antesDeHora) {
+                // Hallazgo 228: se anota si el celular consiguió una ubicación de este momento. Se le
+                // pregunta al servidor igual (él decide, regla 1), pero si responde «fuera» el
+                // agente tiene que saber que midió con una ubicación anterior.
+                val (r, huboNueva) = if (antesDeHora) {
                     pedirLlegadaAntesDeHora(base, secreto)
                 } else {
                     if (!ServicioTurno.activo) {
@@ -503,13 +524,15 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                         revisarTurno(avisar = true)
                         withTimeoutOrNull(ESPERA_INICIO_MS) { while (!ServicioTurno.activo) delay(200) }
                     }
-                    ServicioTurno.enviarAhora(ESPERA_UBICACION_MS)
-                    pedir { Api(base, secreto).post(RUTA_LLEGADA, JSONObject()) }
+                    val nueva = ServicioTurno.enviarAhora(ESPERA_UBICACION_MS)
+                    Pair(pedir { Api(base, secreto).post(RUTA_LLEGADA, JSONObject()) }, nueva)
                 }
                 when (r) {
                     is Api.Respuesta.Bien -> {
-                        val resultado = Modelos.llegada(r.cuerpo)
-                            ?: ResultadoLlegada("RESPUESTA_INVALIDA", "El servidor respondió algo que la app no entiende.", null)
+                        val resultado = (
+                            Modelos.llegada(r.cuerpo)
+                                ?: ResultadoLlegada("RESPUESTA_INVALIDA", "El servidor respondió algo que la app no entiende.", null)
+                            ).let { it.copy(mensaje = Textos.mensajeLlegada(it.codigo, it.mensaje, huboNueva)) }
                         if (resultado.codigo == "DENTRO") ServicioTurno.olvidarLlegada()
                         pantalla = Pantalla.Llegada(resultado)
                         // La tarjeta del turno debe decir ya que la llegada quedó registrada.
@@ -556,9 +579,12 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
      * La llegada antes de que empiece el envío del turno (D265): se toma una sola ubicación, la de
      * este momento, y se envía. Si con ella el servidor validó la llegada, esa es la respuesta; si
      * no, se le pregunta qué falta, como siempre. Sin señal no se guarda nada: se vuelve a tocar.
+     *
+     * @return la respuesta del servidor y si el celular consiguió esa ubicación (hallazgo 228)
      */
-    private suspend fun pedirLlegadaAntesDeHora(base: String, secreto: String): Api.Respuesta {
+    private suspend fun pedirLlegadaAntesDeHora(base: String, secreto: String): Pair<Api.Respuesta, Boolean> {
         val ubicacion = UbicacionDeLlegada.tomar(contexto, ESPERA_UBICACION_MS)
+        val huboNueva = ubicacion != null
         if (ubicacion != null) {
             val envio = pedir {
                 val relojAhora = SystemClock.elapsedRealtime()
@@ -570,10 +596,10 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                 )
                 Api(base, secreto).post(RUTA_LECTURAS, cuerpo)
             }
-            if (envio !is Api.Respuesta.Bien) return envio
-            envio.cuerpo.optJSONObject("llegada")?.let { return Api.Respuesta.Bien(it) }
+            if (envio !is Api.Respuesta.Bien) return Pair(envio, huboNueva)
+            envio.cuerpo.optJSONObject("llegada")?.let { return Pair(Api.Respuesta.Bien(it), huboNueva) }
         }
-        return pedir { Api(base, secreto).post(RUTA_LLEGADA, JSONObject()) }
+        return Pair(pedir { Api(base, secreto).post(RUTA_LLEGADA, JSONObject()) }, huboNueva)
     }
 
     fun abrirEquipos() {

@@ -103,4 +103,16 @@ class ManifiestoTest {
         val alarmas = Regex("""<receiver\s+android:name="\.celular\.ReceptorAlarmas"[^>]*>""").find(manifiesto)?.value
         assertTrue("Las alarmas solo las despierta la propia app", alarmas != null && alarmas.contains("android:exported=\"false\""))
     }
+
+    @Test
+    fun elEnvioDelTurnoSeEnteraSiQuitanLaAppDeLasRecientes() {
+        // Hallazgo 220: con stopWithTask, Android cerraría el servicio sin avisarle (onTaskRemoved) y
+        // el vigía no podría adelantarse a 1 minuto.
+        val turno = Regex("""<service\s+android:name="\.celular\.ServicioTurno"[^>]*>""").find(manifiesto)?.value
+        assertTrue("El envío del turno debe estar declarado", turno != null)
+        assertTrue(!turno!!.contains("stopWithTask=\"true\""))
+        val servicio = String(archivo("java/pe/cecom/agente/celular/ServicioTurno.kt").readBytes())
+        assertTrue("El servicio debe atender onTaskRemoved", servicio.contains("override fun onTaskRemoved("))
+        assertTrue(servicio.contains("Vigia.programar(this, Vigia.TRAS_CERRAR_MS)"))
+    }
 }

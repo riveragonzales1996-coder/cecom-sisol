@@ -101,6 +101,15 @@ object Horas {
     fun faltaParaRecordar(ahora: Instant, inicio: Instant): Duration? =
         Duration.between(ahora, inicio.minus(RECORDATORIO_ANTES)).takeUnless { it.isNegative }
 
+    /**
+     * Hallazgo 220: si al quitar la app de las recientes hay que adelantar el vigía del turno (el
+     * aviso «Tu turno sigue: toca para continuar»). Solo si el envío estaba permitido y el turno que
+     * la app conoce no terminó. Va con la hora del celular, como el propio vigía: solo sirve para
+     * avisar, nunca para decidir nada del turno.
+     */
+    fun adelantarVigia(envioPermitido: Boolean, finTurnoMs: Long, ahoraCelularMs: Long): Boolean =
+        envioPermitido && finTurnoMs > ahoraCelularMs
+
     /** Aviso para el agente si su celular tiene la hora cambiada en 2 minutos o más. */
     fun textoDesfase(minutos: Long): String? = when {
         minutos >= 2 -> "La hora de tu celular está adelantada $minutos minutos."

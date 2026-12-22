@@ -30,8 +30,24 @@ object EmergenciaReglas {
     /** Una ubicación que el celular ya conoce sirve para salir enseguida si es así de reciente. */
     const val UBICACION_RAPIDA_MS = 2 * 60_000L
 
-    /** Cuánto se espera al GPS para una ubicación nueva (la emergencia ya salió antes). */
+    /** Cuánto se espera una ubicación nueva, en total (la emergencia ya salió antes). */
     const val ESPERA_UBICACION_MS = 30_000L
+
+    /** Lo que se deja libre de esa espera para que la respuesta no se pierda con el corte. */
+    private const val MARGEN_DE_LA_ESPERA_MS = 2_000L
+
+    /**
+     * Hallazgo 215: cuánto se espera al GPS. Cuando también se le pregunta a la red, dos tercios
+     * del total (20 de los 30 segundos): bajo techo el GPS no responde, y si se le esperaba todo el
+     * tiempo, el corte se llevaba también la ubicación de la red que ya había llegado. Sin red a
+     * quien preguntar, casi todo el total.
+     */
+    fun esperaDelGpsMs(totalMs: Long, tambienLaRed: Boolean): Long =
+        if (tambienLaRed) totalMs * 2 / 3 else esperaDeLaRedMs(totalMs)
+
+    /** Hallazgo 215: cuánto se espera a la red: casi todo el total, pero siempre menos. */
+    fun esperaDeLaRedMs(totalMs: Long): Long =
+        (totalMs - MARGEN_DE_LA_ESPERA_MS).coerceAtLeast(totalMs / 2).coerceAtLeast(0L)
 
     /** Sin señal se reintenta cada 5 segundos mientras la pantalla está abierta. */
     const val REINTENTO_MS = 5_000L

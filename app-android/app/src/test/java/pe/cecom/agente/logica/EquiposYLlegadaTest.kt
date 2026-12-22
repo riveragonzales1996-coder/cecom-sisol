@@ -66,4 +66,35 @@ class EquiposYLlegadaTest {
         assertTrue(Textos.envio(Textos.Envio.SIN_SENAL, 3, 90).endsWith("3 ubicaciones guardadas para enviar"))
         assertTrue(Textos.envio(Textos.Envio.ENVIANDO, 1, 45).contains("cada 45 s · 1 ubicación guardada"))
     }
+
+    @Test
+    fun siElCelularNoConsiguioUbicacionNuevaYSalioFueraSeLeAvisa() {
+        val delServidor = "Estás a 250 m del punto de tu sede."
+        // Hallazgo 228: el servidor midió con una ubicación anterior; se AÑADE la nota, no se reemplaza.
+        assertEquals(
+            "Estás a 250 m del punto de tu sede. Tu celular no consiguió una ubicación nueva del GPS en este momento.",
+            Textos.mensajeLlegada("FUERA", delServidor, huboUbicacionNueva = false),
+        )
+        // Con ubicación nueva, o con cualquier otra respuesta, el texto del servidor va tal cual.
+        assertEquals(delServidor, Textos.mensajeLlegada("FUERA", delServidor, huboUbicacionNueva = true))
+        val dentro = "Llegada validada: estás a 12 m del punto. Buen turno."
+        assertEquals(dentro, Textos.mensajeLlegada("DENTRO", dentro, huboUbicacionNueva = false))
+        assertEquals("Tu GPS no está preciso.", Textos.mensajeLlegada("GPS_DEBIL", "Tu GPS no está preciso.", huboUbicacionNueva = false))
+        assertEquals(Textos.SIN_UBICACION_NUEVA, Textos.mensajeLlegada("FUERA", "", huboUbicacionNueva = false))
+    }
+
+    @Test
+    fun sinRespuestaDelServidorElEnvioEmpiezaSoloConElTurnoQueYaSeConoce() {
+        // Hallazgo 233: sin señal al volver a la app, en la ventana del turno y con el envío detenido.
+        assertTrue(Botones.empezarSinRespuesta(estadoHttp = null, turnoActivo = true, envioActivo = false))
+        // También si el servidor respondió con un error suyo.
+        assertTrue(Botones.empezarSinRespuesta(estadoHttp = 500, turnoActivo = true, envioActivo = false))
+        assertTrue(Botones.empezarSinRespuesta(estadoHttp = 503, turnoActivo = true, envioActivo = false))
+        // Fuera del turno nunca se empieza (regla 8), ni si ya está funcionando.
+        assertFalse(Botones.empezarSinRespuesta(estadoHttp = null, turnoActivo = false, envioActivo = false))
+        assertFalse(Botones.empezarSinRespuesta(estadoHttp = null, turnoActivo = true, envioActivo = true))
+        // Con cualquier otra respuesta decide el servidor (por ejemplo, 401: celular sin registro).
+        assertFalse(Botones.empezarSinRespuesta(estadoHttp = 401, turnoActivo = true, envioActivo = false))
+        assertFalse(Botones.empezarSinRespuesta(estadoHttp = 409, turnoActivo = true, envioActivo = false))
+    }
 }

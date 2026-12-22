@@ -15,6 +15,18 @@ object Botones {
 
     fun relevoEquipos(equiposPendientes: Boolean, enviadosDesdeAqui: Boolean): Boolean =
         equiposPendientes && !enviadosDesdeAqui
+
+    /**
+     * Hallazgo 233: si el envío de la ubicación empieza solo cuando el servidor no respondió al
+     * abrir la app. Solo si no hubo respuesta (sin señal) o fue un error del propio servidor (500 o
+     * más), si con los datos que el servidor dio antes ya toca enviar y si el envío no está
+     * funcionando. Con cualquier otra respuesta decide el servidor, como siempre.
+     *
+     * @param estadoHttp lo que respondió el servidor; null si no hubo respuesta
+     * @param turnoActivo si con el turno en memoria y la hora del servidor ya toca enviar (regla 8)
+     */
+    fun empezarSinRespuesta(estadoHttp: Int?, turnoActivo: Boolean, envioActivo: Boolean): Boolean =
+        (estadoHttp == null || estadoHttp >= 500) && turnoActivo && !envioActivo
 }
 
 object Equipos {

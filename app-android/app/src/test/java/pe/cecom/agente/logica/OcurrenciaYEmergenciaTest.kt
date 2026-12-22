@@ -166,4 +166,32 @@ class OcurrenciaYEmergenciaTest {
         assertEquals(EmergenciaReglas.MARGEN_AVISO_MS, EmergenciaReglas.esperaDelAvisoMs(99 * 60_000L))
         assertEquals(EmergenciaReglas.esperaDelAvisoMs(0L), EmergenciaReglas.esperaDelAvisoMs(-5 * 60_000L))
     }
+
+    @Test
+    fun enLaEmergenciaElGpsNoSeLlevaTodaLaEspera() {
+        // Hallazgo 215: bajo techo el GPS no responde. Si se le esperaban los 30 segundos enteros, el
+        // corte se llevaba también la ubicación de la red y la emergencia salía sin ubicación.
+        val total = EmergenciaReglas.ESPERA_UBICACION_MS
+        assertEquals(20_000L, EmergenciaReglas.esperaDelGpsMs(total, tambienLaRed = true))
+        assertEquals(28_000L, EmergenciaReglas.esperaDeLaRedMs(total))
+        assertTrue(EmergenciaReglas.esperaDelGpsMs(total, tambienLaRed = true) < EmergenciaReglas.esperaDeLaRedMs(total))
+        assertTrue(EmergenciaReglas.esperaDeLaRedMs(total) < total)
+        // Sin red a quien preguntar, el GPS tiene casi todo el tiempo (pero siempre menos que el total).
+        assertEquals(28_000L, EmergenciaReglas.esperaDelGpsMs(total, tambienLaRed = false))
+        assertEquals(0L, EmergenciaReglas.esperaDeLaRedMs(0))
+    }
+
+    @Test
+    fun unaOcurrenciaQueNoSalioEsperaCincoMinutosAntesDeReintentar() {
+        // Hallazgo 256: antes la foto se volvía a subir entera en cada vuelta del envío (cada 2 minutos).
+        assertEquals(5 * 60_000L, Subidas.PAUSA_TRAS_FALLO_MS)
+        assertEquals(90_000L, Subidas.TOPE_ARCHIVO_MS)
+        assertTrue("Sin fallo anotado se intenta", Subidas.tocaReintentar(null, 1_000))
+        assertFalse(Subidas.tocaReintentar(falloRelojMs = 1_000, ahoraRelojMs = 1_000))
+        assertFalse("La vuelta siguiente (2 minutos) no la reintenta", Subidas.tocaReintentar(1_000, 121_000))
+        assertFalse(Subidas.tocaReintentar(1_000, 300_999))
+        assertTrue(Subidas.tocaReintentar(1_000, 301_000))
+        // El celular se reinició (el reloj interno volvió a empezar): se intenta.
+        assertTrue(Subidas.tocaReintentar(900_000, 5_000))
+    }
 }

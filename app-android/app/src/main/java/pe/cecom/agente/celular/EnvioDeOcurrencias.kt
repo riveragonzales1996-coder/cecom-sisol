@@ -1,14 +1,17 @@
 package pe.cecom.agente.celular
 
 import android.content.Context
+import android.os.SystemClock
 import java.io.IOException
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.Api
 import pe.cecom.agente.datos.Modelos
 import pe.cecom.agente.datos.OcurrenciaPendiente
 import pe.cecom.agente.datos.Pendientes
 import pe.cecom.agente.datos.ResultadoOcurrencia
+import pe.cecom.agente.logica.Subidas
 
 /**
  * Envío de las ocurrencias (F2.4): primero cada foto que falte, una por envío (hallazgo 47);
@@ -24,6 +27,13 @@ object EnvioDeOcurrencias {
     private const val VENCE_MS = 7L * 24 * 60 * 60 * 1000
 
     private val candado = Any()
+
+    /**
+     * Hallazgo 256: cuándo falló el último intento de cada ocurrencia (reloj interno). Antes, una
+     * foto que no subía se volvía a subir entera en cada vuelta del envío del turno, sin pausa. Solo
+     * en memoria: si Android cierra la app, al volver se intenta de nuevo.
+     */
+    private val fallos = ConcurrentHashMap<String, Long>()
 
     /** Lo que pasó al intentar enviar. */
     data class Envio(
@@ -65,19 +75,28 @@ object EnvioDeOcurrencias {
                 }
                 if (System.currentTimeMillis() - original.horaCelularMs > VENCE_MS) {
                     FotosDeOcurrencia.borrar(c, original.uuid)
+                    fallos.remove(original.uuid)
+                    continue
+                }
+                // Hallazgo 256: la que falló hace poco espera unos minutos; las demás se intentan.
+                if (!Subidas.tocaReintentar(fallos[original.uuid], SystemClock.elapsedRealtime())) {
+                    quedan.add(original)
                     continue
                 }
                 when (val r = enviarUna(c, api, original)) {
                     is Una.Llego -> {
                         FotosDeOcurrencia.borrar(c, original.uuid)
+                        fallos.remove(original.uuid)
                         recibidas.add(r.resultado)
                     }
                     is Una.Queda -> {
                         quedan.add(r.pendiente)
                         conSenal = r.conSenal
+                        if (r.fallo) fallos[original.uuid] = SystemClock.elapsedRealtime() else fallos.remove(original.uuid)
                     }
                     is Una.Rechazada -> {
                         FotosDeOcurrencia.borrar(c, original.uuid)
+                        fallos.remove(original.uuid)
                         rechazadas.add(r.mensaje)
                     }
                     Una.SinRegistro -> {
@@ -87,14 +106,18 @@ object EnvioDeOcurrencias {
                 }
             }
             almacen.ocurrenciasPendientes = if (registrado) Pendientes.ocurrenciasAJson(quedan) else null
-            if (!registrado) lista.forEach { FotosDeOcurrencia.borrar(c, it.uuid) }
+            if (!registrado) {
+                lista.forEach { FotosDeOcurrencia.borrar(c, it.uuid) }
+                fallos.clear()
+            }
             return Envio(registrado, recibidas, rechazadas)
         }
     }
 
     private sealed interface Una {
         data class Llego(val resultado: ResultadoOcurrencia) : Una
-        data class Queda(val pendiente: OcurrenciaPendiente, val conSenal: Boolean) : Una
+        /** [fallo]: el intento no salió (sin señal, corte o servidor ocupado) y espera antes de repetirse. */
+        data class Queda(val pendiente: OcurrenciaPendiente, val conSenal: Boolean, val fallo: Boolean = true) : Una
         data class Rechazada(val mensaje: String) : Una
         data object SinRegistro : Una
     }
@@ -125,7 +148,9 @@ object EnvioDeOcurrencias {
                 when {
                     resultado == null -> Una.Queda(p, conSenal = true)
                     // El servidor no tiene alguna foto (por ejemplo, pasaron 24 horas): se vuelven a enviar.
-                    resultado.codigo == "FALTAN_FOTOS" -> Una.Queda(p.copy(subidas = p.subidas - resultado.faltan.toSet()), conSenal = true)
+                    // No es un fallo: se envían en el siguiente intento, sin pausa.
+                    resultado.codigo == "FALTAN_FOTOS" ->
+                        Una.Queda(p.copy(subidas = p.subidas - resultado.faltan.toSet()), conSenal = true, fallo = false)
                     else -> Una.Llego(resultado)
                 }
             }
