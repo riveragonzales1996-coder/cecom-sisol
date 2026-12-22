@@ -167,13 +167,23 @@ class EquiposYLlegadaTest {
             sinTurno.contains("if (recienLeido && !ServicioTurno.activo) almacen.finTurnoMs = 0L"),
         )
         assertTrue("…antes de salir de la revisión", sinTurno.indexOf("almacen.finTurnoMs = 0L") < sinTurno.indexOf("return"))
-        // Con el envío funcionando no se toca: lo decide la respuesta del servidor a cada envío.
-        assertFalse(Regex("""(?m)^\s*almacen\.finTurnoMs = 0L""").containsMatchIn(sinTurno))
+        // Con el envío funcionando, o con datos de memoria, no se toca: todo borrado de ese tramo
+        // lleva las dos condiciones delante (se mira el código sin sus comentarios).
+        val sinComentarios = sinTurno.lines().filterNot { it.trim().startsWith("//") }.joinToString("\n")
+        assertEquals(
+            Regex(Regex.escape("almacen.finTurnoMs = 0L")).findAll(sinComentarios).count(),
+            Regex(Regex.escape("if (recienLeido && !ServicioTurno.activo) almacen.finTurnoMs = 0L")).findAll(sinComentarios).count(),
+        )
         // «Recién leído» solo lo dice el camino que acaba de recibir la respuesta del servidor.
         assertTrue(revisar.contains("private fun revisarTurno(avisar: Boolean, recienLeido: Boolean = false) {"))
         assertEquals(1, Regex("recienLeido = true").findAll(estado).count())
-        val alLeer = estado.substring(estado.indexOf("is Api.Respuesta.Bien -> {"), estado.indexOf("prepararAlarmas(datos)"))
-        assertTrue(alLeer.contains("inicio = datos") && alLeer.contains("revisarTurno(avisar = false, recienLeido = true)"))
+        // Ese camino es la lectura de /inicio, y la llamada va después de guardar la respuesta: antes
+        // de eso la pantalla todavía tiene los datos de memoria (revisión cruzada del hallazgo 279).
+        val cargar = estado.substring(estado.indexOf("private suspend fun cargarInicio("), estado.indexOf("private fun empezarConLoQueSeSabe("))
+        val alLeer = cargar.substring(cargar.indexOf("inicio = datos"), cargar.indexOf("is Api.Respuesta.Rechazo ->"))
+        val llamada = alLeer.indexOf("revisarTurno(avisar = false, recienLeido = true)")
+        assertTrue("La llamada va después de «inicio = datos», al leer /inicio", llamada > 0)
+        assertTrue("…y antes de preparar las alarmas", llamada < alLeer.indexOf("prepararAlarmas(datos)"))
         // Y el vigía sigue mirando ese fin para decidir si avisa.
         assertTrue(fuente("celular/Vigia.kt").contains("almacen.finTurnoMs > System.currentTimeMillis()"))
     }
