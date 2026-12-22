@@ -144,6 +144,6 @@ Dos revisores leyeron el cambio completo, uno buscando cualquier camino que toma
 
 ## 8. Pruebas
 
-- Probado en la máquina de trabajo, con la rama ya unida a la de la auditoría: app 308 pruebas sin fallas (37 nuevas de esta etapa), lint con 0 errores y la app compila; servidor 128 pruebas de unidad y 128 de integración con PostgreSQL real, SpotBugs 0; base de datos 629 de 629 comprobaciones.
+- Probado en la máquina de trabajo, con la rama ya unida a la de la auditoría: app 309 pruebas sin fallas (37 nuevas de esta etapa), lint con 0 errores y la app compila; servidor 128 pruebas de unidad y 128 de integración con PostgreSQL real, SpotBugs 0; base de datos 629 de 629 comprobaciones.
 - **Nada de esto se probó en un celular real ni en uno virtual.** Cómo se portan Android y los Xiaomi al dejar (o no) que el envío vuelva solo se sabrá en el campo, con los pasos de la sección 4.
 
