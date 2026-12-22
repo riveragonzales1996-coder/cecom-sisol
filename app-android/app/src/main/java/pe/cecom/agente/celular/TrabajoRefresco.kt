@@ -175,14 +175,14 @@ object Refresco {
      * al día el recordatorio «Tu turno empieza pronto» (hallazgo 252): pasan por aquí la pantalla,
      * el refresco de cada hora y el de después de reiniciar el celular.
      *
-     * Antes que nada, pone al día lo que decide si el envío puede volver solo (D269, regla 6). Va
+     * Antes que nada, pone al día lo que decide si el envío puede volver solo (D269, regla 8). Va
      * primero a propósito: si el celular no deja programar las alarmas, esto ya quedó guardado.
      */
     fun guardar(c: Context, datos: Inicio) {
-        // D269 (regla 6): si el servidor dice que el aviso no está aceptado (por ejemplo, cambió su
+        // D269 (regla 8): si el servidor dice que el aviso no está aceptado (por ejemplo, cambió su
         // texto), el envío queda cerrado: no vuelve solo hasta que el agente abra la app y responda.
         if (datos.aviso?.respuesta != RespuestaAviso.ACEPTO) Almacen(c).cerrarEnvio()
-        // D269 (regla 6): si el envío no está funcionando y el servidor ya no trae un turno de
+        // D269 (regla 8): si el envío no está funcionando y el servidor ya no trae un turno de
         // servicio (lo cancelaron, terminó o el agente entregó su puesto), se olvida el fin guardado:
         // el vigía ni hace volver el envío ni sigue avisando «Tu turno sigue» de un turno que ya no
         // existe. Mira solo el turno, no el aviso ([Reanudacion.olvidarFin]).

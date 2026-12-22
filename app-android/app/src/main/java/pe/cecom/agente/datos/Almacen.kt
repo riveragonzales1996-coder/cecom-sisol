@@ -148,7 +148,7 @@ class Almacen(contexto: Context, private val cifrado: CifradoDelSecreto = Cifrad
      * dijo que el agente aceptó el aviso y que su turno está en curso; lo cierra todo lo que detiene
      * el envío a propósito (el agente no acepta o falta responder un aviso nuevo, versión que el
      * servidor ya no acepta, celular sin registro). Solo con esto abierto, y dentro del turno
-     * guardado, el vigía puede hacer que el envío vuelva solo (regla 6).
+     * guardado, el vigía puede hacer que el envío vuelva solo (regla 8).
      */
     val envioAbierto: Boolean get() = preferencias.getBoolean(ENVIO_ABIERTO, false)
 

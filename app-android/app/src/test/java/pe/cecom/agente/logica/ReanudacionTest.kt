@@ -10,7 +10,7 @@ import org.junit.Test
 /**
  * D269: con el permiso opcional «Permitir todo el tiempo», el envío de la ubicación vuelve solo si
  * el celular cierra la app en pleno turno. Aquí se prueba cada condición: basta que falte UNA para
- * que no vuelva solo y salga el aviso «Tu turno sigue», como antes (regla 6: nunca fuera del turno
+ * que no vuelva solo y salga el aviso «Tu turno sigue», como antes (regla 8: nunca fuera del turno
  * guardado ni sin el aviso aceptado).
  */
 class ReanudacionTest {
@@ -63,7 +63,7 @@ class ReanudacionTest {
         assertFalse(debe(tieneSesion = false))
     }
 
-    // ------------------------------------------------------------------ regla 6: solo dentro del turno
+    // ------------------------------------------------------------------ regla 8: solo dentro del turno
 
     @Test
     fun sinTurnoGuardadoNoVuelve() {
@@ -108,7 +108,7 @@ class ReanudacionTest {
         assertFalse(debe(finTurnoMs = fin, ahoraServidorMs = lasNueveDeLaNoche))
     }
 
-    // ------------------------------------------------------------------ regla 6: solo con el aviso aceptado
+    // ------------------------------------------------------------------ regla 8: solo con el aviso aceptado
 
     @Test
     fun sinElAvisoAceptadoNoVuelve() {

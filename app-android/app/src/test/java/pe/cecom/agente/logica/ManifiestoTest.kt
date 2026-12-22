@@ -101,7 +101,7 @@ class ManifiestoTest {
 
     @Test
     fun elEnvioSoloVuelveSoloSiLoDecideLaReglaYSiNoSaleElAviso() {
-        // D269 (regla 6): el vigía no arranca el envío por su cuenta; pregunta a la regla probada
+        // D269 (regla 8): el vigía no arranca el envío por su cuenta; pregunta a la regla probada
         // (ReanudacionTest) con el turno guardado, el aviso aceptado y los permisos, y si no se
         // puede muestra «Tu turno sigue», como antes.
         val vigia = archivo("java/pe/cecom/agente/celular/Vigia.kt").readText()
@@ -169,7 +169,7 @@ class ManifiestoTest {
 
     @Test
     fun siElServidorYaNoTraeTurnoLoGuardadoNoHaceVolverElEnvio() {
-        // D269 (regla 6): con el envío apagado, quien se entera de que el turno se canceló, terminó o
+        // D269 (regla 8): con el envío apagado, quien se entera de que el turno se canceló, terminó o
         // se entregó es el inicio (la pantalla, el refresco de cada hora y el de después de
         // reiniciar). Los tres pasan por Refresco.guardar, que pregunta a la regla probada
         // (ReanudacionTest) y olvida el fin guardado: sin él, el vigía ni hace volver el envío ni

@@ -55,7 +55,7 @@ import pe.cecom.agente.logica.Textos
  *
  * D269: si el celular cierra la app en pleno turno, el envío puede volver solo ([reanudar]), pero
  * únicamente si el agente dio, además, el permiso opcional «Permitir todo el tiempo», y siempre
- * dentro del turno guardado y con el aviso aceptado (regla 6). Sin ese permiso todo sigue como
+ * dentro del turno guardado y con el aviso aceptado (regla 8). Sin ese permiso todo sigue como
  * antes: el vigía muestra «Tu turno sigue» y el agente abre la app (docs/DISENO_F2.md §9.1).
  *
  * Cada vuelta guarda la mejor ubicación reciente, envía lo guardado (también lo que se tomó sin

@@ -6,7 +6,7 @@
 
   D269: la ubicación «todo el tiempo» (ACCESS_BACKGROUND_LOCATION) se declara como permiso OPCIONAL.
   Sirve para una sola cosa: que el envío vuelva solo si el celular cierra la app en pleno turno.
-  Fuera del turno la app no toma ninguna ubicación, con o sin este permiso (regla 6). Se pide en
+  Fuera del turno la app no toma ninguna ubicación, con o sin este permiso (regla 8). Se pide en
   «Revisión del celular», después de explicarlo, y sin él la app funciona como antes.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"

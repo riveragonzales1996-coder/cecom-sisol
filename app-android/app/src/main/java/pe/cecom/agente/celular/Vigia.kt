@@ -16,7 +16,7 @@ import pe.cecom.agente.logica.Reanudacion
  *
  * D269: si el agente dio el permiso opcional «Permitir todo el tiempo», antes de mostrar ese aviso
  * el vigía intenta que el envío vuelva solo. Solo dentro del turno guardado, con la hora del
- * servidor conocida y con el aviso aceptado (regla 6); si no se puede, sale el aviso de siempre.
+ * servidor conocida y con el aviso aceptado (regla 8); si no se puede, sale el aviso de siempre.
  */
 object Vigia {
 
@@ -180,7 +180,7 @@ class ReceptorVigia : BroadcastReceiver() {
  * («Tu turno sigue»), y apenas haya internet se vuelven a programar las alarmas (el reinicio las
  * borra). En ese momento el envío NO vuelve solo, ni con el permiso «Permitir todo el tiempo»
  * (D269): tras reiniciar no se conoce la hora del servidor, y con la sola hora del celular y el
- * turno que quedó guardado no se decide (regla 6). El refresco de arranque lee el inicio y guarda
+ * turno que quedó guardado no se decide (regla 8). El refresco de arranque lee el inicio y guarda
  * la hora del servidor y si el turno sigue; con eso, la revisión siguiente del vigía (5 minutos)
  * ya puede hacer que vuelva solo.
  *

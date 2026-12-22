@@ -8,7 +8,7 @@ import java.time.Instant
  *
  * Qué cambia: si el celular cierra la app en pleno turno, el envío de la ubicación puede volver
  * solo, sin que el agente abra la app. Tras reiniciar el celular no vuelve en el acto: primero la
- * app tiene que saber, por el servidor, que el turno sigue. Qué NO cambia (regla 6): la ubicación se
+ * app tiene que saber, por el servidor, que el turno sigue. Qué NO cambia (regla 8): la ubicación se
  * toma solo durante el turno asignado y con el aviso aceptado. El permiso es opcional: sin él todo
  * sigue como antes, con el aviso «Tu turno sigue».
  */
@@ -85,7 +85,7 @@ object Reanudacion {
      * vuelva solo. Si el envío no está funcionando y el servidor ya no trae un turno de servicio en
      * este momento (lo cancelaron, terminó o el agente entregó su puesto), ese fin ya no vale: se
      * olvida, y el vigía ni hace volver el envío ni sigue avisando de un turno que ya no existe
-     * (regla 6). Con el envío funcionando no se toca: ahí manda lo que el servidor le responde al
+     * (regla 8). Con el envío funcionando no se toca: ahí manda lo que el servidor le responde al
      * propio envío. Es la misma regla con la que la pantalla decide si toca enviar
      * ([Horas.deServicio]). No mira el aviso de ubicación: quien tiene un aviso nuevo por responder
      * debe seguir recibiendo «Tu turno sigue», para abrir la app y responder.
