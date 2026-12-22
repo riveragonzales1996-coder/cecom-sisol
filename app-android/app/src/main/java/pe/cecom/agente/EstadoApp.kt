@@ -571,6 +571,10 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             }
         }
         if (!turnoActivo()) {
+            // El servidor no trae un turno en servicio y el envío no está funcionando: no hay nada
+            // que continuar. Se olvida el fin guardado para que el vigía no repita «Tu turno sigue»
+            // cada 5 minutos sin poder reanudar nada (doble turno o puesto ya entregado, hallazgo 279).
+            if (!ServicioTurno.activo) almacen.finTurnoMs = 0L
             recordarProximo(datos)
             return
         }

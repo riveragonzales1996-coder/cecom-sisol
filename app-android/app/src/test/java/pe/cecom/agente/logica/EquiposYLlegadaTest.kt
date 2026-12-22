@@ -150,4 +150,25 @@ class EquiposYLlegadaTest {
         val boton = estado.substring(estado.indexOf("fun empezarEnvio()"), estado.indexOf("private fun revisarTurno("))
         assertFalse(boton.contains("cortadoPorServidor"))
     }
+
+    @Test
+    fun sinTurnoEnServicioYSinEnvioSeOlvidaElFinGuardado() {
+        // Hallazgo 279. En un doble turno autorizado el servidor ya manda la hora de fin (hallazgo
+        // 267), pero la pantalla de inicio todavía no muestra ese turno: si Android cerraba la app,
+        // el vigía repetía «Tu turno sigue» cada 5 minutos y tocarlo no reanudaba nada. Lo mismo con
+        // quien ya entregó su puesto. Al abrir la app sin turno en servicio y sin envío funcionando,
+        // el fin guardado se olvida: el vigía solo avisa si ese fin es mayor que la hora actual.
+        val estado = fuente("EstadoApp.kt")
+        val revisar = estado.substring(estado.indexOf("private fun revisarTurno("))
+        val sinTurno = revisar.substring(revisar.indexOf("if (!turnoActivo()) {"), revisar.indexOf("datos.turno?.let { almacen.finTurnoMs"))
+        assertTrue(
+            "Sin turno en servicio y sin envío funcionando, se olvida el fin guardado",
+            sinTurno.contains("if (!ServicioTurno.activo) almacen.finTurnoMs = 0L"),
+        )
+        assertTrue("…antes de salir de la revisión", sinTurno.indexOf("almacen.finTurnoMs = 0L") < sinTurno.indexOf("return"))
+        // Con el envío funcionando no se toca: lo decide la respuesta del servidor a cada envío.
+        assertFalse(Regex("""(?m)^\s*almacen\.finTurnoMs = 0L""").containsMatchIn(sinTurno))
+        // Y el vigía sigue mirando ese fin para decidir si avisa.
+        assertTrue(fuente("celular/Vigia.kt").contains("almacen.finTurnoMs > System.currentTimeMillis()"))
+    }
 }
