@@ -110,6 +110,9 @@ class ManifiestoTest {
         assertTrue("Primero se comprueba que el turno guardado siga", vigia.contains("if (!turnoVigente(c)) return"))
         for (dato in listOf(
             "finTurnoMs = almacen.finTurnoMs",
+            // La hora del servidor contada con el reloj interno: tras reiniciar no se conoce (null),
+            // y entonces la regla dice que no vuelve solo (ReanudacionTest).
+            "ahoraServidorMs = almacen.horaServidorMs(SystemClock.elapsedRealtime(), Celular.arranque(c))",
             "envioAbierto = almacen.envioAbierto",
             "intentoSinConfirmar = almacen.reanudacionSinConfirmar",
             "ubicacionPrecisa = Celular.tienePrecisa(c)",
@@ -129,6 +132,20 @@ class ManifiestoTest {
         val arrancar = servicio.substringAfter("private fun arrancar(").substringBefore("fun detener(")
         assertTrue(arrancar.contains("catch (e: IllegalStateException)"))
         assertTrue(arrancar.contains("catch (e: SecurityException)"))
+        // Android también puede descartar el arranque sin error: entonces no devuelve nada (null).
+        // Eso no cuenta como «arrancó»: si contara, el vigía no mostraría el aviso «Tu turno sigue».
+        assertTrue(
+            "arrancar solo responde que sí si Android devolvió el servicio",
+            arrancar.contains("c.startForegroundService(") && arrancar.contains("!= null"),
+        )
+        // Si el servicio arranca y no puede seguir (Android no lo dejó, o falta el permiso), el aviso
+        // sale en el acto: el vigía ya no lo va a mostrar, porque le respondieron que arrancó.
+        val alArrancar = servicio.substringAfter("override fun onStartCommand(").substringBefore("override fun onTaskRemoved(")
+        val noSigue = alArrancar.substringAfter("if (!enPrimerPlano || !permitido").substringBefore("return START_NOT_STICKY")
+        assertTrue(
+            "Si el envío que volvía solo no puede seguir, sale el aviso",
+            noSigue.contains("getBooleanExtra(REANUDADO, false) == true) Avisos.continuarTurno(this)"),
+        )
         // Todo lo que detiene el envío a propósito lo deja cerrado: no vuelve solo.
         val detener = servicio.substringAfter("fun detener(c: Context)").substringBefore("fun detenerYBorrar(")
         assertTrue("detener debe cerrar el envío", detener.contains("cerrarEnvio()"))
@@ -136,12 +153,59 @@ class ManifiestoTest {
         assertTrue("detenerYBorrar debe cerrar el envío", borrar.contains("cerrarEnvio()"))
         val avisoPendiente = servicio.substringAfter("Salida.Terminar -> {").substringBefore("Salida.SinRegistro")
         assertTrue("Si falta aceptar el aviso, el envío queda cerrado", avisoPendiente.contains("almacen.cerrarEnvio()"))
+        // Y cerrado quiere decir escrito en el acto (commit), no «cuando se pueda» (apply): tiene que
+        // quedar guardado aunque el celular cierre la app un instante después. El almacén de mentira
+        // de las pruebas no distingue una cosa de la otra, así que se comprueba aquí.
+        val almacen = archivo("java/pe/cecom/agente/datos/Almacen.kt").readText()
+        val cerrar = almacen.substringAfter("fun cerrarEnvio()").substringBefore("var reanudacionSinConfirmar")
+        assertTrue("cerrarEnvio debe escribir en el acto", cerrar.contains("edit(commit = true)"))
         // También cuando lo dice el servidor con la app cerrada (refresco de cada hora y tras reiniciar).
         val refresco = archivo("java/pe/cecom/agente/celular/TrabajoRefresco.kt").readText()
         assertTrue(
             "Sin el aviso aceptado, el refresco deja el envío cerrado",
             refresco.contains("if (datos.aviso?.respuesta != RespuestaAviso.ACEPTO) Almacen(c).cerrarEnvio()"),
         )
+    }
+
+    @Test
+    fun siElServidorYaNoTraeTurnoLoGuardadoNoHaceVolverElEnvio() {
+        // D269 (regla 6): con el envío apagado, quien se entera de que el turno se canceló, terminó o
+        // se entregó es el inicio (la pantalla, el refresco de cada hora y el de después de
+        // reiniciar). Los tres pasan por Refresco.guardar, que pregunta a la regla probada
+        // (ReanudacionTest) y olvida el fin guardado: sin él, el vigía ni hace volver el envío ni
+        // sigue mostrando «Tu turno sigue».
+        val refresco = archivo("java/pe/cecom/agente/celular/TrabajoRefresco.kt").readText()
+        val guardar = refresco.substringAfter("fun guardar(c: Context, datos: Inicio)").substringBefore("fun recordarTurno(")
+        val regla = "Reanudacion.olvidarFin(ServicioTurno.activo, datos.ahora, turno?.inicio, turno?.fin, turno?.llegada)"
+        assertTrue("guardar debe preguntar a la regla con lo que dijo el servidor", guardar.contains(regla))
+        assertTrue("guardar mira el turno que trae el inicio", guardar.contains("val turno = datos.turno"))
+        val olvidar = guardar.substringAfter(regla).substringBefore("Alarmas.guardarRondas(")
+        assertTrue("Si la regla dice que sí, se olvida el fin guardado", olvidar.contains("Almacen(c).finTurnoMs = 0L"))
+        // Las dos cosas van antes de las alarmas: si el celular no deja programarlas, guardar se
+        // corta ahí (EstadoApp.prepararAlarmas lo contempla) y esto ya tiene que haber quedado hecho.
+        val antesDeLasAlarmas = guardar.substringBefore("Alarmas.guardarRondas(")
+        assertTrue(antesDeLasAlarmas.contains("Almacen(c).cerrarEnvio()"))
+        assertTrue(antesDeLasAlarmas.contains("finTurnoMs = 0L"))
+        // La pantalla y los dos refrescos pasan por ahí.
+        val pantalla = archivo("java/pe/cecom/agente/EstadoApp.kt").readText()
+        assertTrue(pantalla.contains("Refresco.guardar(contexto, datos)"))
+        assertTrue(refresco.substringAfter("fun ahora(c: Context)").substringBefore("fun guardar(").contains("guardar(c, datos)"))
+    }
+
+    @Test
+    fun elEnvioQueVuelveSoloNoDejaDormirAlCelularAntesDelPrimerEnvio() {
+        // Cuando el envío vuelve solo la pantalla está apagada y el seguro del vigía dura 10 segundos.
+        // El del turno se toma al crearlo, antes de empezar a escuchar: si se tomara recién en la
+        // primera vuelta, el celular podía dormirse mientras se espera la primera ubicación.
+        val servicio = archivo("java/pe/cecom/agente/celular/ServicioTurno.kt").readText()
+        val alArrancar = servicio.substringAfter("override fun onStartCommand(").substringBefore("override fun onTaskRemoved(")
+        assertTrue(alArrancar.contains("\"cecom:turno\""))
+        val alCrearlo = alArrancar.substringAfter("\"cecom:turno\"").substringBefore("escuchar()")
+        assertTrue("El seguro del turno se toma al crearlo", alCrearlo.contains("acquire(BLOQUEO_MS)"))
+        // Con vencimiento, y se suelta al cerrar el servicio: nunca queda tomado fuera del turno.
+        assertTrue(servicio.contains("private const val BLOQUEO_MS = 10L * 60 * 1000"))
+        val alCerrar = servicio.substringAfter("override fun onDestroy()").substringBefore("private fun tipoUbicacion()")
+        assertTrue(alCerrar.contains("bloqueo?.let { if (it.isHeld) it.release() }"))
     }
 
     @Test

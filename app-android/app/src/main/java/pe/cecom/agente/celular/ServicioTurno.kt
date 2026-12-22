@@ -151,7 +151,8 @@ class ServicioTurno : Service() {
          * Android puede negarlo (desde Android 12 solo lo deja tras una alarma exacta, al encender el
          * celular o con la batería sin restricciones; desde Android 14 exige además ese permiso):
          * entonces responde false, o el servicio se cierra al empezar, y en los dos casos sale el
-         * aviso «Tu turno sigue». Nunca cierra la app.
+         * aviso «Tu turno sigue». Nunca cierra la app. (Al encender el celular el vigía no llega a
+         * llamar aquí: todavía no conoce la hora del servidor.)
          */
         fun reanudar(c: Context): Boolean {
             val antes = permitido
@@ -179,12 +180,14 @@ class ServicioTurno : Service() {
             return arranco
         }
 
+        /**
+         * Pide a Android que arranque el envío. false si no lo dejó: con un error, o sin error
+         * alguno. Android puede descartar el arranque en silencio y entonces no devuelve nada (por
+         * ejemplo, con la batería «Restringida» y la app cerrada); si eso se contara como «arrancó»,
+         * el vigía no mostraría «Tu turno sigue» hasta la revisión siguiente.
+         */
         private fun arrancar(c: Context, reanudado: Boolean): Boolean = try {
-            ContextCompat.startForegroundService(
-                c,
-                Intent(c, ServicioTurno::class.java).putExtra(REANUDADO, reanudado),
-            )
-            true
+            c.startForegroundService(Intent(c, ServicioTurno::class.java).putExtra(REANUDADO, reanudado)) != null
         } catch (e: IllegalStateException) {
             // Incluye ForegroundServiceStartNotAllowedException: Android no lo deja con la app cerrada.
             false
@@ -351,9 +354,17 @@ class ServicioTurno : Service() {
                 it.copy(activo = true, modo = Textos.Envio.ENVIANDO, guardadas = cola.cuantas(), intervaloSeg = intervaloSeg)
             }
             Avisos.quitarContinuar(this)
+            // Se toma en el acto, no recién en la primera vuelta: cuando el envío vuelve solo la
+            // pantalla está apagada, y el seguro del vigía dura 10 segundos. Sin esto, el celular
+            // podía dormirse mientras se esperaba la primera ubicación (bajo techo, unos 18
+            // segundos) y el primer envío quedaba para la revisión siguiente. Cada vuelta lo
+            // renueva, en espera se suelta y, si no, vence solo a los 10 minutos.
             bloqueo = getSystemService(PowerManager::class.java)
                 ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cecom:turno")
-                ?.apply { setReferenceCounted(false) }
+                ?.apply {
+                    setReferenceCounted(false)
+                    acquire(BLOQUEO_MS)
+                }
             // Hallazgo 214: se escucha al GPS y a la red desde el arranque. Antes se empezaba recién
             // al terminar la primera vuelta: bajo techo, la primera ubicación salía dos minutos y
             // medio después de abrir la app. Aquí ya es el hilo de la pantalla y el permiso se acaba

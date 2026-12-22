@@ -1,5 +1,7 @@
 package pe.cecom.agente.logica
 
+import java.time.Duration
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -86,9 +88,24 @@ class ReanudacionTest {
     }
 
     @Test
-    fun trasReiniciarElCelularNoSeConoceLaHoraDelServidorYValeLaDelCelular() {
-        assertTrue(debe(ahoraServidorMs = null))
+    fun trasReiniciarElCelularNoSeConoceLaHoraDelServidorYNoVuelveSolo() {
+        // Tras reiniciar no se conoce la hora del servidor. Con la sola hora del celular y el turno
+        // que quedó guardado no se decide: sale el aviso «Tu turno sigue», como antes de D269.
+        assertFalse(debe(ahoraServidorMs = null))
         assertFalse(debe(ahoraServidorMs = null, finTurnoMs = ahora - 1_000L))
+        // Cuando el refresco de arranque ya leyó el inicio, la hora del servidor se conoce: vuelve.
+        assertTrue(debe(ahoraServidorMs = ahora))
+    }
+
+    @Test
+    fun alEncenderloEnCasaConLaHoraAtrasadaNoVuelveSolo() {
+        // Turno de 07:00 a 19:00. El celular se apagó a las 18:30 y se enciende en casa a las 21:00,
+        // con la hora atrasada: marca las 18:35. Por su hora, al turno le faltan 25 minutos.
+        val fin = ahora + 25L * 60 * 1000
+        assertFalse("Sin preguntar al servidor no vuelve solo", debe(finTurnoMs = fin, ahoraServidorMs = null))
+        // Ya con la hora del servidor (las 21:00), tampoco: el turno terminó hace dos horas.
+        val lasNueveDeLaNoche = fin + 2L * 60 * 60 * 1000
+        assertFalse(debe(finTurnoMs = fin, ahoraServidorMs = lasNueveDeLaNoche))
     }
 
     // ------------------------------------------------------------------ regla 6: solo con el aviso aceptado
@@ -126,12 +143,69 @@ class ReanudacionTest {
             debe(finTurnoMs = 0L),
             debe(finTurnoMs = ahora),
             debe(ahoraServidorMs = enUnaHora),
+            debe(ahoraServidorMs = null),
             debe(envioAbierto = false),
             debe(intentoSinConfirmar = true),
             debe(ubicacionPrecisa = false),
             debe(segundoPlano = false),
         )
         assertTrue("Ninguna debe dejar que vuelva solo: $faltaUna", faltaUna.none { it })
+    }
+
+    // ------------------------------------------------------------------ el servidor ya no trae turno
+
+    // Turno de día en Lima: de 07:00 a 19:00.
+    private val inicioTurno = Instant.parse("2026-12-22T12:00:00Z")
+    private val finTurno = Instant.parse("2026-12-23T00:00:00Z")
+    private val aMedioTurno = Instant.parse("2026-12-22T16:00:00Z")
+
+    /** El envío no está funcionando y el inicio trae ese turno; cada prueba cambia una sola cosa. */
+    private fun olvida(
+        envioActivo: Boolean = false,
+        ahoraServidor: Instant = aMedioTurno,
+        inicio: Instant? = inicioTurno,
+        fin: Instant? = finTurno,
+        llegada: String? = "REGISTRADA",
+    ) = Reanudacion.olvidarFin(envioActivo, ahoraServidor, inicio, fin, llegada)
+
+    @Test
+    fun siLaBaseCanceloElTurnoSeOlvidaElFinGuardado() {
+        // El inicio ya no trae turno: el vigía no debe hacer volver el envío ni seguir avisando.
+        assertTrue(olvida(inicio = null, fin = null, llegada = null))
+        // Tampoco si lo que trae es el turno de mañana (el de hoy lo cancelaron o ya lo entregó).
+        val manana = Duration.ofDays(1)
+        assertTrue(olvida(inicio = inicioTurno.plus(manana), fin = finTurno.plus(manana), llegada = null))
+    }
+
+    @Test
+    fun conElTurnoEnCursoElFinGuardadoSeQueda() {
+        assertFalse(olvida())
+        assertFalse("También si todavía no marcó su llegada", olvida(llegada = "PENDIENTE"))
+        assertFalse(olvida(llegada = null))
+        assertFalse("Hasta el último segundo del turno", olvida(ahoraServidor = finTurno.minusSeconds(1)))
+    }
+
+    @Test
+    fun conElTurnoTerminadoSeOlvidaElFinGuardado() {
+        assertTrue(olvida(ahoraServidor = finTurno))
+        assertTrue(olvida(ahoraServidor = finTurno.plusSeconds(3_600)))
+    }
+
+    @Test
+    fun antesDelTurnoValeLaMismaReglaQueParaEmpezarElEnvio() {
+        // Es Horas.deServicio: desde poco antes del inicio, o desde que el servidor registró su llegada.
+        assertFalse(olvida(ahoraServidor = inicioTurno.minus(Duration.ofMinutes(9)), llegada = "PENDIENTE"))
+        assertTrue(olvida(ahoraServidor = inicioTurno.minus(Duration.ofMinutes(30)), llegada = "PENDIENTE"))
+        assertFalse(olvida(ahoraServidor = inicioTurno.minus(Duration.ofMinutes(30)), llegada = "REGISTRADA"))
+        assertTrue(olvida(ahoraServidor = inicioTurno.minus(Duration.ofHours(3)), llegada = "REGISTRADA"))
+    }
+
+    @Test
+    fun conElEnvioFuncionandoElFinGuardadoNoSeToca() {
+        // Ahí manda lo que el servidor le responde al propio envío (por ejemplo, en el doble turno).
+        assertFalse(olvida(envioActivo = true, inicio = null, fin = null, llegada = null))
+        assertFalse(olvida(envioActivo = true, ahoraServidor = finTurno.plusSeconds(60)))
+        assertFalse(olvida(envioActivo = true))
     }
 
     // ------------------------------------------------------------------ el permiso según el Android
@@ -235,5 +309,30 @@ class ReanudacionTest {
         assertTrue(Reanudacion.concedido(opcion).contains("puedes quitarlo cuando quieras"))
         assertTrue(Reanudacion.SIN_PERMISO_APARTE.contains("Fuera de tu turno no se registra nada."))
         assertTrue(Reanudacion.PRIMERO_LA_PRECISA.contains("opcional"))
+    }
+
+    @Test
+    fun dondeDiceQueVuelveSoloDiceTambienQueElCelularPuedeNoDejarlo() {
+        // Android puede no dejar que el envío vuelva (sin «Alarmas y recordatorios», con la batería
+        // restringida...). Entonces sale «Tu turno sigue», y el agente tiene que saber que hay que tocarlo.
+        val siNoLoDeja = "Si el celular no lo deja, te saldrá el aviso «Tu turno sigue»: tócalo para continuar."
+        val opcion = Reanudacion.OPCION_POR_DEFECTO
+        val textos = mapOf(
+            "el punto, antes de darlo" to Reanudacion.explicacion(opcion),
+            "el punto, por los ajustes" to Reanudacion.enAjustes(opcion),
+            "antes de pedirlo" to Reanudacion.antesDePedir(opcion, enAjustes = false),
+            "antes de pedirlo, por los ajustes" to Reanudacion.antesDePedir(opcion, enAjustes = true),
+            "ya concedido" to Reanudacion.concedido(opcion),
+            "Android 8 y 9" to Reanudacion.SIN_PERMISO_APARTE,
+        )
+        for ((donde, texto) in textos) {
+            val promesa = maxOf(texto.indexOf("vuelve solo"), texto.indexOf("volverá solo"))
+            assertTrue("$donde promete que vuelve solo", promesa >= 0)
+            assertTrue("$donde debe decir qué pasa si el celular no lo deja: $texto", texto.contains(siNoLoDeja))
+            assertTrue("$donde: la advertencia va después de la promesa", texto.indexOf(siNoLoDeja) > promesa)
+        }
+        // Los textos que no prometen nada no la llevan.
+        assertFalse(Reanudacion.PRIMERO_LA_PRECISA.contains("Tu turno sigue"))
+        assertFalse(Reanudacion.NO_APLICA.contains("Tu turno sigue"))
     }
 }

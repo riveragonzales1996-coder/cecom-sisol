@@ -15,8 +15,8 @@ import pe.cecom.agente.logica.Reanudacion
  * que no) o si el celular se reinicia, el vigía muestra «Tu turno sigue: toca para continuar».
  *
  * D269: si el agente dio el permiso opcional «Permitir todo el tiempo», antes de mostrar ese aviso
- * el vigía intenta que el envío vuelva solo. Solo dentro del turno guardado y con el aviso aceptado
- * (regla 6); si no se puede, sale el aviso de siempre.
+ * el vigía intenta que el envío vuelva solo. Solo dentro del turno guardado, con la hora del
+ * servidor conocida y con el aviso aceptado (regla 6); si no se puede, sale el aviso de siempre.
  */
 object Vigia {
 
@@ -114,10 +114,11 @@ object Vigia {
 
     /**
      * D269: hace que el envío vuelva solo, si se cumple TODO lo que pide
-     * [Reanudacion.debeReanudarSolo]: el turno guardado sigue (también con la hora del servidor, si
-     * se conoce), la app dejó el envío abierto con el aviso aceptado, y el agente dio la ubicación
-     * precisa y el permiso «Permitir todo el tiempo». Un error inesperado cuenta como «no se pudo»:
-     * sale el aviso de siempre y la app no se cierra.
+     * [Reanudacion.debeReanudarSolo]: el turno guardado sigue, con la hora del celular y con la del
+     * servidor (si esta no se conoce, por ejemplo tras reiniciar el celular, no vuelve solo), la app
+     * dejó el envío abierto con el aviso aceptado, y el agente dio la ubicación precisa y el permiso
+     * «Permitir todo el tiempo». Un error inesperado cuenta como «no se pudo»: sale el aviso de
+     * siempre y la app no se cierra.
      *
      * @return false si no corresponde o si Android no dejó arrancar el envío
      */
@@ -175,11 +176,17 @@ class ReceptorVigia : BroadcastReceiver() {
 }
 
 /**
- * Al encender el celular: si el turno sigue, el envío vuelve solo (D269, con el permiso «Permitir
- * todo el tiempo») o se avisa al agente para que abra la app, y apenas haya
- * internet se vuelven a programar las alarmas (el reinicio las borra). Si una emergencia esperaba
- * señal, se avisa que NO salió o se vuelve a vigilar (hallazgo 194). Si cambian la hora o la zona
- * del celular, las alarmas se vuelven a calcular (se cuentan con la hora del servidor, D168).
+ * Al encender el celular: si el turno guardado sigue, se avisa al agente para que abra la app
+ * («Tu turno sigue»), y apenas haya internet se vuelven a programar las alarmas (el reinicio las
+ * borra). En ese momento el envío NO vuelve solo, ni con el permiso «Permitir todo el tiempo»
+ * (D269): tras reiniciar no se conoce la hora del servidor, y con la sola hora del celular y el
+ * turno que quedó guardado no se decide (regla 6). El refresco de arranque lee el inicio y guarda
+ * la hora del servidor y si el turno sigue; con eso, la revisión siguiente del vigía (5 minutos)
+ * ya puede hacer que vuelva solo.
+ *
+ * Si una emergencia esperaba señal, se avisa que NO salió o se vuelve a vigilar (hallazgo 194). Si
+ * cambian la hora o la zona del celular, las alarmas se vuelven a calcular (se cuentan con la hora
+ * del servidor, D168).
  */
 class ReceptorArranque : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
