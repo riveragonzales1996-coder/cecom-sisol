@@ -2,6 +2,9 @@
 
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
+### Servidor
+- **2026-12-21, 21:44: `main` (fea4f6d) instalado en el servidor**, con la app 0.6.12 en la página de descarga. Quedan en uso la revisión integral (V39), los puestos automáticos (D264) y la llegada desde una hora antes (D265, V40). Informe de la falla de campo de ese día: `docs/INFORME_FALLA_2026-12-21.md` (hallazgos 208 a 210).
+
 ### Corregido
 - **A quien se iba con su relevo ya en el puesto le saltaba «Salió de su puesto»** (D265, hallazgo 196): en la última hora del turno, si ya llegó su relevo, se va sin alerta y el sistema deja de seguirlo. Cada llegada libera a uno solo de los que salen.
 - **A algunos agentes no les aparecía «Reportar mi llegada»** (D264, solo el servidor): los puestos de cada turno solo se creaban al abrir «Sedes y relevos» en la consola. Ahora los crea el servidor solo, desde una hora y cuarto antes de cada turno.
