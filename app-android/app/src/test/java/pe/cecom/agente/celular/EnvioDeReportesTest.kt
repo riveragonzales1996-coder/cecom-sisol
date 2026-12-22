@@ -251,6 +251,59 @@ class EnvioDeReportesTest {
         assertTrue(guardados().isEmpty())
     }
 
+    // Segunda revisión de la auditoría: antes salía un aviso por reporte, todos con el mismo número,
+    // y el del último borraba a los demás. Los avisos de mentira de esta prueba no se borran entre
+    // sí: por eso aquí se exige que salga UNO solo.
+    @Test(timeout = 60_000)
+    fun conVariosReportesSaleUnSoloAvisoQueDiceSiAlgunoNoQuedoAceptado() {
+        guardar("r-u3-las-02", haceMs = 2 * 60 * 60 * 1000L)
+        guardar("r-u3-las-04", haceMs = 5 * 60 * 1000L)
+        val tarde = "Tu reporte de las 02:00 lo hiciste a las 02:03 sin señal y llegó con la ronda ya cerrada: lo revisa el centro de control."
+        val aTiempo = "Reporte de las 04:00 registrado."
+        servidor.atender = { pedido ->
+            if (pedido.json.getString("uuid") == "r-u3-las-02") {
+                respuesta("LO_DECIDE_EL_OPERADOR", false, tarde)
+            } else {
+                respuesta("ACEPTADO", true, aTiempo)
+            }
+        }
+        assertTrue(enviar())
+        assertEquals("Salieron los dos, del más antiguo al más nuevo", 2, servidor.pedidos.size)
+        assertTrue(guardados().isEmpty())
+        // Antes quedaba a la vista solo «Tu reporte guardado quedó registrado», el del último.
+        assertEquals(
+            listOf("Tus reportes guardados llegaron, pero no todos quedaron aceptados" to "$tarde\n$aTiempo"),
+            avisos.toList(),
+        )
+    }
+
+    @Test(timeout = 60_000)
+    fun siTodosQuedanAceptadosElAvisoUnicoLoDice() {
+        guardar("r-u3-a")
+        guardar("r-u3-b")
+        servidor.atender = { pedido -> respuesta("ACEPTADO", true, "Llegó ${pedido.json.getString("uuid")}.") }
+        assertTrue(enviar())
+        assertEquals(
+            listOf("Tus reportes guardados quedaron registrados" to "Llegó r-u3-a.\nLlegó r-u3-b."),
+            avisos.toList(),
+        )
+    }
+
+    @Test(timeout = 60_000)
+    fun siElEnvioSeCortaAMitadElAvisoDeLoQueLlegoSaleIgual() {
+        guardar("r-u3-llega")
+        guardar("r-u3-sin-senal")
+        val tarde = "Tu reporte llegó tarde: lo revisa el centro de control."
+        // El primero llega; con el segundo se pierde la señal.
+        servidor.atender = { pedido ->
+            if (pedido.json.getString("uuid") == "r-u3-llega") respuesta("LO_DECIDE_EL_OPERADOR", false, tarde) else null
+        }
+        assertTrue("Sigue registrado: solo falló la señal", enviar())
+        assertEquals("El segundo queda guardado para la próxima vez", listOf("r-u3-sin-senal"), guardados())
+        // Con uno solo, el título y el mensaje de siempre.
+        assertEquals(listOf("Tu reporte guardado llegó, pero NO quedó aceptado" to tarde), avisos.toList())
+    }
+
     @Test(timeout = 60_000)
     fun unaRespuestaQueLaAppNoEntiendeNoLoDaPorEnviadoNiPorRechazado() {
         guardar("r-259-raro")

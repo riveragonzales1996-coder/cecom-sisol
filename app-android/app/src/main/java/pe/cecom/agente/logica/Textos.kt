@@ -192,6 +192,29 @@ object Textos {
         if (aceptado) "Tu reporte guardado quedó registrado" else "Tu reporte guardado llegó, pero NO quedó aceptado"
 
     /**
+     * Segunda revisión de la auditoría (sobre el hallazgo 259): el título del aviso cuando en un
+     * mismo envío llegaron varios reportes guardados. Antes salía un aviso por cada uno y cada uno
+     * borraba al anterior: solo quedaba el del último, que suele ser el que sí llegó a tiempo, y el
+     * agente no se enteraba de que el de la ronda anterior NO había quedado aceptado. Ahora es un
+     * solo aviso, y su título lo dice si alguno no quedó aceptado. Con uno solo, el de siempre.
+     *
+     * @param aceptados por cada reporte que llegó, en orden, si el servidor lo aceptó
+     */
+    fun tituloReportesGuardados(aceptados: List<Boolean>): String = when {
+        aceptados.size == 1 -> tituloReporteGuardado(aceptados.single())
+        aceptados.all { it } -> "Tus reportes guardados quedaron registrados"
+        aceptados.none { it } -> "Tus reportes guardados llegaron, pero NO quedaron aceptados"
+        else -> "Tus reportes guardados llegaron, pero no todos quedaron aceptados"
+    }
+
+    /**
+     * Lo que va debajo de ese título: lo que el servidor respondió de cada reporte, tal cual y en
+     * orden, del más antiguo al más nuevo (sus respuestas suelen decir la hora de la ronda), una
+     * por línea.
+     */
+    fun mensajeReportesGuardados(mensajes: List<String>): String = mensajes.joinToString("\n")
+
+    /**
      * Hallazgo 260: lo que se le dice al agente cuando un reporte guardado ya no se va a enviar
      * (pasó un día guardado o el servidor no lo aceptó). Antes se descartaba sin avisar.
      *

@@ -107,4 +107,31 @@ object Navegacion {
      */
     fun leerAlVolver(actual: Vista, hayDatos: Boolean, ocupado: Boolean): Boolean =
         hayDatos && !ocupado && actual !in SIN_LECTURA_AL_VOLVER
+
+    /** Qué hace la app cuando el agente toca uno de sus avisos (o la alarma) con la app ya abierta. */
+    enum class AlTocarAviso { IR_AL_INICIO, REINTENTAR, NADA }
+
+    /** Las pantallas que solo muestran un resultado: ahí el agente ya no está haciendo nada. */
+    private val DE_RESULTADO = setOf(Vista.REPORTE, Vista.LLEGADA, Vista.SEMANA, Vista.HORAS)
+
+    /**
+     * Segunda revisión de la auditoría (sobre los hallazgos 229 y 249): tocar un aviso ya no
+     * reinicia la pantalla, y eso está bien para no perder lo que el agente escribe. Pero el toque
+     * es una orden: el agente quiere ir a hacer lo que el aviso le pide («Enviar mi reporte»,
+     * responder si asistirá…), y eso está en el inicio. Antes, si la app había quedado en un
+     * resultado, tocar la alarma de la ronda callaba la alarma y dejaba a la vista el «Reporte
+     * registrado · Listo» de la ronda anterior, sin el botón para enviar el de esta.
+     *
+     * Desde un resultado se va al inicio; desde «Sin conexión» se reintenta, como hacía el toque
+     * antes. En todas las demás no cambia nada: lo que el agente escribe, su emergencia, el aviso
+     * de ubicación y la revisión del celular se quedan como están.
+     *
+     * @param ocupado si hay una acción del agente en curso (no se le cambia la pantalla a medias)
+     */
+    fun alTocarAviso(actual: Vista, ocupado: Boolean): AlTocarAviso = when {
+        ocupado -> AlTocarAviso.NADA
+        actual in DE_RESULTADO -> AlTocarAviso.IR_AL_INICIO
+        actual == Vista.SIN_CONEXION -> AlTocarAviso.REINTENTAR
+        else -> AlTocarAviso.NADA
+    }
 }

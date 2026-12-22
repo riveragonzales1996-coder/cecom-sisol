@@ -160,6 +160,24 @@ object EmergenciaReglas {
     fun atendida(recibida: Boolean, atendidaEn: Instant?, atendidaAntes: Instant?, desde: Instant): Boolean =
         recibida && atendidaEn != null && atendidaEn != atendidaAntes && !atendidaEn.isBefore(desde.minusSeconds(TOLERANCIA_S))
 
+    /**
+     * Cuándo pulsó el agente, para [atendida]: con la hora del servidor siempre que se pueda.
+     *
+     * Segunda revisión de la auditoría (sobre el hallazgo 230): la emergencia enviada desde «Sin
+     * conexión» sale antes de leer el inicio, sin la hora del servidor en memoria. Antes se tomaba
+     * ahí la hora del celular: con el celular adelantado, lo que el centro de control atendía
+     * después quedaba «antes» de la pulsación y la pantalla no pasaba nunca a «Atendida». Ahora se
+     * usa primero la hora del servidor que el celular guardó en su última respuesta, contada con
+     * su reloj interno (D168); la hora del celular, solo si tampoco hay esa.
+     *
+     * @param enMemoria la hora del servidor que lleva la pantalla (null: todavía no leyó el inicio)
+     * @param guardadaMs la hora del servidor contada desde su última respuesta guardada (null: no
+     *     hay, o el celular se reinició desde entonces)
+     * @param celular la hora del celular
+     */
+    fun desde(enMemoria: Instant?, guardadaMs: Long?, celular: Instant): Instant =
+        enMemoria ?: guardadaMs?.let(Instant::ofEpochMilli) ?: celular
+
     /** Si la emergencia guardada todavía vale la pena enviarla. */
     fun vigente(creadaMs: Long, ahoraMs: Long): Boolean = vigenteConEdad(ahoraMs - creadaMs)
 

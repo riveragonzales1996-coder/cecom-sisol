@@ -22,6 +22,30 @@ class TextosDeEnviosTest {
         assertFalse("Antes decía «se envió» aunque el servidor no lo aceptara", noAceptado.contains("se envió"))
     }
 
+    @Test
+    fun conVariosReportesGuardadosElAvisoDiceSiAlgunoNoQuedoAceptado() {
+        // Segunda revisión de la auditoría: los que llegan en un mismo envío van en un solo aviso.
+        // Con uno solo, el título de siempre.
+        assertEquals(Textos.tituloReporteGuardado(aceptado = true), Textos.tituloReportesGuardados(listOf(true)))
+        assertEquals(Textos.tituloReporteGuardado(aceptado = false), Textos.tituloReportesGuardados(listOf(false)))
+        // Con varios: basta uno sin aceptar para que el título lo diga.
+        assertEquals("Tus reportes guardados quedaron registrados", Textos.tituloReportesGuardados(listOf(true, true)))
+        val noTodos = "Tus reportes guardados llegaron, pero no todos quedaron aceptados"
+        assertEquals("El caso normal: el antiguo llegó tarde y el último, a tiempo", noTodos, Textos.tituloReportesGuardados(listOf(false, true)))
+        assertEquals(noTodos, Textos.tituloReportesGuardados(listOf(true, false, true)))
+        assertEquals("Tus reportes guardados llegaron, pero NO quedaron aceptados", Textos.tituloReportesGuardados(listOf(false, false)))
+        for (titulo in listOf(listOf(false, true), listOf(false, false)).map(Textos::tituloReportesGuardados)) {
+            assertFalse(titulo.contains("quedaron registrados"))
+            assertFalse("Si lo decide el operador, todavía puede aceptarse", titulo.contains("NO se acept"))
+        }
+        // Debajo, lo que respondió el servidor de cada uno, tal cual y en orden.
+        assertEquals("Reporte de las 02:00 registrado.", Textos.mensajeReportesGuardados(listOf("Reporte de las 02:00 registrado.")))
+        assertEquals(
+            "El de las 02:00 llegó tarde.\nReporte de las 04:00 registrado.",
+            Textos.mensajeReportesGuardados(listOf("El de las 02:00 llegó tarde.", "Reporte de las 04:00 registrado.")),
+        )
+    }
+
     // ------------------------------------------------------------------ hallazgo 235
 
     @Test

@@ -95,6 +95,23 @@ class ServicioTurno : Service() {
         private var instancia: ServicioTurno? = null
 
         /**
+         * Segunda revisión de la auditoría (sobre el hallazgo 233): si fue el SERVIDOR quien terminó
+         * el envío (respondió «sin turno», por ejemplo a quien ya entregó su puesto, o que falta
+         * responder un aviso nuevo). El turno que la pantalla tiene en memoria es anterior a ese
+         * corte: mientras esta marca esté puesta, el envío no vuelve a empezar solo con ese turno
+         * viejo ([pe.cecom.agente.logica.Botones.empezarSinRespuesta]). Vive en memoria, igual que
+         * ese turno, y la quita [olvidarCorte].
+         */
+        @Volatile
+        var cortadoPorServidor: Boolean = false
+            private set
+
+        /** La pantalla acaba de leer el inicio: lo que tiene en memoria ya es lo que el servidor dice ahora. */
+        fun olvidarCorte() {
+            cortadoPorServidor = false
+        }
+
+        /**
          * Si se puede guardar la ubicación. Lo abre [iniciar] (aviso aceptado y turno en curso) y lo
          * cierran [detener] y [detenerYBorrar]: con esto cerrado ninguna ubicación se guarda, ni
          * siquiera la de una vuelta que ya estaba en camino (regla 8).
@@ -434,7 +451,11 @@ class ServicioTurno : Service() {
         var sinSenal = false
         if (toca) {
             when (val salida = enviar(base, secreto)) {
-                Salida.Terminar -> return null
+                Salida.Terminar -> {
+                    // Lo cortó el servidor (falta responder un aviso nuevo): no vuelve a empezar solo.
+                    cortadoPorServidor = true
+                    return null
+                }
                 Salida.SinRegistro -> {
                     perderRegistro()
                     return null
@@ -464,7 +485,11 @@ class ServicioTurno : Service() {
                     // y «Reportar mi llegada» y «Enviar mi reporte» se quedaban esperando.
                     subirOcurrencias(base, secreto)
                     // Sin turno ahora (regla 8): se termina, apenas no quede nada por enviar.
-                    if (!r.seguir && r.finTurno == null && cola.cuantas() == 0) return null
+                    if (!r.seguir && r.finTurno == null && cola.cuantas() == 0) {
+                        // Lo cortó el servidor (por ejemplo, ya entregó su puesto): no vuelve a empezar solo.
+                        cortadoPorServidor = true
+                        return null
+                    }
                     seguir = r.seguir
                 }
             }

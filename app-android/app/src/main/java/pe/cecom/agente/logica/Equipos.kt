@@ -22,11 +22,18 @@ object Botones {
      * más), si con los datos que el servidor dio antes ya toca enviar y si el envío no está
      * funcionando. Con cualquier otra respuesta decide el servidor, como siempre.
      *
+     * Segunda revisión de la auditoría: nunca si fue el propio servidor quien terminó el envío
+     * después de dar ese turno (el agente ya entregó su puesto a su relevo, o falta responder un
+     * aviso nuevo). El turno en memoria es anterior a ese corte: con él, el envío volvía a empezar
+     * solo y el celular tomaba la ubicación de quien ya se había ido (regla 8). El botón «Empezar a
+     * enviar mi ubicación» no pasa por aquí: queda como estaba.
+     *
      * @param estadoHttp lo que respondió el servidor; null si no hubo respuesta
      * @param turnoActivo si con el turno en memoria y la hora del servidor ya toca enviar (regla 8)
+     * @param servidorCorto si el servidor terminó el envío y desde entonces no se leyó el inicio
      */
-    fun empezarSinRespuesta(estadoHttp: Int?, turnoActivo: Boolean, envioActivo: Boolean): Boolean =
-        (estadoHttp == null || estadoHttp >= 500) && turnoActivo && !envioActivo
+    fun empezarSinRespuesta(estadoHttp: Int?, turnoActivo: Boolean, envioActivo: Boolean, servidorCorto: Boolean): Boolean =
+        (estadoHttp == null || estadoHttp >= 500) && turnoActivo && !envioActivo && !servidorCorto
 
     /** Qué pasa cuando el agente toca «Enviar mi reporte» o «Intentar de nuevo». */
     enum class AlEnviarReporte { NADA, AVISAR_QUE_CERRO, ENVIAR }

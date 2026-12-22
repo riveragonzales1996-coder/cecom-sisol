@@ -77,6 +77,42 @@ class OcurrenciaYEmergenciaTest {
     }
 
     @Test
+    fun laEmergenciaEnviadaSinConexionSeCuentaConLaHoraDelServidorQueElCelularGuardo() {
+        // Segunda revisión de la auditoría (sobre el hallazgo 230): desde «Sin conexión» la app no
+        // tiene en memoria la hora del servidor. Antes se tomaba la del celular: con el celular 10
+        // minutos adelantado, lo que el centro de control atendía a los 3 minutos quedaba «antes»
+        // de la pulsación y la pantalla nunca pasaba a «Atendida».
+        val servidor = java.time.Instant.parse("2026-12-21T23:10:00Z")
+        val celularAdelantado = servidor.plusSeconds(600)
+        val atendidaEn = servidor.plusSeconds(180)
+
+        // Así fallaba: con la hora del celular, la atención real no contaba.
+        assertFalse(EmergenciaReglas.atendida(recibida = true, atendidaEn = atendidaEn, atendidaAntes = null, desde = celularAdelantado))
+
+        // Ahora, sin hora en memoria, vale la que el celular guardó de la última respuesta del servidor.
+        val desde = EmergenciaReglas.desde(enMemoria = null, guardadaMs = servidor.toEpochMilli(), celular = celularAdelantado)
+        assertEquals(servidor, desde)
+        assertTrue(EmergenciaReglas.atendida(recibida = true, atendidaEn = atendidaEn, atendidaAntes = null, desde = desde))
+
+        // Con la hora en memoria (la app ya leyó el inicio), esa primero, como siempre.
+        val enMemoria = servidor.plusSeconds(2)
+        assertEquals(enMemoria, EmergenciaReglas.desde(enMemoria = enMemoria, guardadaMs = servidor.toEpochMilli(), celular = celularAdelantado))
+        // Sin ninguna de las dos (celular recién reiniciado), no queda más que la del celular.
+        assertEquals(celularAdelantado, EmergenciaReglas.desde(enMemoria = null, guardadaMs = null, celular = celularAdelantado))
+    }
+
+    @Test
+    fun alEnviarLaEmergenciaSeUsaEsaRegla() {
+        // La regla de arriba no sirve si la app no la usa.
+        val rutas = listOf("src/main/", "app/src/main/", "app-android/app/src/main/").map { it + "java/pe/cecom/agente/EstadoApp.kt" }
+        val estado = (rutas.map { java.io.File(it) }.firstOrNull { it.isFile } ?: throw AssertionError("No se encontró EstadoApp.kt")).readText()
+        val enviar = estado.substring(estado.indexOf("fun enviarEmergencia("), estado.indexOf("FaseEmergencia.ENVIANDO,"))
+        assertTrue(enviar.contains("val desde = EmergenciaReglas.desde("))
+        assertTrue(enviar.contains("enMemoria = horaServidor(),"))
+        assertTrue(enviar.contains("guardadaMs = almacen.horaServidorMs(SystemClock.elapsedRealtime(), Celular.arranque(contexto)),"))
+    }
+
+    @Test
     fun laSegundaPulsacionLlevaTambienLoDeLaPrimera() {
         // Hallazgos 193 y 201: primero lo que acaba de escribir, después a qué hora pulsó antes y qué escribió.
         assertEquals(

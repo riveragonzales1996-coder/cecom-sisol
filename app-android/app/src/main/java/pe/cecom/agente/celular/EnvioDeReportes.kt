@@ -100,6 +100,8 @@ object EnvioDeReportes {
             val api = Api(base, secreto)
             val enCola = cola()
             val descartados = mutableListOf<String>()
+            // Lo que el servidor respondió de cada reporte que llegó: si lo aceptó y su mensaje.
+            val llegaron = mutableListOf<Pair<Boolean, String>>()
             var registrado = true
             for (p in lista) {
                 val demora = AgendaGuardada.demora(p, SystemClock.elapsedRealtime(), Celular.arranque(c))
@@ -118,7 +120,7 @@ object EnvioDeReportes {
                         // Sin una respuesta que la app entienda no se da por enviado: sigue guardado.
                         val resultado = Modelos.resultadoReporte(r.cuerpo) ?: break
                         quitar(c, p.uuid)
-                        Avisos.reporteEnviado(c, resultado.aceptado, resultado.mensaje)
+                        llegaron.add(resultado.aceptado to resultado.mensaje)
                     }
                     is Api.Respuesta.Rechazo -> when {
                         r.estado == 401 -> {
@@ -143,6 +145,11 @@ object EnvioDeReportes {
                     is Api.Respuesta.SinConexion -> break
                 }
             }
+            // Segunda revisión de la auditoría (sobre el hallazgo 259): un solo aviso con todos los
+            // que llegaron. Antes salía uno por reporte dentro del bucle, todos con el mismo número:
+            // el del último borraba a los demás, y el agente no veía que uno anterior NO había quedado
+            // aceptado. Va después del bucle: sale también si el envío se cortó a la mitad.
+            Avisos.reportesEnviados(c, llegaron)
             if (descartados.isNotEmpty()) Avisos.reporteDescartado(c, descartados.joinToString(" "))
             // Como antes: si el servidor ya no reconoce este celular, no queda nada guardado.
             if (!registrado) synchronized(candado) { almacen.reportesPendientes = null }

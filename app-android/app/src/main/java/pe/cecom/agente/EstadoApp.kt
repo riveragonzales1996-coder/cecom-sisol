@@ -384,6 +384,9 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     return
                 }
                 inicio = datos
+                // El turno en memoria vuelve a ser el que el servidor dice ahora: si antes él había
+                // terminado el envío, esa marca ya no vale (segunda revisión, sobre el hallazgo 233).
+                ServicioTurno.olvidarCorte()
                 val relojInterno = SystemClock.elapsedRealtime()
                 reloj = RelojServidor(datos.ahora, relojInterno)
                 almacen.guardarRelojServidor(datos.ahora.toEpochMilli(), relojInterno, Celular.arranque(contexto))
@@ -445,10 +448,20 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
      * quien llegaba a una sede sin datos no guardaba nada para enviar después. Son los mismos datos
      * que usa ese botón (regla 8: el turno lo dio el servidor y el envío se detiene solo al terminar).
      *
+     * Segunda revisión de la auditoría: no si el servidor ya había terminado el envío después de dar
+     * ese turno ([ServicioTurno.cortadoPorServidor]): por ejemplo, el agente entregó su puesto a su
+     * relevo y abre la app sin señal antes de la hora de fin. Ahí queda el botón, como antes.
+     *
      * @param estadoHttp lo que respondió el servidor; null si no hubo respuesta
      */
     private fun empezarConLoQueSeSabe(estadoHttp: Int?) {
-        if (Botones.empezarSinRespuesta(estadoHttp, turnoActivo(), ServicioTurno.activo)) revisarTurno(avisar = false)
+        val empieza = Botones.empezarSinRespuesta(
+            estadoHttp = estadoHttp,
+            turnoActivo = turnoActivo(),
+            envioActivo = ServicioTurno.activo,
+            servidorCorto = ServicioTurno.cortadoPorServidor,
+        )
+        if (empieza) revisarTurno(avisar = false)
     }
 
     /**
@@ -1391,7 +1404,12 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             ),
         )
         val va = if (guardada.conUbicacion) guardada.ubicacion else null
-        val desde = horaServidor() ?: Instant.now()
+        // Con la hora del servidor también desde «Sin conexión» (la que el celular guardó): ver la regla.
+        val desde = EmergenciaReglas.desde(
+            enMemoria = horaServidor(),
+            guardadaMs = almacen.horaServidorMs(SystemClock.elapsedRealtime(), Celular.arranque(contexto)),
+            celular = Instant.now(),
+        )
         emergencia = EnvioEmergencia(
             FaseEmergencia.ENVIANDO,
             "Enviando tu emergencia…",
@@ -1751,6 +1769,20 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     /** Para no lanzar dos lecturas seguidas si la app vuelve a la vista dos veces en un instante. */
     private var leyendoAlVolver = false
+
+    /**
+     * El agente tocó un aviso de la app (o la alarma) con la app ya abierta. Segunda revisión de la
+     * auditoría: el toque es una orden. Desde una pantalla de resultado lo lleva al inicio, donde
+     * está lo que el aviso le pide hacer; desde «Sin conexión» reintenta. Lo que esté escribiendo y
+     * su emergencia no se tocan: ver [Navegacion.alTocarAviso].
+     */
+    fun alTocarAviso() {
+        when (Navegacion.alTocarAviso(vista(pantalla), ocupado)) {
+            Navegacion.AlTocarAviso.IR_AL_INICIO -> irAlInicio()
+            Navegacion.AlTocarAviso.REINTENTAR -> arrancar()
+            Navegacion.AlTocarAviso.NADA -> Unit
+        }
+    }
 
     fun cerrarMensaje() {
         mensaje = null

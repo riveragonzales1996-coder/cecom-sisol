@@ -125,6 +125,51 @@ class NavegacionTest {
     }
 
     @Test
+    fun tocarUnAvisoDesdeUnResultadoLlevaAlInicio() {
+        // Segunda revisión de la auditoría: con «singleTop» (hallazgos 229 y 249) tocar la alarma de
+        // la ronda ya no reiniciaba la app, y quien la había dejado en «Reporte registrado · Listo»
+        // volvía a ver eso, con la alarma callada y sin el botón «Enviar mi reporte».
+        for (v in listOf(Vista.REPORTE, Vista.LLEGADA, Vista.SEMANA, Vista.HORAS)) {
+            assertEquals("$v", Navegacion.AlTocarAviso.IR_AL_INICIO, Navegacion.alTocarAviso(v, ocupado = false))
+        }
+        // En «Sin conexión» el toque vuelve a intentar, como antes.
+        assertEquals(Navegacion.AlTocarAviso.REINTENTAR, Navegacion.alTocarAviso(Vista.SIN_CONEXION, ocupado = false))
+        // Lo que el agente escribe, su emergencia, el aviso de ubicación y la revisión se quedan
+        // como están (es lo que pedían los hallazgos 229 y 249), y donde no hay nada que hacer, igual.
+        val seQuedan = listOf(
+            Vista.OCURRENCIA, Vista.NO_ASISTIRE, Vista.EQUIPOS, Vista.EMERGENCIA, Vista.EMERGENCIA_ENVIADA,
+            Vista.AVISO, Vista.REVISION, Vista.INICIO, Vista.CARGANDO, Vista.SERVIDOR, Vista.ACTIVAR, Vista.ACTUALIZAR,
+        )
+        for (v in seQuedan) {
+            assertEquals("$v", Navegacion.AlTocarAviso.NADA, Navegacion.alTocarAviso(v, ocupado = false))
+        }
+        // Ninguna pantalla quedó sin decidir: si se agrega una, hay que ponerla en esta prueba.
+        assertEquals(Vista.entries.size, 4 + 1 + seQuedan.size)
+        // Con una acción del agente en curso no se le cambia la pantalla a medias.
+        for (v in Vista.entries) {
+            assertEquals("$v", Navegacion.AlTocarAviso.NADA, Navegacion.alTocarAviso(v, ocupado = true))
+        }
+    }
+
+    @Test
+    fun elToqueDelAvisoLlegaDeVerdadALaRegla() {
+        // La regla de arriba no sirve si la app no la usa: Android entrega el toque en onNewIntent
+        // (la pantalla ya no se reinicia), y de ahí va a la regla.
+        val carpetas = listOf("src/main/", "app/src/main/", "app-android/app/src/main/").map { it + "java/pe/cecom/agente/" }
+        fun fuente(nombre: String) =
+            (carpetas.map { File(it + nombre) }.firstOrNull { it.isFile } ?: throw AssertionError("No se encontró $nombre")).readText()
+        val pantalla = fuente("MainActivity.kt")
+        val alTocar = pantalla.substring(pantalla.indexOf("override fun onNewIntent("), pantalla.indexOf("override fun onResume()"))
+        assertTrue(alTocar.contains("super.onNewIntent(intent)"))
+        assertTrue(alTocar.contains("estado.alTocarAviso()"))
+        val estado = fuente("EstadoApp.kt")
+        val regla = estado.substring(estado.indexOf("    fun alTocarAviso()"), estado.indexOf("fun cerrarMensaje()"))
+        assertTrue(regla.contains("Navegacion.alTocarAviso(vista(pantalla), ocupado)"))
+        assertTrue(regla.contains("Navegacion.AlTocarAviso.IR_AL_INICIO -> irAlInicio()"))
+        assertTrue(regla.contains("Navegacion.AlTocarAviso.REINTENTAR -> arrancar()"))
+    }
+
+    @Test
     fun elMensajeDeLaSubidaDeFondoNoTapaOtroNiApareceSobreLaEmergencia() {
         // Hallazgo 236: la subida de la ocurrencia ya no deja la app «ocupada»; su mensaje llega
         // cuando termina, y mientras tanto el agente pudo hacer otra cosa.

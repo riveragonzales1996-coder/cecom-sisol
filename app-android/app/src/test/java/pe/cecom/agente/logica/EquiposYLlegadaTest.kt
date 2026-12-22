@@ -1,5 +1,6 @@
 package pe.cecom.agente.logica
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -86,15 +87,67 @@ class EquiposYLlegadaTest {
     @Test
     fun sinRespuestaDelServidorElEnvioEmpiezaSoloConElTurnoQueYaSeConoce() {
         // Hallazgo 233: sin señal al volver a la app, en la ventana del turno y con el envío detenido.
-        assertTrue(Botones.empezarSinRespuesta(estadoHttp = null, turnoActivo = true, envioActivo = false))
+        assertTrue(Botones.empezarSinRespuesta(estadoHttp = null, turnoActivo = true, envioActivo = false, servidorCorto = false))
         // También si el servidor respondió con un error suyo.
-        assertTrue(Botones.empezarSinRespuesta(estadoHttp = 500, turnoActivo = true, envioActivo = false))
-        assertTrue(Botones.empezarSinRespuesta(estadoHttp = 503, turnoActivo = true, envioActivo = false))
+        assertTrue(Botones.empezarSinRespuesta(estadoHttp = 500, turnoActivo = true, envioActivo = false, servidorCorto = false))
+        assertTrue(Botones.empezarSinRespuesta(estadoHttp = 503, turnoActivo = true, envioActivo = false, servidorCorto = false))
         // Fuera del turno nunca se empieza (regla 8), ni si ya está funcionando.
-        assertFalse(Botones.empezarSinRespuesta(estadoHttp = null, turnoActivo = false, envioActivo = false))
-        assertFalse(Botones.empezarSinRespuesta(estadoHttp = null, turnoActivo = true, envioActivo = true))
+        assertFalse(Botones.empezarSinRespuesta(estadoHttp = null, turnoActivo = false, envioActivo = false, servidorCorto = false))
+        assertFalse(Botones.empezarSinRespuesta(estadoHttp = null, turnoActivo = true, envioActivo = true, servidorCorto = false))
         // Con cualquier otra respuesta decide el servidor (por ejemplo, 401: celular sin registro).
-        assertFalse(Botones.empezarSinRespuesta(estadoHttp = 401, turnoActivo = true, envioActivo = false))
-        assertFalse(Botones.empezarSinRespuesta(estadoHttp = 409, turnoActivo = true, envioActivo = false))
+        assertFalse(Botones.empezarSinRespuesta(estadoHttp = 401, turnoActivo = true, envioActivo = false, servidorCorto = false))
+        assertFalse(Botones.empezarSinRespuesta(estadoHttp = 409, turnoActivo = true, envioActivo = false, servidorCorto = false))
+    }
+
+    @Test
+    fun siElServidorYaHabiaTerminadoElEnvioNoVuelveAEmpezarSolo() {
+        // Segunda revisión de la auditoría: el agente entregó su puesto a su relevo y el servidor
+        // terminó el envío. El turno que la pantalla tiene en memoria todavía no llega a su hora de
+        // fin; antes, al abrir la app sin señal (o con un error 500), el envío empezaba otra vez y
+        // el celular tomaba la ubicación de quien ya se había ido.
+        assertFalse(Botones.empezarSinRespuesta(estadoHttp = null, turnoActivo = true, envioActivo = false, servidorCorto = true))
+        assertFalse(Botones.empezarSinRespuesta(estadoHttp = 500, turnoActivo = true, envioActivo = false, servidorCorto = true))
+        assertFalse(Botones.empezarSinRespuesta(estadoHttp = 503, turnoActivo = true, envioActivo = false, servidorCorto = true))
+        // Y nunca abre lo que ya estaba cerrado por otra razón.
+        assertFalse(Botones.empezarSinRespuesta(estadoHttp = null, turnoActivo = false, envioActivo = false, servidorCorto = true))
+        assertFalse(Botones.empezarSinRespuesta(estadoHttp = 401, turnoActivo = true, envioActivo = false, servidorCorto = true))
+    }
+
+    private fun fuente(relativo: String): String {
+        val rutas = listOf("src/main/", "app/src/main/", "app-android/app/src/main/").map { it + "java/pe/cecom/agente/" + relativo }
+        return (rutas.map { File(it) }.firstOrNull { it.isFile } ?: throw AssertionError("No se encontró $relativo")).readText()
+    }
+
+    @Test
+    fun laMarcaDelCorteDelServidorSePoneSeUsaYSeQuita() {
+        // La regla de arriba no sirve si la app no la usa. El envío del turno anota los dos cortes
+        // que decide el servidor: «sin turno» y «falta responder un aviso nuevo».
+        val servicio = fuente("celular/ServicioTurno.kt")
+        val vuelta = servicio.substring(servicio.indexOf("private suspend fun vuelta("), servicio.indexOf("private fun perderRegistro("))
+        val sinTurno = vuelta.substring(vuelta.indexOf("if (!r.seguir && r.finTurno == null && cola.cuantas() == 0) {"))
+        assertTrue(
+            "«Sin turno» deja la marca antes de terminar",
+            sinTurno.indexOf("cortadoPorServidor = true") in 0 until sinTurno.indexOf("return null"),
+        )
+        val avisoPendiente = vuelta.substring(vuelta.indexOf("Salida.Terminar -> {"))
+        assertTrue(
+            "«Falta responder un aviso» deja la marca antes de terminar",
+            avisoPendiente.indexOf("cortadoPorServidor = true") in 0 until avisoPendiente.indexOf("return null"),
+        )
+        assertEquals("Solo esos dos cortes son decisión del servidor", 2, Regex("cortadoPorServidor = true").findAll(servicio).count())
+
+        val estado = fuente("EstadoApp.kt")
+        // Sin respuesta del servidor, la pantalla mira la marca antes de empezar sola.
+        val sinRespuesta = estado.substring(estado.indexOf("private fun empezarConLoQueSeSabe("), estado.indexOf("private fun mostrarSinConexion("))
+        assertTrue(sinRespuesta.contains("servidorCorto = ServicioTurno.cortadoPorServidor"))
+        // Y la quita solo cuando el servidor le da los datos de nuevo: si no, el envío dejaría de
+        // empezar solo en el turno siguiente (hallazgo 233).
+        val cargar = estado.substring(estado.indexOf("private suspend fun cargarInicio("), estado.indexOf("private fun empezarConLoQueSeSabe("))
+        val buena = cargar.substring(cargar.indexOf("inicio = datos"), cargar.indexOf("is Api.Respuesta.Rechazo ->"))
+        assertTrue(buena.contains("ServicioTurno.olvidarCorte()"))
+        assertEquals("La marca se quita en un solo sitio", 1, Regex("""ServicioTurno\.olvidarCorte\(\)""").findAll(estado).count())
+        // El botón «Empezar a enviar mi ubicación» queda como estaba: no mira la marca.
+        val boton = estado.substring(estado.indexOf("fun empezarEnvio()"), estado.indexOf("private fun revisarTurno("))
+        assertFalse(boton.contains("cortadoPorServidor"))
     }
 }

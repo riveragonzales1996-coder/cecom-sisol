@@ -158,12 +158,23 @@ object Avisos {
     )
 
     /**
-     * Un reporte guardado sin señal ya llegó al servidor: lo que respondió (D198). Hallazgo 259: el
-     * título dice si quedó aceptado o no ([Textos.tituloReporteGuardado]); antes decía siempre «se
-     * envió», también cuando el servidor no lo aceptaba.
+     * Los reportes guardados sin señal que ya llegaron al servidor en este envío, y lo que respondió
+     * de cada uno (D198). Hallazgo 259: el título dice si quedaron aceptados o no
+     * ([Textos.tituloReportesGuardados]); antes decía siempre «se envió», también cuando el servidor
+     * no lo aceptaba. Es UN solo aviso por envío (segunda revisión de la auditoría): con uno por
+     * reporte, como todos llevan el mismo número, cada uno borraba al anterior.
+     *
+     * @param llegaron por cada reporte, en orden: si el servidor lo aceptó y su mensaje
      */
-    fun reporteEnviado(c: Context, aceptado: Boolean, mensaje: String) =
-        sencillo(c, ID_REPORTE, Textos.tituloReporteGuardado(aceptado), mensaje)
+    fun reportesEnviados(c: Context, llegaron: List<Pair<Boolean, String>>) {
+        if (llegaron.isEmpty()) return
+        sencillo(
+            c,
+            ID_REPORTE,
+            Textos.tituloReportesGuardados(llegaron.map { it.first }),
+            Textos.mensajeReportesGuardados(llegaron.map { it.second }),
+        )
+    }
 
     /** Hallazgo 260: un reporte guardado que ya no se va a enviar (venció o el servidor no lo aceptó). */
     fun reporteDescartado(c: Context, mensaje: String) =
