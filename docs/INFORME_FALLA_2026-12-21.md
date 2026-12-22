@@ -24,7 +24,7 @@ Reporte de campo del usuario, atendido el lunes 21/12/2026 por la noche (hora de
 
 ## 3. Diagnóstico
 
-Seis análisis independientes del código (lo instalado, lo nuevo y las mezclas de versiones) coinciden en tres causas. Las dos primeras están confirmadas en el código; cuál ocurrió el 21/12 depende de datos del servidor que no se pudieron ver.
+Seis análisis independientes del código (lo instalado, lo nuevo y las mezclas de versiones) coinciden en tres causas generales, y una segunda pasada intentó refutar cada una leyendo el código: de 46 puntos revisados, 16 quedaron confirmados en el código, 29 son ciertos en el código pero dependen de datos del servidor que no se pudieron ver, y 1 quedó refutado (que las migraciones V39 o V40 pudieran impedir el arranque del servidor). Cuál de las causas ocurrió el 21/12 depende de esos datos.
 
 | # | Causa | Explica la llegada | Explica la ubicación | Estado |
 |---|---|---|---|---|
@@ -37,6 +37,10 @@ Qué vería cada uno, para distinguirlas:
 - **Causa A:** en el celular, la tarjeta «Tu turno» dice «No tienes turnos programados por ahora. Si crees que es un error, consulta con la base.» En la consola, Programación → Semana muestra celdas «—» y el aviso «En esta semana hay N días de titulares sin programar»; el Mapa dice «Agentes del turno en el mapa: 0».
 - **Causa B:** en el celular, la tarjeta «Tu turno de ahora» sí muestra la sede y el horario, pero falta el botón. El agente sí aparece en el mapa.
 - **Causa C:** igual que B, pero solo antes de las 06:50 o de las 18:50; a esa hora el botón aparece solo.
+
+Causas que afectan **a un celular, no a todos** (ciertas en el código, por eso no explican una falla general): la ubicación no sale del celular (permiso de ubicación precisa, GPS apagado, app cerrada por el ahorro de batería, sin datos); el aviso de uso de la ubicación sin aceptar; el celular perdió su registro (por desinstalar la app o por 60 días sin uso); y una lectura con la hora del celular adelantada que tapaba a las reales en el mapa (hallazgo 151, corregido en lo instalado el 21/12).
+
+**Con el servidor nuevo y la app 0.6.9**, mientras los agentes no instalen la 0.6.12: desde una hora y cuarto antes del turno la tarjeta dice «Tu llegada todavía no está registrada.» pero **sin botón** hasta 10 minutos antes (06:50 y 18:50); no es una falla nueva. Desde ese momento, con la app abierta y el agente dentro de la geocerca, la llegada se registra sola al llegar su ubicación. Pasar de la 0.6.9 a la 0.6.12 instalando encima no pide activar de nuevo.
 
 Descartado en el código: la versión mínima de la app, los interruptores de Configuración, el borrado de datos por retención, la confirmación previa de asistencia, y que la app nueva con el servidor viejo (o al revés) rompa la llegada o la ubicación.
 
@@ -83,4 +87,4 @@ Si en el paso 2 la tarjeta dice «No tienes turnos programados por ahora», el p
 - Qué había en la base el 21/12 (turnos programados, puestos, ubicaciones recibidas) y, por tanto, cuál de las tres causas ocurrió.
 - La versión exacta de la base después de instalar: el sistema arrancó con el código nuevo, que no arranca si sus migraciones fallan, pero no se consultó la base.
 - La app 0.6.12 en un celular real.
-- La verificación cruzada de los seis análisis seguía en curso al escribir este informe.
+- Las causas por celular de la sección 3: hacen falta los datos de cada agente.
