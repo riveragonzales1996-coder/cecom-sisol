@@ -406,9 +406,9 @@ const OPERACION = (function () {
   }
 
   async function decidir(id, verbo, motivo, aviso, recargar) {
-    const clave = 'solicitud-' + id;
-    if (enviando[clave]) { return; }
-    enviando[clave] = true;
+    const candado = 'solicitud-' + id;
+    if (enviando[candado]) { return; }
+    enviando[candado] = true;
     try {
       await CECOM.unaVez(null, async function () {
         const r = await ctx.pedir('POST', '/api/v1/solicitudes/' + id + '/' + verbo, motivo ? { motivo: motivo } : {});
@@ -417,7 +417,7 @@ const OPERACION = (function () {
         await recargar();
       }, function () { ctx.avisar(aviso, SIN_RED, 'aviso-error'); });
     } finally {
-      delete enviando[clave];
+      delete enviando[candado];
     }
   }
 
