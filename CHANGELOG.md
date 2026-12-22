@@ -35,6 +35,7 @@
 - **Mapa: el aviso «No se pudo leer la ubicación de los agentes» ya no se queda pegado** (14/12, prueba en campo): si una lectura falla (por ejemplo, mientras el servidor se reinicia) y la siguiente funciona, el aviso rojo se quita solo. Si falla, ahora dice el código del error o que no hay conexión, y que se reintenta cada 30 s.
 
 ### Agregado
+- **Permiso «Permitir todo el tiempo», opcional** (D269, app 0.6.15, migración V42, `docs/PERMISO_TODO_EL_TIEMPO_2026-12-22.md`): si el agente lo da en «Revisión del celular», el envío de su ubicación vuelve solo cuando el celular cierra la app o se reinicia en pleno turno. Sin el permiso todo funciona igual, con el aviso «Tu turno sigue». Fuera del turno no se toma ninguna ubicación. El aviso de uso de la ubicación pasa a la versión 0.2 (borrador para revisión legal) y cada agente lo acepta de nuevo.
 - **La llegada se puede marcar desde una hora antes del turno** (D265, migración V40, app 0.6.12): para las sedes que se relevan a las 06:00 o a las 06:30. Tan temprano no se marca sola: el agente toca «Reportar mi llegada» y la app usa una sola ubicación. El tareo usa como salida de cada uno la llegada que lo liberó, y quien ya llegó no tiene que confirmar su asistencia. Desde que marca responde por el puesto: si se va o su celular deja de enviar, salta la alerta.
 - **Prueba de la app en un celular virtual** (`herramientas/celular_virtual.py`, filtro «celular»): antes de publicar, un Android virtual en la máquina de pruebas instala la app que hoy tienen los agentes, la actualiza a la nueva y marca la llegada temprana tocando la pantalla como una persona. Nunca toca el servidor real. No reemplaza la prueba en un celular de verdad.
 - **Carnet de extranjería** (D252, app 0.6.9): al registrar un agente se elige su documento, DNI o carnet de extranjería (de 9 a 12 números). El agente extranjero activa la app con el número de su carnet. También entra por el Excel de importación (columna «Documento») y sale en el Excel del tareo (columna «DNI / CE»).
@@ -73,6 +74,7 @@
 - La configuración ya no promete una cookie de sesión de 30 días que nunca se aplicó: la cookie se va al cerrar el navegador; en el servidor, la sesión sigue valiendo hasta 30 días sin uso (hallazgo 150, D215).
 
 ### Base de datos
+- V42: versión 0.2 del texto del aviso de ubicación (`texto_consentimiento`), que nombra el permiso opcional «Permitir todo el tiempo». La 0.1 y las respuestas ya dadas no se tocan (D269).
 - V41: `estado_agente_actual.fuera_ultima_en` (la hora real de la última lectura que probó «fuera») y el valor de configuración `gps.fuera_ventana_min` (15; de 5 a 120) (D268).
 - V33: `alerta.regreso_en` y, en `estado_agente_actual`, la última vez que el agente estuvo dentro de su geocerca y de qué sede (D227).
 - V32: `cambio_fuerza_mayor` (solo se agrega) y candados del relevo y de la asignación que solo se abren con esa constancia, en la misma transacción.
