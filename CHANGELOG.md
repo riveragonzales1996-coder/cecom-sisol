@@ -2,6 +2,9 @@
 
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
+### Servidor
+- **2026-12-21, 21:44: `main` (fea4f6d) instalado en el servidor**, con la app 0.6.12 en la página de descarga. Quedan en uso la revisión integral (V39), los puestos automáticos (D264) y la llegada desde una hora antes (D265, V40). Informe de la falla de campo de ese día: `docs/INFORME_FALLA_2026-12-21.md` (hallazgos 208 a 210).
+
 ### Corregido
 - **Pulsar EMERGENCIA otra vez sin señal ya no se pierde** (D267, hallazgo 201, app 0.6.13): la segunda pulsación sale con su propio número y lleva lo que el agente escribió antes y a qué hora pulsó. Antes podía llegar como un reintento de la primera y no sonar.
 - **La pantalla de la emergencia ya no dice de más** (D267, app 0.6.13): «Tu ubicación se envió» solo si de verdad salió (hallazgo 203); «Atendida» solo si el centro de control atendió esa emergencia, no otra de poco antes (hallazgo 206); y con la pantalla de la emergencia abierta el celular ya no suena «Tu emergencia llegó» (hallazgo 204).
