@@ -348,7 +348,9 @@ class ServicioTurno : Service() {
         bloqueo?.let { if (it.isHeld) it.release() }
         activo = false
         if (instancia === this) instancia = null
-        estadoInterno.update { it.copy(activo = false, modo = Textos.Envio.DETENIDO) }
+        // Hallazgo 293: la tarjeta «Llegada validada» del inicio es de este turno. Si el agente no tocó
+        // «Entendido», al turno siguiente volvía a salir encima de «Reportar mi llegada».
+        estadoInterno.update { it.copy(activo = false, modo = Textos.Envio.DETENIDO, llegada = null) }
         alcance.cancel()
         super.onDestroy()
     }

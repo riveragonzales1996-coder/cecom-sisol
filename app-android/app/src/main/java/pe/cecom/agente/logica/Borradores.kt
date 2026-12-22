@@ -54,6 +54,9 @@ object Borradores {
      * Si toca mirar si hay un borrador que retomar: solo cuando la app se acaba de abrir (venía de
      * «Cargando» y va al inicio) y no hay otra ocurrencia a medio escribir. Así el borrador nunca
      * interrumpe al agente a mitad de otra cosa ni reemplaza lo que está escribiendo ahora.
+     *
+     * @param veniaDeCargando también si venía de «Sin conexión», que desde el hallazgo 294 llega al
+     *     inicio sola, sin pasar por «Cargando» (ver [Navegacion.abriendo])
      */
     fun tocaRetomar(veniaDeCargando: Boolean, vaAlInicio: Boolean, escribiendoOtra: Boolean): Boolean =
         veniaDeCargando && vaAlInicio && !escribiendoOtra

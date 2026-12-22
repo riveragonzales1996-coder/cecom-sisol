@@ -37,6 +37,22 @@ object Envios {
             }
         }
 
+    /** Hallazgo 295: como máximo una vez en este tiempo se repite que falta el mismo permiso. */
+    const val PERMISO_CADA_MS = 10L * 60 * 1000
+
+    /**
+     * Hallazgo 295: si toca decirle al servidor que falta el permiso de ubicación precisa. Sin él el
+     * envío del turno no empieza, y el centro de control veía «Activa · aceptó» sin saber por qué ese
+     * agente no aparecía. La primera vez y cuando el permiso cambia, enseguida; si sigue igual, cada
+     * [PERMISO_CADA_MS] (el inicio se lee cada 90 segundos: sin este tope saldría en cada lectura).
+     *
+     * @param permiso el de ahora: APROXIMADA o NINGUNO
+     * @param ultimo el que se avisó la última vez; null si todavía ninguno
+     * @param haceMs cuánto hace de esa vez, con el reloj interno del celular
+     */
+    fun tocaAvisarPermiso(permiso: String, ultimo: String?, haceMs: Long): Boolean =
+        permiso != ultimo || haceMs >= PERMISO_CADA_MS
+
     /**
      * Hallazgo 260: las carpetas de fotos que ya no son de nada y se pueden borrar al abrir la app
      * (por ejemplo, la de una ocurrencia a medio escribir cuando Android cerró la app con la cámara
