@@ -2,16 +2,23 @@
 FROM maven:3.9-eclipse-temurin-21 AS compilar
 WORKDIR /src
 # Maven Central a veces responde 429 («demasiados pedidos») a las máquinas de la nube (hallazgo 263).
-# Solo en ese caso se espera y se repite; lo ya descargado se conserva. Cualquier otro error sale de inmediato.
+# Solo en ese caso se repite, y desde el segundo intento se baja del espejo oficial de Maven Central que
+# mantiene Google (hallazgo 298): son los mismos archivos y Maven comprueba la huella de cada uno. Lo ya
+# descargado se conserva. Cualquier otro error sale de inmediato.
 RUN printf '%s\n' \
+      '<settings><mirrors><mirror><id>espejo-google</id><mirrorOf>central</mirrorOf>' \
+      '<url>https://maven-central.storage-download.googleapis.com/maven2/</url></mirror></mirrors></settings>' \
+      > /usr/local/etc/maven-espejo.xml \
+    && printf '%s\n' \
       '#!/bin/sh' \
-      'i=1' \
+      'i=1; espejo=' \
       'while :; do' \
-      '  mvn "$@" > /tmp/maven.log 2>&1; c=$?; cat /tmp/maven.log' \
+      '  mvn $espejo "$@" > /tmp/maven.log 2>&1; c=$?; cat /tmp/maven.log' \
       '  [ "$c" -eq 0 ] && exit 0' \
       '  if [ "$i" -ge 5 ] || ! grep -q "status code: 429" /tmp/maven.log; then exit "$c"; fi' \
-      '  echo "Maven Central respondio 429 (intento $i de 5): espero $((i * 30)) s y repito."' \
-      '  sleep $((i * 30)); i=$((i + 1))' \
+      '  espejo="-s /usr/local/etc/maven-espejo.xml"' \
+      '  echo "Maven Central respondio 429 (intento $i de 5): espero $((i * 10)) s y sigo con el espejo de Google."' \
+      '  sleep $((i * 10)); i=$((i + 1))' \
       'done' > /usr/local/bin/maven-con-reintentos \
     && chmod +x /usr/local/bin/maven-con-reintentos
 COPY pom.xml .

@@ -1557,6 +1557,29 @@ public class OperacionRepositorio {
   }
 
   /**
+   * Hallazgo 297: si esa lectura se midió fuera de la geocerca y DESPUÉS se corrigió el punto o el
+   * radio de la sede, o se le agregó un pin que sigue vigente. La lectura guarda lo que se midió al
+   * recibirla (no se recalcula), y por eso la base no la acepta para una llegada. Solo lee.
+   */
+  public boolean medidaFueraAntesDeCorregirLaGeocerca(long lecturaId, short sedeId) {
+    return jdbc.sql(
+            """
+            SELECT l.estado <> 'EN_PUESTO'
+                   AND (EXISTS (SELECT 1 FROM sede_geocerca_historial h
+                                 WHERE h.sede_id = :s AND h.hora > l.hora_recepcion)
+                     OR EXISTS (SELECT 1 FROM sede_punto p
+                                 WHERE p.sede_id = :s AND p.activo
+                                   AND p.creado_en > l.hora_recepcion))
+              FROM lectura_ubicacion l WHERE l.id = :l
+            """)
+        .param("l", lecturaId)
+        .param("s", sedeId)
+        .query(Boolean.class)
+        .optional()
+        .orElse(false);
+  }
+
+  /**
    * El sistema valida la llegada del titular con la lectura de su app (D164). La base lo vuelve a
    * comprobar con su candado (V26): sin una lectura válida, no se valida.
    */

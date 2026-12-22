@@ -428,6 +428,9 @@ class AppCoberturaIT extends ConBaseDeDatos {
     assertThat(consola(op, "/api/v1/relevos/" + relevoCompanero + "/validar", null).estado())
         .isEqualTo(200);
 
+    // Se adelanta a la sede de destino: esa ubicación todavía se mide contra la de origen.
+    enviar(secreto, "S19", 15, 30_000);
+
     // El supervisor de la zona pide y autoriza el cambio de sede.
     r =
         consola(
@@ -444,6 +447,14 @@ class AppCoberturaIT extends ConBaseDeDatos {
             .single();
     r = consola(norte, "/api/v1/solicitudes/" + sol + "/autorizar", null);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+
+    // Hallazgo 297: la base tampoco acepta esa ubicación, pero aquí nadie corrigió una geocerca: el
+    // mensaje sigue siendo el de siempre.
+    r = app("/api/app/v1/llegada", secreto, null);
+    assertThat(r.<String>json("$.codigo")).isEqualTo("LO_DECIDE_EL_OPERADOR");
+    assertThat(r.<String>json("$.mensaje"))
+        .isEqualTo("No se pudo validar tu llegada en este momento. Avisa al operador.");
+    assertThat(fila("SELECT estado FROM relevo WHERE id = :id", destino)).isEqualTo("PENDIENTE");
 
     // Llega a la sede de destino: el envío mismo valida su llegada y cubre el puesto.
     r = enviar(secreto, "S19", 15, 5_000);

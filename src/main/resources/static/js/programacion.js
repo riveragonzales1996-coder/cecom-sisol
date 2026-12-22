@@ -166,6 +166,8 @@ const PROGRAMACION = (function () {
         + (e.codigoVence ? ' Hay un código pendiente para otro celular (vence el ' + e.codigoVence + ').' : '');
     }
     if (e.estado === 'CODIGO') { return 'Código pendiente: el agente todavía no lo usa. Vence el ' + e.codigoVence + '.'; }
+    // Hallazgo 296: un código vencido no es lo mismo que «nunca tuvo código»: hay que darle otro.
+    if (e.estado === 'CODIGO_VENCIDO') { return 'Código vencido el ' + e.codigoVencido + ': genera otro.'; }
     if (e.estado === 'BLOQUEADA') { return 'Sin celular registrado. ' + (e.bloqueo || ''); }
     return 'Sin activar: todavía no tiene un código.';
   }
@@ -198,6 +200,7 @@ const PROGRAMACION = (function () {
         e.codigoVence ? N('div', { clase: 'nota', texto: 'Hay un código pendiente para otro celular (vence el ' + e.codigoVence + ').' }) : null]);
     }
     if (e.estado === 'CODIGO') { return N('td', {}, [N('span', { clase: 'chip chip-pendiente', texto: 'Código pendiente' }), N('div', { clase: 'nota', texto: 'Vence el ' + e.codigoVence })]); }
+    if (e.estado === 'CODIGO_VENCIDO') { return N('td', {}, [N('span', { clase: 'chip chip-bloqueado', texto: 'Código vencido' }), N('div', { clase: 'nota', texto: 'Venció el ' + e.codigoVencido + ': genera otro.' })]); }
     if (e.estado === 'BLOQUEADA') { return N('td', {}, [N('span', { clase: 'chip chip-bloqueado', texto: 'Sin celular registrado' }), N('div', { clase: 'nota', texto: e.bloqueo || '' })]); }
     return N('td', {}, [N('span', { clase: 'nota', texto: 'Sin activar' })]);
   }

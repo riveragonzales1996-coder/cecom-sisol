@@ -171,6 +171,16 @@ public class ServicioLlegada {
     if (!repo.bloquearSiPendiente(r.id())) {
       return Resultado.de(YA_VALIDADO, YA_VALIDADO_TEXTO);
     }
+    // Hallazgo 297: está dentro de la geocerca ya corregida, pero su última ubicación se midió con
+    // la anterior y el candado de la base (V27, V39) no la acepta. La regla es la misma: no se
+    // valida. Solo cambia lo que se le dice, porque con su siguiente ubicación se arregla solo.
+    if (repo.medidaFueraAntesDeCorregirLaGeocerca(l.id(), r.sedeId())) {
+      return Resultado.de(
+          "LO_DECIDE_EL_OPERADOR",
+          "Tu última ubicación es de antes de que se corrigiera la zona de la sede. Espera 2"
+              + " minutos y vuelve a tocar «Reportar mi llegada»; si sigue igual, avisa al"
+              + " operador.");
+    }
     try {
       return switch (m.tipo()) {
         case TITULAR -> cerrarTitular(r, foco, l, d, fase, agente);

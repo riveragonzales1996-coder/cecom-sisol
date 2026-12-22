@@ -42,14 +42,24 @@ public class ServicioAppIngreso {
   private static final DateTimeFormatter HORA =
       DateTimeFormatter.ofPattern("dd/MM HH:mm").withZone(Turnos.LIMA);
 
+  private static final DateTimeFormatter DIA_Y_HORA =
+      DateTimeFormatter.ofPattern("dd/MM 'a las' HH:mm").withZone(Turnos.LIMA);
+
   /** Lo que la consola muestra UNA sola vez al generar un código. */
   public record CodigoEntregado(String agente, String codigo, int vigenciaMin, String vence) {}
 
-  /** Estado de la app de un agente, para la pantalla Personal. */
+  /**
+   * Estado de la app de un agente, para la pantalla Personal.
+   *
+   * @param estado ACTIVA, CODIGO (pendiente), CODIGO_VENCIDO, BLOQUEADA o SIN_ACTIVAR
+   * @param codigoVence cuándo vence su código pendiente (null si no tiene uno que todavía valga)
+   * @param codigoVencido cuándo venció el código que no usó (solo en CODIGO_VENCIDO)
+   */
   public record EstadoApp(
       long agenteId,
       String estado,
       String codigoVence,
+      String codigoVencido,
       String celular,
       String appVersion,
       String registrado,
@@ -153,19 +163,31 @@ public class ServicioAppIngreso {
     Instant ahora = reloj.instant();
     String version = repo.avisoVigente(ahora).map(AppRepositorio.Aviso::version).orElse(null);
     List<EstadoApp> lista = new ArrayList<>();
-    for (AppRepositorio.Estado e : repo.estados(ahora, version)) {
+    for (AppRepositorio.Estado e : repo.estados(version)) {
       boolean activa = e.modelo() != null;
+      boolean pendiente = e.codigoVence() != null && e.codigoVence().isAfter(ahora);
+      // Hallazgo 296: un código que venció sin usarse se veía igual que «todavía no tiene un
+      // código», y nadie notaba que había que darle otro. Si después de vencer pasó algo más nuevo
+      // con su celular (salió, lo bloquearon), se muestra eso, como siempre.
+      boolean vencido =
+          !activa
+              && !pendiente
+              && e.codigoVence() != null
+              && (e.revocadoEn() == null || e.codigoVence().isAfter(e.revocadoEn()));
       String estado =
           activa
               ? "ACTIVA"
-              : e.codigoVence() != null
+              : pendiente
                   ? "CODIGO"
-                  : e.revocadoEn() != null ? "BLOQUEADA" : "SIN_ACTIVAR";
+                  : vencido
+                      ? "CODIGO_VENCIDO"
+                      : e.revocadoEn() != null ? "BLOQUEADA" : "SIN_ACTIVAR";
       lista.add(
           new EstadoApp(
               e.agenteId(),
               estado,
-              e.codigoVence() == null ? null : HORA.format(e.codigoVence()),
+              pendiente ? HORA.format(e.codigoVence()) : null,
+              vencido ? DIA_Y_HORA.format(e.codigoVence()) : null,
               activa ? e.modelo() + " · Android " + e.android() : null,
               activa ? e.appVersion() : null,
               activa ? HORA.format(e.registradoEn()) : null,

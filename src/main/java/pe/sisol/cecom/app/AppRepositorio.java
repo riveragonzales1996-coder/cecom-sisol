@@ -53,7 +53,11 @@ public class AppRepositorio {
       String zona,
       String relevo) {}
 
-  /** Lo que la consola muestra de la app de cada agente. */
+  /**
+   * Lo que la consola muestra de la app de cada agente.
+   *
+   * @param codigoVence cuándo vence su código abierto (sin usar ni anular), o cuándo venció
+   */
   public record Estado(
       long agenteId,
       Instant codigoVence,
@@ -473,8 +477,11 @@ public class AppRepositorio {
 
   // ------------------------------------------------------------------ consola
 
-  /** Estado de la app de cada agente vigente. */
-  public List<Estado> estados(Instant ahora, String versionAviso) {
+  /**
+   * Estado de la app de cada agente vigente. Trae también el código abierto que ya venció (hallazgo
+   * 296): si sigue valiendo lo decide quien llama, con el reloj del servidor.
+   */
+  public List<Estado> estados(String versionAviso) {
     return jdbc.sql(
             """
             SELECT a.id, c.vence_en AS codigo_vence, d.modelo, d.android, d.app_version,
@@ -483,7 +490,7 @@ public class AppRepositorio {
                    d.ahorro_bateria, d.estado_en
               FROM agente a
               LEFT JOIN app_activacion c ON c.agente_id = a.id AND c.usado_en IS NULL
-                                        AND c.anulado_en IS NULL AND c.vence_en > :h
+                                        AND c.anulado_en IS NULL
               LEFT JOIN app_dispositivo d ON d.agente_id = a.id AND d.revocado_en IS NULL
               LEFT JOIN LATERAL (SELECT x.revocado_en, x.revocado_motivo FROM app_dispositivo x
                                   WHERE x.agente_id = a.id AND x.revocado_en IS NOT NULL
@@ -494,7 +501,6 @@ public class AppRepositorio {
              WHERE a.activo
              ORDER BY a.id
             """)
-        .param("h", utc(ahora))
         .param("v", versionAviso, Types.VARCHAR)
         .query(
             (rs, n) -> {

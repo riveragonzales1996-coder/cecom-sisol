@@ -371,6 +371,124 @@ class AppUbicacionIT extends ConBaseDeDatos {
         .isEqualTo(6);
   }
 
+  /** Un cambio de la geocerca desde la consola: tiene que quedar guardado. */
+  void enConsola(Cookie admin, String ruta, String json) throws Exception {
+    Respuesta r =
+        ejecutar(
+            post(ruta)
+                .cookie(admin)
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 297: si la geocerca se corrigió después de la última ubicación del agente, la"
+          + " llegada no se valida con ella y el mensaje le dice que espere y vuelva a tocar; con la"
+          + " ubicación siguiente se valida")
+  void llegadaRecienCorregidaLaGeocerca() throws Exception {
+    esperarSiSeAbreLaVentana(turnos, reloj);
+    Cookie admin = admin();
+    long sedeId =
+        jdbc.sql("SELECT id FROM sede WHERE codigo = :s")
+            .param("s", SEDE)
+            .query(Long.class)
+            .single();
+    String ruta = "/api/v1/mapa/sedes/" + sedeId;
+    long uno = agente("49300012", "Punto Corregido");
+    long relevoUno = titular(uno);
+    String secretoUno = celular(admin, uno, "49300012", true);
+    long dos = agente("49300013", "Pin Agregado");
+    long relevoDos = titular(dos);
+    String secretoDos = celular(admin, dos, "49300013", true);
+
+    // El punto de la sede está mal puesto: en la puerta, el sistema los ve a 200 m.
+    String enLaPuerta = UUID.randomUUID().toString();
+    enviar(secretoUno, lectura(enLaPuerta, 200, 8, 60_000L, false));
+    enviar(secretoDos, lectura(UUID.randomUUID().toString(), 400, 8, 60_000L, false));
+    assertThat(llegada(secretoUno)).isEqualTo("FUERA");
+    assertThat(llegada(secretoDos)).isEqualTo("FUERA");
+
+    // La central corrige el punto y agrega un pin en la otra puerta. Tocan enseguida, sin una
+    // ubicación nueva: no se valida con la vieja, pero ahora saben qué hacer.
+    double[] p = sede();
+    double lat = p[0] + Math.toDegrees(200 / Geo.RADIO_TIERRA_M);
+    double latPin = p[0] + Math.toDegrees(400 / Geo.RADIO_TIERRA_M);
+    enConsola(
+        admin,
+        ruta + "/geocerca",
+        String.format(
+            Locale.ROOT,
+            "{\"latitud\":%.6f,\"longitud\":%.6f,\"radioM\":80,\"motivo\":\"Punto verificado en la"
+                + " puerta\",\"version\":%d}",
+            lat,
+            p[1],
+            jdbc.sql("SELECT version FROM sede WHERE codigo = :s")
+                .param("s", SEDE)
+                .query(Integer.class)
+                .single()));
+    enConsola(
+        admin,
+        ruta + "/pines",
+        String.format(
+            Locale.ROOT,
+            "{\"nombre\":\"Puerta de prueba 297\",\"latitud\":%.6f,\"longitud\":%.6f,"
+                + "\"radioM\":80,\"motivo\":\"El turno ingresa por la otra puerta\"}",
+            latPin,
+            p[1]));
+    for (String secreto : List.of(secretoUno, secretoDos)) {
+      Respuesta r = app("/api/app/v1/llegada", secreto, null);
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+      assertThat(r.<String>json("$.codigo")).isEqualTo("LO_DECIDE_EL_OPERADOR");
+      assertThat(r.<String>json("$.mensaje"))
+          .contains("Espera 2 minutos y vuelve a tocar «Reportar mi llegada»")
+          .contains("si sigue igual, avisa al operador");
+    }
+    // La regla no cambió: el puesto sigue pendiente y la ubicación vieja quedó como estaba.
+    assertThat(estado(relevoUno)).isEqualTo("PENDIENTE/true/false");
+    assertThat(estado(relevoDos)).isEqualTo("PENDIENTE/true/false");
+    assertThat(
+            jdbc.sql("SELECT estado FROM lectura_ubicacion WHERE uuid = CAST(:u AS uuid)")
+                .param("u", enLaPuerta)
+                .query(String.class)
+                .single())
+        .isEqualTo("EN_TRANSITO");
+
+    // La ubicación siguiente, desde el mismo sitio, ya se mide con el punto corregido.
+    Respuesta r = enviar(secretoUno, lectura(UUID.randomUUID().toString(), 0, 8, 1000L, false));
+    assertThat(r.<String>json("$.llegada.codigo")).isEqualTo("DENTRO");
+    assertThat(estado(relevoUno)).isEqualTo("VALIDADO/true/true");
+    r = enviar(secretoDos, lectura(UUID.randomUUID().toString(), 200, 8, 1000L, false));
+    assertThat(r.<String>json("$.llegada.codigo")).isEqualTo("DENTRO");
+    assertThat(estado(relevoDos)).isEqualTo("VALIDADO/true/true");
+
+    // La sede queda como estaba, para las demás pruebas.
+    long pin =
+        jdbc.sql("SELECT id FROM sede_punto WHERE sede_id = :s AND activo")
+            .param("s", sedeId)
+            .query(Long.class)
+            .single();
+    enConsola(
+        admin,
+        ruta + "/pines/" + pin + "/eliminar",
+        "{\"motivo\":\"Fin de la prueba automática\"}");
+    enConsola(
+        admin,
+        ruta + "/geocerca",
+        String.format(
+            Locale.ROOT,
+            "{\"latitud\":%.6f,\"longitud\":%.6f,\"radioM\":80,\"motivo\":\"Fin de la prueba"
+                + " automática\",\"version\":%d}",
+            p[0],
+            p[1],
+            jdbc.sql("SELECT version FROM sede WHERE codigo = :s")
+                .param("s", SEDE)
+                .query(Integer.class)
+                .single()));
+  }
+
   @Test
   @DisplayName(
       "D264: sin que nadie abra la consola, el servidor crea el puesto, la app muestra «Reportar mi"

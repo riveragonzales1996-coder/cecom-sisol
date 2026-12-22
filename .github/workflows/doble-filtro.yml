@@ -86,17 +86,22 @@ jobs:
           cache: maven
       - name: Compilar, formatear, pruebas unitarias + integración (Testcontainers), SpotBugs
         # Maven Central a veces responde 429 («demasiados pedidos») a las máquinas de GitHub (hallazgo 263).
-        # Solo en ese caso se espera y se repite: lo ya descargado se conserva. Una prueba que falla NO se repite.
+        # Solo en ese caso se repite, y desde el segundo intento con el espejo oficial que mantiene Google
+        # (hallazgo 298): lo ya descargado se conserva. Una prueba que falla NO se repite.
         run: |
+          printf '%s\n' '<settings><mirrors><mirror><id>espejo-google</id><mirrorOf>central</mirrorOf>' \
+            '<url>https://maven-central.storage-download.googleapis.com/maven2/</url></mirror></mirrors></settings>' > /tmp/espejo.xml
+          espejo=()
           for intento in 1 2 3 4; do
             set +e
-            mvn -B -ntp verify 2>&1 | tee /tmp/mvn.log
+            mvn "${espejo[@]}" -B -ntp verify 2>&1 | tee /tmp/mvn.log
             codigo=${PIPESTATUS[0]}
             set -e
             if [ "$codigo" -eq 0 ]; then exit 0; fi
             if ! grep -q 'Could not transfer artifact.*status code: 429' /tmp/mvn.log; then exit "$codigo"; fi
-            echo "::warning::Maven Central respondió 429 (intento $intento de 4). Espero $((intento * 45)) s y repito."
-            sleep $((intento * 45))
+            echo "::warning::Maven Central respondió 429 (intento $intento de 4). Sigo con el espejo de Google."
+            espejo=(-s /tmp/espejo.xml)
+            sleep $((intento * 10))
           done
           exit 1
       # El código ya pasó por el formateador oficial (D28): desde ahora un cambio sin formatear BLOQUEA.
