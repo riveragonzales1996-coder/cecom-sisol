@@ -697,7 +697,7 @@ const MAPA = (function () {
     }
     // Hallazgo 227: los retenes en espera van aparte. No envían ubicación y eso es lo normal.
     if (agentes.retenesEnEspera > 0) {
-      t += ' · ' + (agentes.retenesEnEspera === 1 ? '1 retén en espera (no envía ubicación hasta que lo envían a un puesto)' : agentes.retenesEnEspera + ' retenes en espera (no envían ubicación hasta que los envían a un puesto)');
+      t += ' · ' + (agentes.retenesEnEspera === 1 ? '1 retén en espera (no envía ubicación hasta que lo envían a un puesto; todas las zonas)' : agentes.retenesEnEspera + ' retenes en espera (no envían ubicación hasta que los envían a un puesto; todas las zonas)');
     }
     resumen.textContent = t + ' · actualizado ' + agentes.hora + ' (hora del servidor).';
     resumen.hidden = false;
