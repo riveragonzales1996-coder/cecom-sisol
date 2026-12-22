@@ -382,4 +382,12 @@ class ColaTest {
             }
         }
     }
+
+    @Test
+    fun alGpsFrioSeLoBuscaMasTiempoSinGastarLaBateriaBajoTecho() {
+        // Hallazgo 299: en la calle el GPS no se enganchaba porque se lo soltaba a los 18 segundos.
+        assertTrue(Cola.BUSQUEDA_MS >= 90_000L)
+        assertFalse("con GPS no se busca", Cola.tocaBuscarGps(0))
+        assertEquals(listOf(1, 2, 3, 5, 10, 15, 20), (1..20).filter { Cola.tocaBuscarGps(it) })
+    }
 }

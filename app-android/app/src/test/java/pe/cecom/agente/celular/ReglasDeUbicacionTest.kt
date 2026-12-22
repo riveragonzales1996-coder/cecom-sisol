@@ -102,9 +102,9 @@ class ReglasDeUbicacionTest {
         assertEquals("ubicacionActual(): en el bucle y al tocar un botón", 2, llamadas(servicio, "ubicacionActual"))
         assertEquals("empezarRafaga(): al recibir una del GPS", 2, llamadas(servicio, "empezarRafaga"))
         val pide = Regex("""requestLocationUpdates|requestSingleUpdate|getCurrentLocation|[gG]etLastKnownLocation|pedirLasDos""")
-        val conocidos = listOf("private fun escuchar(", "private fun empezarRafaga(", "private suspend fun ubicacionActual(")
+        val conocidos = listOf("private fun pedirAlGps(", "private fun escuchar(", "private fun empezarRafaga(", "private suspend fun ubicacionActual(")
             .sumOf { pide.findAll(funcion(servicio, it)).count() }
-        assertEquals("A Android solo se le pide desde esas tres funciones", conocidos, pide.findAll(servicio).count())
+        assertEquals("A Android solo se le pide desde esas cuatro funciones", conocidos, pide.findAll(servicio).count())
         assertTrue(conocidos >= 3)
         // En el resto de la app solo la piden la llegada y la emergencia, que las toca el agente.
         val archivos = CodigoDeLaApp.todos()
@@ -116,6 +116,16 @@ class ReglasDeUbicacionTest {
             val quienes = archivos.filterValues { Regex(toma).containsMatchIn(it) }.keys
             assertTrue("Solo la pantalla la pide: $quienes", quienes.all { it == "EstadoApp.kt" })
         }
+    }
+
+    @Test
+    fun laBusquedaLargaDelGpsMiraElFinDelTurnoYSeSuelta() {
+        val buscar = enUnaLinea(funcion(servicio, "private suspend fun buscarGps("))
+        assertTrue(buscar.contains("if (!seguir || terminado || pasoElFin() || !Cola.tocaBuscarGps(vueltasSinGps)) return 0L"))
+        assertTrue("Se vuelve a mirar mientras busca", buscar.contains("while (buscandoGps && !terminado && !pasoElFin()"))
+        assertTrue("Siempre vuelve al ritmo normal", buscar.contains("finally { withContext(NonCancellable + Dispatchers.Main) { if (buscandoGps) pedirAlGps(intervaloSeg) } }"))
+        assertTrue(enUnaLinea(funcion(servicio, "private fun recibir(")).contains("if (buscandoGps) pedirAlGps(intervaloSeg)"))
+        assertTrue(enUnaLinea(funcion(servicio, "private fun pedirAlGps(")).contains("if (!escuchando || terminado ||"))
     }
 
     // ------------------------------------------------------------------ del Wi-Fi al GPS (hallazgo 291)

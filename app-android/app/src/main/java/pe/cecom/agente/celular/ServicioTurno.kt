@@ -211,6 +211,10 @@ class ServicioTurno : Service() {
 
     @Volatile private var ultimoEnvioReloj: Long? = null
 
+    /** Búsqueda larga del GPS en curso (hallazgo 299), y cuántas vueltas seguidas van sin GPS. */
+    @Volatile private var buscandoGps = false
+    private var vueltasSinGps = 0
+
     @Volatile private var intervaloSeg: Int = Cola.INTERVALO_POR_DEFECTO_SEG
 
     @Volatile private var seguir = true
@@ -378,7 +382,49 @@ class ServicioTurno : Service() {
                 terminar()
                 return
             }
-            delay(espera)
+            delay(espera - buscarGps(espera))
+        }
+    }
+
+    /**
+     * Hallazgo 299: si el GPS no respondió en esta vuelta, se lo sigue buscando sin soltarlo, hasta
+     * que dé una o pase [Cola.BUSQUEDA_MS]. La vuelta ya salió con la de la red: esto no la demora. La
+     * primera que llegue sigue el camino de siempre ([recibir]) y releva a la de la red. No se busca
+     * en espera ni pasado el fin del turno (regla 8).
+     *
+     * @return cuánto tiempo se usó de la espera de la vuelta siguiente
+     */
+    private suspend fun buscarGps(espera: Long): Long {
+        val desde = SystemClock.elapsedRealtime()
+        vueltasSinGps = if (Cola.necesitaFresca(edadGpsMs())) vueltasSinGps + 1 else 0
+        if (!seguir || terminado || pasoElFin() || !Cola.tocaBuscarGps(vueltasSinGps)) return 0L
+        val hasta = desde + minOf(Cola.BUSQUEDA_MS, espera)
+        withContext(Dispatchers.Main) { pedirAlGps(1) }
+        try {
+            while (buscandoGps && !terminado && !pasoElFin() && SystemClock.elapsedRealtime() < hasta) delay(1_000L)
+        } finally {
+            withContext(NonCancellable + Dispatchers.Main) { if (buscandoGps) pedirAlGps(intervaloSeg) }
+        }
+        return (SystemClock.elapsedRealtime() - desde).coerceIn(0L, espera)
+    }
+
+    /** Cambia cada cuánto se le pide al GPS (el mismo oyente: un pedido reemplaza al otro). En el hilo de la pantalla. */
+    @SuppressLint("MissingPermission")
+    private fun pedirAlGps(cadaSeg: Int) {
+        buscandoGps = false
+        val g = gestor ?: return
+        if (!escuchando || terminado || !Celular.tienePrecisa(this) || LocationManager.GPS_PROVIDER !in g.allProviders) return
+        val pedido = LocationRequestCompat.Builder(cadaSeg * 1000L)
+            .setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY)
+            .setMinUpdateIntervalMillis(cadaSeg * 500L)
+            .build()
+        try {
+            LocationManagerCompat.requestLocationUpdates(g, LocationManager.GPS_PROVIDER, pedido, ContextCompat.getMainExecutor(this), oyenteGps)
+            buscandoGps = cadaSeg == 1
+        } catch (e: SecurityException) {
+            // Quitaron el permiso en ese instante: la vuelta siguiente lo comprueba.
+        } catch (e: IllegalArgumentException) {
+            // El celular no tiene ese proveedor.
         }
     }
 
@@ -623,6 +669,7 @@ class ServicioTurno : Service() {
             ultimaRed = ubicacion
             return
         }
+        if (buscandoGps) pedirAlGps(intervaloSeg) // ya respondió: vuelve al ritmo de siempre
         if (enRafaga) {
             lecturasDeRafaga.add(ubicacion)
             if (Cola.rafagaTermina(SystemClock.elapsedRealtime() - rafagaDesde, precisionDe(ubicacion))) terminarRafaga()
@@ -863,6 +910,7 @@ class ServicioTurno : Service() {
 
     private fun quitarOyentes() {
         escuchando = false
+        buscandoGps = false
         escuchandoDesde = null
         val g = gestor ?: return
         try {

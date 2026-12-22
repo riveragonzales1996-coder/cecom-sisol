@@ -117,6 +117,22 @@ object Cola {
         ((esperaMs - pasadoMs.coerceAtLeast(0L) + 999L) / 1000L).coerceAtLeast(0L).toInt()
 
     /**
+     * Hallazgo 299: cuánto se busca al GPS sin soltarlo, si no respondió en la espera de la vuelta. Un
+     * GPS frío (celular recién encendido, o muchas horas bajo techo) necesita hasta un minuto o más de
+     * búsqueda SEGUIDA. Antes se pedía rápido solo 18 segundos y después cada 2 minutos: en la calle
+     * podía no engancharse nunca, y el centro de control solo veía la aproximada.
+     */
+    const val BUSQUEDA_MS = 100_000L
+
+    /**
+     * Si en esta vuelta toca esa búsqueda larga: en las 3 primeras sin GPS, y después en una de cada 5
+     * (cada 10 minutos), para no gastar la batería de quien trabaja bajo techo.
+     *
+     * @param vueltasSinGps cuántas vueltas seguidas van sin una ubicación del GPS, contando esta
+     */
+    fun tocaBuscarGps(vueltasSinGps: Int): Boolean = vueltasSinGps in 1..3 || (vueltasSinGps > 0 && vueltasSinGps % 5 == 0)
+
+    /**
      * Si una ubicación nueva vale la pena guardarla: la primera, o la que llega pasado el 80 % del
      * intervalo desde la última guardada (el GPS a veces entrega varias seguidas).
      */
