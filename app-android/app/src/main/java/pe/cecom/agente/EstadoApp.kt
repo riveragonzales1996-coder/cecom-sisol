@@ -53,7 +53,9 @@ import pe.cecom.agente.logica.Cola
 import pe.cecom.agente.logica.Botones
 import pe.cecom.agente.logica.EmergenciaReglas
 import pe.cecom.agente.logica.Equipos
+import pe.cecom.agente.logica.Envios
 import pe.cecom.agente.logica.Horas
+import pe.cecom.agente.logica.Registro
 import pe.cecom.agente.logica.RelojServidor
 import pe.cecom.agente.logica.RespuestaAviso
 import pe.cecom.agente.logica.Servidor
@@ -172,6 +174,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     // ------------------------------------------------------------------ arranque
 
     fun arrancar() {
+        limpiarFotosSinDueno()
         val base = servidor
         if (base == null) {
             pantalla = if (servidorEditable) {
@@ -188,13 +191,37 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     val minima = r.cuerpo.optInt("minima", 1)
                     when {
                         minima > BuildConfig.VERSION_CODE -> pantalla = Pantalla.Actualizar(minima)
-                        almacen.tieneSesion() -> cargarInicio(trasActivar = false)
+                        almacen.tieneSesion() -> cargarInicio(trasActivar = false, alAbrir = true)
                         else -> pantalla = Pantalla.Activar
                     }
                 }
                 is Api.Respuesta.Rechazo ->
                     pantalla = Pantalla.SinConexion(r.mensaje.ifBlank { "El servidor respondió con un error (${r.estado})." })
                 is Api.Respuesta.SinConexion -> pantalla = Pantalla.SinConexion(textoSinConexion(base))
+            }
+        }
+    }
+
+    /** Para hacer la limpieza de fotos una sola vez por apertura de la app. */
+    private var fotosLimpiadas = false
+
+    /**
+     * Hallazgo 260: al abrir la app se borran las carpetas de fotos que ya no son de nada (por
+     * ejemplo, las de una ocurrencia a medio escribir cuando Android cerró la app con la cámara
+     * abierta). Fuera del hilo de la pantalla. Se conservan las de las ocurrencias que esperan señal
+     * y la de la que se esté escribiendo.
+     */
+    private fun limpiarFotosSinDueno() {
+        if (fotosLimpiadas) return
+        fotosLimpiadas = true
+        val enCurso = borradorUuid
+        val abierta = System.currentTimeMillis()
+        alcance.launch(Dispatchers.IO) {
+            try {
+                val conservar = EnvioDeOcurrencias.pendientes(contexto).map { it.uuid }.toSet() + listOfNotNull(enCurso)
+                FotosDeOcurrencia.limpiarSinDueno(contexto, conservar, abierta)
+            } catch (e: RuntimeException) {
+                // Es solo una limpieza: si el celular no deja, se intenta la próxima vez que se abra.
             }
         }
     }
@@ -310,20 +337,28 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         alcance.launch { cargarInicio(trasActivar = false, silencioso = true) }
     }
 
-    private suspend fun cargarInicio(trasActivar: Boolean, silencioso: Boolean = false) {
+    /**
+     * @param alAbrir si es la lectura de cuando se abre la app ([arrancar]): solo ahí se puede dar el
+     *     registro por perdido si no se logra leer (hallazgos 231 y 254)
+     */
+    private suspend fun cargarInicio(trasActivar: Boolean, silencioso: Boolean = false, alAbrir: Boolean = false) {
         val base = servidor ?: return
-        val secreto = almacen.secreto()
-        if (secreto == null) {
-            // Si ya no hay sesión guardada, la borró el envío del turno porque el servidor no
-            // reconoció el celular: vale el mensaje de siempre («ya no está registrado»).
-            perderRegistro(
-                if (almacen.tieneSesion()) {
-                    "Los datos de registro de este celular ya no se pueden leer. Pide un código nuevo al administrador."
-                } else {
-                    null
-                },
-            )
-            return
+        // Fuera del hilo de la pantalla: si el almacén de llaves falla, se reintenta con pausas.
+        val secreto = when (val leido = withContext(Dispatchers.IO) { almacen.leerSecreto() }) {
+            is Almacen.Lectura.Listo -> {
+                if (almacen.aperturasSinLeer != 0) almacen.aperturasSinLeer = 0
+                leido.secreto
+            }
+            // Ya no hay sesión guardada: la borró el envío del turno porque el servidor no
+            // reconoció el celular. Vale el mensaje de siempre («ya no está registrado»).
+            Almacen.Lectura.SinSesion -> {
+                perderRegistro(null)
+                return
+            }
+            Almacen.Lectura.Perdido, Almacen.Lectura.NoSePudoAhora -> {
+                registroSinLeer(perdido = leido == Almacen.Lectura.Perdido, alAbrir = alAbrir, silencioso = silencioso)
+                return
+            }
         }
         when (val r = pedir { Api(base, secreto).get(RUTA_INICIO) }) {
             is Api.Respuesta.Bien -> {
@@ -498,11 +533,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
      */
     fun reportarLlegada() {
         val base = servidor ?: return
-        val secreto = almacen.secreto()
-        if (secreto == null) {
-            perderRegistro(null)
-            return
-        }
+        val secreto = secretoParaSeguir() ?: return
         if (ocupado) return
         val antesDeHora = llegadaTemprana()
         if (antesDeHora && !Celular.tienePrecisa(contexto)) {
@@ -610,11 +641,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     /** Envía el relevo de equipos (D51, D70). Lo no marcado queda como faltante; el relevo sigue. */
     fun enviarEquipos(uuid: String, recibidos: Set<String>, arma: Boolean, armaRecibidos: Set<String>, comentario: String) {
         val base = servidor ?: return
-        val secreto = almacen.secreto()
-        if (secreto == null) {
-            perderRegistro(null)
-            return
-        }
+        val secreto = secretoParaSeguir() ?: return
         if (ocupado) return
         ocupado = true
         mensaje = null
@@ -686,12 +713,12 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
      */
     fun enviarReporte() {
         val base = servidor ?: return
-        val secreto = almacen.secreto()
-        if (secreto == null) {
-            perderRegistro(null)
+        val secreto = secretoParaSeguir() ?: return
+        val ronda = rondaAbierta() ?: run {
+            // Hallazgo 235: antes el botón no hacía nada y el agente no sabía por qué.
+            mostrarError("Esa ronda ya cerró.")
             return
         }
-        val ronda = rondaAbierta() ?: return
         if (ocupado) return
         ocupado = true
         mensaje = null
@@ -734,7 +761,11 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                 val horaCelular = Instant.now()
                 // D244: queda guardado desde ya. Si el agente cierra la app antes de la respuesta,
                 // el reporte sale solo en el siguiente envío (el servidor no lo registra dos veces).
-                EnvioDeReportes.guardar(contexto, uuid, horaCelular, hecho, ronda.hora.toEpochMilli())
+                // Hallazgo 232: fuera del hilo de la pantalla (escribe en el celular y usa el candado
+                // de los reportes guardados); antes la pantalla podía quedarse congelada aquí.
+                withContext(Dispatchers.IO) {
+                    EnvioDeReportes.guardar(contexto, uuid, horaCelular, hecho, ronda.hora.toEpochMilli())
+                }
                 val respuesta = pedir {
                     Api(base, secreto).post(
                         RUTA_REPORTES,
@@ -743,7 +774,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                 }
                 when (respuesta) {
                     is Api.Respuesta.Bien -> {
-                        EnvioDeReportes.quitar(contexto, uuid)
+                        withContext(Dispatchers.IO) { EnvioDeReportes.quitar(contexto, uuid) }
                         val resultado = Modelos.resultadoReporte(respuesta.cuerpo)
                             ?: ResultadoReporte("RESPUESTA_INVALIDA", false, "El servidor respondió algo que la app no entiende.", null, null)
                         if (resultado.aceptado) Alarmas.marcarRondaHecha(contexto, ronda.hora.toEpochMilli())
@@ -751,9 +782,28 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                         pantalla = Pantalla.Reporte(resultado)
                         cargarInicio(trasActivar = false, silencioso = true)
                     }
-                    is Api.Respuesta.Rechazo -> {
+                    is Api.Respuesta.Rechazo -> if (Envios.seReintenta(respuesta.estado)) {
+                        // Hallazgo 235: el servidor estaba ocupado, caído o reiniciando (429, 502,
+                        // 503…): no decidió nada sobre el reporte. Antes se borraba el guardado y, si
+                        // el agente no reintentaba antes del cierre, la ronda quedaba sin reporte
+                        // aunque tocó a tiempo. Ahora sigue guardado, con su hora real (regla 4), y
+                        // se envía solo, como cuando no hay señal (el servidor no lo registra dos veces).
+                        Alarmas.marcarRondaHecha(contexto, ronda.hora.toEpochMilli())
+                        TrabajoRefresco.enviarCuandoHayaRed(contexto)
+                        pantalla = Pantalla.Reporte(
+                            ResultadoReporte(
+                                Textos.GUARDADO,
+                                false,
+                                "El servidor no pudo recibir tu reporte en este momento. Quedó guardado con la " +
+                                    "hora en que lo hiciste y se enviará solo. Si llega después de las " +
+                                    "${Horas.hora(ronda.cierra)}, lo revisa el centro de control.",
+                                null,
+                                null,
+                            ),
+                        )
+                    } else {
                       // El servidor ya respondió: no se reenvía solo (se decide en pantalla).
-                      EnvioDeReportes.quitar(contexto, uuid)
+                      withContext(Dispatchers.IO) { EnvioDeReportes.quitar(contexto, uuid) }
                       when {
                         respuesta.estado == 401 -> perderRegistro(respuesta.mensaje.ifBlank { null })
                         respuesta.codigo == "AVISO_PENDIENTE" -> {
@@ -775,6 +825,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                         // Sigue guardado (D244, D198): se envía solo al volver la señal.
                         // Ya respondió: deja de sonar.
                         Alarmas.marcarRondaHecha(contexto, ronda.hora.toEpochMilli())
+                        // Hallazgo 258: que salga apenas haya internet, aunque el turno ya haya terminado.
+                        TrabajoRefresco.enviarCuandoHayaRed(contexto)
                         pantalla = Pantalla.Reporte(
                             ResultadoReporte(
                                 "SIN_CONEXION",
@@ -827,11 +879,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     /** Envía la respuesta. No usa la ubicación (regla 8): funciona aunque no haya aceptado el aviso. */
     private fun responderAsistencia(uuid: String, asistira: Boolean, motivo: String?) {
         val base = servidor ?: return
-        val secreto = almacen.secreto()
-        if (secreto == null) {
-            perderRegistro(null)
-            return
-        }
+        val secreto = secretoParaSeguir() ?: return
         if (ocupado) return
         val texto = motivo?.trim().orEmpty()
         if (!asistira && texto.codePointCount(0, texto.length) < MINIMO_MOTIVO) {
@@ -993,11 +1041,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             return
         }
         val base = servidor ?: return
-        val secreto = almacen.secreto()
-        if (secreto == null) {
-            perderRegistro(null)
-            return
-        }
+        val secreto = secretoParaSeguir() ?: return
         if (ocupado) return
         ocupado = true
         mensaje = null
@@ -1009,10 +1053,15 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     mostrarError("No se pudieron guardar las fotos. Intenta de nuevo.")
                     return@launch
                 }
-                EnvioDeOcurrencias.guardar(
-                    contexto,
-                    OcurrenciaPendiente(uuid, limpio.take(Modelos.MAXIMO_TEXTO_OCURRENCIA), cuantas, System.currentTimeMillis()),
-                )
+                // Hallazgo 232: fuera del hilo de la pantalla. Usa el candado de las ocurrencias
+                // guardadas y, si ya no cabe la más antigua, borra sus fotos; antes, si el envío de
+                // fondo estaba subiendo fotos, la pantalla se quedaba congelada aquí.
+                withContext(Dispatchers.IO) {
+                    EnvioDeOcurrencias.guardar(
+                        contexto,
+                        OcurrenciaPendiente(uuid, limpio.take(Modelos.MAXIMO_TEXTO_OCURRENCIA), cuantas, System.currentTimeMillis()),
+                    )
+                }
                 borradorUuid = null
                 borradorFotos = emptyList()
                 pantalla = Pantalla.Inicio
@@ -1021,6 +1070,9 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     perderRegistro(null)
                     return@launch
                 }
+                // Hallazgo 260: las que ya no se van a enviar (el servidor no las aceptó, o vencieron
+                // guardadas) también quedan en un aviso, no solo en el mensaje de esta pantalla.
+                EnviosGuardados.avisarRechazadas(contexto, envio.rechazadas)
                 val sigue = EnvioDeOcurrencias.pendientes(contexto).any { it.uuid == uuid }
                 mensaje = when {
                     // Sin señal, o el servidor pidió esperar (tope de ocurrencias por hora).
@@ -1089,10 +1141,23 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
      */
     fun enviarEmergencia(conUbicacion: Boolean, texto: String) {
         val base = servidor ?: return
-        val secreto = almacen.secreto()
-        if (secreto == null) {
-            perderRegistro(null)
-            return
+        val secreto = when (val leido = almacen.leerSecreto()) {
+            is Almacen.Lectura.Listo -> leido.secreto
+            // Ya no hay registro (lo borró el envío de fondo porque el servidor no reconoce este
+            // celular). Hallazgo 255: además de pedir un código nuevo, se dice que NO salió.
+            Almacen.Lectura.SinSesion -> {
+                perderRegistro(Textos.EMERGENCIA_SIN_REGISTRO)
+                return
+            }
+            // Hallazgo 254: hay registro, pero no se pudo leer. Antes la app pasaba a la pantalla de
+            // activación sin decir nada de la emergencia. Ahora no se borra nada y el agente ve, en
+            // la pantalla de la emergencia, que NO salió y que tiene que llamar.
+            Almacen.Lectura.Perdido, Almacen.Lectura.NoSePudoAhora -> {
+                emergencia = EnvioEmergencia(FaseEmergencia.NO_SALIO, Textos.EMERGENCIA_SIN_LEER, null, horaServidor() ?: Instant.now())
+                mensaje = null
+                pantalla = Pantalla.EmergenciaEnviada
+                return
+            }
         }
         val ubicar = conUbicacion && UbicacionDeEmergencia.permitida(contexto)
         val rapida = if (ubicar) UbicacionDeEmergencia.reciente(contexto, EmergenciaReglas.UBICACION_RAPIDA_MS) else null
@@ -1205,7 +1270,9 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     }
                     EnvioDeEmergencia.Intento.SinRegistro -> {
                         nueva?.cancel()
-                        perderRegistro(null)
+                        // Hallazgo 255: el servidor ya no reconoce este celular y la emergencia NO
+                        // salió. Antes solo se leía «ya no está registrado»; ahora también que llame.
+                        perderRegistro(Textos.EMERGENCIA_SIN_REGISTRO)
                         return@launch
                     }
                     is EnvioDeEmergencia.Intento.Rechazada -> {
@@ -1290,11 +1357,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
      */
     private fun abrirConsulta(ruta: String, destino: Pantalla, leer: (JSONObject) -> Any?) {
         val base = servidor ?: return
-        val secreto = almacen.secreto()
-        if (secreto == null) {
-            perderRegistro(null)
-            return
-        }
+        val secreto = secretoParaSeguir() ?: return
         if (ocupado) return
         ocupado = true
         mensaje = null
@@ -1341,11 +1404,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         val datos = inicio ?: return
         val aviso = datos.aviso ?: return
         val base = servidor ?: return
-        val secreto = almacen.secreto()
-        if (secreto == null) {
-            perderRegistro(null)
-            return
-        }
+        val secreto = secretoParaSeguir() ?: return
         if (ocupado) return
         ocupado = true
         mensaje = null
@@ -1408,11 +1467,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     /** El agente quita su cuenta de este celular. Hace falta conexión: así la base lo sabe. */
     fun salir() {
         val base = servidor ?: return
-        val secreto = almacen.secreto()
-        if (secreto == null) {
-            perderRegistro(null)
-            return
-        }
+        val secreto = secretoParaSeguir() ?: return
         if (ocupado) return
         ocupado = true
         mensaje = null
@@ -1475,8 +1530,60 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         if (inicio == null) pantalla = Pantalla.SinConexion(texto) else mostrarError(texto)
     }
 
-    /** El servidor ya no reconoce este celular (bloqueado, vencido o con otro celular activo). */
+    /**
+     * Hallazgos 231 y 254: el único sitio donde los botones piden el secreto del celular. Antes cada
+     * botón lo leía por su cuenta del almacén de llaves y, si esa lectura fallaba una sola vez (pasa
+     * en algunos equipos), borraba el registro, los reportes y las ocurrencias guardadas y pedía un
+     * código nuevo. Ahora [Almacen.leerSecreto] usa la copia en memoria y reintenta, y desde un botón
+     * no se borra NADA: solo se avisa.
+     *
+     * @return el secreto, o null si no se puede seguir (ya se le dijo al agente por qué)
+     */
+    private fun secretoParaSeguir(): String? = when (val leido = almacen.leerSecreto()) {
+        is Almacen.Lectura.Listo -> leido.secreto
+        // Ya no hay registro guardado: lo borró el envío de fondo porque el servidor no reconoció
+        // el celular. Vale el mensaje de siempre.
+        Almacen.Lectura.SinSesion -> {
+            perderRegistro(null)
+            null
+        }
+        Almacen.Lectura.Perdido, Almacen.Lectura.NoSePudoAhora -> {
+            mostrarError(Textos.REGISTRO_SIN_LEER)
+            null
+        }
+    }
+
+    /** Para contar una sola vez cada apertura de la app en la que no se pudo leer el registro. */
+    private var aperturaContada = false
+
+    /**
+     * Hallazgos 231 y 254: hay registro guardado, pero no se pudo leer. Solo al abrir la app, y solo
+     * si ya no se podrá leer nunca o si van varias aperturas seguidas sin lograrlo
+     * ([Registro.alNoLeer]), se da por perdido y se pide un código nuevo. En cualquier otro caso no
+     * se borra nada: se le dice al agente que cierre la app y la abra otra vez.
+     */
+    private fun registroSinLeer(perdido: Boolean, alAbrir: Boolean, silencioso: Boolean) {
+        if (alAbrir && !aperturaContada) {
+            aperturaContada = true
+            almacen.aperturasSinLeer = almacen.aperturasSinLeer + 1
+        }
+        when (Registro.alNoLeer(perdido, alAbrir, almacen.aperturasSinLeer)) {
+            Registro.SinLeer.PEDIR_ACTIVAR -> perderRegistro(Textos.REGISTRO_ILEGIBLE)
+            Registro.SinLeer.AVISAR -> when {
+                inicio == null -> pantalla = Pantalla.SinConexion(Textos.REGISTRO_SIN_LEER_AL_ABRIR)
+                !silencioso -> mostrarError(Textos.REGISTRO_SIN_LEER)
+            }
+        }
+    }
+
+    /**
+     * El servidor ya no reconoce este celular (bloqueado, vencido o con otro celular activo), o el
+     * registro guardado ya no se puede leer.
+     */
     private fun perderRegistro(texto: String?) {
+        // Hallazgo 255: si había una emergencia esperando, ya no podrá salir. El agente se entera
+        // (aviso y texto en pantalla) antes de que se borre con el registro.
+        val emergenciaSinSalir = EnvioDeEmergencia.avisarSiQuedaSinSalir(contexto)
         FotosDeOcurrencia.borrarTodo(contexto)
         emergencia = null
         semana = null
@@ -1488,7 +1595,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         inicio = null
         reloj = null
         pantalla = Pantalla.Activar
-        mostrarError(texto ?: "Este celular ya no está registrado. Pide un código nuevo al administrador.")
+        mostrarError(Textos.registroPerdido(texto, emergenciaSinSalir))
     }
 
     private fun textoSinConexion(base: String): String =

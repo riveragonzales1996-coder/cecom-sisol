@@ -15,6 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import pe.cecom.agente.MainActivity
 import pe.cecom.agente.R
+import pe.cecom.agente.logica.Textos
 
 /** Notificaciones de la app: la del turno en curso y los avisos al agente (las alarmas, en Alarmas.kt). */
 object Avisos {
@@ -31,6 +32,17 @@ object Avisos {
     private const val ID_OCURRENCIA = 1010
     private const val ID_OCURRENCIA_RECHAZADA = 1011
     private const val ID_EMERGENCIA = 1012
+
+    // (1006 a 1008 y 1013 son de las alarmas, en Alarmas.kt: con el mismo número un aviso borraría al otro.)
+    private const val ID_REPORTE_DESCARTADO = 1014
+
+    /**
+     * Solo para las pruebas automáticas, que corren sin un celular: si se pone, los avisos sencillos
+     * (título y mensaje) llegan aquí en vez de mostrarse, para comprobar qué se le dice al agente.
+     * La app nunca lo toca: queda en null.
+     */
+    @Volatile
+    internal var paraPruebas: ((titulo: String, mensaje: String) -> Unit)? = null
 
     /** Crea los canales (Android los conserva; crearlos otra vez no cambia nada). */
     fun crearCanales(c: Context) {
@@ -141,20 +153,17 @@ object Avisos {
             .build(),
     )
 
-    /** Un reporte guardado sin señal ya llegó al servidor: lo que respondió (D198). */
-    fun reporteEnviado(c: Context, mensaje: String) = publicar(
-        c,
-        ID_REPORTE,
-        NotificationCompat.Builder(c, CANAL_AVISOS)
-            .setSmallIcon(R.drawable.ic_notificacion)
-            .setContentTitle("Tu reporte guardado se envió")
-            .setContentText(mensaje)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(mensaje))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(abrirApp(c))
-            .build(),
-    )
+    /**
+     * Un reporte guardado sin señal ya llegó al servidor: lo que respondió (D198). Hallazgo 259: el
+     * título dice si quedó aceptado o no ([Textos.tituloReporteGuardado]); antes decía siempre «se
+     * envió», también cuando el servidor no lo aceptaba.
+     */
+    fun reporteEnviado(c: Context, aceptado: Boolean, mensaje: String) =
+        sencillo(c, ID_REPORTE, Textos.tituloReporteGuardado(aceptado), mensaje)
+
+    /** Hallazgo 260: un reporte guardado que ya no se va a enviar (venció o el servidor no lo aceptó). */
+    fun reporteDescartado(c: Context, mensaje: String) =
+        sencillo(c, ID_REPORTE_DESCARTADO, "Tu reporte guardado NO se envió", mensaje)
 
     /** Una ocurrencia que esperaba señal llegó al centro de control (F2.4). */
     fun ocurrenciaEnviada(c: Context, mensaje: String) = sencillo(c, ID_OCURRENCIA, "Tu ocurrencia guardada se envió", mensaje)
@@ -176,19 +185,25 @@ object Avisos {
         "Pasaron 30 minutos sin poder enviarla y ya no se envía. Si necesitas ayuda, llama a la central.",
     )
 
-    private fun sencillo(c: Context, id: Int, titulo: String, mensaje: String) = publicar(
-        c,
-        id,
-        NotificationCompat.Builder(c, CANAL_AVISOS)
-            .setSmallIcon(R.drawable.ic_notificacion)
-            .setContentTitle(titulo)
-            .setContentText(mensaje)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(mensaje))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(abrirApp(c))
-            .build(),
-    )
+    private fun sencillo(c: Context, id: Int, titulo: String, mensaje: String) {
+        paraPruebas?.let {
+            it(titulo, mensaje)
+            return
+        }
+        publicar(
+            c,
+            id,
+            NotificationCompat.Builder(c, CANAL_AVISOS)
+                .setSmallIcon(R.drawable.ic_notificacion)
+                .setContentTitle(titulo)
+                .setContentText(mensaje)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(mensaje))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(abrirApp(c))
+                .build(),
+        )
+    }
 
     // El permiso se comprueba justo antes: sin él, simplemente no se muestra.
     @SuppressLint("MissingPermission")

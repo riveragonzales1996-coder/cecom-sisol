@@ -107,6 +107,14 @@ object EmergenciaReglas {
     fun seReintenta(estado: Int, codigo: String): Boolean =
         estado >= 500 || (estado == 429 && codigo != DEMASIADAS_EMERGENCIAS)
 
+    /**
+     * Hallazgo 261: si esa respuesta del servidor confirma que el centro de control tiene la
+     * emergencia. Solo sus dos códigos de éxito: RECIBIDA y YA_LA_TIENEN (tenía otra sin atender).
+     * Una respuesta sin código (vacía, o de un equipo intermedio de la red) NO es una confirmación:
+     * antes bastaba cualquier respuesta 200 y la app decía «recibida» por su cuenta.
+     */
+    fun confirmada(codigo: String?): Boolean = codigo == "RECIBIDA" || codigo == "YA_LA_TIENEN"
+
     private const val SEPARADOR = " · "
 
     /**

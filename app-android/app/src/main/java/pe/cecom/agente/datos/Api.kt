@@ -21,11 +21,14 @@ import pe.cecom.agente.logica.Subidas
  * @param base dirección del servidor, ya revisada (logica/Validacion.kt)
  * @param secreto el secreto de este celular; null para las rutas que no lo piden
  * @param topeArchivoMs lo más que puede tardar la subida de un archivo (hallazgo 256)
+ * @param abrir cómo se abre la conexión con una dirección; solo las pruebas ponen otra cosa, para
+ *     ver sin un celular qué pasa cuando Android lanza un error que no es de red (hallazgo 262)
  */
 class Api(
     private val base: String,
     private val secreto: String?,
     private val topeArchivoMs: Long = Subidas.TOPE_ARCHIVO_MS,
+    private val abrir: (String) -> HttpURLConnection = { URI(it).toURL().openConnection() as HttpURLConnection },
 ) {
 
     sealed interface Respuesta {
@@ -61,12 +64,14 @@ class Api(
         topeMs: Long? = null,
     ): Respuesta {
         val conexion = try {
-            URI(base + ruta).toURL().openConnection() as HttpURLConnection
+            abrir(base + ruta)
         } catch (e: IOException) {
             return Respuesta.SinConexion(e.javaClass.simpleName)
-        } catch (e: IllegalArgumentException) {
-            return Respuesta.SinConexion(e.javaClass.simpleName)
         } catch (e: URISyntaxException) {
+            return Respuesta.SinConexion(e.javaClass.simpleName)
+        } catch (e: RuntimeException) {
+            // Una dirección mal formada (IllegalArgumentException) o un error inesperado de Android
+            // (hallazgo 262, ver más abajo): nunca cierra la app.
             return Respuesta.SinConexion(e.javaClass.simpleName)
         }
         // El tope total: un temporizador que cierra la conexión desde otro hilo. Lo que estuviera
@@ -108,8 +113,11 @@ class Api(
         } catch (e: IOException) {
             return Respuesta.SinConexion(e.javaClass.simpleName)
         } catch (e: RuntimeException) {
-            // Solo si fue el corte del tope: cerrar la conexión a media subida no debe cerrar la app.
-            if (!cortada.get()) throw e
+            // Hallazgo 262: al conectarse, Android puede lanzar errores que no son de red (por
+            // ejemplo, SecurityException si el sistema le niega la red a la app). Antes solo se
+            // atrapaba el del corte del tope, y cualquier otro cerraba la app desde la pantalla,
+            // también en plena emergencia. Ahora cuenta como «sin conexión»: quien llama reintenta
+            // o le dice al agente que no hay señal. En el detalle queda el nombre del error.
             return Respuesta.SinConexion(e.javaClass.simpleName)
         } finally {
             corte?.cancel()

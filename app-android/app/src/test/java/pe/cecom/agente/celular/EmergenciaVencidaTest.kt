@@ -2,6 +2,7 @@ package pe.cecom.agente.celular
 
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import java.io.File
 import java.time.Instant
 import java.util.Collections
 import org.junit.Assert.assertEquals
@@ -79,12 +80,18 @@ class EmergenciaVencidaTest {
     }
 }
 
-/** Un celular de mentira: solo la memoria de la app. Sin red ni servicios de Android. */
-internal class CelularDePrueba : ContextWrapper(null) {
+/**
+ * Un celular de mentira: solo la memoria de la app. Sin red ni servicios de Android.
+ *
+ * @param carpeta la carpeta privada de la app, para las pruebas que guardan fotos; null si no hace falta
+ */
+internal class CelularDePrueba(private val carpeta: File? = null) : ContextWrapper(null) {
 
     private val memoria = MemoriaDePrueba()
 
     override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = memoria
+
+    override fun getFilesDir(): File? = carpeta
 }
 
 /** Lo que la app guarda, en memoria. */

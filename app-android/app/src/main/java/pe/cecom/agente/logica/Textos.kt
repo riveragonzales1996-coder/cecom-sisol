@@ -60,7 +60,7 @@ object Textos {
     fun tonoReporte(codigo: String): Tono = when (codigo) {
         "ACEPTADO", "YA_REGISTRADO" -> Tono.BIEN
         "FUERA_GEOCERCA", "LECTURA_ANTIGUA", "SIN_LECTURA", "BAJA_PRECISION", "SIN_CONEXION",
-        "LO_DECIDE_EL_OPERADOR", "SIN_RONDA" -> Tono.ATENCION
+        "LO_DECIDE_EL_OPERADOR", "SIN_RONDA", GUARDADO -> Tono.ATENCION
         else -> Tono.NEUTRO
     }
 
@@ -71,10 +71,81 @@ object Textos {
         "LECTURA_ANTIGUA", "SIN_LECTURA" -> "Falta tu ubicación"
         "BAJA_PRECISION" -> "Tu GPS no está preciso"
         "SIN_CONEXION" -> "Reporte guardado sin señal"
+        GUARDADO -> "Reporte guardado"
         "LO_DECIDE_EL_OPERADOR" -> "Tu reporte llegó tarde"
         "SIN_RONDA" -> "Todavía no toca reportarse"
         "SIN_SERVICIO" -> "Todavía no estás en servicio"
         else -> "Respuesta del servidor"
+    }
+
+    /**
+     * Hallazgo 235: el código (de la app, no del servidor) de un reporte que el servidor no pudo
+     * recibir en ese momento (ocupado, caído o reiniciando) y quedó guardado para enviarse solo. No
+     * se titula «sin señal»: señal sí había.
+     */
+    const val GUARDADO = "GUARDADO"
+
+    /**
+     * Hallazgo 259: el título del aviso cuando un reporte guardado por fin llegó al servidor. El
+     * servidor también responde cuando NO lo acepta (llegó tarde y lo decide el operador, fuera de la
+     * zona, baja precisión…): antes el título decía siempre «se envió» y el agente lo descartaba
+     * tranquilo. No dice «NO se aceptó» a secas: si lo decide el operador, todavía puede aceptarse.
+     * Debajo va el mensaje del servidor, tal cual.
+     */
+    fun tituloReporteGuardado(aceptado: Boolean): String =
+        if (aceptado) "Tu reporte guardado quedó registrado" else "Tu reporte guardado llegó, pero NO quedó aceptado"
+
+    /**
+     * Hallazgo 260: lo que se le dice al agente cuando un reporte guardado ya no se va a enviar
+     * (pasó un día guardado o el servidor no lo aceptó). Antes se descartaba sin avisar.
+     *
+     * @param hora la hora en que lo hizo, por ejemplo «02:03»
+     */
+    fun reporteDescartado(hora: String): String =
+        "Tu reporte guardado de las $hora no se pudo enviar. Avisa al operador."
+
+    /**
+     * Hallazgo 260: lo que se le dice cuando una ocurrencia guardada ya no se va a enviar (pasó una
+     * semana guardada, o se guardaron más de las que caben). Antes desaparecía sin avisar.
+     *
+     * @param fecha cuándo la escribió, por ejemplo «08/12 15:43»
+     */
+    fun ocurrenciaDescartada(fecha: String): String =
+        "Tu ocurrencia del $fecha no se pudo enviar y ya no se enviará. Avisa al centro de control."
+
+    /** Hallazgo 255: el servidor ya no reconoce el celular y había una emergencia que no llegó a salir. */
+    const val EMERGENCIA_SIN_REGISTRO =
+        "Este celular ya no está registrado y tu emergencia NO salió. Llama a la central o pide ayuda."
+
+    /** Hallazgos 231 y 254: al tocar «Enviar emergencia» no se pudo leer el registro del celular. */
+    const val EMERGENCIA_SIN_LEER =
+        "Tu emergencia NO salió: no se pudo leer el registro de este celular. Llama a la central o pide ayuda."
+
+    /** Hallazgos 231 y 254: al abrir la app no se pudo leer el registro (no se borra nada). */
+    const val REGISTRO_SIN_LEER_AL_ABRIR =
+        "No se pudo leer el registro de este celular. Cierra la app y ábrela otra vez."
+
+    /** Hallazgos 231 y 254: lo mismo desde un botón (no se borra nada). */
+    const val REGISTRO_SIN_LEER =
+        "No se pudo leer el registro de este celular. Vuelve a intentar; si sigue igual, cierra la app y ábrela otra vez."
+
+    /** El registro guardado ya no se puede leer nunca más: hace falta un código nuevo. */
+    const val REGISTRO_ILEGIBLE =
+        "Los datos de registro de este celular ya no se pueden leer. Pide un código nuevo al administrador."
+
+    /**
+     * Lo que se lee en pantalla cuando la app borra su registro. Hallazgo 255: si en ese momento
+     * había una emergencia guardada que ya no podrá salir, el texto lo dice (además del aviso).
+     *
+     * @param motivo lo que explicó el servidor o la app; null para el texto de siempre
+     */
+    fun registroPerdido(motivo: String?, emergenciaSinSalir: Boolean): String {
+        val base = motivo ?: "Este celular ya no está registrado. Pide un código nuevo al administrador."
+        return if (emergenciaSinSalir && "NO salió" !in base) {
+            "$base Tu emergencia NO salió: llama a la central o pide ayuda."
+        } else {
+            base
+        }
     }
 
     /** Si «Intentar de nuevo» puede arreglarlo en la misma ronda (volver al puesto, esperar el GPS). */

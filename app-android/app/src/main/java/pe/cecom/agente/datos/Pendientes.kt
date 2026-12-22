@@ -43,6 +43,14 @@ object Pendientes {
     /** Más de esto no se guarda: las más antiguas se descartan. */
     const val MAXIMO_OCURRENCIAS = 10
 
+    /**
+     * Hallazgo 260: las que ya no caben y salen de la lista al guardarla (las más antiguas). Antes
+     * desaparecían sin aviso y sus fotos quedaban en el celular: quien guarda la lista usa esto para
+     * borrar sus fotos y avisarle al agente.
+     */
+    fun ocurrenciasQueSalen(lista: List<OcurrenciaPendiente>): List<OcurrenciaPendiente> =
+        lista.dropLast(MAXIMO_OCURRENCIAS)
+
     fun ocurrenciasAJson(lista: List<OcurrenciaPendiente>): String? {
         if (lista.isEmpty()) return null
         val a = JSONArray()

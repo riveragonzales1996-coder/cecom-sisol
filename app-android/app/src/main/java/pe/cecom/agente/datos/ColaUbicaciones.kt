@@ -9,6 +9,16 @@ import pe.cecom.agente.logica.Cola
 import pe.cecom.agente.logica.Pendiente
 
 /**
+ * Lo que el envío necesita de la cola de ubicaciones: leerlas y quitar las que ya llegaron. Separado
+ * para probar el envío sin la base de datos del celular (hallazgo 258).
+ */
+interface ColaDeEnvio {
+    fun todas(): List<Pendiente>
+
+    fun quitar(uuids: Collection<String>)
+}
+
+/**
  * Ubicaciones tomadas en el turno que todavía no llegaron al servidor (envío sin señal). Viven solo
  * en este celular, dentro del espacio privado de la app (sin copias en la nube), y se borran apenas
  * el servidor las recibe, al pasar un día, al quitar la cuenta o al no aceptar el aviso.
@@ -16,7 +26,7 @@ import pe.cecom.agente.logica.Pendiente
  * Una sola por app ([de]): la pantalla y el envío usan la misma, así nunca se pisan.
  */
 class ColaUbicaciones private constructor(contexto: Context) :
-    SQLiteOpenHelper(contexto.applicationContext, "cola_ubicaciones.db", null, 1) {
+    SQLiteOpenHelper(contexto.applicationContext, "cola_ubicaciones.db", null, 1), ColaDeEnvio {
 
     companion object {
         @Volatile private var unica: ColaUbicaciones? = null
@@ -81,7 +91,7 @@ class ColaUbicaciones private constructor(contexto: Context) :
 
     /** Todas las guardadas (como máximo [Cola.MAXIMO_GUARDADAS]). */
     @Synchronized
-    fun todas(): List<Pendiente> {
+    override fun todas(): List<Pendiente> {
         val lista = mutableListOf<Pendiente>()
         readableDatabase.query("pendiente", null, null, null, null, null, "id").use { c ->
             while (c.moveToNext()) lista.add(leer(c))
@@ -97,7 +107,7 @@ class ColaUbicaciones private constructor(contexto: Context) :
 
     /** Quita las que el servidor ya recibió (o descartó, o que ya no conviene enviar). */
     @Synchronized
-    fun quitar(uuids: Collection<String>) {
+    override fun quitar(uuids: Collection<String>) {
         if (uuids.isEmpty()) return
         val db = writableDatabase
         db.beginTransaction()

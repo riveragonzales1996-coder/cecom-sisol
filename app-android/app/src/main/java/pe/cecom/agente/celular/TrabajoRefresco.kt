@@ -10,6 +10,7 @@ import android.os.SystemClock
 import pe.cecom.agente.BuildConfig
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.Api
+import pe.cecom.agente.datos.ColaUbicaciones
 import pe.cecom.agente.datos.Inicio
 import pe.cecom.agente.datos.Modelos
 import pe.cecom.agente.logica.Servidor
@@ -17,8 +18,9 @@ import pe.cecom.agente.logica.Servidor
 /**
  * Refresco periódico (F2.3): cada hora, con internet, la app pregunta al servidor por su próximo
  * turno y sus rondas, para que las alarmas suenen a tiempo aunque la app esté cerrada (la de la
- * asistencia suena antes del turno). No usa la ubicación (regla 8). También envía los reportes que
- * quedaron guardados sin señal.
+ * asistencia suena antes del turno). No toma ninguna ubicación (regla 8). También envía lo que quedó
+ * guardado sin señal: la emergencia, las ocurrencias, los reportes y, si el envío del turno ya no
+ * está funcionando, las ubicaciones del turno que quedaron en la cola (hallazgo 258).
  */
 class TrabajoRefresco : JobService() {
 
@@ -133,7 +135,12 @@ object Refresco {
     fun ahora(c: Context): Boolean {
         val almacen = Almacen(c)
         val base = Servidor.vigente(BuildConfig.SERVIDOR, almacen.servidor, BuildConfig.SERVIDOR_EDITABLE) ?: return true
-        val secreto = almacen.secreto() ?: return true
+        val secreto = when (val leido = almacen.leerSecreto()) {
+            is Almacen.Lectura.Listo -> leido.secreto
+            // Hallazgo 254: no se pudo leer en este momento (falla pasajera): se reintenta más tarde.
+            Almacen.Lectura.NoSePudoAhora -> return false
+            Almacen.Lectura.SinSesion, Almacen.Lectura.Perdido -> return true
+        }
         // Hallazgo 187: la emergencia y las ocurrencias guardadas salen primero.
         if (EnviosGuardados.hay(c) && !EnviosGuardados.enviar(c, base, secreto)) {
             perderRegistro(c)
@@ -144,7 +151,11 @@ object Refresco {
                 val datos = Modelos.inicio(r.cuerpo) ?: return true
                 almacen.guardarRelojServidor(datos.ahora.toEpochMilli(), SystemClock.elapsedRealtime(), Celular.arranque(c))
                 guardar(c, datos)
-                if (!EnvioDeReportes.enviarPendientes(c, base, secreto)) perderRegistro(c)
+                // Hallazgo 258: primero la cola de ubicaciones que quedó del turno; después los
+                // reportes, que el servidor decide con esas ubicaciones (regla 1).
+                val sigueRegistrado = EnvioDeUbicaciones.enviarFueraDelTurno(c, ColaUbicaciones.de(c), base, secreto) &&
+                    EnvioDeReportes.enviarPendientes(c, base, secreto)
+                if (!sigueRegistrado) perderRegistro(c)
                 true
             }
             is Api.Respuesta.Rechazo -> {
@@ -167,6 +178,9 @@ object Refresco {
         ServicioTurno.detenerYBorrar(c)
         Alarmas.cancelarTodo(c)
         TrabajoRefresco.cancelar(c)
+        // Hallazgo 255: si había una emergencia esperando, el agente se entera de que NO salió
+        // antes de que se borre con el registro.
+        EnvioDeEmergencia.avisarSiQuedaSinSalir(c)
         Almacen(c).borrarSesion()
         Avisos.registroPerdido(c)
     }

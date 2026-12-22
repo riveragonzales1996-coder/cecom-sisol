@@ -38,15 +38,14 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import pe.cecom.agente.BuildConfig
+import pe.cecom.agente.celular.EnvioDeUbicaciones.Salida
 import pe.cecom.agente.datos.Almacen
-import pe.cecom.agente.datos.Api
 import pe.cecom.agente.datos.ColaUbicaciones
-import pe.cecom.agente.datos.Modelos
-import pe.cecom.agente.datos.RespuestaEnvio
 import pe.cecom.agente.datos.ResultadoLlegada
 import pe.cecom.agente.logica.Cola
 import pe.cecom.agente.logica.Horas
 import pe.cecom.agente.logica.Pendiente
+import pe.cecom.agente.logica.Registro
 import pe.cecom.agente.logica.Servidor
 import pe.cecom.agente.logica.Textos
 
@@ -73,8 +72,6 @@ class ServicioTurno : Service() {
     )
 
     companion object {
-        private const val RUTA_LECTURAS = "/api/app/v1/lecturas"
-
         /** Sin precisión informada, la lectura queda como de baja confianza en el servidor. */
         private const val SIN_PRECISION = 9999.0
         private const val ESPERA_SIN_SEGUIR_MS = 180_000L
@@ -220,6 +217,12 @@ class ServicioTurno : Service() {
 
     /** Hallazgo 256: la subida de ocurrencias con fotos que está en curso (una a la vez). */
     @Volatile private var subida: Job? = null
+
+    /**
+     * Hallazgo 254: desde cuándo (reloj interno) no se puede leer el secreto; null si se lee bien.
+     * Solo se toca dentro de una vuelta (van de una en una).
+     */
+    @Volatile private var sinLeerDesde: Long? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -388,7 +391,22 @@ class ServicioTurno : Service() {
         if (terminado) return null
         bloqueo?.acquire(BLOQUEO_MS)
         val base = Servidor.vigente(BuildConfig.SERVIDOR, almacen.servidor, BuildConfig.SERVIDOR_EDITABLE) ?: return null
-        val secreto = almacen.secreto() ?: return null
+        val secreto = when (val leido = almacen.leerSecreto()) {
+            is Almacen.Lectura.Listo -> {
+                sinLeerDesde = null
+                leido.secreto
+            }
+            // Hallazgo 254: hay registro, pero no se pudo leer en este momento (falla pasajera del
+            // almacén de llaves). Antes esto cerraba el envío y el centro de control dejaba de ver
+            // al agente; ahora se espera y se vuelve a intentar. Con tope, para no dar vueltas sin fin.
+            Almacen.Lectura.NoSePudoAhora -> {
+                val ahora = SystemClock.elapsedRealtime()
+                val desde = sinLeerDesde ?: ahora.also { sinLeerDesde = it }
+                return Registro.esperaSinLeer(ahora - desde, ESPERA_TRAS_ERROR_MS)
+            }
+            // Sin registro, o ya no se podrá leer nunca: no hay con qué enviar.
+            Almacen.Lectura.SinSesion, Almacen.Lectura.Perdido -> return null
+        }
         // Hallazgo 216 (regla 8): pasado el fin del turno que la app conoce no se guarda ninguna
         // ubicación más. Antes, sin señal, se seguía guardando el recorrido del agente hasta una
         // hora después del turno. Lo guardado dentro del turno sí se sigue enviando.
@@ -496,18 +514,6 @@ class ServicioTurno : Service() {
         return ESPERA_SIN_SEGUIR_MS
     }
 
-    private sealed interface Salida {
-        data class Bien(val respuesta: RespuestaEnvio) : Salida
-
-        data object SinSenal : Salida
-
-        /** Falta que el agente responda un aviso nuevo: se termina y se conserva lo guardado. */
-        data object Terminar : Salida
-
-        /** El servidor ya no reconoce este celular (bloqueado o con otro celular activo). */
-        data object SinRegistro : Salida
-    }
-
     /**
      * Como en la pantalla (EstadoApp): si el servidor ya no reconoce este celular, se borran en el
      * acto el secreto y lo que quedaba por enviar (por ejemplo, un celular robado que la base bloqueó).
@@ -517,47 +523,27 @@ class ServicioTurno : Service() {
         detenerYBorrar(this)
         Alarmas.cancelarTodo(this)
         TrabajoRefresco.cancelar(this)
+        // Hallazgo 255: si había una emergencia esperando, el agente se entera de que NO salió
+        // antes de que se borre con el registro.
+        EnvioDeEmergencia.avisarSiQuedaSinSalir(this)
         almacen.borrarSesion()
         Avisos.registroPerdido(this)
     }
 
-    /** Envía lo guardado, por lotes, con el estado del celular. Sin nada guardado, solo el estado. */
-    private fun enviar(base: String, secreto: String): Salida {
-        val api = Api(base, secreto)
-        var ultima: RespuestaEnvio? = null
-        repeat(10) {
-            val relojAhora = SystemClock.elapsedRealtime()
-            val arranque = Celular.arranque(this)
-            val lote = Cola.lote(cola.todas())
-            val cuerpo = Modelos.cuerpoLecturas(lote, { Cola.edadMs(it, relojAhora, arranque) }, Celular.estado(this))
-            when (val r = api.post(RUTA_LECTURAS, cuerpo)) {
-                is Api.Respuesta.Bien -> {
-                    val datos = Modelos.respuestaEnvio(r.cuerpo) ?: return Salida.SinSenal
-                    cola.quitar(lote.map { it.uuid })
-                    ultimoEnvioReloj = SystemClock.elapsedRealtime()
-                    estadoInterno.update { it.copy(ultimoEnvioMs = System.currentTimeMillis()) }
-                    datos.llegada?.takeIf { it.codigo == "DENTRO" && !terminado }?.let { llegada ->
-                        Avisos.llegada(this, llegada.mensaje)
-                        estadoInterno.update { it.copy(llegada = llegada) }
-                    }
-                    ultima = datos
-                    if (lote.size < Cola.MAXIMO_POR_ENVIO) return Salida.Bien(datos)
-                }
-                is Api.Respuesta.Rechazo -> when {
-                    r.estado == 401 -> return Salida.SinRegistro
-                    r.codigo == "AVISO_PENDIENTE" -> return Salida.Terminar
-                    // El servidor no acepta ese lote: reenviarlo no lo arreglaría.
-                    r.estado == 400 && lote.isNotEmpty() -> {
-                        cola.quitar(lote.map { it.uuid })
-                        return ultima?.let { Salida.Bien(it) } ?: Salida.SinSenal
-                    }
-                    else -> return Salida.SinSenal
-                }
-                is Api.Respuesta.SinConexion -> return Salida.SinSenal
+    /**
+     * Envía lo guardado, por lotes, con el estado del celular. Sin nada guardado, solo el estado.
+     * Hallazgo 258: el envío mismo está en [EnvioDeUbicaciones], que también usa el refresco fuera
+     * del turno; aquí queda lo que es solo del turno (la hora del último envío y el aviso de llegada).
+     */
+    private fun enviar(base: String, secreto: String): Salida =
+        EnvioDeUbicaciones.enviar(this, cola, base, secreto) { datos ->
+            ultimoEnvioReloj = SystemClock.elapsedRealtime()
+            estadoInterno.update { it.copy(ultimoEnvioMs = System.currentTimeMillis()) }
+            datos.llegada?.takeIf { it.codigo == "DENTRO" && !terminado }?.let { llegada ->
+                Avisos.llegada(this, llegada.mensaje)
+                estadoInterno.update { it.copy(llegada = llegada) }
             }
         }
-        return ultima?.let { Salida.Bien(it) } ?: Salida.SinSenal
-    }
 
     // ------------------------------------------------------------------ ubicaciones
 

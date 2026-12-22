@@ -12,6 +12,7 @@ import pe.cecom.agente.datos.ResultadoEmergencia
 import pe.cecom.agente.datos.UbicacionEmergencia
 import pe.cecom.agente.logica.EmergenciaReglas
 import pe.cecom.agente.logica.Horas
+import pe.cecom.agente.logica.Textos
 
 /**
  * Envío de la emergencia (F2.4). Se guarda antes de enviarla: si no hay señal o la app se cierra,
@@ -107,6 +108,20 @@ object EnvioDeEmergencia {
     fun pendiente(c: Context): EmergenciaPendiente? = Pendientes.emergenciaDeJson(Almacen(c).emergenciaPendiente)
 
     /**
+     * Hallazgo 255: la app va a borrar su registro (el servidor ya no reconoce este celular) y con él
+     * la emergencia guardada, que ya no podrá salir. Si hay una, el agente recibe ANTES el aviso de
+     * que NO salió: una vez borrada, el aviso de los 30 minutos ya no tendría nada que avisar. Lo
+     * llaman los tres sitios que borran el registro (la pantalla, el envío del turno y el refresco).
+     *
+     * @return si había una emergencia esperando
+     */
+    fun avisarSiQuedaSinSalir(c: Context): Boolean {
+        if (pendiente(c) == null) return false
+        Avisos.emergenciaNoSalio(c, Textos.EMERGENCIA_SIN_REGISTRO)
+        return true
+    }
+
+    /**
      * Hallazgo 194: quita la emergencia guardada si ya venció, sin hablar con el servidor. Si
      * devuelve true, quien llama le avisa al agente que NO salió: una sola vez, porque la siguiente
      * revisión ya no la encuentra.
@@ -177,8 +192,15 @@ object EnvioDeEmergencia {
      * a la vez, el servidor reconoce el mismo número y no la duplica.
      *
      * @param solo la pantalla pide enviar la suya y ninguna otra (hallazgo 201); null: la que haya
+     * @param api con qué se habla con el servidor; solo las pruebas ponen otro
      */
-    fun enviarPendiente(c: Context, base: String, secreto: String, solo: String? = null): Intento {
+    fun enviarPendiente(
+        c: Context,
+        base: String,
+        secreto: String,
+        solo: String? = null,
+        api: Api = Api(base, secreto),
+    ): Intento {
         val almacen = Almacen(c)
         val e = synchronized(candado) {
             val guardada = Pendientes.emergenciaDeJson(almacen.emergenciaPendiente) ?: return Intento.SinPendiente
@@ -195,20 +217,34 @@ object EnvioDeEmergencia {
             Instant.ofEpochMilli(e.creadaMs),
             if (e.conUbicacion) e.ubicacion else null,
         )
-        return when (val r = Api(base, secreto).post(RUTA, cuerpo)) {
+        return when (val r = api.post(RUTA, cuerpo)) {
             is Api.Respuesta.Bien -> {
-                val laAnoto = anotarEntregada(c, e)
+                // Hallazgo 261: solo cuenta como entregada si el servidor lo confirma con su código.
+                // Antes bastaba cualquier respuesta 200, aunque viniera vacía, y la app armaba el
+                // «recibida» por su cuenta. Sin la confirmación no se anota ni se borra: se sigue
+                // intentando y, si no sale, a los 30 minutos el agente recibe el aviso de que NO salió.
                 val resultado = Modelos.resultadoEmergencia(r.cuerpo)
-                    ?: ResultadoEmergencia("RECIBIDA", "El centro de control recibió tu emergencia.", null)
-                Intento.Enviada(resultado, salida(e), avisar = laAnoto && enPantalla != e.uuid)
+                if (resultado == null || !EmergenciaReglas.confirmada(resultado.codigo)) {
+                    Intento.SinConexion
+                } else {
+                    val laAnoto = anotarEntregada(c, e)
+                    Intento.Enviada(resultado, salida(e), avisar = laAnoto && enPantalla != e.uuid)
+                }
             }
             is Api.Respuesta.Rechazo -> when {
                 r.estado == 401 -> {
+                    // Hallazgo 255: el servidor ya no reconoce este celular. Antes de borrarla, el
+                    // agente tiene que saber que su pedido de ayuda NO salió: antes solo veía «este
+                    // celular ya no está registrado» y nada le decía que llamara a la central.
+                    Avisos.emergenciaNoSalio(c, Textos.EMERGENCIA_SIN_REGISTRO)
                     synchronized(candado) { quitar(almacen, e.uuid) }
                     Intento.SinRegistro
                 }
                 // Ocupado o «espera»: no se pierde, se sigue intentando.
                 EmergenciaReglas.seReintenta(r.estado, r.codigo) -> Intento.SinConexion
+                // Hallazgo 261: una respuesta «correcta» que no es del sistema (por ejemplo, la
+                // página de entrada de un Wi-Fi) no confirma ni rechaza nada: se sigue intentando.
+                r.estado in 200..299 -> Intento.SinConexion
                 else -> {
                     synchronized(candado) { quitar(almacen, e.uuid) }
                     Intento.Rechazada(r.mensaje.ifBlank { "El servidor no aceptó la emergencia (código ${r.estado})." })

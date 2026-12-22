@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import pe.cecom.agente.logica.Envios
 import pe.cecom.agente.logica.FotoReglas
 
 /**
@@ -23,6 +24,9 @@ object FotosDeOcurrencia {
 
     private const val CARPETA = "ocurrencias"
     private const val CAPTURA = "captura"
+
+    /** Hallazgo 260: la limpieza no toca las carpetas usadas desde un minuto antes de abrir la app. */
+    private const val MARGEN_LIMPIEZA_MS = 60_000L
 
     /** El nombre que comparte la app con la cámara (ver res/xml/rutas_fotos.xml). */
     private fun autoridad(c: Context) = c.packageName + ".fotos"
@@ -117,6 +121,27 @@ object FotosDeOcurrencia {
     /** Al quitar la cuenta del celular no queda ninguna foto (regla 8). */
     fun borrarTodo(c: Context) {
         File(c.filesDir, CARPETA).deleteRecursively()
+    }
+
+    /**
+     * Hallazgo 260: borra las carpetas de fotos que ya no son de nada. Antes no había ninguna
+     * limpieza: la carpeta de una ocurrencia a medio escribir quedaba para siempre si Android cerraba
+     * la app con la cámara abierta (lo que se estaba escribiendo vive solo en memoria). Se llama al
+     * abrir la app, fuera del hilo de la pantalla.
+     *
+     * Solo se borran carpetas que nadie tocó desde un rato antes de abrir la app: así nunca se borra
+     * la de una ocurrencia que el agente empezó a escribir mientras corría esta limpieza.
+     *
+     * @param conservar los números de las ocurrencias cuyas fotos todavía hacen falta: las que
+     *     esperan señal y, si hay, la que se está escribiendo
+     * @param abiertaMs cuándo se abrió la app (hora del celular)
+     * @return cuántas carpetas se borraron
+     */
+    fun limpiarSinDueno(c: Context, conservar: Set<String>, abiertaMs: Long): Int {
+        val viejas = File(c.filesDir, CARPETA).listFiles()
+            ?.filter { it.isDirectory && it.lastModified() < abiertaMs - MARGEN_LIMPIEZA_MS } ?: return 0
+        val sobran = Envios.carpetasSinDueno(viejas.map { it.name }, conservar, CAPTURA).toSet()
+        return viejas.count { it.name in sobran && it.deleteRecursively() }
     }
 
     /** Lo que quedó de capturas que no se usaron (la app se cerró con la cámara abierta). */

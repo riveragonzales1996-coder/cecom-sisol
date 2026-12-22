@@ -36,12 +36,26 @@ object EnviosGuardados {
         val o = EnvioDeOcurrencias.enviarPendientes(c, base, secreto)
         if (!o.registrado) return false
         o.recibidas.lastOrNull()?.let { Avisos.ocurrenciaEnviada(c, it.mensaje) }
-        o.rechazadas.lastOrNull()?.let { Avisos.ocurrenciaRechazada(c, it) }
+        avisarRechazadas(c, o.rechazadas)
         return true
     }
 
-    /** Si hay algo esperando (para no hablar con el servidor sin necesidad). */
-    fun hay(c: Context): Boolean = EnvioDeEmergencia.pendiente(c) != null || hayOcurrencias(c)
+    /**
+     * El aviso de las ocurrencias que ya no se van a enviar (el servidor no las aceptó, o vencieron:
+     * hallazgo 260). Van todas en un solo aviso: antes salía solo la última, y de las demás el agente
+     * no se enteraba.
+     */
+    fun avisarRechazadas(c: Context, rechazadas: List<String>) {
+        if (rechazadas.isNotEmpty()) Avisos.ocurrenciaRechazada(c, rechazadas.distinct().joinToString(" "))
+    }
+
+    /**
+     * Si hay algo esperando (para no hablar con el servidor sin necesidad). Hallazgo 258: cuentan
+     * también los reportes guardados; así el envío «apenas haya internet» ([TrabajoRefresco]) se
+     * repite mientras quede alguno, y no esperan al refresco de cada hora.
+     */
+    fun hay(c: Context): Boolean =
+        EnvioDeEmergencia.pendiente(c) != null || hayOcurrencias(c) || EnvioDeReportes.hayPendientes(c)
 
     fun hayOcurrencias(c: Context): Boolean = EnvioDeOcurrencias.pendientes(c).isNotEmpty()
 }

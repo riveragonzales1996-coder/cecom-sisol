@@ -19,7 +19,8 @@ import pe.cecom.agente.datos.UbicacionEmergencia
 
 /**
  * El envío de la emergencia con mala señal, contra un servidor de mentira en esta misma máquina que
- * recibe, pierde la respuesta o contesta tarde (hallazgos 201, 203 y 204, revisión del 19/12).
+ * recibe, pierde la respuesta o contesta tarde (hallazgos 201, 203 y 204, revisión del 19/12), o
+ * contesta sin confirmar nada (hallazgo 261).
  */
 class EnvioDeEmergenciaTest {
 
@@ -148,6 +149,58 @@ class EnvioDeEmergenciaTest {
         }
         assertFalse((enviar() as EnvioDeEmergencia.Intento.Enviada).avisar)
         assertEquals("Las dos llevan el mismo número", setOf("uno"), servidor.recibidas.map { it.getString("uuid") }.toSet())
+    }
+
+    // ------------------------------------------------------------------ hallazgo 261
+
+    /** La emergencia sigue guardada, sin anotarse como recibida, y se intentará de nuevo. */
+    private fun sigueSinSalir(uuid: String) {
+        assertEquals("Sigue guardada para el siguiente intento", uuid, EnvioDeEmergencia.pendiente(celular)?.uuid)
+        assertFalse("No se anota como recibida", EnvioDeEmergencia.entregada(celular, uuid))
+    }
+
+    @Test
+    fun unaRespuestaVaciaNoCuentaComoRecibida() {
+        // Antes bastaba cualquier respuesta 200: la app armaba el «recibida» por su cuenta.
+        EnvioDeEmergencia.guardar(celular, emergencia("vacia", "Ayuda"))
+        servidor.responder = { "" }
+        assertEquals(EnvioDeEmergencia.Intento.SinConexion, enviar(solo = "vacia"))
+        assertTrue("El pedido sí salió del celular", servidor.recibidas.isNotEmpty())
+        sigueSinSalir("vacia")
+    }
+
+    @Test
+    fun unaRespuestaSinElCodigoDelServidorNoCuentaComoRecibida() {
+        EnvioDeEmergencia.guardar(celular, emergencia("sin-codigo", "Ayuda"))
+        servidor.responder = { "{}" }
+        assertEquals(EnvioDeEmergencia.Intento.SinConexion, enviar())
+        sigueSinSalir("sin-codigo")
+        // Un código que no es de «recibida» tampoco confirma nada.
+        servidor.responder = { """{"codigo":"UBICACION_RECIBIDA","mensaje":"x"}""" }
+        assertEquals(EnvioDeEmergencia.Intento.SinConexion, enviar())
+        sigueSinSalir("sin-codigo")
+    }
+
+    @Test
+    fun laPaginaDeUnWifiNoConfirmaNiRechazaLaEmergencia() {
+        // Un equipo intermedio de la red responde «bien» con su propia página.
+        EnvioDeEmergencia.guardar(celular, emergencia("portal", "Ayuda"))
+        servidor.responder = { "<html><body>Inicie sesión para navegar</body></html>" }
+        assertEquals(EnvioDeEmergencia.Intento.SinConexion, enviar())
+        sigueSinSalir("portal")
+    }
+
+    @Test
+    fun cuandoElServidorSiConfirmaSeAnotaComoRecibida() {
+        EnvioDeEmergencia.guardar(celular, emergencia("confirmada", "Ayuda"))
+        servidor.responder = { "{}" }
+        assertEquals(EnvioDeEmergencia.Intento.SinConexion, enviar())
+        // En el intento siguiente el servidor responde de verdad.
+        servidor.responder = { """{"codigo":"YA_LA_TIENEN","mensaje":"El centro de control ya tiene tu emergencia."}""" }
+        val intento = enviar() as EnvioDeEmergencia.Intento.Enviada
+        assertEquals("El mensaje es el del servidor, no uno armado por la app", "El centro de control ya tiene tu emergencia.", intento.resultado.mensaje)
+        assertTrue(EnvioDeEmergencia.entregada(celular, "confirmada"))
+        assertNull(EnvioDeEmergencia.pendiente(celular))
     }
 
     private companion object {
