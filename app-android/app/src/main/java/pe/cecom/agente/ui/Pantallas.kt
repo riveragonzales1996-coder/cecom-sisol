@@ -74,6 +74,8 @@ import pe.cecom.agente.logica.EmergenciaReglas
 import pe.cecom.agente.logica.Equipos
 import pe.cecom.agente.logica.Horas
 import pe.cecom.agente.logica.RespuestaAviso
+import pe.cecom.agente.logica.Tarea
+import pe.cecom.agente.logica.Tareas
 import pe.cecom.agente.logica.Textos
 import pe.cecom.agente.logica.Validacion
 
@@ -198,7 +200,7 @@ private fun PantallaServidor(estado: EstadoApp) {
         modifier = Modifier.fillMaxWidth(),
     )
     BotonPrincipal(
-        if (estado.ocupado) "Probando…" else "Probar y guardar",
+        Tareas.texto(estado.tarea, Tarea.SERVIDOR, "Probar y guardar", "Probando…"),
         { estado.guardarServidor(direccion) },
         habilitado = !estado.ocupado,
     )
@@ -211,6 +213,11 @@ private fun PantallaServidor(estado: EstadoApp) {
 @Composable
 private fun PantallaSinConexion(estado: EstadoApp, mensaje: String) {
     Titulo("Sin conexión")
+    // Hallazgo 230: la emergencia no necesita los datos del inicio (queda guardada y se sigue
+    // intentando sola), así que el botón está también aquí si el celular ya está registrado.
+    if (estado.emergenciaSinConexion()) {
+        BotonEmergencia("EMERGENCIA", estado::abrirEmergencia)
+    }
     Parrafo(mensaje)
     BotonPrincipal("Reintentar", estado::arrancar)
     if (estado.servidorEditable) {
@@ -260,7 +267,7 @@ private fun PantallaActivar(estado: EstadoApp) {
         modifier = Modifier.fillMaxWidth(),
     )
     BotonPrincipal(
-        if (estado.ocupado) "Activando…" else "Activar este celular",
+        Tareas.texto(estado.tarea, Tarea.ACTIVAR, "Activar este celular", "Activando…"),
         { estado.activar(dni, codigo) },
         habilitado = listo && !estado.ocupado,
     )
@@ -277,8 +284,12 @@ private fun PantallaActivar(estado: EstadoApp) {
 @Composable
 private fun PantallaAviso(estado: EstadoApp) {
     val aviso = estado.inicio?.aviso
+    Titulo("Uso de tu ubicación")
+    // Hallazgo 242: siempre a la vista, también con el aviso pendiente de responder. Antes, para
+    // llegar a la emergencia había que leer todo el texto, marcar «He leído» y responder (y eso
+    // necesita conexión). El servidor recibe la emergencia sin el aviso aceptado (D154, D173).
+    BotonEmergencia("EMERGENCIA", estado::abrirEmergencia)
     if (aviso == null) {
-        Titulo("Uso de tu ubicación")
         Parrafo("No hay un aviso vigente en el servidor.")
         BotonPrincipal("Volver al inicio", estado::irAlInicio)
         return
@@ -286,7 +297,6 @@ private fun PantallaAviso(estado: EstadoApp) {
     var leido by rememberSaveable { mutableStateOf(false) }
     var confirmarRetiro by remember { mutableStateOf(false) }
 
-    Titulo("Uso de tu ubicación")
     if (aviso.borrador) {
         Etiqueta(
             "Borrador pendiente de revisión legal · versión ${aviso.version}",
@@ -507,7 +517,11 @@ private fun PantallaInicio(estado: EstadoApp) {
     if (tarjetaAviso) {
         TarjetaAviso(datos.aviso, estado::verAviso)
     }
-    BotonSecundario(if (estado.ocupado) "Actualizando…" else "Actualizar", estado::recargar, habilitado = !estado.ocupado)
+    BotonSecundario(
+        Tareas.texto(estado.tarea, Tarea.ACTUALIZAR, "Actualizar", "Actualizando…"),
+        estado::recargar,
+        habilitado = !estado.ocupado,
+    )
     BotonSecundario("Revisión del celular", estado::abrirRevision)
     if (!tarjetaAviso) {
         BotonTexto("Aviso de uso de la ubicación", estado::verAviso)
@@ -652,13 +666,8 @@ private fun PantallaEmergencia(estado: EstadoApp) {
             Nota("Estás en tu turno: va con tu ubicación de este momento.")
         }
         EmergenciaReglas.Ubicacion.ELIGE -> {
-            Nota(
-                if (estado.inicio?.aviso?.respuesta == "ACEPTO") {
-                    "Estás fuera de tu turno: tú eliges si va tu ubicación de este momento. Es solo esta vez, no un rastreo."
-                } else {
-                    "No aceptaste el aviso de ubicación: tú eliges si va tu ubicación de este momento. Es solo esta vez, no un rastreo."
-                },
-            )
+            // Hallazgo 230: sin los datos del inicio (o con el aviso pendiente) no se afirma que no aceptó.
+            Nota(EmergenciaReglas.textoElige(estado.inicio?.aviso?.respuesta))
             BotonEmergencia("Enviar con mi ubicación", { estado.enviarEmergencia(true, texto) })
             BotonEmergenciaSecundario("Enviar sin ubicación", { estado.enviarEmergencia(false, texto) })
         }
@@ -715,7 +724,9 @@ private fun PantallaEmergenciaEnviada(estado: EstadoApp) {
 /** Escribir una ocurrencia con fotos de la cámara (no se pide el permiso de cámara, diseño F2 §9). */
 @Composable
 private fun PantallaOcurrencia(estado: EstadoApp) {
-    var texto by rememberSaveable { mutableStateOf("") }
+    // Hallazgo 244: el texto vive en el estado de la app (no en esta pantalla), para poder anotarlo
+    // en el celular y retomarlo si Android cierra la app con la cámara delante.
+    val texto = estado.borradorTexto
     val camara = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { tomada ->
         estado.fotoTomada(tomada)
     }
@@ -724,7 +735,7 @@ private fun PantallaOcurrencia(estado: EstadoApp) {
     Parrafo(if (maximo > 0) "Cuenta qué pasó en tu puesto. Si ayuda, agrega fotos (hasta $maximo)." else "Cuenta qué pasó en tu puesto.")
     OutlinedTextField(
         value = texto,
-        onValueChange = { texto = it.take(Modelos.MAXIMO_TEXTO_OCURRENCIA) },
+        onValueChange = estado::escribirOcurrencia,
         label = { Text("Qué pasó") },
         minLines = 4,
         modifier = Modifier.fillMaxWidth(),
@@ -733,7 +744,7 @@ private fun PantallaOcurrencia(estado: EstadoApp) {
     estado.borradorFotos.forEachIndexed { i, archivo -> FilaFoto(i + 1, archivo) { estado.quitarFoto(archivo) } }
     if (estado.borradorFotos.size < maximo) {
         BotonSecundario(
-            if (estado.ocupado) "Guardando la foto…" else "Tomar una foto",
+            Tareas.texto(estado.tarea, Tarea.FOTO, "Tomar una foto", "Guardando la foto…"),
             {
                 estado.prepararFoto()?.let { destino ->
                     try {
@@ -748,8 +759,8 @@ private fun PantallaOcurrencia(estado: EstadoApp) {
         )
     }
     BotonPrincipal(
-        if (estado.ocupado) "Enviando…" else "Enviar al centro de control",
-        { estado.enviarOcurrencia(texto) },
+        Tareas.texto(estado.tarea, Tarea.OCURRENCIA, "Enviar al centro de control", "Enviando…"),
+        estado::enviarOcurrencia,
         habilitado = !estado.ocupado && texto.trim().length >= Modelos.MINIMO_TEXTO_OCURRENCIA,
     )
     Nota("Sin señal, se guarda en el celular y se envía sola después.")
@@ -780,7 +791,7 @@ private fun PantallaSemana(estado: EstadoApp) {
     val s = estado.semana
     Titulo("Mi semana")
     if (s == null) {
-        if (estado.ocupado) Cargando() else Parrafo("No se pudo leer tu programación. Revisa tu conexión y toca «Actualizar».")
+        if (estado.tarea == Tarea.CONSULTA) Cargando() else Parrafo("No se pudo leer tu programación. Revisa tu conexión y toca «Actualizar».")
     } else {
         Nota("Hoy y los próximos 7 días, según la programación de la base.")
         for (d in s.dias) {
@@ -806,7 +817,11 @@ private fun PantallaSemana(estado: EstadoApp) {
             }
         }
     }
-    BotonSecundario(if (estado.ocupado) "Actualizando…" else "Actualizar", estado::abrirSemana, habilitado = !estado.ocupado)
+    BotonSecundario(
+        Tareas.texto(estado.tarea, Tarea.CONSULTA, "Actualizar", "Actualizando…"),
+        estado::abrirSemana,
+        habilitado = !estado.ocupado,
+    )
     BotonSecundario("Volver al inicio", estado::irAlInicio)
 }
 
@@ -816,7 +831,7 @@ private fun PantallaHoras(estado: EstadoApp) {
     val h = estado.horas
     Titulo("Mis horas")
     if (h == null) {
-        if (estado.ocupado) Cargando() else Parrafo("No se pudieron leer tus horas. Revisa tu conexión y toca «Actualizar».")
+        if (estado.tarea == Tarea.CONSULTA) Cargando() else Parrafo("No se pudieron leer tus horas. Revisa tu conexión y toca «Actualizar».")
     } else {
         val t = h.totales
         Nota(
@@ -850,7 +865,11 @@ private fun PantallaHoras(estado: EstadoApp) {
         }
         Nota("El centro de control puede corregir un día del tareo: aquí ves siempre lo último.")
     }
-    BotonSecundario(if (estado.ocupado) "Actualizando…" else "Actualizar", estado::abrirHoras, habilitado = !estado.ocupado)
+    BotonSecundario(
+        Tareas.texto(estado.tarea, Tarea.CONSULTA, "Actualizar", "Actualizando…"),
+        estado::abrirHoras,
+        habilitado = !estado.ocupado,
+    )
     BotonSecundario("Volver al inicio", estado::irAlInicio)
 }
 
@@ -881,7 +900,7 @@ private fun TarjetaLlegadaTemprana(estado: EstadoApp) {
         Subtitulo("¿Ya llegaste a tu puesto?")
         Parrafo("Ya puedes marcar tu llegada: no tienes que esperar a la hora de tu turno.")
         BotonPrincipal(
-            if (estado.ocupado) "Revisando tu ubicación…" else "Reportar mi llegada",
+            Tareas.texto(estado.tarea, Tarea.LLEGADA, "Reportar mi llegada", "Revisando tu ubicación…"),
             estado::reportarLlegada,
             habilitado = !estado.ocupado,
         )
@@ -951,7 +970,7 @@ private fun TarjetaEnvio(estado: EstadoApp) {
     // ejemplo, un retén al que todavía no envían) o ya registrada la llegada, no aparece.
     if (estado.llegadaPendiente(enEspera)) {
         BotonPrincipal(
-            if (estado.ocupado) "Revisando tu ubicación…" else "Reportar mi llegada",
+            Tareas.texto(estado.tarea, Tarea.LLEGADA, "Reportar mi llegada", "Revisando tu ubicación…"),
             estado::reportarLlegada,
             habilitado = !estado.ocupado,
         )
@@ -979,7 +998,7 @@ private fun PantallaLlegada(estado: EstadoApp, resultado: ResultadoLlegada) {
     }
     if (tono == Textos.Tono.ATENCION) {
         BotonPrincipal(
-            if (estado.ocupado) "Revisando tu ubicación…" else "Intentar de nuevo",
+            Tareas.texto(estado.tarea, Tarea.LLEGADA, "Intentar de nuevo", "Revisando tu ubicación…"),
             estado::reportarLlegada,
             habilitado = !estado.ocupado,
         )
@@ -1012,7 +1031,7 @@ private fun TarjetaReporte(estado: EstadoApp, ahora: Instant?) {
                     "tu ubicación de ese momento.",
             )
             BotonPrincipal(
-                if (estado.ocupado) "Enviando tu reporte…" else "Enviar mi reporte",
+                Tareas.texto(estado.tarea, Tarea.REPORTE, "Enviar mi reporte", "Enviando tu reporte…"),
                 estado::enviarReporte,
                 habilitado = !estado.ocupado,
             )
@@ -1057,7 +1076,7 @@ private fun TarjetaAsistencia(estado: EstadoApp, ahora: Instant?) {
                 Etiqueta("Falta tu respuesta", Colores.revisarFondo, Colores.revisarTexto)
                 Parrafo("Responde antes de las ${Horas.hora(abierta.inicio)}.")
                 BotonPrincipal(
-                    if (estado.ocupado) "Enviando…" else "Sí, asistiré",
+                    Tareas.texto(estado.tarea, Tarea.ASISTENCIA, "Sí, asistiré", "Enviando…"),
                     estado::confirmarAsistencia,
                     habilitado = !estado.ocupado,
                 )
@@ -1081,7 +1100,7 @@ private fun PantallaReporte(estado: EstadoApp, resultado: ResultadoReporte) {
     Nota("Lo decide el servidor con su hora y la ubicación de tu celular. La app nunca mueve tu ubicación.")
     if (Textos.reintentarReporte(resultado.codigo) && estado.rondaAbierta() != null) {
         BotonPrincipal(
-            if (estado.ocupado) "Enviando tu reporte…" else "Intentar de nuevo",
+            Tareas.texto(estado.tarea, Tarea.REPORTE, "Intentar de nuevo", "Enviando tu reporte…"),
             estado::enviarReporte,
             habilitado = !estado.ocupado,
         )
@@ -1108,7 +1127,7 @@ private fun PantallaNoAsistire(estado: EstadoApp, uuid: String) {
         modifier = Modifier.fillMaxWidth(),
     )
     BotonPrincipal(
-        if (estado.ocupado) "Enviando…" else "Enviar mi aviso",
+        Tareas.texto(estado.tarea, Tarea.ASISTENCIA, "Enviar mi aviso", "Enviando…"),
         { estado.enviarNoAsistire(uuid, motivo) },
         habilitado = !estado.ocupado && motivo.isNotBlank(),
     )
@@ -1166,7 +1185,7 @@ private fun PantallaEquipos(estado: EstadoApp, uuid: String) {
     val faltan = Equipos.faltantes(recibidos, arma == true, armaRecibidos)
     Nota(if (faltan.isEmpty()) "Recibiste todo." else "Se avisará como faltante: " + Equipos.nombres(faltan) + ".")
     BotonPrincipal(
-        if (estado.ocupado) "Enviando…" else "Enviar relevo de equipos",
+        Tareas.texto(estado.tarea, Tarea.EQUIPOS, "Enviar relevo de equipos", "Enviando…"),
         { estado.enviarEquipos(uuid, recibidos, arma == true, armaRecibidos, comentario) },
         habilitado = arma != null && !estado.ocupado,
     )

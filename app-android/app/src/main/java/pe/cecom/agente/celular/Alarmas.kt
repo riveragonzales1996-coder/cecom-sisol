@@ -269,10 +269,15 @@ object Alarmas {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    // Hallazgos 229 y 249: con SINGLE_TOP (y «singleTop» en el manifiesto) tocar el aviso de la
+    // alarma trae al frente la pantalla que ya está abierta; sin él, Android la cerraba y creaba
+    // otra, y el agente que la tocaba sin señal ya no podía dejar su reporte guardado.
     internal fun abrirApp(c: Context): PendingIntent = PendingIntent.getActivity(
         c,
         2003,
-        Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        Intent(c, MainActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP,
+        ),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

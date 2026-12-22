@@ -14,6 +14,10 @@ import pe.cecom.agente.ui.TemaCecom
 /**
  * La única pantalla de la app. Girar el celular o cambiar el tema no la reinicia (ver el
  * manifiesto); si Android la cierra, al volver se lee todo de nuevo del servidor.
+ *
+ * Tocar un aviso de la app tampoco la reinicia (hallazgos 229 y 249): el manifiesto la declara
+ * «singleTop», así que Android trae al frente la que ya está abierta y solo pasa por [onResume].
+ * Los avisos no traen datos: por eso no hace falta atender onNewIntent.
  */
 class MainActivity : ComponentActivity() {
 
@@ -40,6 +44,13 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // El agente pudo cambiar permisos o ajustes fuera de la app: la revisión se recalcula.
         estado.alVolver()
+    }
+
+    override fun onStop() {
+        // Hallazgo 244: la ocurrencia que quedó anotada al abrir la cámara se pone al día con lo
+        // último que escribió el agente, por si Android cierra la app mientras no está a la vista.
+        estado.alOcultarse()
+        super.onStop()
     }
 
     override fun onDestroy() {

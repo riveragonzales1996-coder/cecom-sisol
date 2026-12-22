@@ -121,6 +121,14 @@ object Textos {
     const val EMERGENCIA_SIN_LEER =
         "Tu emergencia NO salió: no se pudo leer el registro de este celular. Llama a la central o pide ayuda."
 
+    /** Hallazgo 244: Android cerró la app mientras escribía una ocurrencia y al abrirla se retomó. */
+    const val BORRADOR_RETOMADO =
+        "Se recuperó la ocurrencia que estabas escribiendo. Revísala y envíala, o toca «Cancelar»."
+
+    /** Hallazgo 244: se retomó, pero la foto que estaba tomando la cámara no se pudo guardar. */
+    const val BORRADOR_RETOMADO_SIN_FOTO =
+        "Se recuperó la ocurrencia que estabas escribiendo, pero la última foto no se pudo guardar: toma otra."
+
     /** Hallazgos 231 y 254: al abrir la app no se pudo leer el registro (no se borra nada). */
     const val REGISTRO_SIN_LEER_AL_ABRIR =
         "No se pudo leer el registro de este celular. Cierra la app y ábrela otra vez."

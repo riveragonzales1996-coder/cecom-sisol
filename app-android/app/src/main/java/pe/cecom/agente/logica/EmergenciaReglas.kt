@@ -90,6 +90,21 @@ object EmergenciaReglas {
         return if (enviada) "Tu ubicación se envió ($precision)." else "Tu ubicación irá con la emergencia ($precision)."
     }
 
+    /**
+     * Lo que se le dice al agente cuando él elige si va su ubicación (D204). Hallazgo 230: «No
+     * aceptaste el aviso» solo si de verdad respondió que no. Si la app todavía no pudo leer su
+     * respuesta (se abrió sin conexión) o le falta responder un aviso nuevo, el texto no lo afirma.
+     *
+     * @param respuestaAviso su respuesta al aviso de ubicación según el servidor; null si no se sabe
+     */
+    fun textoElige(respuestaAviso: String?): String = when (respuestaAviso) {
+        RespuestaAviso.ACEPTO ->
+            "Estás fuera de tu turno: tú eliges si va tu ubicación de este momento. Es solo esta vez, no un rastreo."
+        RespuestaAviso.NO_ACEPTO ->
+            "No aceptaste el aviso de ubicación: tú eliges si va tu ubicación de este momento. Es solo esta vez, no un rastreo."
+        else -> "Tú eliges si va tu ubicación de este momento. Es solo esta vez, no un rastreo."
+    }
+
     /** Lo que contesta el servidor cuando el celular pasó su tope de pedidos por minuto. */
     const val ESPERA_UN_MINUTO = "DEMASIADAS_PETICIONES"
 

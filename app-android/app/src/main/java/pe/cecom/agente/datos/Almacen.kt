@@ -126,7 +126,7 @@ class Almacen(contexto: Context, private val cifrado: CifradoDelSecreto = Cifrad
         val hecho = preferencias.edit().remove(SECRETO).remove(NOMBRES).remove(APELLIDOS)
             .remove(FIN_TURNO).remove(EQUIPOS)
             .remove(AGENDA_RONDAS).remove(AGENDA_ASISTENCIA).remove(REPORTES_PENDIENTES)
-            .remove(OCURRENCIAS_PENDIENTES).remove(EMERGENCIA_PENDIENTE)
+            .remove(OCURRENCIAS_PENDIENTES).remove(EMERGENCIA_PENDIENTE).remove(BORRADOR_OCURRENCIA)
             .remove(APERTURAS_SIN_LEER)
             .commit()
         cifrado.borrarLlave()
@@ -214,6 +214,16 @@ class Almacen(contexto: Context, private val cifrado: CifradoDelSecreto = Cifrad
             preferencias.edit().putString(OCURRENCIAS_PENDIENTES, valor).commit()
         }
 
+    /**
+     * La ocurrencia que el agente está escribiendo (hallazgo 244): su texto y la foto que la cámara
+     * está tomando, por si Android cierra la app con la cámara delante. Se borra al enviar o cancelar.
+     */
+    var borradorOcurrencia: String?
+        get() = preferencias.getString(BORRADOR_OCURRENCIA, null)
+        set(valor) {
+            preferencias.edit().putString(BORRADOR_OCURRENCIA, valor).apply()
+        }
+
     /** La emergencia que todavía no llegó al servidor (se reintenta sola hasta 30 minutos, F2.4). */
     var emergenciaPendiente: String?
         get() = preferencias.getString(EMERGENCIA_PENDIENTE, null)
@@ -282,6 +292,7 @@ class Almacen(contexto: Context, private val cifrado: CifradoDelSecreto = Cifrad
         const val AGENDA_ASISTENCIA = "agenda_asistencia"
         const val REPORTES_PENDIENTES = "reportes_pendientes"
         const val OCURRENCIAS_PENDIENTES = "ocurrencias_pendientes"
+        const val BORRADOR_OCURRENCIA = "borrador_ocurrencia"
         const val EMERGENCIA_PENDIENTE = "emergencia_pendiente"
         const val EMERGENCIA_ENTREGADA = "emergencia_entregada"
         const val ENTREGADA_PRECISION = "emergencia_entregada_precision"

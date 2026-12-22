@@ -39,26 +39,31 @@ import pe.cecom.agente.celular.VigiaEmergencia
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.Api
 import pe.cecom.agente.datos.Asistencia
+import pe.cecom.agente.datos.BorradorGuardado
 import pe.cecom.agente.datos.EmergenciaPendiente
 import pe.cecom.agente.datos.Inicio
 import pe.cecom.agente.datos.MisHoras
 import pe.cecom.agente.datos.Modelos
 import pe.cecom.agente.datos.OcurrenciaPendiente
+import pe.cecom.agente.datos.Pendientes
 import pe.cecom.agente.datos.ResultadoLlegada
 import pe.cecom.agente.datos.ResultadoReporte
 import pe.cecom.agente.datos.RondaAbierta
 import pe.cecom.agente.datos.Semana
 import pe.cecom.agente.datos.UbicacionEmergencia
 import pe.cecom.agente.logica.Cola
+import pe.cecom.agente.logica.Borradores
 import pe.cecom.agente.logica.Botones
 import pe.cecom.agente.logica.EmergenciaReglas
 import pe.cecom.agente.logica.Equipos
 import pe.cecom.agente.logica.Envios
 import pe.cecom.agente.logica.Horas
+import pe.cecom.agente.logica.Navegacion
 import pe.cecom.agente.logica.Registro
 import pe.cecom.agente.logica.RelojServidor
 import pe.cecom.agente.logica.RespuestaAviso
 import pe.cecom.agente.logica.Servidor
+import pe.cecom.agente.logica.Tarea
 import pe.cecom.agente.logica.Textos
 import pe.cecom.agente.logica.Validacion
 
@@ -146,8 +151,17 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     var pantalla by mutableStateOf<Pantalla>(Pantalla.Cargando)
         private set
-    var ocupado by mutableStateOf(false)
+
+    /**
+     * Hallazgos 236 y 245: qué está haciendo la app porque el agente tocó un botón (null: nada).
+     * Antes era una sola bandera «ocupado» y todos los botones mostraban su texto de avance a la
+     * vez: el de la ronda decía «Enviando tu reporte…» mientras se subía una ocurrencia.
+     */
+    var tarea by mutableStateOf<Tarea?>(null)
         private set
+
+    /** Si hay una acción en curso: los demás botones quedan apagados, con su texto de siempre. */
+    val ocupado: Boolean get() = tarea != null
     var mensaje by mutableStateOf<Mensaje?>(null)
         private set
 
@@ -207,18 +221,19 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     /**
      * Hallazgo 260: al abrir la app se borran las carpetas de fotos que ya no son de nada (por
-     * ejemplo, las de una ocurrencia a medio escribir cuando Android cerró la app con la cámara
-     * abierta). Fuera del hilo de la pantalla. Se conservan las de las ocurrencias que esperan señal
-     * y la de la que se esté escribiendo.
+     * ejemplo, las de una ocurrencia que el agente empezó y ya no va a retomar). Fuera del hilo de
+     * la pantalla. Se conservan las de las ocurrencias que esperan señal, la de la que se esté
+     * escribiendo y la del borrador anotado (hallazgo 244: se retoma al abrir la app).
      */
     private fun limpiarFotosSinDueno() {
         if (fotosLimpiadas) return
         fotosLimpiadas = true
         val enCurso = borradorUuid
+        val anotado = Pendientes.borradorDeJson(almacen.borradorOcurrencia)?.uuid
         val abierta = System.currentTimeMillis()
         alcance.launch(Dispatchers.IO) {
             try {
-                val conservar = EnvioDeOcurrencias.pendientes(contexto).map { it.uuid }.toSet() + listOfNotNull(enCurso)
+                val conservar = EnvioDeOcurrencias.pendientes(contexto).map { it.uuid }.toSet() + listOfNotNull(enCurso, anotado)
                 FotosDeOcurrencia.limpiarSinDueno(contexto, conservar, abierta)
             } catch (e: RuntimeException) {
                 // Es solo una limpieza: si el celular no deja, se intenta la próxima vez que se abra.
@@ -243,7 +258,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             is Validacion.Direccion.Valida -> d.base
         }
         if (ocupado) return
-        ocupado = true
+        tarea = Tarea.SERVIDOR
         mensaje = null
         alcance.launch {
             try {
@@ -265,7 +280,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                         )
                 }
             } finally {
-                ocupado = false
+                tarea = null
             }
         }
     }
@@ -281,7 +296,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         }
         val base = servidor ?: return
         if (ocupado) return
-        ocupado = true
+        tarea = Tarea.ACTIVAR
         mensaje = null
         alcance.launch {
             try {
@@ -312,7 +327,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     is Api.Respuesta.SinConexion -> mostrarError(textoSinConexion(base))
                 }
             } finally {
-                ocupado = false
+                tarea = null
             }
         }
     }
@@ -321,12 +336,12 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     fun recargar() {
         if (ocupado) return
-        ocupado = true
+        tarea = Tarea.ACTUALIZAR
         alcance.launch {
             try {
                 cargarInicio(trasActivar = false)
             } finally {
-                ocupado = false
+                tarea = null
             }
         }
     }
@@ -364,25 +379,37 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             is Api.Respuesta.Bien -> {
                 val datos = Modelos.inicio(r.cuerpo)
                 if (datos == null) {
-                    pantalla = Pantalla.SinConexion("El servidor envió datos que esta versión de la app no entiende.")
+                    mostrarSinConexion("El servidor envió datos que esta versión de la app no entiende.", silencioso)
                     return
                 }
                 inicio = datos
                 val relojInterno = SystemClock.elapsedRealtime()
                 reloj = RelojServidor(datos.ahora, relojInterno)
                 almacen.guardarRelojServidor(datos.ahora.toEpochMilli(), relojInterno, Celular.arranque(contexto))
-                pantalla = when {
-                    datos.versionMinima > BuildConfig.VERSION_CODE -> Pantalla.Actualizar(datos.versionMinima)
-                    RespuestaAviso.mostrarSolo(datos.aviso?.respuesta) -> Pantalla.Aviso
-                    trasActivar || !almacen.revisionVista -> Pantalla.Revision
-                    pantalla == Pantalla.Aviso || pantalla == Pantalla.Revision -> pantalla
-                    // Lo que el agente está escribiendo o la emergencia en curso no se interrumpen (F2.4).
-                    pantalla == Pantalla.Ocurrencia || pantalla == Pantalla.Emergencia ||
-                        pantalla == Pantalla.EmergenciaEnviada -> pantalla
-                    pantalla is Pantalla.Llegada || pantalla is Pantalla.RelevoEquipos -> pantalla
-                    pantalla is Pantalla.Reporte || pantalla is Pantalla.NoAsistire -> pantalla
-                    pantalla == Pantalla.Semana || pantalla == Pantalla.Horas -> pantalla
-                    else -> Pantalla.Inicio
+                // Lo que el agente está escribiendo o leyendo no se interrumpe (F2.4), y la emergencia
+                // va antes que el aviso pendiente y que la revisión (hallazgo 242): ver [Navegacion].
+                fun destino() = Navegacion.trasLeerInicio(
+                    actual = vista(pantalla),
+                    versionVieja = datos.versionMinima > BuildConfig.VERSION_CODE,
+                    avisoPendiente = RespuestaAviso.mostrarSolo(datos.aviso?.respuesta),
+                    faltaRevision = trasActivar || !almacen.revisionVista,
+                )
+                // Hallazgo 244: si la app se acaba de abrir y quedó anotada una ocurrencia a medio
+                // escribir (Android cerró la app con la cámara delante), se retoma en vez de ir al inicio.
+                val retomada = Borradores.tocaRetomar(
+                    veniaDeCargando = pantalla == Pantalla.Cargando,
+                    vaAlInicio = destino() == Navegacion.Destino.INICIO,
+                    escribiendoOtra = borradorUuid != null,
+                ) && retomarBorrador(datos.fotosMax)
+                if (!retomada) {
+                    // Se decide aquí, con la pantalla de este momento (no con la de antes de mirar el borrador).
+                    pantalla = when (destino()) {
+                        Navegacion.Destino.ACTUALIZAR -> Pantalla.Actualizar(datos.versionMinima)
+                        Navegacion.Destino.AVISO -> Pantalla.Aviso
+                        Navegacion.Destino.REVISION -> Pantalla.Revision
+                        Navegacion.Destino.INICIO -> Pantalla.Inicio
+                        Navegacion.Destino.LA_MISMA -> pantalla
+                    }
                 }
                 if (pantalla is Pantalla.Actualizar) {
                     // Una versión que el servidor ya no acepta no sigue enviando.
@@ -401,7 +428,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             }
             is Api.Respuesta.SinConexion -> {
                 if (inicio == null) {
-                    pantalla = Pantalla.SinConexion(textoSinConexion(base))
+                    mostrarSinConexion(textoSinConexion(base), silencioso)
                 } else if (!silencioso) {
                     mostrarError(textoSinConexion(base))
                 }
@@ -422,6 +449,43 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     private fun empezarConLoQueSeSabe(estadoHttp: Int?) {
         if (Botones.empezarSinRespuesta(estadoHttp, turnoActivo(), ServicioTurno.activo)) revisarTurno(avisar = false)
     }
+
+    /**
+     * Pone la pantalla «Sin conexión» porque una lectura del servidor falló. Hallazgo 230: nunca
+     * mientras el agente está en su emergencia (al terminar de enviarla se lee el inicio, y con mala
+     * señal esa lectura lo sacaba de la pantalla «Recibida»). Hallazgo 234: tampoco si es una lectura
+     * que la app hizo sola mientras él escribe o mira otra cosa. Ver [Navegacion.pasaASinConexion].
+     */
+    private fun mostrarSinConexion(texto: String, silencioso: Boolean = false) {
+        if (Navegacion.pasaASinConexion(vista(pantalla), silencioso)) pantalla = Pantalla.SinConexion(texto)
+    }
+
+    /** El nombre de la pantalla para las reglas de [Navegacion], que no conocen Android. */
+    private fun vista(p: Pantalla): Navegacion.Vista = when (p) {
+        Pantalla.Cargando -> Navegacion.Vista.CARGANDO
+        Pantalla.Servidor -> Navegacion.Vista.SERVIDOR
+        is Pantalla.SinConexion -> Navegacion.Vista.SIN_CONEXION
+        is Pantalla.Actualizar -> Navegacion.Vista.ACTUALIZAR
+        Pantalla.Activar -> Navegacion.Vista.ACTIVAR
+        Pantalla.Aviso -> Navegacion.Vista.AVISO
+        Pantalla.Revision -> Navegacion.Vista.REVISION
+        Pantalla.Inicio -> Navegacion.Vista.INICIO
+        is Pantalla.Llegada -> Navegacion.Vista.LLEGADA
+        is Pantalla.RelevoEquipos -> Navegacion.Vista.EQUIPOS
+        is Pantalla.Reporte -> Navegacion.Vista.REPORTE
+        is Pantalla.NoAsistire -> Navegacion.Vista.NO_ASISTIRE
+        Pantalla.Ocurrencia -> Navegacion.Vista.OCURRENCIA
+        Pantalla.Emergencia -> Navegacion.Vista.EMERGENCIA
+        Pantalla.EmergenciaEnviada -> Navegacion.Vista.EMERGENCIA_ENVIADA
+        Pantalla.Semana -> Navegacion.Vista.SEMANA
+        Pantalla.Horas -> Navegacion.Vista.HORAS
+    }
+
+    /**
+     * Hallazgo 230: si la pantalla «Sin conexión» muestra el botón EMERGENCIA. La emergencia no
+     * necesita los datos del inicio: queda guardada y se sigue intentando sola.
+     */
+    fun emergenciaSinConexion(): Boolean = Navegacion.emergenciaSinConexion(almacen.tieneSesion(), servidor != null)
 
     // ------------------------------------------------------------------ turno (F2.2)
 
@@ -540,7 +604,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             mostrarError("Falta el permiso de ubicación precisa: actívalo en «Revisión del celular».")
             return
         }
-        ocupado = true
+        tarea = Tarea.LLEGADA
         mensaje = null
         alcance.launch {
             try {
@@ -601,7 +665,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     )
                 }
             } finally {
-                ocupado = false
+                tarea = null
             }
         }
     }
@@ -643,7 +707,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         val base = servidor ?: return
         val secreto = secretoParaSeguir() ?: return
         if (ocupado) return
-        ocupado = true
+        tarea = Tarea.EQUIPOS
         mensaje = null
         alcance.launch {
             try {
@@ -676,7 +740,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                         )
                 }
             } finally {
-                ocupado = false
+                tarea = null
             }
         }
     }
@@ -720,7 +784,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             return
         }
         if (ocupado) return
-        ocupado = true
+        tarea = Tarea.REPORTE
         mensaje = null
         Alarmas.callar(contexto)
         alcance.launch {
@@ -842,7 +906,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                 }
             } finally {
                 pasoReporte = null
-                ocupado = false
+                tarea = null
             }
         }
     }
@@ -886,7 +950,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             mostrarError("Escribe por qué no asistirás (al menos $MINIMO_MOTIVO letras).")
             return
         }
-        ocupado = true
+        tarea = Tarea.ASISTENCIA
         mensaje = null
         Alarmas.callar(contexto)
         alcance.launch {
@@ -917,7 +981,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                         mostrarError(textoSinConexion(base) + " Tu respuesta no se envió: vuelve a intentarlo cuando tengas señal.")
                 }
             } finally {
-                ocupado = false
+                tarea = null
             }
         }
     }
@@ -961,6 +1025,13 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     /** Las fotos de la ocurrencia que el agente está escribiendo, ya achicadas, en orden. */
     var borradorFotos by mutableStateOf<List<File>>(emptyList())
         private set
+
+    /**
+     * Lo que lleva escrito de esa ocurrencia. Hallazgo 244: antes vivía en la pantalla y se perdía
+     * con ella; aquí se puede anotar en el celular y retomar si Android cierra la app.
+     */
+    var borradorTexto by mutableStateOf("")
+        private set
     private var borradorUuid: String? = null
     private var captura: File? = null
 
@@ -969,8 +1040,104 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         borradorUuid?.let { FotosDeOcurrencia.borrar(contexto, it) }
         borradorUuid = UUID.randomUUID().toString()
         borradorFotos = emptyList()
+        borradorTexto = ""
+        // Empieza una ocurrencia nueva: lo que quedó anotado de otra ya no se retoma.
+        almacen.borradorOcurrencia = null
         FotosDeOcurrencia.limpiarCapturas(contexto)
         pantalla = Pantalla.Ocurrencia
+    }
+
+    fun escribirOcurrencia(texto: String) {
+        borradorTexto = texto.take(Modelos.MAXIMO_TEXTO_OCURRENCIA)
+    }
+
+    /**
+     * Hallazgo 244: deja anotado en el celular lo que el agente lleva escrito y la foto que la
+     * cámara está por tomar. Si Android cierra la app (con la cámara delante pasa en celulares con
+     * poca memoria), al abrirla se retoma ([retomarBorrador]). Las fotos ya tomadas están en su carpeta.
+     */
+    private fun anotarBorrador() {
+        val uuid = borradorUuid ?: return
+        almacen.borradorOcurrencia = Pendientes.borradorAJson(
+            BorradorGuardado(uuid, borradorTexto, captura?.name, System.currentTimeMillis()),
+        )
+    }
+
+    /**
+     * La app deja de estar a la vista (hallazgo 244): si la ocurrencia que el agente escribe ya
+     * quedó anotada al abrir la cámara, se pone al día con lo que escribió después. Así, si se
+     * retoma, no vuelve con un texto viejo. No anota una que nunca abrió la cámara (la ficha no lo
+     * pide), ni mientras se está guardando para enviarse: esa ya no es un borrador.
+     */
+    fun alOcultarse() {
+        if (pantalla != Pantalla.Ocurrencia || tarea == Tarea.OCURRENCIA) return
+        if (almacen.borradorOcurrencia != null) anotarBorrador()
+    }
+
+    /**
+     * Hallazgo 244: al abrir la app, vuelve a la ocurrencia que quedó anotada, con su texto y sus
+     * fotos. Si la cámara dejó una foto que la app no llegó a recibir, se achica y se agrega como al
+     * volver de la cámara ([fotoTomada]). Lo vencido o vacío se descarta ([Borradores.alAbrir]).
+     *
+     * @return true si la pantalla quedó en la ocurrencia
+     */
+    private suspend fun retomarBorrador(maximoFotos: Int): Boolean {
+        val anotado = Pendientes.borradorDeJson(almacen.borradorOcurrencia) ?: return false
+        val antes = pantalla
+        val archivoCamara = anotado.captura?.let { FotosDeOcurrencia.captura(contexto, it) }
+        // Fuera del hilo de la pantalla: se mira la carpeta de sus fotos y lo guardado para enviar.
+        val (fotos, tomada, yaGuardada) = withContext(Dispatchers.IO) {
+            Triple(
+                FotosDeOcurrencia.delBorrador(contexto, anotado.uuid),
+                archivoCamara?.takeIf { it.isFile && it.length() > 0L },
+                EnvioDeOcurrencias.pendientes(contexto).any { it.uuid == anotado.uuid },
+            )
+        }
+        val que = Borradores.alAbrir(
+            anotadoMs = anotado.anotadoMs,
+            ahoraMs = System.currentTimeMillis(),
+            yaGuardada = yaGuardada,
+            texto = anotado.texto,
+            fotos = fotos.size,
+            fotoDeLaCamara = tomada != null,
+        )
+        when (que) {
+            Borradores.AlAbrir.YA_GUARDADA -> almacen.borradorOcurrencia = null
+            Borradores.AlAbrir.DESCARTAR -> {
+                almacen.borradorOcurrencia = null
+                withContext(Dispatchers.IO) {
+                    FotosDeOcurrencia.borrar(contexto, anotado.uuid)
+                    archivoCamara?.delete()
+                }
+            }
+            Borradores.AlAbrir.RETOMAR -> {
+                // La foto que dejó la cámara se achica antes de mostrar la pantalla: así el agente
+                // no puede tocar «Enviar» mientras su foto todavía no está.
+                val cabe = tomada != null && fotos.size < maximoFotos
+                val nueva = if (tomada != null && cabe) achicarFoto(tomada, anotado.uuid) else null
+                // Mientras se miraba la carpeta pudo cambiar algo: solo si la app sigue abriéndose.
+                if (borradorUuid != null || pantalla != antes) return false
+                borradorUuid = anotado.uuid
+                borradorTexto = anotado.texto.take(Modelos.MAXIMO_TEXTO_OCURRENCIA)
+                borradorFotos = (fotos + listOfNotNull(nueva)).take(maximoFotos)
+                // Sigue anotada (ya sin foto por recibir) por si Android vuelve a cerrar la app.
+                anotarBorrador()
+                mensaje = if (cabe && nueva == null) {
+                    Mensaje(Textos.BORRADOR_RETOMADO_SIN_FOTO, esError = true)
+                } else {
+                    Mensaje(Textos.BORRADOR_RETOMADO, esError = false)
+                }
+                pantalla = Pantalla.Ocurrencia
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Achica la foto que dejó la cámara y la deja en la carpeta de esa ocurrencia; null si no se pudo. */
+    private suspend fun achicarFoto(original: File, uuid: String): File? {
+        val destino = File(FotosDeOcurrencia.carpeta(contexto, uuid), "b-" + UUID.randomUUID() + ".jpg")
+        return if (withContext(Dispatchers.IO) { FotosDeOcurrencia.preparar(original, destino) }) destino else null
     }
 
     /** Dónde deja la foto la cámara del sistema; null si no se puede (ya se avisó por qué). */
@@ -986,6 +1153,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             return null
         }
         captura = par.first
+        // Hallazgo 244: antes de abrir la cámara queda anotado lo escrito y dónde dejará la foto.
+        anotarBorrador()
         return par.second
     }
 
@@ -998,18 +1167,17 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             original.delete()
             return
         }
-        ocupado = true
+        tarea = Tarea.FOTO
         alcance.launch {
             try {
-                val destino = File(FotosDeOcurrencia.carpeta(contexto, uuid), "b-" + UUID.randomUUID() + ".jpg")
-                val lista = withContext(Dispatchers.IO) { FotosDeOcurrencia.preparar(original, destino) }
+                val destino = achicarFoto(original, uuid)
                 when {
-                    !lista -> mostrarError("No se pudo guardar la foto. Toma otra.")
+                    destino == null -> mostrarError("No se pudo guardar la foto. Toma otra.")
                     uuid == borradorUuid -> borradorFotos = borradorFotos + destino
                     else -> destino.delete()
                 }
             } finally {
-                ocupado = false
+                tarea = null
             }
         }
     }
@@ -1023,6 +1191,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         borradorUuid?.let { FotosDeOcurrencia.borrar(contexto, it) }
         borradorUuid = null
         borradorFotos = emptyList()
+        borradorTexto = ""
+        almacen.borradorOcurrencia = null
         irAlInicio()
     }
 
@@ -1033,9 +1203,9 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
      * «Enviar al centro de control». Primero se guarda en el celular (con sus fotos): sin señal, se
      * envía sola después. No usa la ubicación (D173).
      */
-    fun enviarOcurrencia(texto: String) {
+    fun enviarOcurrencia() {
         val uuid = borradorUuid ?: return
-        val limpio = texto.trim()
+        val limpio = borradorTexto.trim()
         if (limpio.codePointCount(0, limpio.length) < Modelos.MINIMO_TEXTO_OCURRENCIA) {
             mostrarError("Escribe qué pasó (al menos 5 letras).")
             return
@@ -1043,47 +1213,63 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         val base = servidor ?: return
         val secreto = secretoParaSeguir() ?: return
         if (ocupado) return
-        ocupado = true
+        tarea = Tarea.OCURRENCIA
         mensaje = null
         val fotos = borradorFotos
         alcance.launch {
-            try {
+            // Hallazgo 236: la app queda «ocupada» solo mientras la ocurrencia se guarda en el
+            // celular. Antes seguía así mientras se subían todas las guardadas con sus fotos (con
+            // mala señal, minutos) aunque la pantalla ya había vuelto al inicio, y en ese rato
+            // «Enviar mi reporte» y «Reportar mi llegada» no hacían nada.
+            val guardada = try {
                 val cuantas = withContext(Dispatchers.IO) { ordenarFotos(uuid, fotos) }
                 if (cuantas == null) {
                     mostrarError("No se pudieron guardar las fotos. Intenta de nuevo.")
-                    return@launch
+                    false
+                } else {
+                    // Hallazgo 232: fuera del hilo de la pantalla. Usa el candado de las ocurrencias
+                    // guardadas y, si ya no cabe la más antigua, borra sus fotos; antes, si el envío
+                    // de fondo estaba subiendo fotos, la pantalla se quedaba congelada aquí.
+                    withContext(Dispatchers.IO) {
+                        EnvioDeOcurrencias.guardar(
+                            contexto,
+                            OcurrenciaPendiente(uuid, limpio.take(Modelos.MAXIMO_TEXTO_OCURRENCIA), cuantas, System.currentTimeMillis()),
+                        )
+                        // Ya quedó guardada para enviarse: no hay borrador que retomar (hallazgo 244).
+                        // Se olvida aquí mismo, por si la app se cierra justo en este momento.
+                        almacen.borradorOcurrencia = null
+                    }
+                    borradorUuid = null
+                    borradorFotos = emptyList()
+                    borradorTexto = ""
+                    pantalla = Pantalla.Inicio
+                    true
                 }
-                // Hallazgo 232: fuera del hilo de la pantalla. Usa el candado de las ocurrencias
-                // guardadas y, si ya no cabe la más antigua, borra sus fotos; antes, si el envío de
-                // fondo estaba subiendo fotos, la pantalla se quedaba congelada aquí.
-                withContext(Dispatchers.IO) {
-                    EnvioDeOcurrencias.guardar(
-                        contexto,
-                        OcurrenciaPendiente(uuid, limpio.take(Modelos.MAXIMO_TEXTO_OCURRENCIA), cuantas, System.currentTimeMillis()),
-                    )
-                }
-                borradorUuid = null
-                borradorFotos = emptyList()
-                pantalla = Pantalla.Inicio
-                val envio = withContext(Dispatchers.IO) { EnvioDeOcurrencias.enviarPendientes(contexto, base, secreto) }
-                if (!envio.registrado) {
-                    perderRegistro(null)
-                    return@launch
-                }
-                // Hallazgo 260: las que ya no se van a enviar (el servidor no las aceptó, o vencieron
-                // guardadas) también quedan en un aviso, no solo en el mensaje de esta pantalla.
-                EnviosGuardados.avisarRechazadas(contexto, envio.rechazadas)
-                val sigue = EnvioDeOcurrencias.pendientes(contexto).any { it.uuid == uuid }
-                mensaje = when {
-                    // Sin señal, o el servidor pidió esperar (tope de ocurrencias por hora).
-                    sigue -> Mensaje("Tu ocurrencia quedó guardada en el celular y se enviará sola.", esError = false)
-                    envio.recibidas.isEmpty() && envio.rechazadas.isNotEmpty() -> Mensaje(envio.rechazadas.last(), esError = true)
-                    else -> Mensaje("Tu ocurrencia llegó al centro de control.", esError = false)
-                }
-                cargarInicio(trasActivar = false, silencioso = true)
             } finally {
-                ocupado = false
+                tarea = null
             }
+            if (!guardada) return@launch
+            // Desde aquí la subida sigue sola: los botones ya responden. Si otro envío ya las está
+            // subiendo (el del turno), este no sube nada y la ocurrencia queda para ese.
+            val envio = withContext(Dispatchers.IO) { EnvioDeOcurrencias.enviarPendientes(contexto, base, secreto) }
+            if (!envio.registrado) {
+                perderRegistro(null)
+                return@launch
+            }
+            // Hallazgo 260: las que ya no se van a enviar (el servidor no las aceptó, o vencieron
+            // guardadas) también quedan en un aviso, no solo en el mensaje de esta pantalla.
+            EnviosGuardados.avisarRechazadas(contexto, envio.rechazadas)
+            val sigue = EnvioDeOcurrencias.pendientes(contexto).any { it.uuid == uuid }
+            val resultado = when {
+                // Sin señal, o el servidor pidió esperar (tope de ocurrencias por hora).
+                sigue -> Mensaje("Tu ocurrencia quedó guardada en el celular y se enviará sola.", esError = false)
+                envio.recibidas.isEmpty() && envio.rechazadas.isNotEmpty() -> Mensaje(envio.rechazadas.last(), esError = true)
+                else -> Mensaje("Tu ocurrencia llegó al centro de control.", esError = false)
+            }
+            // Mientras tanto el agente pudo hacer otra cosa: este mensaje no tapa el de esa otra
+            // acción ni aparece sobre su emergencia (cómo quedó se ve en «Tus ocurrencias»).
+            if (Navegacion.mensajeDeFondo(hayOtroALaVista = mensaje != null, actual = vista(pantalla))) mensaje = resultado
+            cargarInicio(trasActivar = false, silencioso = true)
         }
     }
 
@@ -1359,7 +1545,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         val base = servidor ?: return
         val secreto = secretoParaSeguir() ?: return
         if (ocupado) return
-        ocupado = true
+        tarea = Tarea.CONSULTA
         mensaje = null
         pantalla = destino
         alcance.launch {
@@ -1373,14 +1559,17 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     is Api.Respuesta.SinConexion -> mostrarError(textoSinConexion(base))
                 }
             } finally {
-                ocupado = false
+                tarea = null
             }
         }
     }
 
     /** Mientras espera que la atiendan, la pantalla pregunta cada tanto (D205). */
     fun consultarEmergencia() {
-        if (ocupado || inicio == null) return
+        if (ocupado) return
+        // Hallazgo 230: la emergencia enviada desde «Sin conexión» no tiene los datos del inicio. En
+        // su pantalla se siguen pidiendo: con ellos aparecen «Atendida» y el botón de llamar.
+        if (inicio == null && !Navegacion.enEmergencia(vista(pantalla))) return
         alcance.launch { cargarInicio(trasActivar = false, silencioso = true) }
     }
 
@@ -1406,7 +1595,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         val base = servidor ?: return
         val secreto = secretoParaSeguir() ?: return
         if (ocupado) return
-        ocupado = true
+        tarea = Tarea.AVISO
         mensaje = null
         alcance.launch {
             try {
@@ -1441,7 +1630,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     is Api.Respuesta.SinConexion -> mostrarError(textoSinConexion(base))
                 }
             } finally {
-                ocupado = false
+                tarea = null
             }
         }
     }
@@ -1460,8 +1649,17 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     fun irAlInicio() {
         mensaje = null
-        pantalla = if (inicio != null) Pantalla.Inicio else Pantalla.Cargando
-        if (inicio == null) arrancar()
+        val avisoPendiente = RespuestaAviso.mostrarSolo(inicio?.aviso?.respuesta)
+        pantalla = when (Navegacion.alVolverAlInicio(hayDatos = inicio != null, avisoPendiente = avisoPendiente)) {
+            Navegacion.Vista.CARGANDO -> Pantalla.Cargando
+            // Hallazgo 242: con el aviso pendiente se vuelve al aviso (ahí también está EMERGENCIA):
+            // cancelar la emergencia no sirve para saltárselo.
+            Navegacion.Vista.AVISO -> Pantalla.Aviso
+            else -> Pantalla.Inicio
+        }
+        // Hallazgo 234: el inicio se lee enseguida. Antes mostraba lo último que tenía (por ejemplo,
+        // el turno de ayer) hasta que pasaban 90 segundos, y el envío de la ubicación no empezaba.
+        if (inicio == null) arrancar() else refrescar()
     }
 
     /** El agente quita su cuenta de este celular. Hace falta conexión: así la base lo sabe. */
@@ -1469,7 +1667,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         val base = servidor ?: return
         val secreto = secretoParaSeguir() ?: return
         if (ocupado) return
-        ocupado = true
+        tarea = Tarea.SALIR
         mensaje = null
         alcance.launch {
             try {
@@ -1497,7 +1695,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                         mostrarError("Necesitas conexión con el servidor para quitar tu cuenta: así la base sabe que este celular ya no la usa.")
                 }
             } finally {
-                ocupado = false
+                tarea = null
             }
         }
     }
@@ -1510,8 +1708,23 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         Alarmas.callar(contexto)
         // Hallazgo 194: si la emergencia venció sin señal y la alarma no sonó, se avisa ahora.
         VigiaEmergencia.revisar(contexto)
-        refrescar()
+        // Hallazgo 234: se lee el inicio también si la app quedó en una pantalla de trabajo o de
+        // resultado (la lectura deja esa pantalla como está). Antes solo en el inicio: quien dejó la
+        // app en «Reporte» seguía con el turno de ayer y su ubicación no empezaba a enviarse.
+        if (!leyendoAlVolver && Navegacion.leerAlVolver(vista(pantalla), hayDatos = inicio != null, ocupado = ocupado)) {
+            leyendoAlVolver = true
+            alcance.launch {
+                try {
+                    cargarInicio(trasActivar = false, silencioso = true)
+                } finally {
+                    leyendoAlVolver = false
+                }
+            }
+        }
     }
+
+    /** Para no lanzar dos lecturas seguidas si la app vuelve a la vista dos veces en un instante. */
+    private var leyendoAlVolver = false
 
     fun cerrarMensaje() {
         mensaje = null
@@ -1527,7 +1740,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             return
         }
         val texto = r.mensaje.ifBlank { "El servidor respondió con un error (código ${r.estado})." }
-        if (inicio == null) pantalla = Pantalla.SinConexion(texto) else mostrarError(texto)
+        if (inicio == null) mostrarSinConexion(texto) else mostrarError(texto)
     }
 
     /**
@@ -1570,7 +1783,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         when (Registro.alNoLeer(perdido, alAbrir, almacen.aperturasSinLeer)) {
             Registro.SinLeer.PEDIR_ACTIVAR -> perderRegistro(Textos.REGISTRO_ILEGIBLE)
             Registro.SinLeer.AVISAR -> when {
-                inicio == null -> pantalla = Pantalla.SinConexion(Textos.REGISTRO_SIN_LEER_AL_ABRIR)
+                inicio == null -> mostrarSinConexion(Textos.REGISTRO_SIN_LEER_AL_ABRIR, silencioso)
                 !silencioso -> mostrarError(Textos.REGISTRO_SIN_LEER)
             }
         }
