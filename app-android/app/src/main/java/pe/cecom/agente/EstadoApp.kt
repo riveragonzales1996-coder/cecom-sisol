@@ -420,7 +420,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                     ServicioTurno.detener(contexto)
                     Alarmas.cancelarTodo(contexto)
                 } else {
-                    revisarTurno(avisar = false)
+                    revisarTurno(avisar = false, recienLeido = true)
                     prepararAlarmas(datos)
                     enviarReportesGuardados(base, secreto)
                     enviarGuardados(base, secreto)
@@ -554,7 +554,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
      * Empieza el envío si toca, o lo detiene si el agente no aceptó el aviso. Solo se puede empezar
      * con la app a la vista (Android lo exige para usar la ubicación).
      */
-    private fun revisarTurno(avisar: Boolean) {
+    private fun revisarTurno(avisar: Boolean, recienLeido: Boolean = false) {
         val datos = inicio ?: return
         when (datos.aviso?.respuesta) {
             "ACEPTO" -> Unit
@@ -571,10 +571,12 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             }
         }
         if (!turnoActivo()) {
-            // El servidor no trae un turno en servicio y el envío no está funcionando: no hay nada
-            // que continuar. Se olvida el fin guardado para que el vigía no repita «Tu turno sigue»
-            // cada 5 minutos sin poder reanudar nada (doble turno o puesto ya entregado, hallazgo 279).
-            if (!ServicioTurno.activo) almacen.finTurnoMs = 0L
+            // El servidor acaba de responder sin un turno en servicio y el envío no está funcionando:
+            // no hay nada que continuar. Se olvida el fin guardado para que el vigía no repita «Tu
+            // turno sigue» cada 5 minutos sin poder reanudar nada (doble turno o puesto ya entregado,
+            // hallazgo 279). Solo con datos recién leídos: con los de memoria, que pueden ser viejos,
+            // no se borra nada.
+            if (recienLeido && !ServicioTurno.activo) almacen.finTurnoMs = 0L
             recordarProximo(datos)
             return
         }
