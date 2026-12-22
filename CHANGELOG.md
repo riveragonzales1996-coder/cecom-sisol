@@ -6,6 +6,16 @@
 - **2026-12-21, 21:44: `main` (fea4f6d) instalado en el servidor**, con la app 0.6.12 en la página de descarga. Quedan en uso la revisión integral (V39), los puestos automáticos (D264) y la llegada desde una hora antes (D265, V40). Informe de la falla de campo de ese día: `docs/INFORME_FALLA_2026-12-21.md` (hallazgos 208 a 210).
 
 ### Corregido
+- **Auditoría de la app y de la ubicación del 22/12** (`docs/AUDITORIA_APP_GPS_2026-12-22.md`, D268, hallazgos 213 a 262, app 0.6.14, migración V41): 40 fallas corregidas y 5 mejoras de la ubicación.
+  - **«Marca fuera estando dentro»:** «Reportar mi llegada» pide la ubicación al GPS y a la red a la vez y manda la más nueva; si no consigue ninguna nueva lo dice, y el mensaje del servidor dice de hace cuántos minutos es la ubicación con la que midió.
+  - **«No llega o llega tarde»:** bajo techo la ubicación de la red sale al llegar (antes esperaba hasta 2 minutos); las fotos y los reportes guardados ya no frenan la ubicación; el envío arranca solo al volver a la app sin señal; aviso cuando el «Ahorro de batería» puede cortar el GPS.
+  - **«El punto salta»:** el mapa deja el punto en la última ubicación confiable y dibuja aparte la imprecisa; ámbar y rojo solo cuando es seguro que está fuera («por confirmar» en la duda); la app toma una ráfaga corta y guarda una sola lectura real, la más precisa.
+  - **Alerta «salió de su puesto»:** ya no junta dos lecturas fuera separadas por horas (ventana de 15 minutos, en Configuración) y su contador ya no puede bloquear los envíos de un agente.
+  - **Emergencia:** el botón está también en «Sin conexión» y con un aviso de ubicación sin responder; bajo techo sale con la ubicación de la red; tocar una notificación ya no reinicia la pantalla ni corta el envío; si el servidor ya no reconoce el celular, avisa que NO salió.
+  - **Rondas y alarmas:** la alarma de ronda se repite cada minuto exacto; un reporte que solo quedó guardado ya no dice «enviado»; la revisión del celular comprueba las alarmas exactas y «No molestar».
+  - **Guardado en el celular:** una falla pasajera al leer el registro ya no borra la sesión ni lo pendiente; lo guardado sin señal ya no se descarta sin avisar; la pantalla no se congela al guardar.
+  - **Solo durante el turno:** sin señal al terminar el turno, la app deja de tomar ubicación a la hora de salida.
+- **Filtro Java de GitHub** (hallazgo 263): cuando Maven Central responde 429 («demasiados pedidos») a la máquina de GitHub, el filtro espera y repite la descarga en vez de quedar en rojo sin haber compilado. Una prueba que falla no se repite.
 - **Pulsar EMERGENCIA otra vez sin señal ya no se pierde** (D267, hallazgo 201, app 0.6.13): la segunda pulsación sale con su propio número y lleva lo que el agente escribió antes y a qué hora pulsó. Antes podía llegar como un reintento de la primera y no sonar.
 - **La pantalla de la emergencia ya no dice de más** (D267, app 0.6.13): «Tu ubicación se envió» solo si de verdad salió (hallazgo 203); «Atendida» solo si el centro de control atendió esa emergencia, no otra de poco antes (hallazgo 206); y con la pantalla de la emergencia abierta el celular ya no suena «Tu emergencia llegó» (hallazgo 204).
 - **Lo guardado sin señal se sigue reintentando** después de reiniciar el celular o del refresco de cada hora (hallazgo 205, app 0.6.13). Antes hacía un solo intento.
@@ -62,6 +72,7 @@
 - La configuración ya no promete una cookie de sesión de 30 días que nunca se aplicó: la cookie se va al cerrar el navegador; en el servidor, la sesión sigue valiendo hasta 30 días sin uso (hallazgo 150, D215).
 
 ### Base de datos
+- V41: `estado_agente_actual.fuera_ultima_en` (la hora real de la última lectura que probó «fuera») y el valor de configuración `gps.fuera_ventana_min` (15; de 5 a 120) (D268).
 - V33: `alerta.regreso_en` y, en `estado_agente_actual`, la última vez que el agente estuvo dentro de su geocerca y de qué sede (D227).
 - V32: `cambio_fuerza_mayor` (solo se agrega) y candados del relevo y de la asignación que solo se abren con esa constancia, en la misma transacción.
 
