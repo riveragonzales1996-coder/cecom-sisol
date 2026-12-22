@@ -184,7 +184,7 @@ class LlegadaTempranaIT extends ConBaseDeDatos {
     assertThat(a.estado()).as(a.cuerpo()).isEqualTo(200);
     String secreto = a.json("$.secreto");
     Respuesta r =
-        app("/api/app/v1/consentimiento", secreto, "{\"version\":\"0.1\",\"aceptado\":true}");
+        app("/api/app/v1/consentimiento", secreto, "{\"version\":\"0.2\",\"aceptado\":true}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     return new Persona(id, secreto);
   }

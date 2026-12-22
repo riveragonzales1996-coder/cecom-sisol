@@ -196,7 +196,7 @@ class AppUbicacionIT extends ConBaseDeDatos {
     String secreto = a.json("$.secreto");
     if (aceptarAviso) {
       Respuesta r =
-          app("/api/app/v1/consentimiento", secreto, "{\"version\":\"0.1\",\"aceptado\":true}");
+          app("/api/app/v1/consentimiento", secreto, "{\"version\":\"0.2\",\"aceptado\":true}");
       assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     }
     return secreto;
@@ -295,8 +295,23 @@ class AppUbicacionIT extends ConBaseDeDatos {
     assertThat(sinAviso.<String>json("$.codigo")).isEqualTo("AVISO_PENDIENTE");
     assertThat(app("/api/app/v1/llegada", secreto, null).estado()).isEqualTo(409);
     assertThat(contar("SELECT count(*) FROM lectura_ubicacion WHERE agente_id = :a", id)).isZero();
+    // D269 (migración V42): haber aceptado el texto anterior (0.1) no vale para el nuevo. Hasta que
+    // acepte el 0.2 sigue sin recibirse su ubicación, y la app le vuelve a mostrar el aviso.
+    jdbc.sql(
+            "INSERT INTO consentimiento (agente_id, version, aceptado, canal)"
+                + " VALUES (:a, '0.1', true, 'APP')")
+        .param("a", id)
+        .update();
+    Respuesta conElAnterior =
+        enviar(secreto, lectura(UUID.randomUUID().toString(), 5, 8, 1000L, false));
+    assertThat(conElAnterior.estado()).isEqualTo(409);
+    assertThat(conElAnterior.<String>json("$.codigo")).isEqualTo("AVISO_PENDIENTE");
+    assertThat(contar("SELECT count(*) FROM lectura_ubicacion WHERE agente_id = :a", id)).isZero();
+    Respuesta pendiente = inicio(secreto);
+    assertThat(pendiente.<String>json("$.aviso.version")).isEqualTo("0.2");
+    assertThat(pendiente.<String>json("$.aviso.respuesta")).isEqualTo("PENDIENTE");
     Respuesta acepta =
-        app("/api/app/v1/consentimiento", secreto, "{\"version\":\"0.1\",\"aceptado\":true}");
+        app("/api/app/v1/consentimiento", secreto, "{\"version\":\"0.2\",\"aceptado\":true}");
     assertThat(acepta.estado()).isEqualTo(200);
 
     assertThat(llegada(secreto)).isEqualTo("SIN_LECTURA");

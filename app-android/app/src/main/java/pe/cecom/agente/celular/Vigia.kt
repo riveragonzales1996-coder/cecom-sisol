@@ -8,11 +8,15 @@ import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import pe.cecom.agente.datos.Almacen
+import pe.cecom.agente.logica.Reanudacion
 
 /**
  * Vigía del turno. Si Android cierra la app en pleno turno (algunas marcas lo hacen aunque se pida
- * que no) o si el celular se reinicia, el envío no puede volver solo: sin la app a la vista no se
- * puede usar la ubicación. Entonces el vigía muestra «Tu turno sigue: toca para continuar».
+ * que no) o si el celular se reinicia, el vigía muestra «Tu turno sigue: toca para continuar».
+ *
+ * D269: si el agente dio el permiso opcional «Permitir todo el tiempo», antes de mostrar ese aviso
+ * el vigía intenta que el envío vuelva solo. Solo dentro del turno guardado y con el aviso aceptado
+ * (regla 6); si no se puede, sale el aviso de siempre.
  */
 object Vigia {
 
@@ -50,9 +54,9 @@ object Vigia {
     }
 
     /**
-     * Recordatorio poco antes del próximo turno, para que el agente abra la app (sin la app a la
-     * vista no puede empezar el envío de su ubicación). Se cuenta con el reloj interno: cambiar la
-     * hora del celular no lo mueve.
+     * Recordatorio poco antes del próximo turno, para que el agente abra la app: el envío de cada
+     * turno empieza siempre con la app a la vista (D269 solo lo hace volver si se corta en pleno
+     * turno). Se cuenta con el reloj interno: cambiar la hora del celular no lo mueve.
      *
      * @param dentroDeMs cuánto falta para que suene
      */
@@ -83,7 +87,10 @@ object Vigia {
         Avisos.turnoPronto(c)
     }
 
-    /** Si hay un turno en curso guardado (con la hora del celular: solo sirve para avisar). */
+    /**
+     * Si hay un turno en curso guardado, con la hora del celular: basta para avisar. Para que el
+     * envío vuelva solo se exige más ([reanudarSolo]).
+     */
     fun turnoVigente(c: Context): Boolean {
         val almacen = Almacen(c)
         return almacen.tieneSesion() && almacen.finTurnoMs > System.currentTimeMillis()
@@ -91,7 +98,8 @@ object Vigia {
 
     /**
      * Si el envío está funcionando, le pide una vuelta (en espera el celular puede dormirse). Si no
-     * está funcionando y el turno sigue, avisa al agente y vuelve a revisar.
+     * está funcionando y el turno sigue, intenta que vuelva solo (D269) o avisa al agente, y vuelve
+     * a revisar.
      */
     fun revisar(c: Context) {
         if (ServicioTurno.activo) {
@@ -100,8 +108,46 @@ object Vigia {
         }
         if (!turnoVigente(c)) return
         Avisos.crearCanales(c)
-        Avisos.continuarTurno(c)
+        if (!reanudarSolo(c)) Avisos.continuarTurno(c)
         programar(c)
+    }
+
+    /**
+     * D269: hace que el envío vuelva solo, si se cumple TODO lo que pide
+     * [Reanudacion.debeReanudarSolo]: el turno guardado sigue (también con la hora del servidor, si
+     * se conoce), la app dejó el envío abierto con el aviso aceptado, y el agente dio la ubicación
+     * precisa y el permiso «Permitir todo el tiempo». Un error inesperado cuenta como «no se pudo»:
+     * sale el aviso de siempre y la app no se cierra.
+     *
+     * @return false si no corresponde o si Android no dejó arrancar el envío
+     */
+    private fun reanudarSolo(c: Context): Boolean = try {
+        val almacen = Almacen(c)
+        val debe = Reanudacion.debeReanudarSolo(
+            envioActivo = ServicioTurno.activo,
+            tieneSesion = almacen.tieneSesion(),
+            finTurnoMs = almacen.finTurnoMs,
+            ahoraCelularMs = System.currentTimeMillis(),
+            ahoraServidorMs = almacen.horaServidorMs(SystemClock.elapsedRealtime(), Celular.arranque(c)),
+            envioAbierto = almacen.envioAbierto,
+            intentoSinConfirmar = almacen.reanudacionSinConfirmar,
+            ubicacionPrecisa = Celular.tienePrecisa(c),
+            segundoPlano = Celular.tieneSegundoPlano(c),
+        )
+        if (debe) {
+            // Queda anotado antes de intentarlo: si el envío arranca y no llega a funcionar, la
+            // próxima revisión no insiste y muestra el aviso.
+            almacen.reanudacionSinConfirmar = true
+            val arranco = ServicioTurno.reanudar(c)
+            // Android no lo dejó ni arrancar: no quedó nada a medias. Sale el aviso, y la próxima
+            // revisión puede intentarlo otra vez (por ejemplo, si ya tiene «Alarmas y recordatorios»).
+            if (!arranco) almacen.reanudacionSinConfirmar = false
+            arranco
+        } else {
+            false
+        }
+    } catch (e: RuntimeException) {
+        false
     }
 
     private fun pendiente(c: Context): PendingIntent = PendingIntent.getBroadcast(
@@ -129,7 +175,8 @@ class ReceptorVigia : BroadcastReceiver() {
 }
 
 /**
- * Al encender el celular: si el turno sigue, se avisa al agente para que abra la app, y apenas haya
+ * Al encender el celular: si el turno sigue, el envío vuelve solo (D269, con el permiso «Permitir
+ * todo el tiempo») o se avisa al agente para que abra la app, y apenas haya
  * internet se vuelven a programar las alarmas (el reinicio las borra). Si una emergencia esperaba
  * señal, se avisa que NO salió o se vuelve a vigilar (hallazgo 194). Si cambian la hora o la zona
  * del celular, las alarmas se vuelven a calcular (se cuentan con la hora del servidor, D168).

@@ -523,13 +523,25 @@ Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a 
 **Avisos que puede recibir el agente**
 
 - **«Tu turno empieza pronto»:** 9 minutos antes de su turno, si ya abrió la app antes y conocía ese turno.
-- **«Tu turno sigue: toca para continuar»:** el celular se reinició o la marca cerró la app. Al tocarla, el envío vuelve a empezar.
+- **«Tu turno sigue: toca para continuar»:** el celular se reinició o la marca cerró la app. Al tocarla, el envío vuelve a empezar. A quien dio el permiso opcional «Permitir todo el tiempo» (ver abajo), primero el envío intenta volver solo; este aviso le sale solo si el celular no lo deja.
 - **«Llegada validada».**
 - **«Este celular ya no está registrado»:** la base bloqueó la app o se activó otro celular. La app borra sus datos; hay que pedir un código nuevo (7.9).
 
 **Lo que ve la base.** En el tablero, la ubicación, el estado del celular (GPS, permiso, ahorro de batería y versión) y la llegada validada «por sistema (app)». En la bitácora, las llegadas validadas por la app y el relevo de equipos con lo faltante.
 
-**Importante.** Sin abrir la app, el envío no puede empezar: Android no lo permite con el permiso «mientras se usa la app», el único que pide la app (nunca «todo el tiempo»). Si un agente no la abre, la base lo ve sin ubicación y lo resuelve como siempre (llamada o excepción con motivo).
+**Importante.** Sin abrir la app, el envío de un turno no puede empezar: cada turno empieza con el agente abriendo la app. Si un agente no la abre, la base lo ve sin ubicación y lo resuelve como siempre (llamada o excepción con motivo).
+
+**Permiso opcional «Permitir todo el tiempo» (D269, aprobado el 22/12)**
+
+- **Para qué es.** Algunos celulares (sobre todo Xiaomi y Redmi) cierran la app en pleno turno. Antes, el envío no volvía hasta que el agente tocaba el aviso «Tu turno sigue». Con este permiso, **el envío vuelve solo**, sin abrir la app y aunque el celular esté bloqueado: a los pocos minutos de que el celular la cerró (la app revisa cada 5 minutos). También después de reiniciar el celular en pleno turno, una vez que el agente lo desbloquea.
+- **Qué no cambia.** La ubicación se registra **solo durante el turno asignado** y con el aviso aceptado. **Fuera del turno no se registra nada**, con o sin este permiso. Cada turno sigue empezando con el agente abriendo la app. Cada cuánto se envía la ubicación tampoco cambia.
+- **Es opcional.** Quien no lo da usa la app igual que antes: le sale el aviso «Tu turno sigue» y lo toca. Nada del turno, de la llegada, de los reportes ni de la emergencia depende de este permiso, y en la revisión del celular nunca cuenta como un ajuste que «falta».
+- **Cómo darlo.** En la app: inicio → **«Revisión del celular»** → punto **«Ubicación con la app cerrada (opcional)»** → botón **«Dar este permiso (opcional)»**. La app primero explica para qué es; al tocar **«Continuar»**, Android abre su pantalla de permisos de ubicación y ahí el agente elige **«Permitir todo el tiempo»** (cada celular lo escribe a su manera; la app dice el nombre exacto). Al volver a la app, el punto dice **«Listo»**. Solo se ofrece cuando ya dio el permiso de «Ubicación precisa». Si el botón dice **«Abrir ajustes (opcional)»**, se entra a Permisos → Ubicación y se elige la misma opción.
+- **Cómo quitarlo.** En los ajustes del celular: Aplicaciones → CECOM Agente → Permisos → Ubicación → «Permitir solo mientras se usa la app». La app sigue funcionando como antes.
+- **En celulares con Android 8 o 9** ese permiso no existe aparte: va incluido en el permiso de ubicación. Ahí el punto sale «Listo» sin pedir nada y el envío también vuelve solo.
+- **Para que vuelva solo de verdad** conviene tener en «Listo» los puntos de siempre de la revisión: «Alarmas y recordatorios» permitido y batería «Sin restricciones»; en los Xiaomi, además, «Inicio automático» y el candado en las apps recientes. Si el celular no lo deja volver solo, sale el aviso «Tu turno sigue», como antes. **Falta probarlo en los celulares de los agentes** (sobre todo en los Xiaomi): hasta entonces no se sabe en cuáles vuelve solo y en cuáles sigue saliendo el aviso.
+- **El aviso de uso de la ubicación cambió de texto** (versión 0.2, todavía borrador para revisión legal) para decir todo esto. Al instalar esta versión del servidor, **cada agente tiene que leerlo y aceptarlo otra vez**: la app se lo muestra al abrirla. Mientras no lo acepte, el servidor no recibe su ubicación y la consola lo muestra sin ubicación; conviene avisar a los agentes antes.
+- **Para el operador no cambia nada.** La consola se usa igual. Lo único que se nota es que, con los agentes que dieron el permiso, hay menos ratos «sin señal» por culpa del celular.
 
 ## 7.12 Reportes y confirmación de asistencia en la app (F2.3)
 

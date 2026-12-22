@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Solo los permisos que la app usa. Nunca ubicación «todo el tiempo» (ACCESS_BACKGROUND_LOCATION),
-  cámara, almacenamiento ni contactos (docs/DISENO_F2.md §9). La ubicación se pide «mientras se usa
-  la app»: el envío durante el turno corre en primer plano, con su notificación fija (F2.2).
+  Solo los permisos que la app usa. Nunca cámara, almacenamiento ni contactos (docs/DISENO_F2.md §9).
+  La ubicación se pide «mientras se usa la app»: el envío durante el turno corre en primer plano,
+  con su notificación fija (F2.2).
+
+  D269: la ubicación «todo el tiempo» (ACCESS_BACKGROUND_LOCATION) se declara como permiso OPCIONAL.
+  Sirve para una sola cosa: que el envío vuelva solo si el celular cierra la app en pleno turno.
+  Fuera del turno la app no toma ninguna ubicación, con o sin este permiso (regla 6). Se pide en
+  «Revisión del celular», después de explicarlo, y sin él la app funciona como antes.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -13,6 +18,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- D269: opcional. Solo para que el envío del turno vuelva solo; nunca fuera del turno. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -55,7 +62,9 @@
             </intent-filter>
         </activity>
 
-        <!-- Envío de la ubicación durante el turno: solo lo empieza la propia app, a la vista. -->
+        <!-- Envío de la ubicación durante el turno: solo lo empieza la propia app, a la vista. Si el
+             celular la cierra en pleno turno, solo la propia app lo hace volver (su vigía), y solo
+             con el permiso opcional «todo el tiempo» (D269). -->
         <service
             android:name=".celular.ServicioTurno"
             android:exported="false"
@@ -72,9 +81,9 @@
             android:name=".celular.ReceptorEmergencia"
             android:exported="false" />
 
-        <!-- Al encender el celular: si el turno sigue, avisa al agente (no envía nada solo) y
-             vuelve a programar las alarmas. También si cambian la hora o la zona del celular.
-             Solo Android envía estos avisos. -->
+        <!-- Al encender el celular: si el turno sigue, avisa al agente (o, con el permiso opcional
+             «todo el tiempo», el envío vuelve solo, D269) y vuelve a programar las alarmas. También
+             si cambian la hora o la zona del celular. Solo Android envía estos avisos. -->
         <receiver
             android:name=".celular.ReceptorArranque"
             android:exported="true">

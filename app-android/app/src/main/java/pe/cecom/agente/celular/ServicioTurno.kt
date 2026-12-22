@@ -50,9 +50,13 @@ import pe.cecom.agente.logica.Servidor
 import pe.cecom.agente.logica.Textos
 
 /**
- * Envío de la ubicación durante el turno (F2.2). Corre en primer plano, con su notificación fija,
- * y Android solo deja empezarlo con la app a la vista: así basta el permiso «mientras se usa la
- * app» (nunca «todo el tiempo», docs/DISENO_F2.md §9).
+ * Envío de la ubicación durante el turno (F2.2). Corre en primer plano, con su notificación fija.
+ * Lo empieza la app a la vista: para eso basta el permiso «mientras se usa la app».
+ *
+ * D269: si el celular cierra la app en pleno turno, el envío puede volver solo ([reanudar]), pero
+ * únicamente si el agente dio, además, el permiso opcional «Permitir todo el tiempo», y siempre
+ * dentro del turno guardado y con el aviso aceptado (regla 6). Sin ese permiso todo sigue como
+ * antes: el vigía muestra «Tu turno sigue» y el agente abre la app (docs/DISENO_F2.md §9.1).
  *
  * Cada vuelta guarda la mejor ubicación reciente, envía lo guardado (también lo que se tomó sin
  * señal) junto con el estado del celular, y hace lo que diga el servidor: seguir, esperar o
@@ -79,6 +83,12 @@ class ServicioTurno : Service() {
         private const val MARGEN_FIN_MS = 15L * 60 * 1000
         private const val MAXIMO_TRAS_FIN_MS = 60L * 60 * 1000
         private const val BLOQUEO_MS = 10L * 60 * 1000
+
+        /** D269: marca el arranque que pidió el vigía (el envío vuelve solo), no la pantalla. */
+        private const val REANUDADO = "pe.cecom.agente.REANUDADO"
+
+        /** D269: cuánto se mantiene despierto el celular entre el vigía y el arranque del servicio. */
+        private const val ESPERA_DE_ARRANQUE_MS = 10_000L
         private val PROVEEDOR = Regex("^[a-z_]{1,20}$")
 
         private val estadoInterno = MutableStateFlow(
@@ -115,26 +125,78 @@ class ServicioTurno : Service() {
          * Si se puede guardar la ubicación. Lo abre [iniciar] (aviso aceptado y turno en curso) y lo
          * cierran [detener] y [detenerYBorrar]: con esto cerrado ninguna ubicación se guarda, ni
          * siquiera la de una vuelta que ya estaba en camino (regla 8).
+         *
+         * D269: lo mismo queda anotado en el celular ([Almacen.envioAbierto]), porque esta variable
+         * se pierde si Android cierra la app. Sin esa anotación el envío no vuelve solo.
          */
         @Volatile
         private var permitido = false
 
-        /** Empieza el envío. Solo con la app a la vista: Android lo exige para usar la ubicación. */
+        /**
+         * Empieza el envío con la app a la vista. Quien llama ya comprobó, con lo que dijo el
+         * servidor, que el aviso está aceptado y el turno en curso (EstadoApp.revisarTurno).
+         */
         fun iniciar(c: Context): Boolean {
             permitido = true
-            return try {
-                ContextCompat.startForegroundService(c, Intent(c, ServicioTurno::class.java))
-                true
-            } catch (e: IllegalStateException) {
-                false
-            } catch (e: SecurityException) {
-                false
+            Almacen(c).abrirEnvio()
+            return arrancar(c, reanudado = false)
+        }
+
+        /**
+         * D269: el envío vuelve solo, sin la app a la vista. Lo llama solo el vigía, después de
+         * comprobar que el turno guardado sigue, que el aviso está aceptado y que el agente dio el
+         * permiso «Permitir todo el tiempo» ([pe.cecom.agente.logica.Reanudacion.debeReanudarSolo]).
+         * Es el mismo arranque que [iniciar].
+         *
+         * Android puede negarlo (desde Android 12 solo lo deja tras una alarma exacta, al encender el
+         * celular o con la batería sin restricciones; desde Android 14 exige además ese permiso):
+         * entonces responde false, o el servicio se cierra al empezar, y en los dos casos sale el
+         * aviso «Tu turno sigue». Nunca cierra la app.
+         */
+        fun reanudar(c: Context): Boolean {
+            val antes = permitido
+            permitido = true
+            // Que el celular no se duerma entre este aviso del vigía y el arranque del servicio.
+            // Se suelta solo a los 10 segundos.
+            val despierto = try {
+                c.getSystemService(PowerManager::class.java)
+                    ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cecom:reanudar")
+                    ?.apply { acquire(ESPERA_DE_ARRANQUE_MS) }
+            } catch (e: RuntimeException) {
+                // Sin ese seguro el arranque se intenta igual.
+                null
             }
+            val arranco = arrancar(c, reanudado = true)
+            if (!arranco) {
+                // No arrancó: nada queda abierto (salvo que ya lo hubiera abierto la pantalla).
+                permitido = antes
+                try {
+                    despierto?.let { if (it.isHeld) it.release() }
+                } catch (e: RuntimeException) {
+                    // Se suelta solo a los 10 segundos.
+                }
+            }
+            return arranco
+        }
+
+        private fun arrancar(c: Context, reanudado: Boolean): Boolean = try {
+            ContextCompat.startForegroundService(
+                c,
+                Intent(c, ServicioTurno::class.java).putExtra(REANUDADO, reanudado),
+            )
+            true
+        } catch (e: IllegalStateException) {
+            // Incluye ForegroundServiceStartNotAllowedException: Android no lo deja con la app cerrada.
+            false
+        } catch (e: SecurityException) {
+            false
         }
 
         /** Detiene el envío y conserva lo guardado (por ejemplo, falta responder un aviso nuevo). */
         fun detener(c: Context) {
             permitido = false
+            // D269: detenido a propósito, no vuelve solo.
+            Almacen(c).cerrarEnvio()
             c.stopService(Intent(c, ServicioTurno::class.java))
         }
 
@@ -148,7 +210,10 @@ class ServicioTurno : Service() {
                 permitido = false
                 cola.vaciar()
             }
-            Almacen(c).finTurnoMs = 0L
+            val almacen = Almacen(c)
+            almacen.finTurnoMs = 0L
+            // D269: sin aviso aceptado o sin registro, no vuelve solo.
+            almacen.cerrarEnvio()
             Vigia.cancelar(c)
             Vigia.cancelarRecordatorio(c)
             Avisos.quitarContinuar(c)
@@ -269,7 +334,12 @@ class ServicioTurno : Service() {
         }
         if (!enPrimerPlano || !permitido || !Celular.tienePrecisa(this)) {
             // Si el turno sigue, el vigía le avisará al agente que abra la app.
-            if (permitido) Vigia.programar(this)
+            if (permitido) {
+                Vigia.programar(this)
+                // D269: el envío intentaba volver solo y Android no lo dejó (o falta el permiso):
+                // el aviso «Tu turno sigue» sale ya, como siempre.
+                if (!empezado && intent?.getBooleanExtra(REANUDADO, false) == true) Avisos.continuarTurno(this)
+            }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -293,16 +363,17 @@ class ServicioTurno : Service() {
         } else {
             pedirVuelta()
         }
-        // Si Android cierra la app, no se reinicia sola: sin estar a la vista no podría usar la
-        // ubicación. El vigía avisa al agente para que la abra (Vigia.kt).
+        // Si Android cierra la app, este servicio no se reinicia por su cuenta. Que el envío vuelva
+        // lo decide siempre el vigía, que comprueba turno, aviso y permisos antes (D269); si no se
+        // puede, avisa al agente para que abra la app (Vigia.kt).
         return START_NOT_STICKY
     }
 
     /**
      * Hallazgo 220: el agente quitó la app de las recientes. En algunos celulares (Xiaomi, Redmi)
-     * eso cierra también este servicio, y el envío no puede volver solo: sin la app a la vista no se
-     * puede usar la ubicación. Si el turno sigue, el vigía se adelanta a 1 minuto para avisarle que
-     * la abra (antes podía tardar 5). Si la app sobrevive, el vigía solo pide una vuelta más.
+     * eso cierra también este servicio. Si el turno sigue, el vigía se adelanta a 1 minuto (antes
+     * podía tardar 5): el envío vuelve solo si el agente dio el permiso «Permitir todo el tiempo»
+     * (D269) y, si no, le avisa que abra la app. Si la app sobrevive, el vigía solo pide una vuelta más.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (Horas.adelantarVigia(permitido && !terminado, almacen.finTurnoMs, System.currentTimeMillis())) {
@@ -454,6 +525,10 @@ class ServicioTurno : Service() {
                 Salida.Terminar -> {
                     // Lo cortó el servidor (falta responder un aviso nuevo): no vuelve a empezar solo.
                     cortadoPorServidor = true
+                    // D269: el servidor dice que falta aceptar el aviso (por ejemplo, cambió su
+                    // texto). El envío queda cerrado y no vuelve solo: el agente tiene que abrir la
+                    // app y responder. Lo guardado se conserva, como antes.
+                    almacen.cerrarEnvio()
                     return null
                 }
                 Salida.SinRegistro -> {
@@ -528,6 +603,8 @@ class ServicioTurno : Service() {
             estadoInterno.update { it.copy(activo = true, modo = modo, guardadas = guardadas, intervaloSeg = intervaloSeg) }
             Avisos.actualizarTurno(this@ServicioTurno, textoDelAviso(modo, guardadas))
             Vigia.programar(this@ServicioTurno)
+            // D269: el envío completó una vuelta: si había vuelto solo, ya se lo vio funcionar.
+            almacen.reanudacionSinConfirmar = false
             true
         }
         if (!sigue) return null

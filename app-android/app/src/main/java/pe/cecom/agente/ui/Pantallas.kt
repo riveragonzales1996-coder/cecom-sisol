@@ -387,25 +387,49 @@ private fun PantallaRevision(estado: EstadoApp) {
         if (actividad == null) emptyList() else Revision.puntos(actividad, estado.almacen, usaUbicacion, estado.nombreApp)
     }
 
+    // D269: lo que hay que explicarle al agente antes de pedirle un permiso (null: nada).
+    var explicar by remember { mutableStateOf<Accion.Explicar?>(null) }
+
+    fun hacer(accion: Accion) {
+        when (accion) {
+            is Accion.PedirPermisos -> {
+                estado.almacen.anotarPedido(accion.clave)
+                lanzador.launch(accion.permisos)
+            }
+            is Accion.AbrirAjustes ->
+                if (!Revision.abrir(contexto, accion.intentos)) {
+                    estado.mostrarError("No se pudo abrir ese ajuste en este celular. Búscalo a mano en Ajustes.")
+                }
+            Accion.ProbarAlarma ->
+                if (!ServicioAlarma.probar(contexto)) {
+                    estado.mostrarError("Este celular no dejó sonar la alarma. Revisa los ajustes de la app.")
+                }
+            // Primero se explica; el permiso se pide solo si toca «Continuar».
+            is Accion.Explicar -> explicar = accion
+        }
+    }
+
     Titulo("Revisión del celular")
     Parrafo("Para que la app funcione durante tu turno, este celular necesita estos ajustes. Toca cada botón y vuelve a la app.")
     for (punto in puntos) {
-        TarjetaPunto(punto) { accion ->
-            when (accion) {
-                is Accion.PedirPermisos -> {
-                    estado.almacen.anotarPedido(accion.clave)
-                    lanzador.launch(accion.permisos)
-                }
-                is Accion.AbrirAjustes ->
-                    if (!Revision.abrir(contexto, accion.intentos)) {
-                        estado.mostrarError("No se pudo abrir ese ajuste en este celular. Búscalo a mano en Ajustes.")
-                    }
-                Accion.ProbarAlarma ->
-                    if (!ServicioAlarma.probar(contexto)) {
-                        estado.mostrarError("Este celular no dejó sonar la alarma. Revisa los ajustes de la app.")
-                    }
-            }
-        }
+        TarjetaPunto(punto, ::hacer)
+    }
+    explicar?.let { explicacion ->
+        AlertDialog(
+            onDismissRequest = { explicar = null },
+            title = { Text(explicacion.titulo) },
+            // Con letra grande el texto no cabe en un celular chico: se puede deslizar.
+            text = { Text(explicacion.texto, Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton(onClick = {
+                    explicar = null
+                    hacer(explicacion.despues)
+                }) { Text("Continuar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { explicar = null }) { Text("Ahora no") }
+            },
+        )
     }
     val faltan = puntos.count { it.estado == EstadoPunto.FALTA }
     Nota(
@@ -427,6 +451,7 @@ private fun TarjetaPunto(punto: Punto, alPulsar: (Accion) -> Unit) {
             EstadoPunto.FALTA -> Etiqueta("Falta", Colores.faltaFondo, Colores.faltaTexto)
             EstadoPunto.REVISAR -> Etiqueta("Revisar a mano", Colores.revisarFondo, Colores.revisarTexto)
             EstadoPunto.NO_APLICA -> Etiqueta("No aplica", Colores.neutroFondo, Colores.neutroTexto)
+            EstadoPunto.OPCIONAL -> Etiqueta("Opcional", Colores.neutroFondo, Colores.neutroTexto)
         }
         Parrafo(punto.explicacion)
         val accion = punto.accion

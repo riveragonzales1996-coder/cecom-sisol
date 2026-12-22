@@ -2,6 +2,7 @@ package pe.cecom.agente.datos
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.ProviderException
@@ -127,7 +128,7 @@ class Almacen(contexto: Context, private val cifrado: CifradoDelSecreto = Cifrad
             .remove(FIN_TURNO).remove(EQUIPOS)
             .remove(AGENDA_RONDAS).remove(AGENDA_ASISTENCIA).remove(REPORTES_PENDIENTES)
             .remove(OCURRENCIAS_PENDIENTES).remove(EMERGENCIA_PENDIENTE).remove(BORRADOR_OCURRENCIA)
-            .remove(APERTURAS_SIN_LEER)
+            .remove(APERTURAS_SIN_LEER).remove(ENVIO_ABIERTO).remove(REANUDACION_SIN_CONFIRMAR)
             .commit()
         cifrado.borrarLlave()
         return hecho
@@ -140,6 +141,38 @@ class Almacen(contexto: Context, private val cifrado: CifradoDelSecreto = Cifrad
         get() = preferencias.getLong(FIN_TURNO, 0L)
         set(valor) {
             preferencias.edit().putLong(FIN_TURNO, valor).apply()
+        }
+
+    /**
+     * D269: si el envío del turno quedó abierto. Lo abre la app a la vista, cuando el servidor le
+     * dijo que el agente aceptó el aviso y que su turno está en curso; lo cierra todo lo que detiene
+     * el envío a propósito (el agente no acepta o falta responder un aviso nuevo, versión que el
+     * servidor ya no acepta, celular sin registro). Solo con esto abierto, y dentro del turno
+     * guardado, el vigía puede hacer que el envío vuelva solo (regla 6).
+     */
+    val envioAbierto: Boolean get() = preferencias.getBoolean(ENVIO_ABIERTO, false)
+
+    fun abrirEnvio() {
+        if (!envioAbierto) preferencias.edit { putBoolean(ENVIO_ABIERTO, true) }
+    }
+
+    /**
+     * Cierra el envío. Se escribe en el acto (no «cuando se pueda»): tiene que quedar guardado aunque
+     * el celular cierre la app un instante después.
+     */
+    fun cerrarEnvio() {
+        if (envioAbierto) preferencias.edit(commit = true) { putBoolean(ENVIO_ABIERTO, false) }
+    }
+
+    /**
+     * D269: el vigía intentó que el envío volviera solo y todavía no se lo vio funcionar. Mientras
+     * siga así no lo intenta de nuevo: muestra el aviso «Tu turno sigue». Se apaga cuando el envío
+     * completa una vuelta.
+     */
+    var reanudacionSinConfirmar: Boolean
+        get() = preferencias.getBoolean(REANUDACION_SIN_CONFIRMAR, false)
+        set(valor) {
+            if (valor != reanudacionSinConfirmar) preferencias.edit { putBoolean(REANUDACION_SIN_CONFIRMAR, valor) }
         }
 
     /** Cada cuántos segundos enviar la ubicación (lo dice el servidor). */
@@ -282,6 +315,8 @@ class Almacen(contexto: Context, private val cifrado: CifradoDelSecreto = Cifrad
         const val REVISION_VISTA = "revision_vista"
         const val PEDIDO = "pedido_"
         const val FIN_TURNO = "fin_turno_ms"
+        const val ENVIO_ABIERTO = "envio_abierto"
+        const val REANUDACION_SIN_CONFIRMAR = "reanudacion_sin_confirmar"
         const val INTERVALO = "intervalo_seg"
         const val SECUENCIA = "secuencia"
         const val RELOJ_SERVIDOR = "reloj_servidor_ms"

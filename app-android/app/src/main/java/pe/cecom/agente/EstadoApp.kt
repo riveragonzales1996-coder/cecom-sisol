@@ -551,8 +551,9 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     }
 
     /**
-     * Empieza el envío si toca, o lo detiene si el agente no aceptó el aviso. Solo se puede empezar
-     * con la app a la vista (Android lo exige para usar la ubicación).
+     * Empieza el envío si toca, o lo detiene si el agente no aceptó el aviso. Cada turno se empieza
+     * con la app a la vista. D269: si después el celular cierra la app en pleno turno, el vigía
+     * puede hacer que el envío vuelva solo, pero solo si aquí quedó abierto ([Almacen.envioAbierto]).
      */
     private fun revisarTurno(avisar: Boolean) {
         val datos = inicio ?: return
@@ -576,6 +577,9 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         }
         datos.turno?.let { almacen.finTurnoMs = it.fin.toEpochMilli() }
         if (ServicioTurno.activo) {
+            // D269: el servidor acaba de decir «aviso aceptado» y «turno en curso», lo mismo que se
+            // exige para empezar: el envío queda anotado como abierto.
+            almacen.abrirEnvio()
             // La app volvió a la vista: una vuelta ahora (por ejemplo, un retén al que acaban de enviar).
             ServicioTurno.despertar()
             return

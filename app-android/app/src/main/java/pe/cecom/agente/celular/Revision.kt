@@ -1,6 +1,7 @@
 package pe.cecom.agente.celular
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlarmManager
 import android.app.NotificationManager
@@ -20,9 +21,11 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.logica.Marcas
+import pe.cecom.agente.logica.Reanudacion
 import pe.cecom.agente.logica.RevisionAlarmas
 
-enum class EstadoPunto { BIEN, FALTA, REVISAR, NO_APLICA }
+/** [OPCIONAL]: un ajuste que el agente puede dar o no; no cuenta entre los que faltan (D269). */
+enum class EstadoPunto { BIEN, FALTA, REVISAR, NO_APLICA, OPCIONAL }
 
 /** Lo que hace el botón de un punto de la revisión. */
 sealed interface Accion {
@@ -34,6 +37,12 @@ sealed interface Accion {
 
     /** Que suene la alarma unos segundos, para oírla (D203). */
     object ProbarAlarma : Accion
+
+    /**
+     * Explicar para qué es antes de pedirlo (D269): la pantalla muestra el texto y solo si el agente
+     * toca «Continuar» hace lo que sigue.
+     */
+    class Explicar(val titulo: String, val texto: String, val despues: Accion) : Accion
 }
 
 class Punto(
@@ -55,6 +64,7 @@ object Revision {
         val lista = mutableListOf(
             notificaciones(actividad, almacen),
             ubicacion(actividad, almacen, usaUbicacion),
+            ubicacionConLaAppCerrada(actividad, almacen, usaUbicacion),
             gps(actividad, usaUbicacion),
             bateria(actividad),
             alarmas(actividad),
@@ -200,14 +210,14 @@ object Revision {
         }
         val fina = Manifest.permission.ACCESS_FINE_LOCATION
         if (concedido(a, fina)) {
-            return Punto(titulo, EstadoPunto.BIEN, "Permitida mientras usas la app. Nunca «todo el tiempo».")
+            return Punto(titulo, EstadoPunto.BIEN, "Permitida mientras usas la app.")
         }
         val explicacion = if (concedido(a, Manifest.permission.ACCESS_COARSE_LOCATION)) {
             "Diste solo la ubicación aproximada: con ella no se puede comprobar tu llegada. " +
                 "Cambia a «Ubicación precisa»."
         } else {
             "Elige «Mientras se usa la app» y deja activada «Ubicación precisa». " +
-                "No elijas «Todo el tiempo»: no hace falta."
+                "El permiso «todo el tiempo» es opcional: se explica en el punto siguiente."
         }
         return if (puedePreguntar(a, almacen, fina)) {
             Punto(
@@ -221,6 +231,66 @@ object Revision {
             )
         }
     }
+
+    /**
+     * D269: el permiso opcional «Permitir todo el tiempo», para que el envío vuelva solo si el
+     * celular cierra la app en pleno turno. Qué caso sale lo decide [Reanudacion.punto]. Nunca sale
+     * como «Falta»: sin él la app funciona igual que antes. Antes de pedirlo se explica para qué es
+     * ([Accion.Explicar]); solo se pide cuando ya está la ubicación precisa. En Android 10 lo pide
+     * el cuadro de Android; desde Android 11 Android abre su página de ajustes, y ahí el agente
+     * elige la opción (su nombre lo da el propio celular).
+     */
+    private fun ubicacionConLaAppCerrada(a: Activity, almacen: Almacen, usaUbicacion: Boolean): Punto {
+        val titulo = Reanudacion.TITULO
+        val caso = Reanudacion.punto(
+            usaUbicacion = usaUbicacion,
+            android = Build.VERSION.SDK_INT,
+            precisa = Celular.tienePrecisa(a),
+            concedido = Celular.tieneSegundoPlano(a),
+            // Antes de Android 10 no hay nada que preguntar ([Reanudacion.punto] ni lo mira).
+            puedePreguntar = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                puedePreguntar(a, almacen, Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+        )
+        val opcion = Reanudacion.opcion(nombreDeLaOpcion(a))
+        return when (caso) {
+            Reanudacion.Punto.NO_APLICA -> Punto(titulo, EstadoPunto.NO_APLICA, Reanudacion.NO_APLICA)
+            Reanudacion.Punto.SIN_PERMISO_APARTE -> Punto(titulo, EstadoPunto.BIEN, Reanudacion.SIN_PERMISO_APARTE)
+            Reanudacion.Punto.PRIMERO_LA_PRECISA -> Punto(titulo, EstadoPunto.OPCIONAL, Reanudacion.PRIMERO_LA_PRECISA)
+            Reanudacion.Punto.CONCEDIDO -> Punto(titulo, EstadoPunto.BIEN, Reanudacion.concedido(opcion))
+            Reanudacion.Punto.PEDIR -> Punto(
+                titulo, EstadoPunto.OPCIONAL, Reanudacion.explicacion(opcion), "Dar este permiso (opcional)",
+                Accion.Explicar(titulo, Reanudacion.antesDePedir(opcion, enAjustes = false), pedirSegundoPlano()),
+            )
+            Reanudacion.Punto.IR_A_AJUSTES -> Punto(
+                titulo, EstadoPunto.OPCIONAL, Reanudacion.enAjustes(opcion), "Abrir ajustes (opcional)",
+                Accion.Explicar(
+                    titulo,
+                    Reanudacion.antesDePedir(opcion, enAjustes = true),
+                    Accion.AbrirAjustes(listOf(detallesDeLaApp(a))),
+                ),
+            )
+        }
+    }
+
+    // El permiso existe desde Android 10, y solo desde ahí se llega a pedirlo ([Reanudacion.punto]).
+    @SuppressLint("InlinedApi")
+    private fun pedirSegundoPlano(): Accion {
+        val permiso = Manifest.permission.ACCESS_BACKGROUND_LOCATION
+        // Se pide solo, nunca junto con otro: desde Android 11, Android no atiende el pedido si va acompañado.
+        return Accion.PedirPermisos(permiso, arrayOf(permiso))
+    }
+
+    /** Cómo llama este celular a la opción «Permitir todo el tiempo» (lo dice desde Android 11). */
+    private fun nombreDeLaOpcion(c: Context): String? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                c.packageManager.backgroundPermissionOptionLabel.toString()
+            } catch (e: RuntimeException) {
+                null
+            }
+        } else {
+            null
+        }
 
     private fun gps(a: Activity, usaUbicacion: Boolean): Punto {
         val titulo = "Ubicación del celular encendida"

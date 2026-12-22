@@ -358,8 +358,18 @@ class AppIngresoIT extends ConBaseDeDatos {
     Respuesta inicio = app("GET", rutaInicio, secreto, null, ip);
     assertThat(inicio.estado()).as(inicio.cuerpo()).isEqualTo(200);
     assertThat(inicio.<String>json("$.agente.apellidos")).isEqualTo("Celular Dos");
-    assertThat(inicio.<String>json("$.aviso.version")).isEqualTo("0.1");
+    // D269: el aviso vigente es el 0.2 (migración V42). Sigue siendo un borrador para revisión
+    // legal y dice lo nuevo: solo durante el turno, el permiso opcional y nada fuera del turno.
+    assertThat(inicio.<String>json("$.aviso.version")).isEqualTo("0.2");
     assertThat(inicio.<Boolean>json("$.aviso.borrador")).isTrue();
+    assertThat(inicio.<String>json("$.aviso.texto"))
+        .startsWith("BORRADOR PARA REVISIÓN LEGAL.")
+        .contains("únicamente durante su turno asignado")
+        .contains("«Permitir todo el tiempo»")
+        .contains("Ese permiso es opcional")
+        .contains("Fuera de su turno no se registra ninguna ubicación")
+        .contains("90 días")
+        .contains("Ley 29733");
     assertThat(inicio.<String>json("$.aviso.respuesta")).isEqualTo("PENDIENTE");
     assertThat(inicio.<String>json("$.turno.estado")).isEqualTo("PROXIMO");
     assertThat(inicio.<String>json("$.turno.fecha")).isEqualTo("2032-05-10");
@@ -381,14 +391,20 @@ class AppIngresoIT extends ConBaseDeDatos {
         app("POST", rutaAviso, secreto, "{\"version\":\"9.9\",\"aceptado\":true}", ip);
     assertThat(viejo.estado()).isEqualTo(409);
     assertThat(viejo.<String>json("$.codigo")).isEqualTo("AVISO_DESACTUALIZADO");
-    assertThat(app("POST", rutaAviso, secreto, "{\"version\":\"0.1\"}", ip).estado())
+    // D269: el texto anterior (0.1) ya no se puede aceptar; hay que leer y aceptar el nuevo.
+    Respuesta anteriorAlCambio =
+        app("POST", rutaAviso, secreto, "{\"version\":\"0.1\",\"aceptado\":true}", ip);
+    assertThat(anteriorAlCambio.estado()).isEqualTo(409);
+    assertThat(anteriorAlCambio.<String>json("$.codigo")).isEqualTo("AVISO_DESACTUALIZADO");
+    assertThat(contar("SELECT count(*) FROM consentimiento WHERE agente_id = :a", id)).isZero();
+    assertThat(app("POST", rutaAviso, secreto, "{\"version\":\"0.2\"}", ip).estado())
         .isEqualTo(400);
-    assertThat(app("POST", rutaAviso, null, "{\"version\":\"0.1\",\"aceptado\":true}", ip).estado())
+    assertThat(app("POST", rutaAviso, null, "{\"version\":\"0.2\",\"aceptado\":true}", ip).estado())
         .isEqualTo(401);
-    Respuesta no = app("POST", rutaAviso, secreto, "{\"version\":\"0.1\",\"aceptado\":false}", ip);
+    Respuesta no = app("POST", rutaAviso, secreto, "{\"version\":\"0.2\",\"aceptado\":false}", ip);
     assertThat(no.estado()).as(no.cuerpo()).isEqualTo(200);
     assertThat(no.<String>json("$.respuesta")).isEqualTo("NO_ACEPTO");
-    Respuesta si = app("POST", rutaAviso, secreto, "{\"version\":\"0.1\",\"aceptado\":true}", ip);
+    Respuesta si = app("POST", rutaAviso, secreto, "{\"version\":\"0.2\",\"aceptado\":true}", ip);
     assertThat(si.<String>json("$.respuesta")).isEqualTo("ACEPTO");
     assertThat(si.<String>json("$.respondido")).isNotBlank();
     assertThat(

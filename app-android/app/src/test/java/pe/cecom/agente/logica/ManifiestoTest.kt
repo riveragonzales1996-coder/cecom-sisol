@@ -1,6 +1,7 @@
 package pe.cecom.agente.logica
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -88,10 +89,91 @@ class ManifiestoTest {
 
     @Test
     fun loQueNoDebePedirNunca() {
-        // Nunca ubicación «todo el tiempo», cámara, contactos ni pantalla completa (diseño F2 §1).
-        for (prohibido in listOf("ACCESS_BACKGROUND_LOCATION", "CAMERA", "READ_CONTACTS", "USE_FULL_SCREEN_INTENT")) {
+        // D269: la ubicación «todo el tiempo» SÍ se declara, como permiso opcional, para que el envío
+        // vuelva solo si el celular cierra la app en pleno turno. Sin declararla, Android no deja ni
+        // pedirla, y desde Android 14 no deja arrancar el envío con la app cerrada.
+        permiso("ACCESS_BACKGROUND_LOCATION")
+        // Nunca cámara, contactos ni pantalla completa (diseño F2 §1).
+        for (prohibido in listOf("CAMERA", "READ_CONTACTS", "USE_FULL_SCREEN_INTENT")) {
             assertTrue("No debe pedir $prohibido", !manifiesto.contains("android.permission.$prohibido\""))
         }
+    }
+
+    @Test
+    fun elEnvioSoloVuelveSoloSiLoDecideLaReglaYSiNoSaleElAviso() {
+        // D269 (regla 6): el vigía no arranca el envío por su cuenta; pregunta a la regla probada
+        // (ReanudacionTest) con el turno guardado, el aviso aceptado y los permisos, y si no se
+        // puede muestra «Tu turno sigue», como antes.
+        val vigia = archivo("java/pe/cecom/agente/celular/Vigia.kt").readText()
+        assertTrue("El vigía debe preguntar a la regla", vigia.contains("Reanudacion.debeReanudarSolo("))
+        assertTrue("Si no vuelve solo, sale el aviso", vigia.contains("if (!reanudarSolo(c)) Avisos.continuarTurno(c)"))
+        assertTrue("Primero se comprueba que el turno guardado siga", vigia.contains("if (!turnoVigente(c)) return"))
+        for (dato in listOf(
+            "finTurnoMs = almacen.finTurnoMs",
+            "envioAbierto = almacen.envioAbierto",
+            "intentoSinConfirmar = almacen.reanudacionSinConfirmar",
+            "ubicacionPrecisa = Celular.tienePrecisa(c)",
+            "segundoPlano = Celular.tieneSegundoPlano(c)",
+        )) {
+            assertTrue("El vigía debe pasar a la regla: $dato", vigia.contains(dato))
+        }
+        // El envío solo se arranca desde dos sitios: la pantalla (iniciar) y el vigía (reanudar).
+        val servicio = archivo("java/pe/cecom/agente/celular/ServicioTurno.kt").readText()
+        assertEquals(
+            "Nadie más arranca el envío",
+            1,
+            Regex("""startForegroundService\(""").findAll(servicio).count(),
+        )
+        assertEquals("Solo el vigía lo hace volver", 1, Regex("""ServicioTurno\.reanudar\(""").findAll(vigia).count())
+        // Si Android no lo deja (app cerrada), no se cierra la app: responde que no se pudo.
+        val arrancar = servicio.substringAfter("private fun arrancar(").substringBefore("fun detener(")
+        assertTrue(arrancar.contains("catch (e: IllegalStateException)"))
+        assertTrue(arrancar.contains("catch (e: SecurityException)"))
+        // Todo lo que detiene el envío a propósito lo deja cerrado: no vuelve solo.
+        val detener = servicio.substringAfter("fun detener(c: Context)").substringBefore("fun detenerYBorrar(")
+        assertTrue("detener debe cerrar el envío", detener.contains("cerrarEnvio()"))
+        val borrar = servicio.substringAfter("fun detenerYBorrar(c: Context)").substringBefore("Vigia.cancelar(c)")
+        assertTrue("detenerYBorrar debe cerrar el envío", borrar.contains("cerrarEnvio()"))
+        val avisoPendiente = servicio.substringAfter("Salida.Terminar -> {").substringBefore("Salida.SinRegistro")
+        assertTrue("Si falta aceptar el aviso, el envío queda cerrado", avisoPendiente.contains("almacen.cerrarEnvio()"))
+        // También cuando lo dice el servidor con la app cerrada (refresco de cada hora y tras reiniciar).
+        val refresco = archivo("java/pe/cecom/agente/celular/TrabajoRefresco.kt").readText()
+        assertTrue(
+            "Sin el aviso aceptado, el refresco deja el envío cerrado",
+            refresco.contains("if (datos.aviso?.respuesta != RespuestaAviso.ACEPTO) Almacen(c).cerrarEnvio()"),
+        )
+    }
+
+    @Test
+    fun elPermisoTodoElTiempoSePideAparteYDespuesDeExplicarlo() {
+        // D269: es opcional y se pide solo en «Revisión del celular», nunca junto con otro permiso
+        // (Android 11+ no atiende el pedido si va acompañado) y siempre después de explicarlo.
+        val revision = archivo("java/pe/cecom/agente/celular/Revision.kt").readText()
+        assertEquals(
+            "El permiso se nombra en dos sitios: para saber si se puede pedir y para pedirlo solo",
+            2,
+            Regex("""Manifest\.permission\.ACCESS_BACKGROUND_LOCATION""").findAll(revision).count(),
+        )
+        val pedir = revision.substringAfter("private fun pedirSegundoPlano()").substringBefore("private fun nombreDeLaOpcion(")
+        assertTrue("Se pide solo", pedir.contains("Accion.PedirPermisos(permiso, arrayOf(permiso))"))
+        val punto = revision.substringAfter("private fun ubicacionConLaAppCerrada(").substringBefore("private fun pedirSegundoPlano()")
+        assertEquals(
+            "Las dos formas de darlo pasan antes por la explicación",
+            2,
+            Regex("""Accion\.Explicar\(""").findAll(punto).count(),
+        )
+        assertTrue("Nunca sale como «Falta»", !punto.contains("EstadoPunto.FALTA"))
+        // El permiso de siempre se sigue pidiendo sin el nuevo.
+        val normal = revision.substringAfter("private fun ubicacion(").substringBefore("private fun ubicacionConLaAppCerrada(")
+        assertTrue(!normal.contains("ACCESS_BACKGROUND_LOCATION"))
+        // Fuera de la revisión, la app no lo pide en ningún otro sitio.
+        val carpeta = archivo("java/pe/cecom/agente/EstadoApp.kt").parentFile!!
+        val otros = carpeta.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".kt") && it.name != "Revision.kt" && it.name != "Celular.kt" }
+            .filter { it.readText().contains("ACCESS_BACKGROUND_LOCATION") }
+            .map { it.name }
+            .toList()
+        assertTrue("Solo la revisión pide el permiso y solo Celular lo consulta: $otros", otros.isEmpty())
     }
 
     @Test

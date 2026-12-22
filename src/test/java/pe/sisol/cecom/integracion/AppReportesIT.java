@@ -277,7 +277,7 @@ class AppReportesIT extends ConBaseDeDatos {
 
   void aceptarAviso(String secreto) throws Exception {
     Respuesta r =
-        app("/api/app/v1/consentimiento", secreto, "{\"version\":\"0.1\",\"aceptado\":true}");
+        app("/api/app/v1/consentimiento", secreto, "{\"version\":\"0.2\",\"aceptado\":true}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
   }
 

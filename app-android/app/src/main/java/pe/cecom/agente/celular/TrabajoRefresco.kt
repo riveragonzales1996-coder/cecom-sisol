@@ -178,6 +178,9 @@ object Refresco {
         Alarmas.guardarRondas(c, datos.reportes, datos.turno?.fin)
         Alarmas.guardarAsistencia(c, datos.asistencia)
         recordarTurno(c, datos, datos.ahora)
+        // D269 (regla 6): si el servidor dice que el aviso no está aceptado (por ejemplo, cambió su
+        // texto), el envío queda cerrado: no vuelve solo hasta que el agente abra la app y responda.
+        if (datos.aviso?.respuesta != RespuestaAviso.ACEPTO) Almacen(c).cerrarEnvio()
     }
 
     /**

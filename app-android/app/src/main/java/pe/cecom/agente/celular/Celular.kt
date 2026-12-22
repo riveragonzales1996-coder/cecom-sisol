@@ -13,6 +13,7 @@ import androidx.core.location.LocationManagerCompat
 import pe.cecom.agente.BuildConfig
 import pe.cecom.agente.datos.EstadoDelCelular
 import pe.cecom.agente.logica.AhorroBateria
+import pe.cecom.agente.logica.Reanudacion
 
 /** Lo que la app sabe de este celular para el turno (D189). Nada de esto es la ubicación. */
 object Celular {
@@ -27,6 +28,18 @@ object Celular {
     fun tienePrecisa(c: Context): Boolean =
         ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
+
+    /**
+     * D269: si este celular deja usar la ubicación con la app cerrada. Desde Android 10 es el
+     * permiso opcional «Permitir todo el tiempo»; en Android 8 y 9 va dentro del permiso de
+     * ubicación ([Reanudacion.tieneSegundoPlano]).
+     */
+    fun tieneSegundoPlano(c: Context): Boolean {
+        val concedido = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        return Reanudacion.tieneSegundoPlano(Build.VERSION.SDK_INT, concedido)
+    }
 
     private fun tieneAproximada(c: Context): Boolean =
         ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_COARSE_LOCATION) ==
