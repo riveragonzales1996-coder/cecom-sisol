@@ -30,6 +30,7 @@ import pe.cecom.agente.celular.EnvioDeReportes
 import pe.cecom.agente.celular.EnviosGuardados
 import pe.cecom.agente.celular.FotosDeOcurrencia
 import pe.cecom.agente.celular.Refresco
+import pe.cecom.agente.celular.Revision
 import pe.cecom.agente.celular.ServicioTurno
 import pe.cecom.agente.celular.TrabajoRefresco
 import pe.cecom.agente.celular.UbicacionDeEmergencia
@@ -580,15 +581,11 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     /**
      * Programa el recordatorio de 9 minutos antes del próximo turno (contado con la hora del
      * servidor), cuando la app ya puede empezar el envío. Si ya no hay un turno próximo, lo quita.
+     * Hallazgo 252: la regla es una sola y vive en [Refresco.recordarTurno], que también usan el
+     * refresco de cada hora y el de después de reiniciar el celular.
      */
     private fun recordarProximo(datos: Inicio) {
-        val t = datos.turno
-        if (t == null || t.estado != "PROXIMO") {
-            Vigia.cancelarRecordatorio(contexto)
-            return
-        }
-        val falta = Horas.faltaParaRecordar(horaServidor() ?: datos.ahora, t.inicio) ?: return
-        Vigia.recordarInicio(contexto, falta.toMillis())
+        Refresco.recordarTurno(contexto, datos, horaServidor() ?: datos.ahora)
     }
 
     /**
@@ -641,10 +638,12 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                             mostrarError(r.mensaje)
                             pantalla = Pantalla.Aviso
                         }
+                        // Hallazgo 241: si el servidor solo estaba ocupado o caído (429, 500 o
+                        // más), la pantalla ofrece «Intentar de nuevo»; antes no había cómo reintentar.
                         else -> pantalla = Pantalla.Llegada(
                             ResultadoLlegada(
-                                r.codigo.ifBlank { "ERROR" },
-                                r.mensaje.ifBlank { "El servidor respondió con un error (código ${r.estado})." },
+                                Textos.codigoLlegadaRechazada(r.estado, r.codigo),
+                                Textos.mensajeLlegadaRechazada(r.estado, r.mensaje),
                                 null,
                             ),
                         )
@@ -760,9 +759,21 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             ?.let { RondaAbierta(it, it.plus(tolerancia), hecha = false) }
     }
 
-    /** Si ya tiene su reporte en esa ronda (lo dijo el servidor, o este celular ya lo envió). */
-    fun rondaHecha(ronda: RondaAbierta): Boolean =
-        ronda.hecha || Alarmas.rondaHecha(contexto, ronda.hora.toEpochMilli())
+    /** Hallazgo 239: si el reporte de esa ronda sigue guardado en el celular, sin llegar al servidor. */
+    fun reporteGuardadoSinEnviar(ronda: RondaAbierta): Boolean =
+        EnvioDeReportes.hayPendienteDeRonda(contexto, ronda.hora.toEpochMilli())
+
+    /**
+     * Lo que la tarjeta de la ronda dice del reporte: falta, guardado o enviado. Hallazgo 239:
+     * antes bastaba con que el servidor lo dijera o con que este celular hubiera marcado la ronda
+     * como hecha, y eso también pasa cuando el reporte solo quedó guardado (sin señal). Ahora
+     * «enviado» no se dice mientras el reporte siga en el celular. Ver [Textos.ronda].
+     */
+    fun estadoDeLaRonda(ronda: RondaAbierta): Textos.Ronda = Textos.ronda(
+        hechaSegunServidor = ronda.hecha,
+        marcadaEnElCelular = Alarmas.rondaHecha(contexto, ronda.hora.toEpochMilli()),
+        guardadoSinEnviar = reporteGuardadoSinEnviar(ronda),
+    )
 
     /** La próxima ronda que le toca, para decirle a qué hora sonará. */
     fun proximaRonda(ahora: Instant? = horaServidor()): Instant? {
@@ -778,12 +789,20 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     fun enviarReporte() {
         val base = servidor ?: return
         val secreto = secretoParaSeguir() ?: return
-        val ronda = rondaAbierta() ?: run {
-            // Hallazgo 235: antes el botón no hacía nada y el agente no sabía por qué.
-            mostrarError("Esa ronda ya cerró.")
-            return
+        val abierta = rondaAbierta()
+        val ronda = when (Botones.alEnviarReporte(ocupado, hayRondaAbierta = abierta != null)) {
+            Botones.AlEnviarReporte.ENVIAR -> abierta ?: return
+            // Hallazgos 235 y 240: antes el botón no hacía nada y el agente no sabía por qué. Ahora
+            // se le dice que la ronda cerró y qué hacer, y vuelve al inicio: en la pantalla del
+            // resultado el botón «Intentar de nuevo» ya no sirve. Primero se vuelve y después va
+            // el mensaje, porque volver al inicio limpia el mensaje anterior.
+            Botones.AlEnviarReporte.AVISAR_QUE_CERRO -> {
+                irAlInicio()
+                mostrarError(Textos.RONDA_CERRADA)
+                return
+            }
+            Botones.AlEnviarReporte.NADA -> return
         }
-        if (ocupado) return
         tarea = Tarea.REPORTE
         mensaje = null
         Alarmas.callar(contexto)
@@ -1009,6 +1028,13 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     /** Para avisar una sola vez si el celular no deja programar las alarmas. */
     private var avisoAlarmas = false
+
+    /**
+     * Hallazgo 246: si las tarjetas del inicio deben advertir que en este celular la alarma puede no
+     * sonar, en vez de prometer «A esa hora sonará una alarma». Usa los mismos puntos de la
+     * «Revisión del celular» (notificaciones, batería sin restricciones y alarmas exactas).
+     */
+    fun alarmaPuedeFallar(): Boolean = Revision.alarmaPuedeFallar(contexto)
 
     /** Los reportes que quedaron guardados sin señal (D198): se envían después de las ubicaciones. */
     /** La emergencia y las ocurrencias que esperaban señal (F2.4). */

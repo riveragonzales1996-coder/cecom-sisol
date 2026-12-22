@@ -498,10 +498,15 @@ private fun PantallaInicio(estado: EstadoApp) {
             )
         }
     }
+    // Hallazgo 246: si a este celular le falta algo para que la alarma suene, las tarjetas lo
+    // advierten en vez de prometerla. Se mira al entrar al inicio y cada vez que la app vuelve a
+    // la vista (el agente cambia los ajustes afuera), como en la revisión del celular.
+    val vueltas = estado.vueltas
+    val alarmaPuedeFallar = remember(vueltas) { estado.alarmaPuedeFallar() }
     // Lo que hay que responder ahora va primero (F2.3).
-    TarjetaReporte(estado, horaServidor)
-    TarjetaAsistencia(estado, horaServidor)
-    TarjetaTurno(datos.turno)
+    TarjetaReporte(estado, horaServidor, alarmaPuedeFallar)
+    TarjetaAsistencia(estado, horaServidor, alarmaPuedeFallar)
+    TarjetaTurno(datos.turno, respuestaAviso = datos.aviso?.respuesta)
     if (estado.turnoActivo()) {
         TarjetaEnvio(estado)
     } else if (estado.llegadaTemprana()) {
@@ -532,8 +537,12 @@ private fun PantallaInicio(estado: EstadoApp) {
     }
 }
 
+/**
+ * Su turno y, al final, lo que hay de su llegada. Hallazgo 238: además del estado del puesto, una
+ * frase dice qué hacer ahora y por qué no hay botón cuando no lo hay ([Textos.notasDeLlegada]).
+ */
 @Composable
-private fun TarjetaTurno(turno: Turno?) {
+private fun TarjetaTurno(turno: Turno?, respuestaAviso: String?) {
     Tarjeta {
         if (turno == null) {
             Subtitulo("Tu turno")
@@ -550,7 +559,14 @@ private fun TarjetaTurno(turno: Turno?) {
             turno.direccion?.let { Nota(it) }
             turno.zona?.let { Nota("Zona " + Textos.zona(it)) }
             Nota(Textos.tipo(turno.tipo))
-            Textos.relevo(turno.relevo)?.let { Nota(it) }
+            Textos.notasDeLlegada(
+                respuestaAviso = respuestaAviso,
+                llegada = turno.llegada,
+                estadoTurno = turno.estado,
+                relevo = turno.relevo,
+                // Un retén solo tiene sede cuando el centro de control lo envía a una.
+                retenSinSede = turno.tipo == "RETEN" && turno.sede == null,
+            ).forEach { Nota(it) }
         }
     }
 }
@@ -588,9 +604,16 @@ private fun TarjetaMiEmergencia(estado: EstadoApp) {
             Etiqueta("Atendida" + (atendida?.let { " a las ${Horas.hora(it)}" } ?: ""), Colores.bienFondo, Colores.bienTexto)
             e.nota?.let { Parrafo("El centro de control: $it") }
         } else {
-            Etiqueta("Recibida: la están atendiendo", Colores.revisarFondo, Colores.revisarTexto)
-            Nota("El centro de control la tiene. Te van a llamar.")
-            BotonTexto("Ver mi emergencia", estado::verEmergencia)
+            // Hallazgo 243: «recibida» solo quiere decir que el servidor la guardó; nadie la atendió
+            // todavía. No se promete una llamada: se le dice qué hacer y se le da el botón de llamar.
+            Etiqueta(Textos.EMERGENCIA_RECIBIDA, Colores.revisarFondo, Colores.revisarTexto)
+            Nota(Textos.EMERGENCIA_SIN_ATENDER)
+            estado.inicio?.telefonoCentral?.let { BotonLlamar(it) }
+            // La pantalla de la emergencia solo existe si se envió desde que se abrió la app: si la
+            // app se cerró, el enlace no llevaba a ninguna parte.
+            if (estado.emergencia != null) {
+                BotonTexto("Ver mi emergencia", estado::verEmergencia)
+            }
         }
     }
 }
@@ -996,7 +1019,9 @@ private fun PantallaLlegada(estado: EstadoApp, resultado: ResultadoLlegada) {
     if (tono == Textos.Tono.BIEN && estado.equiposPendientes()) {
         BotonPrincipal("Relevo de equipos", estado::abrirEquipos, habilitado = !estado.ocupado)
     }
-    if (tono == Textos.Tono.ATENCION) {
+    // Hallazgo 241: solo donde volver a tocar puede cambiar el resultado. Con «Avisa al operador» o
+    // «Fuera del horario de llegada» el botón no servía de nada; y si el servidor fallaba, no salía.
+    if (Textos.reintentarLlegada(resultado.codigo)) {
         BotonPrincipal(
             Tareas.texto(estado.tarea, Tarea.LLEGADA, "Intentar de nuevo", "Revisando tu ubicación…"),
             estado::reportarLlegada,
@@ -1008,42 +1033,51 @@ private fun PantallaLlegada(estado: EstadoApp, resultado: ResultadoLlegada) {
 
 /** El reporte de la ronda abierta (F2.3). Sin ronda, solo dice a qué hora será la próxima. */
 @Composable
-private fun TarjetaReporte(estado: EstadoApp, ahora: Instant?) {
+private fun TarjetaReporte(estado: EstadoApp, ahora: Instant?, alarmaPuedeFallar: Boolean) {
     val ronda = estado.rondaAbierta(ahora)
     if (ronda == null) {
         estado.proximaRonda(ahora)?.let {
             Tarjeta {
                 Subtitulo("Reportes")
-                Nota("Tu próximo reporte es a las ${Horas.hora(it)}. A esa hora sonará una alarma.")
+                Nota("Tu próximo reporte es a las ${Horas.hora(it)}. " + Textos.notaAlarma(alarmaPuedeFallar))
             }
         }
         return
     }
     Tarjeta {
         Subtitulo("Ronda de las ${Horas.hora(ronda.hora)}")
-        if (estado.rondaHecha(ronda)) {
-            Etiqueta("Reporte enviado", Colores.bienFondo, Colores.bienTexto)
-            estado.proximaRonda(ahora)?.let { Nota("Tu próximo reporte es a las ${Horas.hora(it)}.") }
-        } else {
-            Etiqueta("Falta tu reporte", Colores.revisarFondo, Colores.revisarTexto)
-            Parrafo(
-                "Envíalo antes de las ${Horas.hora(ronda.cierra)}, desde tu puesto: el servidor revisa " +
-                    "tu ubicación de ese momento.",
-            )
-            BotonPrincipal(
-                Tareas.texto(estado.tarea, Tarea.REPORTE, "Enviar mi reporte", "Enviando tu reporte…"),
-                estado::enviarReporte,
-                habilitado = !estado.ocupado,
-            )
-            // D244: mientras se envía, se dice qué está pasando y cuánto falta.
-            estado.pasoReporte?.let { Nota(it) }
+        when (estado.estadoDeLaRonda(ronda)) {
+            Textos.Ronda.ENVIADO -> {
+                Etiqueta("Reporte enviado", Colores.bienFondo, Colores.bienTexto)
+                estado.proximaRonda(ahora)?.let { Nota("Tu próximo reporte es a las ${Horas.hora(it)}.") }
+            }
+            // Hallazgo 239: el reporte sigue en el celular. No se dice «enviado» hasta que el servidor lo tenga.
+            Textos.Ronda.GUARDADO -> {
+                Etiqueta(Textos.REPORTE_GUARDADO, Colores.revisarFondo, Colores.revisarTexto)
+                Nota(Textos.notaReporteGuardado(Horas.hora(ronda.cierra)))
+                estado.proximaRonda(ahora)?.let { Nota("Tu próximo reporte es a las ${Horas.hora(it)}.") }
+            }
+            Textos.Ronda.FALTA -> {
+                Etiqueta("Falta tu reporte", Colores.revisarFondo, Colores.revisarTexto)
+                Parrafo(
+                    "Envíalo antes de las ${Horas.hora(ronda.cierra)}, desde tu puesto: el servidor revisa " +
+                        "tu ubicación de ese momento.",
+                )
+                BotonPrincipal(
+                    Tareas.texto(estado.tarea, Tarea.REPORTE, "Enviar mi reporte", "Enviando tu reporte…"),
+                    estado::enviarReporte,
+                    habilitado = !estado.ocupado,
+                )
+                // D244: mientras se envía, se dice qué está pasando y cuánto falta.
+                estado.pasoReporte?.let { Nota(it) }
+            }
         }
     }
 }
 
 /** La confirmación de asistencia de su próximo turno (D62). No usa la ubicación. */
 @Composable
-private fun TarjetaAsistencia(estado: EstadoApp, ahora: Instant?) {
+private fun TarjetaAsistencia(estado: EstadoApp, ahora: Instant?, alarmaPuedeFallar: Boolean) {
     val abierta = estado.asistenciaAbierta(ahora)
     if (abierta == null) {
         estado.asistenciaPorAbrir(ahora)?.let {
@@ -1051,7 +1085,7 @@ private fun TarjetaAsistencia(estado: EstadoApp, ahora: Instant?) {
                 Subtitulo("Confirmación de asistencia")
                 Nota(
                     "El ${Horas.dia(it.fecha)} a las ${Horas.hora(it.abre)} te pediremos confirmar si " +
-                        "asistirás a tu turno de las ${Horas.hora(it.inicio)}. A esa hora sonará una alarma.",
+                        "asistirás a tu turno de las ${Horas.hora(it.inicio)}. " + Textos.notaAlarma(alarmaPuedeFallar),
                 )
             }
         }

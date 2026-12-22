@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.logica.Marcas
+import pe.cecom.agente.logica.RevisionAlarmas
 
 enum class EstadoPunto { BIEN, FALTA, REVISAR, NO_APLICA }
 
@@ -101,9 +102,73 @@ object Revision {
     private fun detallesDeLaApp(c: Context) =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))
 
+    /**
+     * Hallazgo 246: si a este celular le falta algo de lo que la alarma necesita para sonar con la
+     * app cerrada: las notificaciones, la batería sin restricciones o las alarmas exactas. Son los
+     * mismos datos de los puntos de esta revisión, sin la pantalla: mientras falte alguno, el inicio
+     * no promete «A esa hora sonará una alarma».
+     */
+    fun alarmaPuedeFallar(c: Context): Boolean = RevisionAlarmas.alarmaPuedeFallar(
+        notificaciones = notificacionesPermitidas(c),
+        bateriaSinRestriccion = bateriaSinRestriccion(c),
+        alarmasExactas = alarmasExactas(c),
+    )
+
+    private fun notificacionesPermitidas(c: Context): Boolean = NotificationManagerCompat.from(c).areNotificationsEnabled()
+
+    private fun bateriaSinRestriccion(c: Context): Boolean =
+        c.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(c.packageName) == true
+
+    /** Si el celular deja programar las alarmas a su hora exacta (el permiso existe desde Android 12). */
+    private fun alarmasExactas(c: Context): Boolean {
+        val permitidas = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            c.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms()
+        } else {
+            null
+        }
+        return RevisionAlarmas.alarmasExactas(Build.VERSION.SDK_INT, permitidas)
+    }
+
+    /** El botón que lleva a «Alarmas y recordatorios» (ese ajuste existe desde Android 12). */
+    private fun permitirAlarmas(c: Context): Accion {
+        val ajuste = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            listOf(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + c.packageName)))
+        } else {
+            emptyList()
+        }
+        return Accion.AbrirAjustes(ajuste + detallesDeLaApp(c))
+    }
+
+    /**
+     * Hallazgo 253: qué hace «No molestar» con las alarmas en este momento. Leer el modo no pide
+     * ningún permiso. Solo ve el de ahora, no uno programado para la noche.
+     */
+    private fun noMolestar(gestor: NotificationManager?): RevisionAlarmas.NoMolestar {
+        if (gestor == null) return RevisionAlarmas.NoMolestar.DEJA_SONAR
+        val filtro = gestor.currentInterruptionFilter
+        val categorias = if (filtro == NotificationManager.INTERRUPTION_FILTER_PRIORITY) {
+            try {
+                // Lo que «solo prioridad» deja pasar ahora mismo; desde Android 11 se puede pedir
+                // ya con los modos programados que estén activos.
+                val politica = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    gestor.consolidatedNotificationPolicy
+                } else {
+                    gestor.notificationPolicy
+                }
+                politica?.priorityCategories
+            } catch (e: RuntimeException) {
+                // Algunos celulares no dejan leerlo: entonces no se sabe, y no se afirma nada.
+                null
+            }
+        } else {
+            null
+        }
+        return RevisionAlarmas.noMolestar(filtro, Build.VERSION.SDK_INT, categorias)
+    }
+
     private fun notificaciones(a: Activity, almacen: Almacen): Punto {
         val titulo = "Notificaciones"
-        if (NotificationManagerCompat.from(a).areNotificationsEnabled()) {
+        if (notificacionesPermitidas(a)) {
             return Punto(titulo, EstadoPunto.BIEN, "Permitidas: la app podrá avisarte con sonido.")
         }
         val explicacion = "Sin notificaciones no recibirás las alertas de tus reportes ni de tu turno."
@@ -178,8 +243,7 @@ object Revision {
 
     private fun bateria(a: Activity): Punto {
         val titulo = "Batería sin restricciones"
-        val energia = a.getSystemService(PowerManager::class.java)
-        if (energia != null && energia.isIgnoringBatteryOptimizations(a.packageName)) {
+        if (bateriaSinRestriccion(a)) {
             return Punto(titulo, EstadoPunto.BIEN, "Android no cerrará la app para ahorrar batería.")
         }
         val pedir = Intent(
@@ -199,60 +263,84 @@ object Revision {
 
     private fun alarmas(a: Activity): Punto {
         val titulo = "Alarmas y recordatorios"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val gestor = a.getSystemService(AlarmManager::class.java)
-            if (gestor == null || !gestor.canScheduleExactAlarms()) {
-                return Punto(
-                    titulo, EstadoPunto.FALTA,
-                    "Sin este permiso, las alertas de tus reportes pueden sonar con minutos de " +
-                        "retraso. Activa «Permitir alarmas y recordatorios».",
-                    "Permitir alarmas",
-                    Accion.AbrirAjustes(
-                        listOf(
-                            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + a.packageName)),
-                            detallesDeLaApp(a),
-                        ),
-                    ),
-                )
-            }
+        if (!alarmasExactas(a)) {
+            // Hallazgo 248: no son «minutos de retraso»: sin este permiso Android puede atrasarla
+            // cerca de una hora y, con la app cerrada, no deja arrancar el sonido de despertador.
+            return Punto(
+                titulo, EstadoPunto.FALTA,
+                "Sin este permiso, las alertas de tus reportes con la app cerrada pueden no sonar o " +
+                    "sonar muy tarde. Activa «Permitir alarmas y recordatorios».",
+                "Permitir alarmas",
+                permitirAlarmas(a),
+            )
         }
         return Punto(titulo, EstadoPunto.BIEN, "Permitidas: las alertas sonarán a su hora.")
     }
 
-    /** Que las alarmas de las rondas y de la asistencia suenen de verdad (F2.3, D199). */
+    /**
+     * Que las alarmas de las rondas y de la asistencia suenen de verdad (F2.3, D199). Qué caso sale
+     * lo decide [RevisionAlarmas.sonido]. Hallazgos 248 y 253: no sale «Listo» si el celular no deja
+     * programar alarmas exactas o si «No molestar» las calla; antes salía «Listo» y la prueba sonaba
+     * (la app estaba a la vista), pero con la app cerrada la alarma no sonaba.
+     */
     private fun sonidoDeLasAlarmas(a: Activity): Punto {
         val titulo = "Sonido de las alarmas"
         Alarmas.crearCanal(a)
-        val canal = a.getSystemService(NotificationManager::class.java)?.getNotificationChannel(Alarmas.CANAL)
-        if (canal == null || canal.importance < NotificationManager.IMPORTANCE_DEFAULT || canal.sound == null) {
-            val ajuste = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, a.packageName)
-                .putExtra(Settings.EXTRA_CHANNEL_ID, Alarmas.CANAL)
-            return Punto(
-                titulo, EstadoPunto.FALTA,
-                "Las alarmas de tus reportes y de tu asistencia están silenciadas. Activa el sonido de " +
-                    "«Reportes y asistencia».",
-                "Abrir ajustes",
-                Accion.AbrirAjustes(listOf(ajuste, detallesDeLaApp(a))),
-            )
-        }
+        val gestor = a.getSystemService(NotificationManager::class.java)
+        val canal = gestor?.getNotificationChannel(Alarmas.CANAL)
+        val canalConSonido =
+            canal != null && canal.importance >= NotificationManager.IMPORTANCE_DEFAULT && canal.sound != null
         val audio = a.getSystemService(AudioManager::class.java)
-        if (audio != null && audio.getStreamVolume(AudioManager.STREAM_ALARM) == 0) {
-            return Punto(
+        val volumenEnCero = audio != null && audio.getStreamVolume(AudioManager.STREAM_ALARM) == 0
+        return when (RevisionAlarmas.sonido(canalConSonido, volumenEnCero, alarmasExactas(a), noMolestar(gestor))) {
+            RevisionAlarmas.Sonido.CANAL_SILENCIADO -> {
+                val ajuste = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, a.packageName)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, Alarmas.CANAL)
+                Punto(
+                    titulo, EstadoPunto.FALTA,
+                    "Las alarmas de tus reportes y de tu asistencia están silenciadas. Activa el sonido de " +
+                        "«Reportes y asistencia».",
+                    "Abrir ajustes",
+                    Accion.AbrirAjustes(listOf(ajuste, detallesDeLaApp(a))),
+                )
+            }
+            RevisionAlarmas.Sonido.VOLUMEN_EN_CERO -> Punto(
                 titulo, EstadoPunto.FALTA,
                 "El volumen de alarma de tu celular está en cero: súbelo, o no escucharás tus reportes.",
                 "Abrir sonido",
                 Accion.AbrirAjustes(listOf(Intent(Settings.ACTION_SOUND_SETTINGS))),
             )
+            // Sin la prueba: aquí sonaría (la app está a la vista) y parecería que todo está bien.
+            RevisionAlarmas.Sonido.PUEDE_NO_SONAR -> Punto(
+                titulo, EstadoPunto.FALTA,
+                "Con la app cerrada la alarma puede no sonar o sonar muy tarde. Activa «Alarmas y recordatorios».",
+                "Permitir alarmas",
+                permitirAlarmas(a),
+            )
+            RevisionAlarmas.Sonido.NO_MOLESTAR_LAS_CALLA -> Punto(
+                titulo, EstadoPunto.FALTA,
+                "Tu celular está en «No molestar» y así no deja sonar las alarmas. Apaga «No molestar», " +
+                    "o permite las alarmas en ese modo.",
+                "Abrir sonido",
+                Accion.AbrirAjustes(listOf(Intent(Settings.ACTION_SOUND_SETTINGS))),
+            )
+            RevisionAlarmas.Sonido.NO_MOLESTAR_SIN_COMPROBAR -> Punto(
+                titulo, EstadoPunto.REVISAR,
+                "Tu celular está en «No molestar» y la app no puede comprobar si deja sonar las alarmas. " +
+                    "Pruébala: si no se oye fuerte, apaga «No molestar» o permite las alarmas en ese modo.",
+                "Probar la alarma (5 segundos)",
+                Accion.ProbarAlarma,
+            )
+            // Que el celular la deje sonar no se puede comprobar desde la app: el agente la oye (hallazgo 114).
+            RevisionAlarmas.Sonido.BIEN -> Punto(
+                titulo, EstadoPunto.BIEN,
+                "Suenan fuerte, como despertador, aunque el celular esté en silencio o en vibrador, salvo " +
+                    "que actives «No molestar» sin permitir alarmas. Pruébala: debe oírse fuerte y vibrar.",
+                "Probar la alarma (5 segundos)",
+                Accion.ProbarAlarma,
+            )
         }
-        // Que el celular la deje sonar no se puede comprobar desde la app: el agente la oye (hallazgo 114).
-        return Punto(
-            titulo, EstadoPunto.BIEN,
-            "Suenan fuerte, como despertador, aunque el celular esté en silencio o en vibrador. " +
-                "Pruébala: debe oírse fuerte y vibrar.",
-            "Probar la alarma (5 segundos)",
-            Accion.ProbarAlarma,
-        )
     }
 
     private fun horaAutomatica(a: Activity): Punto {

@@ -7,12 +7,15 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import android.os.SystemClock
+import java.time.Instant
 import pe.cecom.agente.BuildConfig
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.Api
 import pe.cecom.agente.datos.ColaUbicaciones
 import pe.cecom.agente.datos.Inicio
 import pe.cecom.agente.datos.Modelos
+import pe.cecom.agente.logica.Horas
+import pe.cecom.agente.logica.RespuestaAviso
 import pe.cecom.agente.logica.Servidor
 
 /**
@@ -166,10 +169,33 @@ object Refresco {
         }
     }
 
-    /** Guarda lo que necesitan las alarmas: sus rondas y la confirmación de su próximo turno. */
+    /**
+     * Guarda lo que necesitan las alarmas: sus rondas y la confirmación de su próximo turno. Y pone
+     * al día el recordatorio «Tu turno empieza pronto» (hallazgo 252): pasan por aquí la pantalla,
+     * el refresco de cada hora y el de después de reiniciar el celular.
+     */
     fun guardar(c: Context, datos: Inicio) {
         Alarmas.guardarRondas(c, datos.reportes, datos.turno?.fin)
         Alarmas.guardarAsistencia(c, datos.asistencia)
+        recordarTurno(c, datos, datos.ahora)
+    }
+
+    /**
+     * Hallazgo 252: programa, mueve o quita el recordatorio de 9 minutos antes del próximo turno,
+     * según lo que el servidor acaba de decir ([Horas.recordatorio]). Antes solo lo hacía la
+     * pantalla: si le cambiaban el turno con la app cerrada, sonaba igual, y si el celular se
+     * reiniciaba, se perdía. No usa la ubicación (regla 8).
+     *
+     * @param ahora la hora del servidor en este momento
+     */
+    fun recordarTurno(c: Context, datos: Inicio, ahora: Instant) {
+        val turno = datos.turno
+        val aceptado = datos.aviso?.respuesta == RespuestaAviso.ACEPTO
+        when (val r = Horas.recordatorio(aceptado, turno?.estado, turno?.inicio, ahora)) {
+            is Horas.Recordatorio.Programar -> Vigia.recordarInicio(c, r.dentroDeMs)
+            Horas.Recordatorio.Quitar -> Vigia.cancelarRecordatorio(c)
+            Horas.Recordatorio.Dejar -> Unit
+        }
     }
 
     /** Como en la pantalla: si el servidor ya no reconoce este celular, se borra todo en el acto. */

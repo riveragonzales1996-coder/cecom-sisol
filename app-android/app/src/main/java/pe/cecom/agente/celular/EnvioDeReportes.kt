@@ -64,6 +64,15 @@ object EnvioDeReportes {
     fun hayPendientes(c: Context): Boolean = AgendaGuardada.pendientesDeJson(Almacen(c).reportesPendientes).isNotEmpty()
 
     /**
+     * Hallazgo 239: si el reporte de esa ronda sigue guardado, sin llegar al servidor. Con esto el
+     * inicio no dice «Reporte enviado» de un reporte que todavía está en el celular.
+     *
+     * @param ronda la hora de la ronda (hora del servidor), como se guardó con el reporte
+     */
+    fun hayPendienteDeRonda(c: Context, ronda: Long): Boolean =
+        AgendaGuardada.pendientesDeJson(Almacen(c).reportesPendientes).any { it.ronda == ronda }
+
+    /**
      * Envía los reportes guardados. Cada uno espera solo a las ubicaciones de la cola tomadas antes
      * que él o a la misma hora: el servidor decide con la ubicación de ese momento (regla 1). Sin
      * señal, los conserva para la próxima vez. Se llama fuera del hilo de la pantalla.

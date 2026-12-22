@@ -91,8 +91,8 @@ object Ayuda {
             "El resultado de «Reportar mi llegada». Lo decide el servidor con su hora y tu ubicación.",
             listOf(
                 "Lee lo que dice el servidor.",
-                "Si dice «Atención», acércate a tu puesto, espera unos segundos y toca «Intentar de nuevo».",
-                "Si no se puede validar, avisa al operador: él decide.",
+                "Si aparece «Intentar de nuevo», acércate a tu puesto, espera unos segundos y tócalo.",
+                "Si no aparece y tu llegada no quedó validada, avisa al operador: él decide.",
                 "Toca «Volver al inicio».",
             ),
         ),

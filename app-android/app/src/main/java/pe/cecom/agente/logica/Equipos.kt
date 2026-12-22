@@ -27,6 +27,23 @@ object Botones {
      */
     fun empezarSinRespuesta(estadoHttp: Int?, turnoActivo: Boolean, envioActivo: Boolean): Boolean =
         (estadoHttp == null || estadoHttp >= 500) && turnoActivo && !envioActivo
+
+    /** Qué pasa cuando el agente toca «Enviar mi reporte» o «Intentar de nuevo». */
+    enum class AlEnviarReporte { NADA, AVISAR_QUE_CERRO, ENVIAR }
+
+    /**
+     * Hallazgo 240: el botón puede seguir a la vista unos segundos (o, en la pantalla del
+     * resultado, todo el tiempo) después de que la ronda cerró. Antes, al tocarlo no pasaba nada y
+     * el agente creía que la app se había colgado. Ahora se le avisa que cerró y qué hacer.
+     *
+     * @param ocupado si la app ya está haciendo algo que el agente pidió (por ejemplo, este mismo envío)
+     * @param hayRondaAbierta si con la hora del servidor hay una ronda abierta ahora
+     */
+    fun alEnviarReporte(ocupado: Boolean, hayRondaAbierta: Boolean): AlEnviarReporte = when {
+        ocupado -> AlEnviarReporte.NADA
+        !hayRondaAbierta -> AlEnviarReporte.AVISAR_QUE_CERRO
+        else -> AlEnviarReporte.ENVIAR
+    }
 }
 
 object Equipos {

@@ -118,6 +118,24 @@ class EnvioDeReportesTest {
         assertTrue(avisos.isEmpty())
     }
 
+    // ------------------------------------------------------------------ hallazgo 239
+
+    // Con esto el inicio no dice «Reporte enviado» de un reporte que todavía está en el celular.
+    @Test(timeout = 60_000)
+    fun seSabeSiElReporteDeUnaRondaSigueGuardado() {
+        assertFalse(EnvioDeReportes.hayPendienteDeRonda(celular, ronda))
+        guardar("r-239")
+        assertTrue("Sin señal, el reporte de esa ronda sigue en el celular", EnvioDeReportes.hayPendienteDeRonda(celular, ronda))
+        assertFalse("El de otra ronda no cuenta", EnvioDeReportes.hayPendienteDeRonda(celular, ronda + 3 * 60 * 60 * 1000))
+        // Sin señal sigue guardado; cuando el servidor lo recibe, deja de estarlo.
+        servidor.atender = { null }
+        assertTrue(enviar())
+        assertTrue(EnvioDeReportes.hayPendienteDeRonda(celular, ronda))
+        servidor.atender = { aceptado }
+        assertTrue(enviar())
+        assertFalse("Ya llegó al servidor", EnvioDeReportes.hayPendienteDeRonda(celular, ronda))
+    }
+
     // ------------------------------------------------------------------ hallazgo 258
 
     @Test(timeout = 60_000)

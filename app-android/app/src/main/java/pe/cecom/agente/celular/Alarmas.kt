@@ -241,7 +241,8 @@ object Alarmas {
     /**
      * Programa (o quita, si [dentroDeMs] es null) la alarma de ese tipo. Con el permiso de alarmas
      * exactas, como un despertador: Android la respeta aunque el celular esté en reposo profundo. Sin
-     * él, puede sonar con minutos de retraso (la revisión del celular lo avisa).
+     * él, con la app cerrada puede no sonar o sonar muy tarde (hallazgo 248: la revisión del celular
+     * y el inicio lo avisan).
      */
     private fun programarUna(c: Context, accion: String, dentroDeMs: Long?) {
         val gestor = c.getSystemService(AlarmManager::class.java) ?: return
