@@ -19,7 +19,7 @@ const OPERACION = (function () {
     PENDIENTE: 'Pendiente', VALIDADO: 'Relevo validado', VALIDADO_CON_EXCEPCION: 'Validado con excepción',
     CUBIERTO_DOBLE_TURNO: 'Cubierto: doble turno', CUBIERTO_RETEN: 'Cubierto: retén', CUBIERTO_CAMBIO_SEDE: 'Cubierto: cambio de sede'
   };
-  const GPS = { EN_PUESTO: 'En puesto', EN_TRANSITO: 'En tránsito', FUERA_RANGO: 'Fuera de rango', SIN_SENAL: 'Sin señal' };
+  const GPS = { EN_PUESTO: 'En puesto', EN_TRANSITO: 'En tránsito', FUERA_RANGO: 'Fuera de rango', SIN_SENAL: 'Sin señal', POR_CONFIRMAR: 'En el borde o imprecisa: por confirmar' };
   const TIPO = { DOBLE_TURNO: 'Doble turno', CAMBIO_SEDE: 'Cambio de sede' };
   const ESTADO_SOL = { PENDIENTE: 'Pendiente', AUTORIZADA: 'Autorizada', RECHAZADA: 'Rechazada', SIN_EFECTO: 'Sin efecto' };
   const ACCIONES = {
@@ -208,11 +208,17 @@ const OPERACION = (function () {
     if (p.gps) {
       const g = p.gps;
       const falsa = g.simulada && g.estado !== 'SIN_SENAL';   // D247
-      let t = 'Celular: ' + (falsa ? 'UBICACIÓN SIMULADA (GPS falso), no se sabe dónde está. Dice: ' : '') + (GPS[g.estado] || g.estado);
-      if (g.estado !== 'SIN_SENAL') { t += ' · a ' + metros(g.distanciaM) + ' del punto · precisión ±' + metros(g.precisionM) + ' · hace ' + g.minutos + ' min'; }
+      // Hallazgos 223 y 224: el estado sale de la última lectura CONFIABLE (lo decide el servidor).
+      // Una lectura simulada no tiene estado: solo se dice a cuántos metros dice estar.
+      let t = 'Celular: ' + (falsa ? 'UBICACIÓN SIMULADA (GPS falso), no se sabe dónde está. Dice estar' : (GPS[g.estado] || g.estado));
+      if (g.estado !== 'SIN_SENAL') { t += (falsa ? ' a ' : ' · a ') + metros(g.distanciaM) + ' del punto · precisión ±' + metros(g.precisionM) + ' · hace ' + g.minutos + ' min'; }
       else if (g.minutos !== null && g.minutos !== undefined) { t += ' · última lectura hace ' + g.minutos + ' min'; }
-      if (g.estado !== 'SIN_SENAL' && !g.confiable && !falsa) { t += ' · lectura NO confiable'; }
+      if (g.estado !== 'SIN_SENAL' && !g.confiable && !falsa) {
+        t += ' · lectura NO confiable';
+        if (g.precisaHaceMin !== null && g.precisaHaceMin !== undefined) { t += ' · sin lectura precisa desde hace ' + g.precisaHaceMin + ' min'; }
+      }
       if (g.estado !== 'SIN_SENAL' && g.aproximada) { t += ' · ubicación aproximada (Wi-Fi o antenas, sin GPS)'; }
+      if (g.reciente) { t += ' · su lectura más nueva (hace ' + g.reciente.minutos + ' min) es imprecisa (±' + metros(g.reciente.precisionM) + (g.reciente.aproximada ? ', Wi-Fi o antenas' : '') + ') y no cambia su estado'; }
       caja.appendChild(linea(t, falsa ? 'nota resaltada' : undefined));
     }
     if (p.celular) { caja.appendChild(linea('Estado del celular: ' + p.celular, p.celularAviso ? 'nota resaltada' : 'nota')); }

@@ -5,7 +5,10 @@
    administrador, crear sedes, darlas de baja y reactivarlas. Todo texto entra con textContent (CECOM.nodo). El SERVIDOR valida y decide:
    esta pantalla solo ayuda a elegir el punto. Los cuadritos del mapa los trae el propio servidor.
    F2.2: a quien puede ver ubicaciones (TELEMETRIA_VER) le muestra los agentes con turno, en la
-   última ubicación que mandó su celular en ese turno, tal como llegó (nunca se mueve ni se corrige). */
+   última ubicación que mandó su celular en ese turno, tal como llegó (nunca se mueve ni se corrige).
+   Hallazgos 223 y 224: el punto relleno va en la última lectura CONFIABLE; una lectura imprecisa se
+   dibuja solo como área aproximada (círculo punteado), sin punto relleno ni rojo ni ámbar. Qué
+   lectura es cuál y el estado los decide el SERVIDOR: aquí solo se dibuja lo que manda. */
 const MAPA = (function () {
   const N = CECOM.nodo;
   const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
@@ -19,8 +22,10 @@ const MAPA = (function () {
     EN_TRANSITO: ['En tránsito', '#d97706'],
     FUERA_RANGO: ['Fuera de rango', '#dc2626'],
     SIN_SENAL: ['Sin señal', '#6b7280'],
-    EN_ESPERA: ['Retén en espera', '#0e7490']
+    EN_ESPERA: ['Retén en espera', '#0e7490'],
+    POR_CONFIRMAR: ['En el borde o imprecisa: por confirmar', '#334155']
   };
+  const AREA_COLOR = '#334155';      // área aproximada de una lectura imprecisa: color neutro
   const SIMULADA_FONDO = '#111827';  // D247: ubicación simulada (GPS falso)
   const SIMULADA_BORDE = '#dc2626';
   const SIN_PRECISION_M = 9999;      // la app la manda así cuando el celular no informa precisión
@@ -613,15 +618,38 @@ const MAPA = (function () {
   }
 
   function metrosAgente(m) { return Math.round(m) + ' m'; }
+  function precisionAgente(m) { return m >= SIN_PRECISION_M ? 'desconocida' : '±' + metrosAgente(m); }
+  function hayDato(x) { return x !== null && x !== undefined; }
+  function nombreAgente(a) { return a.agente + (a.tipo === 'RETEN' ? ' (retén)' : ''); }
 
   function textoAgente(a, estado) {
-    let t = a.agente + (a.tipo === 'RETEN' ? ' (retén)' : '') + ' · ' + (a.sede || 'sin puesto asignado') + ' · ' + estado;
-    if (a.distanciaM !== null && a.distanciaM !== undefined) { t += ' · a ' + metrosAgente(a.distanciaM) + ' del punto'; }
-    t += ' · precisión ' + (a.precisionM >= SIN_PRECISION_M ? 'desconocida' : '±' + metrosAgente(a.precisionM));
-    t += (a.estado === 'SIN_SENAL' ? ' · última ubicación hace ' : ' · hace ') + a.minutos + ' min';
-    if (!a.simulada && !a.confiable) { t += ' · lectura NO confiable'; }
-    if (a.aproximada) { t += ' · ubicación aproximada (Wi-Fi o antenas, sin GPS)'; }
+    let t = nombreAgente(a) + ' · ' + (a.sede || 'sin puesto asignado') + ' · ' + estado;
+    if (hayDato(a.distanciaM)) { t += ' · a ' + metrosAgente(a.distanciaM) + ' del punto'; }
+    t += ' · precisión ' + precisionAgente(a.precisionM);
+    t += (a.estado === 'SIN_SENAL' || a.estado === 'EN_ESPERA' ? ' · última ubicación hace ' : ' · hace ') + a.minutos + ' min';
+    if (!a.simulada && !a.confiable) {
+      t += ' · lectura NO confiable: ubicación aproximada' + (a.aproximada ? ' (Wi-Fi o antenas, sin GPS)' : '');
+      if (hayDato(a.precisaHaceMin)) { t += ' · sin lectura precisa desde hace ' + a.precisaHaceMin + ' min'; }
+    } else if (a.aproximada) { t += ' · ubicación aproximada (Wi-Fi o antenas, sin GPS)'; }
+    if (a.reciente) { t += ' · su lectura más nueva (hace ' + a.reciente.minutos + ' min) es imprecisa y no cambia su estado: es el círculo punteado'; }
     return t;
+  }
+
+  /* Hallazgo 223: una lectura imprecisa no dice dónde está el agente, solo «por aquí». Se dibuja
+     como un círculo punteado tenue del tamaño de su precisión y un aro vacío en el centro (para
+     poder pasar el cursor), nunca como punto relleno. Va donde la mandó el celular: no se mueve. */
+  function pintarAreaAproximada(lat, lon, precisionM, color, texto) {
+    const centro = [lat, lon];
+    if (precisionM < CIRCULO_MAXIMO_M) {
+      capasAgentes.push(L.circle(centro, {
+        pane: 'agentes', radius: precisionM, color: color, weight: 1, opacity: 0.6, dashArray: '4 6', fillColor: color, fillOpacity: 0.05, interactive: false
+      }).addTo(mapa));
+    }
+    const aro = L.circleMarker(centro, {
+      pane: 'agentes', radius: 6, color: color, weight: 2, opacity: 0.8, dashArray: '3 3', fillColor: color, fillOpacity: 0, bubblingMouseEvents: false
+    }).addTo(mapa);
+    aro.bindTooltip(N('span', { texto: texto }), { direction: 'top' });
+    capasAgentes.push(aro);
   }
 
   function pintarAgentes() {
@@ -633,6 +661,18 @@ const MAPA = (function () {
     for (const a of visibles) {
       const e = AGENTE[a.estado] || [a.estado, '#334155'];
       const centro = [a.latitud, a.longitud];
+      // Hallazgo 223: si el servidor manda además una lectura más nueva pero imprecisa, va aparte
+      // y debajo del punto: solo el área aproximada, en color neutro.
+      if (a.reciente) {
+        pintarAreaAproximada(a.reciente.latitud, a.reciente.longitud, a.reciente.precisionM, AREA_COLOR,
+          nombreAgente(a) + ' · ubicación aproximada ' + precisionAgente(a.reciente.precisionM) + (a.reciente.aproximada ? ' (Wi-Fi o antenas, sin GPS)' : '') + ' · hace ' + a.reciente.minutos + ' min · lectura NO confiable: no cambia su estado (' + e[0] + ')');
+      }
+      // Una lectura imprecisa nunca es un punto relleno: solo su área, con el color de su estado
+      // (neutro, gris de «sin señal» o celeste del retén), nunca rojo ni ámbar.
+      if (!a.simulada && !a.confiable) {
+        pintarAreaAproximada(a.latitud, a.longitud, a.precisionM, e[1], textoAgente(a, e[0]));
+        continue;
+      }
       // D247: una ubicación simulada (GPS falso) no dice dónde está el agente. Se pinta distinta
       // (negra con borde rojo, sin círculo de precisión) para que nadie la tome por real.
       // D246: la aproximada (Wi-Fi o antenas, sin GPS) va con borde punteado y relleno claro.
@@ -654,6 +694,10 @@ const MAPA = (function () {
     if (falsas > 0) { t += ' · ' + falsas + ' con UBICACIÓN SIMULADA (GPS falso)'; }
     if (agentes.sinUbicacion > 0) {
       t += ' · ' + agentes.sinUbicacion + (agentes.sinUbicacion === 1 ? ' agente con turno todavía no mandó' : ' agentes con turno todavía no mandaron') + ' su ubicación (todas las zonas)';
+    }
+    // Hallazgo 227: los retenes en espera van aparte. No envían ubicación y eso es lo normal.
+    if (agentes.retenesEnEspera > 0) {
+      t += ' · ' + (agentes.retenesEnEspera === 1 ? '1 retén en espera (no envía ubicación hasta que lo envían a un puesto)' : agentes.retenesEnEspera + ' retenes en espera (no envían ubicación hasta que los envían a un puesto)');
     }
     resumen.textContent = t + ' · actualizado ' + agentes.hora + ' (hora del servidor).';
     resumen.hidden = false;

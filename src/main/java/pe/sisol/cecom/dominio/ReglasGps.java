@@ -160,17 +160,59 @@ public final class ReglasGps {
   }
 
   /**
+   * Hallazgo 225: tope del contador de lecturas fuera. La base lo guarda en una columna pequeña
+   * (hasta 32 767); sin tope, a un agente que nunca consigue una lectura confiable dentro (sede con
+   * el punto corrido) se le acababa el espacio a los pocos meses y el servidor rechazaba todos sus
+   * envíos. Mil está muy por encima de lo que hace falta para alertar (2 o 4).
+   */
+  public static final int CONTADOR_FUERA_MAX = 1000;
+
+  /**
    * Cuenta lecturas fuera consecutivas. Solo suman las que prueban que está fuera; una dentro
    * reinicia; las que no prueban nada no suman ni reinician.
    *
-   * @return el nuevo contador
+   * @return el nuevo contador (nunca pasa de {@link #CONTADOR_FUERA_MAX})
    */
   public int actualizarContadorFuera(int contadorActual, Evidencia e) {
     return switch (e) {
       case EN_PUESTO -> 0;
-      case FUERA -> contadorActual + 1;
+      case FUERA -> Math.min(contadorActual + 1, CONTADOR_FUERA_MAX);
       case NINGUNA -> contadorActual;
     };
+  }
+
+  /**
+   * Hallazgo 221: «seguidas» también en el tiempo (regla 3). Las lecturas que no prueban nada no
+   * reinician la cuenta, así que dos lecturas «fuera» separadas por horas (un rebote de la señal a
+   * las 08:10 y otro a las 11:40) contaban como dos seguidas y abrían la alerta. Si la lectura
+   * «fuera» anterior es más vieja que la ventana, o no se sabe cuándo fue, la cuenta empieza otra
+   * vez en 1. Se compara con la hora REAL de cada lectura, no con la de llegada al servidor: las
+   * que el celular guardó sin señal llegan todas juntas.
+   *
+   * @param ultimaFuera hora real de la última lectura que probó «fuera» (null si no se sabe)
+   * @param hora hora real de esta lectura
+   * @param ventana tiempo máximo entre dos lecturas «fuera» para que cuenten como seguidas
+   * @return el nuevo contador
+   */
+  public int actualizarContadorFuera(
+      int contadorActual, Evidencia e, Instant ultimaFuera, Instant hora, Duration ventana) {
+    if (e == Evidencia.FUERA
+        && (ultimaFuera == null || Duration.between(ultimaFuera, hora).compareTo(ventana) > 0)) {
+      return 1;
+    }
+    return actualizarContadorFuera(contadorActual, e);
+  }
+
+  /**
+   * Hallazgo 221: la ventana en la que dos lecturas «fuera» cuentan como seguidas. Son los minutos
+   * de Configuración, pero nunca menos de 3 veces el intervalo normal de envío: con una ventana más
+   * corta que eso, un celular que envía espaciado no podría juntar dos lecturas seguidas y una
+   * salida real no alertaría.
+   */
+  public static Duration ventanaFuera(int ventanaMin, int intervaloEnvioSeg) {
+    Duration configurada = Duration.ofMinutes(ventanaMin);
+    Duration minima = Duration.ofSeconds(3L * intervaloEnvioSeg);
+    return configurada.compareTo(minima) >= 0 ? configurada : minima;
   }
 
   /**

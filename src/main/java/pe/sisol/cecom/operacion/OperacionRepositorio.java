@@ -22,7 +22,12 @@ import pe.sisol.cecom.dominio.Turnos;
 @Repository
 public class OperacionRepositorio {
 
-  /** Un puesto del turno con todo lo que la consola necesita mostrar. */
+  /**
+   * Un puesto del turno con todo lo que la consola necesita mostrar.
+   *
+   * @param lectura la última lectura del agente en ese turno, de cualquier calidad
+   * @param confiable su última lectura CONFIABLE de ese turno (hallazgo 223); puede ser la misma
+   */
   public record FilaPuesto(
       long relevoId,
       String estado,
@@ -41,6 +46,7 @@ public class OperacionRepositorio {
       String agente,
       boolean conArma,
       Lectura lectura,
+      Lectura confiable,
       Long solicitudId,
       String solicitudTipo,
       String solicitudEstado,
@@ -168,6 +174,8 @@ public class OperacionRepositorio {
   /**
    * Un agente con turno en este momento, la sede contra la que se mide (null para el retén en
    * espera) y su última lectura tomada dentro de ese turno (null si todavía no hay ninguna).
+   *
+   * @param confiable su última lectura CONFIABLE de ese turno (hallazgo 223); puede ser la misma
    */
   public record AgenteEnTurno(
       long agenteId,
@@ -180,7 +188,8 @@ public class OperacionRepositorio {
       Double sedeLatitud,
       Double sedeLongitud,
       Integer radioM,
-      Lectura lectura) {}
+      Lectura lectura,
+      Lectura confiable) {}
 
   private final JdbcClient jdbc;
 
@@ -258,32 +267,54 @@ public class OperacionRepositorio {
         .update();
   }
 
-  private static final String CAMPOS_LECTURA =
-      "l.id AS l_id, l.latitud AS l_lat, l.longitud AS l_lon, l.precision_m AS l_prec,"
-          + " coalesce(l.hora_toma, l.hora_celular) AS l_hora, l.baja_confianza AS l_baja,"
-          + " l.salto_imposible AS l_salto,"
-          + " l.hora_futura AS l_futura, coalesce(l.simulada, false) AS l_sim,"
-          + " l.proveedor AS l_prov,"
-          + " floor(extract(epoch FROM now() - coalesce(l.hora_toma, l.hora_celular)))::bigint"
-          + " AS l_edad";
+  /** Los campos de una lectura (tabla «l»), con esa letra delante del nombre de cada columna. */
+  private static String camposLectura(String letra) {
+    return ("l.id AS X_id, l.latitud AS X_lat, l.longitud AS X_lon, l.precision_m AS X_prec,"
+            + " coalesce(l.hora_toma, l.hora_celular) AS X_hora, l.baja_confianza AS X_baja,"
+            + " l.salto_imposible AS X_salto,"
+            + " l.hora_futura AS X_futura, coalesce(l.simulada, false) AS X_sim,"
+            + " l.proveedor AS X_prov,"
+            + " floor(extract(epoch FROM now() - coalesce(l.hora_toma, l.hora_celular)))::bigint"
+            + " AS X_edad")
+        .replace("X_", letra + "_");
+  }
+
+  private static final String CAMPOS_LECTURA = camposLectura("l");
+
+  /**
+   * Hallazgo 223: los mismos campos para la última lectura CONFIABLE del turno (letra «c»), que va
+   * en la misma fila que la última de cualquier calidad.
+   */
+  private static final String CAMPOS_CONFIABLE = camposLectura("c");
+
+  /**
+   * Lo que hace confiable a una lectura de la tabla «l»: lo mismo que {@link Lectura#confiable}.
+   */
+  private static final String ES_CONFIABLE =
+      "NOT l.baja_confianza AND NOT l.salto_imposible AND NOT l.hora_futura"
+          + " AND NOT coalesce(l.simulada, false)";
 
   static Lectura leerLectura(ResultSet rs) throws SQLException {
-    Long id = largo(rs, "l_id");
+    return leerLectura(rs, "l");
+  }
+
+  static Lectura leerLectura(ResultSet rs, String letra) throws SQLException {
+    Long id = largo(rs, letra + "_id");
     if (id == null) {
       return null;
     }
     return new Lectura(
         id,
-        rs.getBigDecimal("l_lat").doubleValue(),
-        rs.getBigDecimal("l_lon").doubleValue(),
-        rs.getBigDecimal("l_prec").doubleValue(),
-        instante(rs, "l_hora"),
-        rs.getBoolean("l_baja"),
-        rs.getBoolean("l_salto"),
-        rs.getBoolean("l_futura"),
-        rs.getLong("l_edad"),
-        rs.getBoolean("l_sim"),
-        rs.getString("l_prov"));
+        rs.getBigDecimal(letra + "_lat").doubleValue(),
+        rs.getBigDecimal(letra + "_lon").doubleValue(),
+        rs.getBigDecimal(letra + "_prec").doubleValue(),
+        instante(rs, letra + "_hora"),
+        rs.getBoolean(letra + "_baja"),
+        rs.getBoolean(letra + "_salto"),
+        rs.getBoolean(letra + "_futura"),
+        rs.getLong(letra + "_edad"),
+        rs.getBoolean(letra + "_sim"),
+        rs.getString(letra + "_prov"));
   }
 
   /** Todos los puestos de un turno (de una zona, si zona no es null). */
@@ -297,7 +328,7 @@ public class OperacionRepositorio {
                    s.id AS sede_id, s.codigo AS sede_codigo, s.nombre AS sede_nombre,
                    s.zona_id, z.codigo AS zona, s.radio_m, s.latitud AS s_lat, s.longitud AS s_lon,
                    ag.id AS agente_id, ag.apellidos || ', ' || ag.nombres AS agente, ag.con_arma,
-                   lu.*,
+                   lu.*, lc.*,
                    so.id AS so_id, so.tipo AS so_tipo, so.estado AS so_estado,
                    sag.apellidos || ', ' || sag.nombres AS so_agente, so.horas AS so_horas,
                    sor.nombre AS so_origen, sus.usuario AS so_por,
@@ -332,6 +363,15 @@ public class OperacionRepositorio {
                    AND coalesce(l.hora_toma, l.hora_celular) BETWEEN desde.hora AND a.fin
                    AND NOT l.hora_futura
                  ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1) lu ON true
+              -- Hallazgo 223: además, la última CONFIABLE de este turno. Con ella se decide el
+              -- estado; una más nueva pero imprecisa ya no hace «saltar» al agente.
+              LEFT JOIN LATERAL (
+                SELECT %s FROM lectura_ubicacion l
+                 WHERE l.agente_id = ag.id
+                   AND l.hora_recepcion >= desde.hora
+                   AND coalesce(l.hora_toma, l.hora_celular) BETWEEN desde.hora AND a.fin
+                   AND %s
+                 ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1) lc ON true
               LEFT JOIN LATERAL (
                 SELECT * FROM solicitud x WHERE x.relevo_id = r.id
                    AND x.estado IN ('PENDIENTE','AUTORIZADA')
@@ -359,7 +399,7 @@ public class OperacionRepositorio {
                AND (CAST(:z AS smallint) IS NULL OR s.zona_id = CAST(:z AS smallint))
              ORDER BY s.codigo, ag.apellidos, ag.nombres
             """
-                .formatted(CAMPOS_LECTURA))
+                .formatted(CAMPOS_LECTURA, CAMPOS_CONFIABLE, ES_CONFIABLE))
         .param("f", fecha)
         .param("t", turno)
         .param("z", zona, Types.SMALLINT)
@@ -383,6 +423,7 @@ public class OperacionRepositorio {
                     rs.getString("agente"),
                     rs.getBoolean("con_arma"),
                     leerLectura(rs),
+                    leerLectura(rs, "c"),
                     largo(rs, "so_id"),
                     rs.getString("so_tipo"),
                     rs.getString("so_estado"),
@@ -1170,6 +1211,13 @@ public class OperacionRepositorio {
    *
    * <p>D265: quien ya marcó su llegada aparece desde una hora antes, y quien ya entregó el puesto a
    * su relevo y se fue deja de aparecer.
+   *
+   * <p>Hallazgo 226: de quien todavía NO tiene su llegada registrada solo se muestran las lecturas
+   * tomadas desde 10 minutos antes del inicio. La que envió antes al tocar «Reportar mi llegada»
+   * (quizá desde su casa) sigue guardada y «Sedes y relevos» la sigue usando para decidir su
+   * llegada, pero no se dibuja en el mapa: todavía no está de turno (regla 8).
+   *
+   * <p>Hallazgo 223: junto a la última lectura va la última CONFIABLE del mismo turno.
    */
   public List<AgenteEnTurno> agentesEnTurno(Instant ahora) {
     return jdbc.sql(
@@ -1178,7 +1226,7 @@ public class OperacionRepositorio {
                    ag.id AS agente_id, ag.apellidos || ', ' || ag.nombres AS agente, a.tipo,
                    z.codigo AS zona, s.id AS sede_id, s.codigo AS sede_codigo,
                    s.nombre AS sede_nombre, s.latitud AS s_lat, s.longitud AS s_lon, s.radio_m,
-                   lu.*
+                   lu.*, lc.*
               FROM asignacion a
               JOIN agente ag ON ag.id = a.agente_id
               JOIN zona z ON z.id = a.zona_id
@@ -1189,26 +1237,41 @@ public class OperacionRepositorio {
                    AND (x.tipo = 'DOBLE_TURNO' OR cambio_vigente(x))
                  ORDER BY x.id DESC LIMIT 1) so ON true
               LEFT JOIN sede s ON s.id = coalesce(so.sede_id, a.sede_despacho_id, a.sede_id)
-              CROSS JOIN LATERAL (SELECT ubicaciones_desde(a.id) AS hora OFFSET 0) desde
+              -- Desde cuándo cuentan sus ubicaciones y si ya llegó: una sola vez por agente
+              -- (OFFSET 0), no una por cada lectura.
+              CROSS JOIN LATERAL (
+                SELECT ubicaciones_desde(a.id) AS hora, llegada_a_su_turno(a.id) AS llegada
+                OFFSET 0) desde
               LEFT JOIN LATERAL (
                 SELECT %s FROM lectura_ubicacion l
                  WHERE l.agente_id = a.agente_id
                    AND l.hora_recepcion >= desde.hora
                    AND coalesce(l.hora_toma, l.hora_celular) BETWEEN desde.hora AND a.fin
                    AND NOT l.hora_futura
+                   AND (desde.llegada IS NOT NULL
+                        OR coalesce(l.hora_toma, l.hora_celular) >= a.inicio - interval '10 minutes')
                  ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1) lu ON true
+              LEFT JOIN LATERAL (
+                SELECT %s FROM lectura_ubicacion l
+                 WHERE l.agente_id = a.agente_id
+                   AND l.hora_recepcion >= desde.hora
+                   AND coalesce(l.hora_toma, l.hora_celular) BETWEEN desde.hora AND a.fin
+                   AND %s
+                   AND (desde.llegada IS NOT NULL
+                        OR coalesce(l.hora_toma, l.hora_celular) >= a.inicio - interval '10 minutes')
+                 ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1) lc ON true
              WHERE a.estado <> 'CANCELADA'
                AND CAST(:h AS timestamptz)
                    BETWEEN a.inicio - make_interval(mins => CAST(:m AS integer)) AND a.fin
                AND (CAST(:h AS timestamptz) >= a.inicio - interval '10 minutes'
-                    OR llegada_a_su_turno(a.id) IS NOT NULL)
+                    OR desde.llegada IS NOT NULL)
                AND NOT EXISTS (SELECT 1 FROM salida_por_relevo v
                                 WHERE v.agente_id = a.agente_id AND v.turno = a.turno
                                   AND v.fecha_operativa = a.fecha_operativa
                                   AND v.salida_en <= CAST(:h AS timestamptz))
              ORDER BY a.agente_id, a.inicio DESC
             """
-                .formatted(CAMPOS_LECTURA))
+                .formatted(CAMPOS_LECTURA, CAMPOS_CONFIABLE, ES_CONFIABLE))
         .param("h", OffsetDateTime.ofInstant(ahora, java.time.ZoneOffset.UTC))
         .param("m", Turnos.LLEGADA_DESDE.toMinutes())
         .query(
@@ -1226,7 +1289,8 @@ public class OperacionRepositorio {
                   conSede ? rs.getBigDecimal("s_lat").doubleValue() : null,
                   conSede ? rs.getBigDecimal("s_lon").doubleValue() : null,
                   conSede ? rs.getInt("radio_m") : null,
-                  leerLectura(rs));
+                  leerLectura(rs),
+                  leerLectura(rs, "c"));
             })
         .list();
   }
@@ -1522,7 +1586,11 @@ public class OperacionRepositorio {
         .update();
   }
 
-  /** Resumen vivo del agente: solo avanza con lecturas más nuevas que la que ya tiene. */
+  /**
+   * Resumen vivo del agente: solo avanza con lecturas más nuevas que la que ya tiene.
+   *
+   * @param fueraUltimaEn hora real de la última lectura que probó «fuera» (null si no hay)
+   */
   public void actualizarEstadoAgente(
       long agenteId,
       long lecturaId,
@@ -1531,18 +1599,20 @@ public class OperacionRepositorio {
       Double distanciaM,
       double precisionM,
       Integer bateria,
-      int fueraConsecutivas) {
+      int fueraConsecutivas,
+      Instant fueraUltimaEn) {
     jdbc.sql(
             """
             INSERT INTO estado_agente_actual (agente_id, ultima_lectura_id, hora_ultima_lectura,
                    estado_gps, distancia_m, precision_m, bateria, lecturas_fuera_consecutivas,
-                   actualizado_en)
-            VALUES (:a, :l, :h, :e, :d, :p, :b, :c, now())
+                   fuera_ultima_en, actualizado_en)
+            VALUES (:a, :l, :h, :e, :d, :p, :b, :c, :fu, now())
             ON CONFLICT (agente_id) DO UPDATE SET ultima_lectura_id = EXCLUDED.ultima_lectura_id,
                    hora_ultima_lectura = EXCLUDED.hora_ultima_lectura,
                    estado_gps = EXCLUDED.estado_gps, distancia_m = EXCLUDED.distancia_m,
                    precision_m = EXCLUDED.precision_m, bateria = EXCLUDED.bateria,
                    lecturas_fuera_consecutivas = EXCLUDED.lecturas_fuera_consecutivas,
+                   fuera_ultima_en = EXCLUDED.fuera_ultima_en,
                    actualizado_en = now()
              WHERE estado_agente_actual.hora_ultima_lectura IS NULL
                 OR estado_agente_actual.hora_ultima_lectura <= EXCLUDED.hora_ultima_lectura
@@ -1555,6 +1625,12 @@ public class OperacionRepositorio {
         .param("p", BigDecimal.valueOf(precisionM).setScale(1, java.math.RoundingMode.HALF_UP))
         .param("b", bateria, Types.SMALLINT)
         .param("c", fueraConsecutivas)
+        .param(
+            "fu",
+            fueraUltimaEn == null
+                ? null
+                : OffsetDateTime.ofInstant(fueraUltimaEn, java.time.ZoneOffset.UTC),
+            Types.TIMESTAMP_WITH_TIMEZONE)
         .update();
   }
 
@@ -1578,12 +1654,31 @@ public class OperacionRepositorio {
         .update();
   }
 
-  public int fueraConsecutivas(long agenteId) {
+  /**
+   * La cuenta de lecturas «fuera» seguidas de un agente.
+   *
+   * @param ultimaEn hora real de la última lectura que probó «fuera» (null si no hay o no se sabe)
+   */
+  public record FueraSeguidas(int cuenta, Instant ultimaEn) {}
+
+  public FueraSeguidas fueraSeguidas(long agenteId) {
     return jdbc.sql(
-            "SELECT lecturas_fuera_consecutivas FROM estado_agente_actual WHERE agente_id = :a")
+            """
+            SELECT lecturas_fuera_consecutivas, fuera_ultima_en FROM estado_agente_actual
+             WHERE agente_id = :a
+            """)
         .param("a", agenteId)
-        .query(Integer.class)
+        .query((rs, n) -> new FueraSeguidas(rs.getInt(1), instante(rs, "fuera_ultima_en")))
         .optional()
-        .orElse(0);
+        .orElse(new FueraSeguidas(0, null));
+  }
+
+  /**
+   * Hallazgo 221: cuánto tiempo puede pasar entre dos lecturas «fuera» para que cuenten como
+   * seguidas (los minutos de Configuración y nunca menos de 3 veces el intervalo de envío).
+   */
+  public java.time.Duration ventanaFuera() {
+    return ReglasGps.ventanaFuera(
+        configEntero("gps.fuera_ventana_min", 15), configEntero("gps.intervalo_envio_seg", 120));
   }
 }

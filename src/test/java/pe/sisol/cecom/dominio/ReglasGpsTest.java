@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -190,6 +191,81 @@ class ReglasGpsTest {
     assertTrue(reglas.debeAlertarFuera(4, false));
     // Varias de la red y una del GPS: la del GPS confirma.
     assertTrue(reglas.debeAlertarFuera(3, true));
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 225: el contador de lecturas fuera tiene tope: nunca llega al límite de la columna"
+          + " de la base (32 767), que hacía rechazar todos los envíos del agente")
+  void elContadorDeFueraTieneTope() {
+    ReglasGps.Evidencia fuera = ReglasGps.Evidencia.FUERA;
+    assertEquals(1000, ReglasGps.CONTADOR_FUERA_MAX);
+    assertEquals(1000, reglas.actualizarContadorFuera(999, fuera));
+    assertEquals(1000, reglas.actualizarContadorFuera(1000, fuera));
+    // Uno que ya quedó en el límite de la columna (de antes del arreglo) también baja al tope.
+    assertEquals(1000, reglas.actualizarContadorFuera(32_767, fuera));
+    Instant hace1Min = T0.minusSeconds(60);
+    assertEquals(
+        1000, reglas.actualizarContadorFuera(32_767, fuera, hace1Min, T0, Duration.ofMinutes(15)));
+    // Lo demás no cambia: en el tope sigue alertando y una lectura dentro lo reinicia.
+    assertTrue(reglas.debeAlertarFuera(1000, true));
+    assertTrue(reglas.debeAlertarFuera(1000, false));
+    assertEquals(0, reglas.actualizarContadorFuera(1000, ReglasGps.Evidencia.EN_PUESTO));
+    assertEquals(1000, reglas.actualizarContadorFuera(1000, ReglasGps.Evidencia.NINGUNA));
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 221: dos lecturas fuera separadas por horas NO son seguidas (un rebote a las 08:10"
+          + " y otro a las 11:40 no alertan); con 2 minutos entre ellas, sí")
+  void fueraSeguidasTambienEnElTiempo() {
+    Duration ventana = Duration.ofMinutes(15);
+    ReglasGps.Evidencia fuera = ReglasGps.Evidencia.FUERA;
+    ReglasGps.Evidencia nada = ReglasGps.Evidencia.NINGUNA;
+    Instant a0810 = Instant.parse("2026-12-03T13:10:00Z");
+    Instant a1140 = Instant.parse("2026-12-03T16:40:00Z");
+
+    // 08:10: primera lectura fuera (no se sabía de ninguna anterior).
+    int c = reglas.actualizarContadorFuera(0, fuera, null, a0810, ventana);
+    assertEquals(1, c);
+    // Toda la mañana, lecturas imprecisas: no suman ni reinician (D246)...
+    for (int i = 1; i <= 20; i++) {
+      c = reglas.actualizarContadorFuera(c, nada, a0810, a0810.plusSeconds(600L * i), ventana);
+    }
+    assertEquals(1, c);
+    // ...11:40: otra lectura fuera. Antes sumaba 2 y abría la alerta; ahora empieza de nuevo.
+    c = reglas.actualizarContadorFuera(c, fuera, a0810, a1140, ventana);
+    assertEquals(1, c);
+    assertFalse(reglas.debeAlertarFuera(c, true));
+
+    // Una salida de verdad: dos lecturas fuera con 2 minutos entre ellas sí alertan.
+    c = reglas.actualizarContadorFuera(c, fuera, a1140, a1140.plusSeconds(120), ventana);
+    assertEquals(2, c);
+    assertTrue(reglas.debeAlertarFuera(c, true));
+
+    // El borde: a los 15 minutos justos todavía son seguidas; un segundo después, ya no.
+    assertEquals(2, reglas.actualizarContadorFuera(1, fuera, T0, T0.plusSeconds(900), ventana));
+    assertEquals(1, reglas.actualizarContadorFuera(1, fuera, T0, T0.plusSeconds(901), ventana));
+    // Una cuenta de antes de este arreglo no tiene hora: no se sabe si es seguida, empieza en 1.
+    assertEquals(1, reglas.actualizarContadorFuera(1, fuera, null, T0, ventana));
+    // Una lectura dentro reinicia como siempre, y una que no prueba nada no toca la cuenta aunque
+    // la última «fuera» sea vieja.
+    assertEquals(
+        0, reglas.actualizarContadorFuera(3, ReglasGps.Evidencia.EN_PUESTO, a0810, a1140, ventana));
+    assertEquals(3, reglas.actualizarContadorFuera(3, nada, a0810, a1140, ventana));
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 221: la ventana son los minutos de Configuración (15), y nunca menos de 3 veces el"
+          + " intervalo normal de envío")
+  void ventanaDeLecturasFuera() {
+    assertEquals(Duration.ofMinutes(15), ReglasGps.ventanaFuera(15, 120));
+    assertEquals(Duration.ofMinutes(120), ReglasGps.ventanaFuera(120, 240));
+    // Ventana de 5 minutos con envío cada 240 s: se queda en 12 minutos (3 × 240 s).
+    assertEquals(Duration.ofMinutes(12), ReglasGps.ventanaFuera(5, 240));
+    assertEquals(Duration.ofMinutes(6), ReglasGps.ventanaFuera(5, 120));
+    assertEquals(Duration.ofMinutes(5), ReglasGps.ventanaFuera(5, 30));
   }
 
   @Test
