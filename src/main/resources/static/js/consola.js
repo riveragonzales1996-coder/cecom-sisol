@@ -15,10 +15,31 @@
 
   function irAlIngreso() { window.location.replace('/ingreso.html'); }
 
+  /* Hallazgo 282: si el servidor no contesta, una franja fija lo dice arriba de todas las pantallas,
+     con la hora (de esta PC) del primer fallo. Antes la consola seguía mostrando lo viejo sin avisar. */
+  function marcarConexion(hay) {
+    const franja = porId('aviso-conexion');
+    if (hay) { franja.hidden = true; franja.textContent = ''; return; }
+    if (!franja.hidden) { return; } // ya está puesta: se conserva la hora del primer fallo
+    const hora = new Date().toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    franja.textContent = 'Sin conexión con el servidor desde las ' + hora + '. Lo que ves puede estar desactualizado.';
+    franja.hidden = false;
+  }
+
   /* Toda llamada pasa por aquí: si la sesión venció o fue cerrada, se vuelve al ingreso. */
   async function pedir(metodo, ruta, cuerpo) {
-    const r = await CECOM.api(metodo, ruta, cuerpo);
+    let r;
+    try {
+      r = await CECOM.api(metodo, ruta, cuerpo);
+    } catch (e) {
+      marcarConexion(false);
+      throw e; // el mismo error: cada pantalla sigue haciendo lo suyo (hallazgo 174)
+    }
     if (r.estado === 401) { irAlIngreso(); throw new Error('sin sesion'); }
+    // 502, 503 y 504: contesta la puerta de entrada (Caddy), pero el sistema está caído. Cualquier
+    // respuesta del sistema por debajo de 500 (también un «no») prueba que hay conexión.
+    if (r.estado === 502 || r.estado === 503 || r.estado === 504) { marcarConexion(false); }
+    else if (r.estado < 500) { marcarConexion(true); }
     return r;
   }
 
@@ -305,5 +326,13 @@
   porId('form-usuario').addEventListener('submit', crearUsuario);
   porId('nuevo-rol').addEventListener('change', function () { porId('nuevo-zona-campo').hidden = porId('nuevo-rol').value !== 'SUPERVISOR'; });
   window.setInterval(function () { if (yo && !yo.debeCambiarClave) { cargarTurno(); } }, 60000);
-  iniciar().catch(function () { /* sin sesión: ya se redirigió */ });
+  /* Hallazgo 282: si la red falla justo al abrir la consola, se reintenta sola cada 10 segundos.
+     Antes quedaba sin menú (y ahora con la franja puesta) hasta recargar la página a mano. */
+  function arrancar() {
+    iniciar().catch(function (e) {
+      if (e && e.message === 'sin sesion') { return; } // ya se redirigió al ingreso
+      window.setTimeout(arrancar, 10000);
+    });
+  }
+  arrancar();
 })();

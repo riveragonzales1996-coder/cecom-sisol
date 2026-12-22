@@ -83,10 +83,19 @@ object Vigia {
         Avisos.turnoPronto(c)
     }
 
-    /** Si hay un turno en curso guardado (con la hora del celular: solo sirve para avisar). */
+    /**
+     * Si hay un turno en curso guardado. Solo sirve para avisar: no toma ni guarda ubicaciones.
+     *
+     * Hallazgo 288: con la hora del servidor contada con el reloj interno, igual que el fin del turno
+     * en el envío. Antes se miraba la hora del celular: muy adelantada, el aviso «Tu turno sigue» no
+     * salía; atrasada, salía después del turno. Si el celular se reinició y la del servidor no se
+     * conoce, queda la del celular.
+     */
     fun turnoVigente(c: Context): Boolean {
         val almacen = Almacen(c)
-        return almacen.tieneSesion() && almacen.finTurnoMs > System.currentTimeMillis()
+        val ahoraMs = almacen.horaServidorMs(SystemClock.elapsedRealtime(), Celular.arranque(c))
+            ?: System.currentTimeMillis()
+        return almacen.tieneSesion() && almacen.finTurnoMs > ahoraMs
     }
 
     /**

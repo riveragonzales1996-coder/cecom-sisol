@@ -6,6 +6,7 @@ import pe.cecom.agente.datos.Api
 import pe.cecom.agente.datos.ColaDeEnvio
 import pe.cecom.agente.datos.Modelos
 import pe.cecom.agente.datos.RespuestaEnvio
+import pe.cecom.agente.datos.siLaBaseDeja
 import pe.cecom.agente.logica.Cola
 
 /**
@@ -42,6 +43,20 @@ object EnvioDeUbicaciones {
     }
 
     /**
+     * Borra de la cola las ubicaciones de hace más de un día, con la misma regla de la vuelta del
+     * turno ([Cola.vencidas]); las demás se quedan. No habla con el servidor ni toma ninguna.
+     *
+     * Hallazgo 286 (regla 8): antes, terminado el turno, esto solo corría después de una respuesta
+     * del servidor, y en un celular sin internet lo vencido se quedaba guardado días. Ahora lo
+     * llaman también la app al abrirse y un trabajo de cada día que no necesita internet
+     * ([TrabajoRefresco]).
+     */
+    fun quitarVencidas(c: Context, cola: ColaDeEnvio) {
+        val vencidas = Cola.vencidas(cola.todas(), SystemClock.elapsedRealtime(), Celular.arranque(c), System.currentTimeMillis())
+        cola.quitar(vencidas.map { it.uuid })
+    }
+
+    /**
      * Hallazgo 258: fuera del turno nadie vaciaba la cola de ubicaciones. Si el turno terminaba con
      * una sin enviar (la última ronda sin señal), los reportes guardados esperaban detrás de ella
      * hasta el turno siguiente, y al día se descartaban. Ahora el refresco, si el envío del turno no
@@ -60,8 +75,8 @@ object EnvioDeUbicaciones {
         turnoActivo: () -> Boolean = { ServicioTurno.activo },
     ): Boolean {
         if (turnoActivo()) return true
-        val vencidas = Cola.vencidas(cola.todas(), SystemClock.elapsedRealtime(), Celular.arranque(c), System.currentTimeMillis())
-        cola.quitar(vencidas.map { it.uuid })
+        // Hallazgo 287: con el celular lleno no se pueden borrar, pero el resto y los reportes sí salen.
+        siLaBaseDeja { quitarVencidas(c, cola) }
         if (cola.todas().isEmpty()) return true
         // Si el turno empieza mientras tanto, el refresco se aparta y sigue el envío del turno.
         return enviar(c, cola, base, secreto, sigue = { !turnoActivo() }) != Salida.SinRegistro
@@ -96,15 +111,19 @@ object EnvioDeUbicaciones {
                 when (val r = api.post(RUTA_LECTURAS, cuerpo)) {
                     is Api.Respuesta.Bien -> {
                         val datos = Modelos.respuestaEnvio(r.cuerpo) ?: return Salida.SinSenal
-                        cola.quitar(lote.map { it.uuid })
-                        Pair(datos, lote.size)
+                        // Hallazgo 287: con el celular lleno la base puede no dejar borrar lo que ya
+                        // llegó. Eso no debe perder la respuesta del servidor. Se queda para la vuelta
+                        // siguiente (el servidor reconoce las repetidas por su número) y no se piden
+                        // más lotes ahora: el siguiente sería otra vez este.
+                        val quitadas = siLaBaseDeja { cola.quitar(lote.map { it.uuid }) }
+                        Pair(datos, if (quitadas) lote.size else 0)
                     }
                     is Api.Respuesta.Rechazo -> when {
                         r.estado == 401 -> return Salida.SinRegistro
                         r.codigo == "AVISO_PENDIENTE" -> return Salida.Terminar
                         // El servidor no acepta ese lote: reenviarlo no lo arreglaría.
                         r.estado == 400 && lote.isNotEmpty() -> {
-                            cola.quitar(lote.map { it.uuid })
+                            siLaBaseDeja { cola.quitar(lote.map { it.uuid }) }
                             return ultima?.let { Salida.Bien(it) } ?: Salida.SinSenal
                         }
                         else -> return Salida.SinSenal

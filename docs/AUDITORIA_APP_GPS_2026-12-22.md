@@ -9,10 +9,10 @@ Este informe usa la plantilla de fallas del proyecto: **Falla | Severidad | Caus
 - **Cómo se hizo:** seis revisiones independientes del código, una por zona (ubicación en la app, envíos y guardado, estado y pantallas, alarmas y segundo plano, servidor y consola, seguridad), y después cuatro verificadores que intentaron refutar cada punto leyendo el código.
 - **Resultado:** 50 puntos revisados → **40 fallas reales**, 8 mejoras válidas y 2 mejoras que no convienen.
 - **Corregido:** las 40 fallas reales (una de ellas en parte, porque le falta una decisión del usuario) y 5 de las 8 mejoras, las que el usuario pidió para la ubicación. Las otras 3 mejoras y las 2 descartadas están en la sección 6.
-- **Pruebas automáticas:** la app pasa de 115 a **272 pruebas** (157 nuevas) y el servidor de 115 a **128 de unidad** (13 nuevas), más **128 de integración** con una base de datos real; todas pasan. La base de datos pasa de V40 a **V41**.
+- **Pruebas automáticas:** la app pasa de 115 a **318 pruebas** (203 nuevas) y el servidor de 115 a **132 de unidad** (17 nuevas), más **132 de integración** con una base de datos real; todas pasan. La base de datos pasa de V40 a **V41**.
 - **Servidor:** cambian el servidor y la consola (mapa, tablero, «Sedes y relevos» y Configuración). Después de instalar hay que recargar la consola con Ctrl+F5.
 - **Segunda revisión cruzada:** tres revisores y tres verificadores volvieron a leer lo corregido y confirmaron 7 puntos más (1 alto, 2 medios, 4 bajos), ya corregidos: sección 9.
-- **Versión de la app:** 0.6.14 (versionCode 27). Rama `auditoria-app-gps`, que sale de la 0.6.13 (`llegada-una-hora-antes`). **Fuera de `main` y sin instalar** hasta el visto bueno del usuario.
+- **Versión de la app:** 0.6.15 (versionCode 28); la auditoría salió en la 0.6.14 y el último filtro (§10) en la 0.6.15. Rama `auditoria-app-gps`, que sale de la 0.6.13 (`llegada-una-hora-antes`). **Fuera de `main` y sin instalar** hasta el visto bueno del usuario.
 - **Límite importante: nada de esto se probó en un celular real.** Las pruebas automáticas cubren las decisiones (qué ubicación vale, cuándo suena, qué texto sale), no el GPS de verdad, ni Xiaomi, ni la cámara. La sección 3 dice qué probar en el campo, en orden de importancia.
 
 ## 2. Qué cambia para las tres quejas de la ubicación
@@ -641,4 +641,83 @@ Después de corregir, tres revisores volvieron a leer todos los cambios (servido
 - **Pruebas automáticas nuevas:** `EquiposYLlegadaTest.sinTurnoEnServicioYSinEnvioSeOlvidaElFinGuardado`.
 - **Revisión cruzada de este cambio** (2 revisores y 1 verificador, en las dos ramas): ningún punto alto ni medio; no rompe la regla 8 ni deja sin envío o sin aviso a un agente en turno normal. La regla actúa solo con datos recién leídos del servidor. Dos puntos bajos: la prueba no fijaba de qué camino salía «recién leído» (reforzada), y el aviso «Tu turno sigue» que ya estaba en la barra no se quita solo al olvidar el fin: no se repite, pero queda hasta que el agente lo toca o lo desliza (se deja para la etapa del doble turno).
 - **Queda o hay que saber:** **la falla de fondo sigue abierta y ya existía:** en un doble turno, si el celular cierra la app, abrirla no reanuda el envío de la ubicación, y la consola ve a ese agente «sin señal» hasta el fin del turno. Para arreglarlo, el servidor tiene que mostrarle el doble turno a la app como un turno, y eso es una etapa propia: hay que decidir qué ve el agente en ese turno (ver §6).
+
+## 10. Último filtro de la ubicación y falla reportada con foto (hallazgos 280 a 292, app 0.6.15)
+
+El 22/12 por la tarde, a pedido del usuario, cinco revisores volvieron a leer todo el recorrido de la ubicación (cómo la toma el celular, cómo la guarda y la envía, cómo decide el servidor, cómo la muestra la consola y seis casos de punta a punta) y cinco verificadores intentaron refutar cada punto. Ninguno rompía las reglas críticas: nadie mueve una ubicación y la geocerca la decide siempre el servidor. Mientras tanto el usuario probó la 0.6.14 a cielo abierto y mandó una foto: su punto salía punteado (Wi-Fi o antenas) a unos 59 m de donde estaba, y a los 3 minutos seguía igual. De ahí salió el hallazgo 291.
+
+| Hallazgo | Falla | Severidad | Dónde |
+|---|---|---|---|
+| 280 | El envío podía empezar con la app oculta: en Android 11, 12 y 13 quedaba «Turno en curso» pero sin ubicación | Alta | App |
+| 291 | La ubicación del GPS que llegaba segundos después de la del Wi-Fi se descartaba: el punto quedaba corrido 2 minutos, o todo el turno con un GPS lento | Alta | App |
+| 281 | Con la hora del celular mal puesta, una EMERGENCIA podía mostrar la ubicación vieja en vez de la nueva | Media | Servidor |
+| 282 | Sin conexión con el servidor, «Sedes y relevos», las alertas y las emergencias seguían mostrando lo viejo y nada avisaba | Media | Consola |
+| 283 | En el Mapa, el aviso de «sin conexión» salía una sola vez y otro aviso lo podía tapar | Baja | Consola |
+| 284 | Tras un cambio de sede autorizado, «Sedes y relevos» decía «Fuera de rango» y el Mapa «En puesto» | Baja | Servidor |
+| 285 | La bitácora anotaba «salió de su puesto» sin la hora real de la ubicación | Baja | Servidor |
+| 286 | Lo que quedaba sin enviar al terminar el turno podía pasar de las 24 horas en un celular sin internet | Baja | App |
+| 287 | Con el celular sin espacio, la app dejaba de enviar y seguía diciendo «Enviando» | Baja | App |
+| 288 | El aviso «Tu turno sigue» usaba la hora del celular: con la hora mal puesta no salía, o salía de más | Baja | App |
+| 289 | En la llegada antes de la hora, la app daba por nueva una ubicación que el celular ya tenía | Baja | App |
+| 292 | Una buena del GPS podía quedar marcada como «salto imposible» si la del Wi-Fi anterior estaba muy lejos | Baja | Servidor |
+| 290 | Faltaban pruebas automáticas de las reglas 1, 2, 4 y 8 | Baja (solo pruebas) | App y servidor |
+
+### Hallazgo 291: el punto salía corrido y punteado a cielo abierto
+
+- **Severidad:** alta (queja del campo, con foto).
+- **Causa:** en cada vuelta de 2 minutos la app espera al GPS 18 segundos; si no responde, manda la del Wi-Fi. La del GPS que llegaba después se descartaba porque «ya se había guardado una hace poco», sin mirar que esa era la del Wi-Fi (`ServicioTurno.kt` y `Cola.kt`). Con un GPS que tarda más de 18 segundos en cada vuelta, el punto podía quedar corrido todo el turno. Con la app en pantalla era más fácil, porque pide vueltas extra que no esperan al GPS.
+- **Corrección:** si lo último guardado fue del Wi-Fi y el GPS entrega una más nueva, se guarda y se envía enseguida. Como máximo una extra por vuelta, sin correr el ritmo normal de 2 minutos. Si la del GPS declara más de 50 m de error y la del Wi-Fi era mejor, no la reemplaza. Se elige entre ubicaciones enteras: nada se mueve ni se promedia (regla 2).
+- **Cómo probarlo:** empezar bajo techo hasta ver el punto punteado en la consola; salir a cielo abierto sin tocar nada y contar cuánto tarda en pasar a punto sólido. Debe bajar de unos 2 minutos y medio a menos de 1 minuto y medio.
+- **Queda o hay que saber:** está confirmado en el código, pero todavía no en el celular del usuario. Si el GPS de un celular está apagado o limitado por el ahorro de batería, el punto seguirá punteado: eso se ve en «Estado del celular» de su tarjeta en «Sedes y relevos».
+
+### Hallazgo 280: «Turno en curso», pero sin ubicación
+
+- **Severidad:** alta.
+- **Causa:** la pantalla de inicio se lee sola cada 90 segundos, también con la app oculta. Si en ese momento ya tocaba el turno, el envío empezaba sin la app a la vista, y Android 11, 12 y 13 no le entregan ubicación a un envío que empezó así (`EstadoApp.kt`).
+- **Corrección:** desde Android 11 el envío solo empieza con la app a la vista; si no, el celular le pide al agente que la abra. Al volver a la app se repite el arranque una vez, para recuperar un envío que se hubiera quedado sin ubicación. En Android 8, 9 y 10 no cambia nada.
+- **Cómo probarlo (celular con Android 11, 12 o 13):** 20 minutos antes del turno abrir la app, ver el turno y salir con el botón Inicio, sin cerrarla. Seguir usando el celular. No debe aparecer solo «Turno en curso»; debe llegar el aviso para abrir la app. Al tocarlo, sí empieza. Guardar el celular 10 minutos y comprobar en la consola que siguen llegando ubicaciones.
+
+### Las demás correcciones
+
+- **281 (emergencia):** la consola elige la última ubicación que llegó, no la de hora más alta. *Probar:* adelantar 10 minutos la hora de un celular de prueba, pulsar EMERGENCIA bajo techo y volver a pulsarla en otro sitio: la consola debe mostrar la segunda.
+- **282 y 283 (consola sin conexión):** sale una franja roja fija «Sin conexión con el servidor desde las HH:mm. Lo que ves puede estar desactualizado», que se quita sola al volver. «Sedes y relevos» y el Mapa también dicen de qué hora es lo que se ve. *Probar:* abrir la consola, cortar el internet de la PC un minuto y volver a conectarlo.
+- **284 (cambio de sede):** a quien salió por un cambio de sede autorizado ya no se le mide contra su sede anterior. *Probar:* autorizar un cambio de sede y mirar la tarjeta de la sede de origen: no debe decir «Fuera de rango».
+- **285 (bitácora):** el detalle de «salió de su puesto» lleva la hora real de la ubicación. *Probar:* cortar los datos del celular, salir de la sede unos minutos, volver a conectar y mirar la bitácora.
+- **286 (lo guardado en el celular):** lo que pasa de 24 horas se borra al abrir la app y en una limpieza diaria que no necesita internet.
+- **287 (celular lleno):** la app sigue enviando lo que tenía y avisa «No se pudo guardar tu ubicación: libera espacio en el celular».
+- **288 (vigía):** el aviso «Tu turno sigue» usa la hora del servidor.
+- **289 (llegada antes de la hora):** si el celular no consiguió una ubicación nueva, la app lo dice. La ubicación se envía igual y decide el servidor.
+- **290 (pruebas):** pruebas que fallan si alguien hace que la app decida la geocerca, mueva o promedie una ubicación, o siga tomando ubicación pasado el fin del turno; y una que comprueba que la hora real no depende del reloj del celular.
+
+### Hallazgo 292: una buena del GPS podía quedar marcada como «salto imposible»
+
+- **Severidad:** baja (servidor; ya existía y lo encontró la revisión del 291).
+- **Causa:** el servidor comparaba cada ubicación con la última confiable, sin mirar de dónde venía. Si el Wi-Fi ubicaba al agente a cientos de metros diciendo ser preciso, la buena del GPS que llegaba segundos después parecía un viaje a más de 200 km/h y no movía el punto (`OperacionRepositorio.anteriorConfiable`).
+- **Corrección:** una del GPS se compara solo con otra del GPS. Un salto real entre dos del GPS se sigue marcando, y las de la red se siguen comparando con todas.
+- **Cómo probarlo:** no se puede provocar a mano; lo cubre `AppUbicacionIT.laDelGpsNoSeComparaConLaDeLaRed`.
+
+### Revisión cruzada de estas correcciones
+
+Cinco revisores independientes leyeron los cambios. Ninguna corrección rompía una regla crítica. Encontraron 9 puntos, 2 medios y 7 bajos, y se corrigieron antes de publicar:
+
+- **291:** al tocar «Reportar mi llegada» con el GPS recién encendido, una primera lectura mala (más de 50 m) todavía bloqueaba a la buena que llegaba segundos después. Y la misma ubicación podía guardarse dos veces con internet muy lento.
+- **281:** al pulsar EMERGENCIA dos veces con mala señal, la ubicación de la primera podía llegar después y tapar a la segunda. Ahora, si ya hay una más nueva, la anterior no sale.
+- **280:** con la app oculta de un día para otro, el aviso «Tu turno sigue» no salía en el segundo turno.
+- **282:** la franja «Sin conexión» no se quitaba si el servidor respondía «no tienes permiso», y si la red fallaba justo al abrir la consola había que recargar la página a mano. Ahora se recupera sola.
+- **287:** con el celular lleno también fallaban el envío fuera del turno y el borrado cuando el agente no acepta el aviso o quita su cuenta.
+- **290:** la prueba de la regla 8 vigilaba solo el envío del turno; ahora vigila toda la app.
+
+Lo que los revisores vieron y queda anotado, sin corregir: con muy mala señal el servidor puede ordenar la del GPS como más vieja que la del Wi-Fi si salieron con segundos de diferencia (se arregla en la vuelta siguiente); y una del Wi-Fi y una del GPS, las dos fuera y con pocos segundos entre ellas, cuentan como dos seguidas para «salió de su puesto» (ver el punto 7 de abajo).
+
+**Comprobado en la máquina de trabajo:** app 318 pruebas, 0 fallas, y 0 errores del analizador; servidor 132 pruebas de unidad y 132 de integración con PostgreSQL real, SpotBugs 0; consola en un navegador real, 46 comprobaciones cortando y devolviendo la red. **No se ha probado en un celular real.**
+
+### Lo que espera una decisión del usuario
+
+1. **Un agente se va y su celular solo da ubicaciones imprecisas (más de 50 m de error).** No salta «salió de su puesto» y en el mapa queda gris «por confirmar». Opciones: (a) dejarlo así; (b) mostrarlo resaltado como «Lejos de su puesto según una ubicación imprecisa», sin alerta; (c) que también alerte cuando ni con todo su margen de error pueda estar en la sede. La (c) puede traer de vuelta alertas falsas bajo techo.
+2. **Ubicación del Wi-Fi que dice ser precisa y no lo es** (la de la foto decía 13 m y estaba a unos 59 m). Opciones: dejarla como está, dibujarle un círculo mínimo más grande, o tratarla siempre como de poca confianza. Esto último haría que un agente bajo techo no pueda marcar su llegada solo con Wi-Fi.
+3. **Avisar al agente cuando solo hay ubicación aproximada** («sal a un lugar abierto» o «enciende el GPS»). Cambia lo decidido en D229.
+4. **Alertas con datos atrasados:** si las ubicaciones de una salida llegan cuando el turno ya terminó, la alerta nace cerrada y nadie la ve. Hace falta una migración para marcarla «llegó con retraso».
+5. **Quien marcó su llegada antes de la hora y se va en los 10 minutos previos al turno** no genera alerta hasta que empieza su turno.
+6. **Abrir la app sin señal después de que el celular la cerró** (es la mejora 237, ya anotada): queda en «Sin conexión» y no reintenta sola.
+7. **La segunda lectura «fuera» llega a los 30 segundos de la primera** y un rebote del GPS puede durar más. Si en el campo aparecen alertas que se cierran solas en 1 o 2 minutos con el agente dentro, primero subir en Configuración las lecturas para alertar de 2 a 3. También se puede decidir que una del Wi-Fi y una del GPS casi juntas cuenten como una sola.
 

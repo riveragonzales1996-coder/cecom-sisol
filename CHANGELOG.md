@@ -6,6 +6,12 @@
 - **2026-12-21, 21:44: `main` (fea4f6d) instalado en el servidor**, con la app 0.6.12 en la página de descarga. Quedan en uso la revisión integral (V39), los puestos automáticos (D264) y la llegada desde una hora antes (D265, V40). Informe de la falla de campo de ese día: `docs/INFORME_FALLA_2026-12-21.md` (hallazgos 208 a 210).
 
 ### Corregido
+- **Último filtro de la ubicación del 22/12** (D270, hallazgos 280 a 292, app 0.6.15, sin migración; sección 10 de `docs/AUDITORIA_APP_GPS_2026-12-22.md`):
+  - **El punto salía corrido a cielo abierto (291, reportado con foto):** la app mandaba la ubicación del Wi-Fi si el GPS tardaba más de 18 segundos y después descartaba la del GPS. Ahora la del GPS sale apenas llega.
+  - **«Turno en curso» pero sin ubicación (280):** en Android 11, 12 y 13 el envío podía empezar con la app oculta. Ahora pide abrir la app.
+  - **Emergencia (281):** con la hora del celular mal puesta podía verse la ubicación vieja en vez de la nueva.
+  - **Consola sin conexión (282 y 283):** franja roja fija que avisa y se quita sola; el Mapa y «Sedes y relevos» dicen de qué hora es lo que se ve.
+  - **Otros:** cambio de sede en el tablero (284), hora real de la salida en la bitácora (285), limpieza diaria de lo guardado sin internet (286), celular sin espacio (287), «Tu turno sigue» con la hora del servidor (288), llegada antes de la hora (289), pruebas que cuidan las reglas críticas (290) y falsos «saltos imposibles» del GPS (292).
 - **Auditoría de la app y de la ubicación del 22/12** (`docs/AUDITORIA_APP_GPS_2026-12-22.md`, D268, hallazgos 213 a 262, app 0.6.14, migración V41): 40 fallas corregidas y 5 mejoras de la ubicación.
   - **«Marca fuera estando dentro»:** «Reportar mi llegada» pide la ubicación al GPS y a la red a la vez y manda la más nueva; si no consigue ninguna nueva lo dice, y el mensaje del servidor dice de hace cuántos minutos es la ubicación con la que midió.
   - **«No llega o llega tarde»:** bajo techo la ubicación de la red sale al llegar (antes esperaba hasta 2 minutos); las fotos y los reportes guardados ya no frenan la ubicación; el envío arranca solo al volver a la app sin señal; aviso cuando el «Ahorro de batería» puede cortar el GPS.

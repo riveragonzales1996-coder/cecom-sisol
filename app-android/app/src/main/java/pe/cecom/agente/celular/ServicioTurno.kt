@@ -42,6 +42,7 @@ import pe.cecom.agente.celular.EnvioDeUbicaciones.Salida
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.ColaUbicaciones
 import pe.cecom.agente.datos.ResultadoLlegada
+import pe.cecom.agente.datos.siLaBaseDeja
 import pe.cecom.agente.logica.Cola
 import pe.cecom.agente.logica.Horas
 import pe.cecom.agente.logica.Pendiente
@@ -50,9 +51,11 @@ import pe.cecom.agente.logica.Servidor
 import pe.cecom.agente.logica.Textos
 
 /**
- * Envío de la ubicación durante el turno (F2.2). Corre en primer plano, con su notificación fija,
- * y Android solo deja empezarlo con la app a la vista: así basta el permiso «mientras se usa la
- * app» (nunca «todo el tiempo», docs/DISENO_F2.md §9).
+ * Envío de la ubicación durante el turno (F2.2). Corre en primer plano, con su notificación fija.
+ * Basta el permiso «mientras se usa la app» (nunca «todo el tiempo», docs/DISENO_F2.md §9) si
+ * empieza con la app a la vista. Android no siempre lo impide: en Android 11, 12 y 13 lo deja
+ * empezar con la app oculta, pero sin darle ninguna ubicación. Por eso lo cuida quien lo llama
+ * (hallazgo 280, [pe.cecom.agente.logica.Botones.puedeEmpezarEnvio]).
  *
  * Cada vuelta guarda la mejor ubicación reciente, envía lo guardado (también lo que se tomó sin
  * señal) junto con el estado del celular, y hace lo que diga el servidor: seguir, esperar o
@@ -119,7 +122,13 @@ class ServicioTurno : Service() {
         @Volatile
         private var permitido = false
 
-        /** Empieza el envío. Solo con la app a la vista: Android lo exige para usar la ubicación. */
+        /**
+         * Empieza el envío. Aquí NO se mira si la app está a la vista: lo comprueba antes la pantalla
+         * (hallazgo 280, [pe.cecom.agente.logica.Botones.puedeEmpezarEnvio]). Si el envío ya
+         * funciona, repite el arranque sin duplicar nada ([onStartCommand]).
+         *
+         * @return false si Android no dejó arrancarlo
+         */
         fun iniciar(c: Context): Boolean {
             permitido = true
             return try {
@@ -194,7 +203,11 @@ class ServicioTurno : Service() {
 
     @Volatile private var ultimaRed: Location? = null
 
-    @Volatile private var ultimaGuardadaReloj: Long? = null
+    /**
+     * La última que se guardó para enviar. Es una sola variable a propósito: la hora, el origen (GPS o
+     * red) y la cuenta del intervalo siempre son de la misma ubicación (hallazgo 291).
+     */
+    @Volatile private var ultimaGuardada: Cola.Guardada? = null
 
     @Volatile private var ultimoEnvioReloj: Long? = null
 
@@ -254,11 +267,14 @@ class ServicioTurno : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Android exige mostrar la notificación de inmediato, aunque después el envío no empiece.
+        // Hallazgo 280: si el arranque se repite, el aviso fijo sigue diciendo cómo va el envío de
+        // verdad (sin señal, sin GPS…), no «se envía cada 2 min».
+        val modo = if (empezado) estadoInterno.value.modo else Textos.Envio.ENVIANDO
         val enPrimerPlano = try {
             ServiceCompat.startForeground(
                 this,
                 Avisos.ID_TURNO,
-                Avisos.turno(this, textoDelAviso(Textos.Envio.ENVIANDO, cola.cuantas())),
+                Avisos.turno(this, textoDelAviso(modo, guardadasAlArrancar())),
                 tipoUbicacion(),
             )
             true
@@ -267,7 +283,8 @@ class ServicioTurno : Service() {
         } catch (e: IllegalStateException) {
             false
         }
-        if (!enPrimerPlano || !permitido || !Celular.tienePrecisa(this)) {
+        // Hallazgo 280: un arranque repetido que Android no aceptó no detiene el envío que ya corría.
+        if (!permitido || (!empezado && (!enPrimerPlano || !Celular.tienePrecisa(this)))) {
             // Si el turno sigue, el vigía le avisará al agente que abra la app.
             if (permitido) Vigia.programar(this)
             stopSelf()
@@ -278,7 +295,7 @@ class ServicioTurno : Service() {
             activo = true
             instancia = this
             estadoInterno.update {
-                it.copy(activo = true, modo = Textos.Envio.ENVIANDO, guardadas = cola.cuantas(), intervaloSeg = intervaloSeg)
+                it.copy(activo = true, modo = Textos.Envio.ENVIANDO, guardadas = guardadasAlArrancar(), intervaloSeg = intervaloSeg)
             }
             Avisos.quitarContinuar(this)
             bloqueo = getSystemService(PowerManager::class.java)
@@ -291,11 +308,22 @@ class ServicioTurno : Service() {
             if (!pasoElFin()) escuchar()
             alcance.launch { bucle() }
         } else {
+            // Arranque repetido: ni otro bucle ni otros oyentes, solo una vuelta ahora.
             pedirVuelta()
         }
         // Si Android cierra la app, no se reinicia sola: sin estar a la vista no podría usar la
         // ubicación. El vigía avisa al agente para que la abra (Vigia.kt).
         return START_NOT_STICKY
+    }
+
+    /**
+     * Hallazgo 287: cuántas ubicaciones hay guardadas, solo para lo que se muestra al arrancar. Si la
+     * base no se deja leer (celular lleno), 0: antes ese error podía cerrar la app al empezar el envío.
+     */
+    private fun guardadasAlArrancar(): Int {
+        var guardadas = 0
+        siLaBaseDeja { guardadas = cola.cuantas() }
+        return guardadas
     }
 
     /**
@@ -305,7 +333,10 @@ class ServicioTurno : Service() {
      * la abra (antes podía tardar 5). Si la app sobrevive, el vigía solo pide una vuelta más.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (Horas.adelantarVigia(permitido && !terminado, almacen.finTurnoMs, System.currentTimeMillis())) {
+        // Hallazgo 288: con la hora del servidor, como en [pasoElFin]; la del celular puede estar mal.
+        val ahoraServidor = almacen.horaServidorMs(SystemClock.elapsedRealtime(), Celular.arranque(this))
+            ?: System.currentTimeMillis()
+        if (Horas.adelantarVigia(permitido && !terminado, almacen.finTurnoMs, ahoraServidor)) {
             Vigia.programar(this, Vigia.TRAS_CERRAR_MS)
         }
         super.onTaskRemoved(rootIntent)
@@ -428,22 +459,31 @@ class ServicioTurno : Service() {
         // ubicación más. Antes, sin señal, se seguía guardando el recorrido del agente hasta una
         // hora después del turno. Lo guardado dentro del turno sí se sigue enviando.
         val pasadoAlEmpezar = pasoElFin()
+        // Hallazgo 287: con el almacenamiento del celular lleno la base no deja guardar. Antes ese
+        // error cortaba la vuelta aquí: no salía nada (ni lo que ya estaba en la cola) y el aviso
+        // seguía diciendo que se enviaba. Ahora la vuelta sigue y el aviso lo dice.
+        var seGuardo = true
         if (!pasadoAlEmpezar) {
-            if (nueva != null) {
-                guardar(nueva, forzar = true)
-            } else if (forzado) {
-                // Hallazgo 213: el agente la pidió y no llegó ninguna nueva: se guarda la más reciente
-                // que el celular ya entregó (del GPS o de la red), si es posterior a la última guardada.
-                masRecienteSinGuardar()?.let { guardar(it, forzar = true) }
+            seGuardo = siLaBaseDeja {
+                if (nueva != null) {
+                    guardar(nueva, forzar = true)
+                } else if (forzado) {
+                    // Hallazgo 213: el agente la pidió y no llegó ninguna nueva: se guarda la más reciente
+                    // que el celular ya entregó (del GPS o de la red), si es posterior a la última guardada.
+                    masRecienteSinGuardar()?.let { guardar(it, forzar = true) }
+                }
+                // Hallazgo 217: mientras dura la ráfaga del GPS no se guarda otra por su cuenta; al
+                // terminar, la ráfaga pide su propia vuelta con la elegida.
+                if (!enRafaga) mejorUbicacion()?.let { guardar(it, forzar = false) }
             }
-            // Hallazgo 217: mientras dura la ráfaga del GPS no se guarda otra por su cuenta; al
-            // terminar, la ráfaga pide su propia vuelta con la elegida.
-            if (!enRafaga) mejorUbicacion()?.let { guardar(it, forzar = false) }
         }
 
         val relojAhora = SystemClock.elapsedRealtime()
         val arranque = Celular.arranque(this)
-        cola.quitar(Cola.vencidas(cola.todas(), relojAhora, arranque, System.currentTimeMillis()).map { it.uuid })
+        // (Hallazgo 287: si la base no deja borrar las vencidas ahora, se borran en otra vuelta.)
+        siLaBaseDeja {
+            cola.quitar(Cola.vencidas(cola.todas(), relojAhora, arranque, System.currentTimeMillis()).map { it.uuid })
+        }
 
         val ultimo = ultimoEnvioReloj
         val toca = forzado || ultimo == null || cola.cuantas() > 0 ||
@@ -511,6 +551,9 @@ class ServicioTurno : Service() {
         // Recién encendido, el GPS tarda en dar la primera ubicación: no es «sin GPS» todavía.
         val recienEmpezado = escuchandoDesde?.let { SystemClock.elapsedRealtime() - it < intervaloSeg * 1000L } ?: true
         val modo = when {
+            // Hallazgo 287: va primero, haya señal o no: lo que no se pudo guardar no sale después.
+            // (En espera no hace falta guardar ninguna.)
+            !seGuardo && sigueSeguir -> Textos.Envio.SIN_ESPACIO
             sinSenal -> Textos.Envio.SIN_SENAL
             !sigueSeguir -> Textos.Envio.ESPERA
             // (Durante la ráfaga la ubicación del GPS ya llegó: se guarda al terminar.)
@@ -586,7 +629,8 @@ class ServicioTurno : Service() {
             return
         }
         val reloj = ubicacion.elapsedRealtimeNanos / 1_000_000
-        if (!Cola.conviene(ultimaGuardadaReloj, reloj, intervaloSeg)) {
+        // Hallazgo 291: si la última guardada fue de la red, la del GPS no espera el ciclo siguiente.
+        if (!Cola.tocaEscuchar(ultimaGuardada, reloj, Cola.Fuente.GPS, intervaloSeg)) {
             // Todavía no toca guardar otra (el GPS a veces entrega varias seguidas): solo se anota.
             ultimaGps = ubicacion
             return
@@ -726,7 +770,7 @@ class ServicioTurno : Service() {
     private fun masRecienteSinGuardar(): Location? {
         val gps = ultimaGps
         val red = ultimaRed
-        return when (Cola.masRecienteSinGuardar(gps?.let { relojDe(it) }, red?.let { relojDe(it) }, ultimaGuardadaReloj)) {
+        return when (Cola.masRecienteSinGuardar(gps?.let { relojDe(it) }, red?.let { relojDe(it) }, ultimaGuardada?.relojMs)) {
             Cola.Fuente.GPS -> gps
             Cola.Fuente.RED -> red
             null -> null
@@ -735,11 +779,16 @@ class ServicioTurno : Service() {
 
     private fun relojDe(ubicacion: Location): Long = ubicacion.elapsedRealtimeNanos / 1_000_000
 
+    private fun fuenteDe(ubicacion: Location): Cola.Fuente =
+        if (ubicacion.provider == LocationManager.GPS_PROVIDER) Cola.Fuente.GPS else Cola.Fuente.RED
+
     private fun guardar(ubicacion: Location, forzar: Boolean) {
         val reloj = ubicacion.elapsedRealtimeNanos / 1_000_000
-        if (reloj == ultimaGuardadaReloj) return
-        if (!forzar && !Cola.conviene(ultimaGuardadaReloj, reloj, intervaloSeg)) return
+        val ultima = ultimaGuardada
+        if (reloj == ultima?.relojMs) return
         val precision = if (ubicacion.hasAccuracy()) ubicacion.accuracy.toDouble() else SIN_PRECISION
+        val fuente = fuenteDe(ubicacion)
+        if (!forzar && !Cola.tocaGuardar(ultima, reloj, fuente, precision, intervaloSeg)) return
         // Una ubicación con números imposibles no se guarda (el servidor tampoco la aceptaría).
         if (!Cola.valida(ubicacion.latitude, ubicacion.longitude, precision)) return
         val bateria = Celular.bateria(this)
@@ -763,7 +812,7 @@ class ServicioTurno : Service() {
                 ),
             )
         }
-        ultimaGuardadaReloj = reloj
+        ultimaGuardada = Cola.trasGuardar(ultima, reloj, fuente, precision, intervaloSeg, forzada = forzar)
     }
 
     // Siempre en el hilo de la pantalla. El permiso se comprueba justo antes (Celular.tienePrecisa);
@@ -857,7 +906,7 @@ class ServicioTurno : Service() {
             return
         }
         val primeraDelCiclo = delGps && seguir && !pasoElFin() &&
-            Cola.conviene(ultimaGuardadaReloj, ubicacion.elapsedRealtimeNanos / 1_000_000, intervaloSeg) &&
+            Cola.tocaEscuchar(ultimaGuardada, relojDe(ubicacion), Cola.Fuente.GPS, intervaloSeg) &&
             !Cola.rafagaTermina(0L, precisionDe(ubicacion))
         if (!primeraDelCiclo || !empezarRafaga(ubicacion)) recibirSinVuelta(ubicacion)
     }

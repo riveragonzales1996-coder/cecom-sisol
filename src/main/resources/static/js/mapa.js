@@ -45,7 +45,7 @@ const MAPA = (function () {
   let agentes = null;         // respuesta de /api/v1/mapa/agentes
   let capasAgentes = [];      // puntos y círculos de precisión de los agentes
   let temporizador = null;    // actualización de los agentes mientras se ve el mapa
-  let avisoAgentes = false;   // el error al leer los agentes se avisa una sola vez seguida
+  let avisoAgentes = false;   // la lectura de los agentes está fallando (el aviso rojo sale una sola vez seguida)
   let puntoEmergencia = null; // { lat, lon, precision, texto } pedido desde la barra roja (F2.4)
   let capasEmergencia = [];
 
@@ -689,7 +689,12 @@ const MAPA = (function () {
       punto.bindTooltip(N('span', { texto: textoAgente(a, a.simulada ? 'UBICACIÓN SIMULADA (GPS falso): no se sabe dónde está' : e[0]) }), { direction: 'top' });
       capasAgentes.push(punto);
     }
-    let t = 'Agentes del turno en el mapa: ' + visibles.length + (z ? ' en la zona ' + (ZONAS[z] || z) : '');
+    // Hallazgo 283: mientras la lectura falle, esto es lo último que se leyó. La línea empieza
+    // diciéndolo (ningún otro aviso se escribe en ese lugar) y los agentes se ven atenuados. No se
+    // mueve ni se borra ningún punto; el de una emergencia no se atenúa.
+    if (avisoAgentes) { for (const c of capasAgentes) { c.getElement().style.opacity = '0.4'; } }
+    resumen.className = avisoAgentes ? 'nota desactualizado' : 'nota';
+    let t = (avisoAgentes ? 'SIN CONEXIÓN: lo que ves es de las ' + agentes.hora + ' · ' : '') + 'Agentes del turno en el mapa: ' + visibles.length + (z ? ' en la zona ' + (ZONAS[z] || z) : '');
     const falsas = visibles.filter(function (a) { return a.simulada; }).length;
     if (falsas > 0) { t += ' · ' + falsas + ' con UBICACIÓN SIMULADA (GPS falso)'; }
     if (agentes.sinUbicacion > 0) {
@@ -724,6 +729,7 @@ const MAPA = (function () {
         avisar(mensaje(r, porDefecto), 'aviso-error');
       }
       avisoAgentes = true;
+      pintarAgentes(); // los mismos puntos, marcados como viejos (hallazgo 283)
       return;
     }
     // Si el error anterior ya pasó, el aviso rojo se quita solo (antes se quedaba pegado).

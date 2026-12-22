@@ -463,7 +463,9 @@ private fun PantallaInicio(estado: EstadoApp) {
             delay(10_000)
         }
     }
-    // Con la pantalla a la vista, el inicio se vuelve a leer solo (por ejemplo, el estado de la llegada).
+    // El inicio se vuelve a leer solo (por ejemplo, el estado de la llegada). Este reloj sigue también
+    // con la app oculta: así llegan el aviso pendiente y el recordatorio del próximo turno. Lo que no
+    // hace oculta es empezar el envío de la ubicación (hallazgo 280, EstadoApp.revisarTurno).
     LaunchedEffect(Unit) {
         while (true) {
             delay(90_000)

@@ -4,7 +4,9 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
+import java.io.File
 import pe.cecom.agente.logica.Cola
 import pe.cecom.agente.logica.Pendiente
 
@@ -19,6 +21,19 @@ interface ColaDeEnvio {
 }
 
 /**
+ * Hallazgo 287: hace algo con la base del celular sin que su error (por ejemplo, almacenamiento
+ * lleno) corte lo que viene después. Solo atrapa los errores de la base; los demás salen igual.
+ *
+ * @return false si la base no dejó hacerlo
+ */
+internal inline fun siLaBaseDeja(hacer: () -> Unit): Boolean = try {
+    hacer()
+    true
+} catch (e: SQLiteException) {
+    false
+}
+
+/**
  * Ubicaciones tomadas en el turno que todavía no llegaron al servidor (envío sin señal). Viven solo
  * en este celular, dentro del espacio privado de la app (sin copias en la nube), y se borran apenas
  * el servidor las recibe, al pasar un día, al quitar la cuenta o al no aceptar el aviso.
@@ -26,9 +41,13 @@ interface ColaDeEnvio {
  * Una sola por app ([de]): la pantalla y el envío usan la misma, así nunca se pisan.
  */
 class ColaUbicaciones private constructor(contexto: Context) :
-    SQLiteOpenHelper(contexto.applicationContext, "cola_ubicaciones.db", null, 1), ColaDeEnvio {
+    SQLiteOpenHelper(contexto.applicationContext, ARCHIVO, null, 1), ColaDeEnvio {
+
+    private val archivo: File = contexto.applicationContext.getDatabasePath(ARCHIVO)
 
     companion object {
+        private const val ARCHIVO = "cola_ubicaciones.db"
+
         @Volatile private var unica: ColaUbicaciones? = null
 
         fun de(c: Context): ColaUbicaciones =
@@ -119,9 +138,16 @@ class ColaUbicaciones private constructor(contexto: Context) :
         }
     }
 
+    /**
+     * Borra todas (regla 8). Hallazgo 287: con el almacenamiento lleno la base puede no dejar borrar.
+     * Antes ese error cortaba lo que venía después: detener el envío y borrar el registro. Ahora, si
+     * no deja, se borra su archivo entero, que no necesita espacio libre.
+     */
     @Synchronized
     fun vaciar() {
-        writableDatabase.delete("pendiente", null, null)
+        if (siLaBaseDeja { writableDatabase.delete("pendiente", null, null) }) return
+        siLaBaseDeja { close() }
+        SQLiteDatabase.deleteDatabase(archivo)
     }
 
     private fun leer(c: Cursor): Pendiente {

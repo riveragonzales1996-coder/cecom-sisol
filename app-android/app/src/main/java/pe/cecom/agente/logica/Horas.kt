@@ -135,11 +135,13 @@ object Horas {
     /**
      * Hallazgo 220: si al quitar la app de las recientes hay que adelantar el vigía del turno (el
      * aviso «Tu turno sigue: toca para continuar»). Solo si el envío estaba permitido y el turno que
-     * la app conoce no terminó. Va con la hora del celular, como el propio vigía: solo sirve para
-     * avisar, nunca para decidir nada del turno.
+     * la app conoce no terminó. Solo sirve para avisar, nunca para decidir nada del turno.
+     *
+     * @param ahoraMs la hora del servidor contada con el reloj interno, como en el propio vigía; la
+     *     del celular solo si no se conoce (hallazgo 288)
      */
-    fun adelantarVigia(envioPermitido: Boolean, finTurnoMs: Long, ahoraCelularMs: Long): Boolean =
-        envioPermitido && finTurnoMs > ahoraCelularMs
+    fun adelantarVigia(envioPermitido: Boolean, finTurnoMs: Long, ahoraMs: Long): Boolean =
+        envioPermitido && finTurnoMs > ahoraMs
 
     /** Aviso para el agente si su celular tiene la hora cambiada en 2 minutos o más. */
     fun textoDesfase(minutos: Long): String? = when {

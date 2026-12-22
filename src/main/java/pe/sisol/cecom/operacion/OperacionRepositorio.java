@@ -1295,8 +1295,14 @@ public class OperacionRepositorio {
         .list();
   }
 
-  /** Última lectura confiable ANTERIOR a esa hora (para detectar saltos imposibles). */
-  public Optional<Lectura> anteriorConfiable(long agenteId, Instant hora) {
+  /**
+   * Última lectura confiable ANTERIOR a esa hora (para detectar saltos imposibles).
+   *
+   * @param soloDelGps hallazgo 292: una del GPS se compara solo con otra del GPS. La de la red
+   *     (Wi-Fi o antenas) puede estar a cientos de metros aunque diga ser precisa; comparada con
+   *     ella, la buena del GPS que llega segundos después parecía un salto imposible
+   */
+  public Optional<Lectura> anteriorConfiable(long agenteId, Instant hora, boolean soloDelGps) {
     return jdbc.sql(
             "SELECT "
                 + CAMPOS_LECTURA
@@ -1304,9 +1310,13 @@ public class OperacionRepositorio {
                 + " AND coalesce(l.hora_toma, l.hora_celular) < :h"
                 + " AND NOT l.baja_confianza AND NOT l.salto_imposible AND NOT l.hora_futura"
                 + " AND NOT l.simulada"
+                + " AND (NOT CAST(:soloGps AS boolean) OR l.proveedor IS NULL"
+                + " OR l.proveedor = :gps)"
                 + " ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1")
         .param("a", agenteId)
         .param("h", OffsetDateTime.ofInstant(hora, java.time.ZoneOffset.UTC))
+        .param("soloGps", soloDelGps)
+        .param("gps", ServicioUbicacion.PROVEEDOR_GPS)
         .query((rs, n) -> leerLectura(rs))
         .optional();
   }

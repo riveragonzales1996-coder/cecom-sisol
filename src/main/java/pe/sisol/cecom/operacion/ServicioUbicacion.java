@@ -201,8 +201,9 @@ public class ServicioUbicacion {
       OperacionRepositorio.Objetivo g,
       boolean enTurno) {
     ReglasGps reglas = new ReglasGps(repo.parametrosGps());
+    boolean delGps = app == null || PROVEEDOR_GPS.equals(app.proveedor());
     ReglasGps.Lectura anterior =
-        repo.anteriorConfiable(agenteId, horaReal)
+        repo.anteriorConfiable(agenteId, horaReal, delGps)
             .map(
                 a ->
                     new ReglasGps.Lectura(
@@ -239,7 +240,6 @@ public class ServicioUbicacion {
     // de salida. D247: en cambio, avisa al centro de control.
     boolean simulada = app != null && app.simulada();
     // D246: solo cuenta como «fuera» la lectura que lo prueba, y la de la red pesa menos.
-    boolean delGps = app == null || PROVEEDOR_GPS.equals(app.proveedor());
     ReglasGps.Evidencia evidencia =
         simulada ? ReglasGps.Evidencia.NINGUNA : reglas.evidencia(r, punto.radioM(), precisionM);
     // Hallazgo 221: «seguidas» también en el tiempo. Si la lectura «fuera» anterior es más vieja

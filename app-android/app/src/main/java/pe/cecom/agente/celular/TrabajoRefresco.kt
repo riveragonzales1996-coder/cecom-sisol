@@ -24,6 +24,9 @@ import pe.cecom.agente.logica.Servidor
  * asistencia suena antes del turno). No toma ninguna ubicación (regla 8). También envía lo que quedó
  * guardado sin señal: la emergencia, las ocurrencias, los reportes y, si el envío del turno ya no
  * está funcionando, las ubicaciones del turno que quedaron en la cola (hallazgo 258).
+ *
+ * Aparte, un trabajo de cada día que NO necesita internet y que solo borra del celular las
+ * ubicaciones de hace más de un día (hallazgo 286, regla 8).
  */
 class TrabajoRefresco : JobService() {
 
@@ -34,6 +37,18 @@ class TrabajoRefresco : JobService() {
         if (!Almacen(c).tieneSesion()) {
             cancelar(c)
             return false
+        }
+        if (parametros.jobId == LIMPIEZA) {
+            // Hallazgo 286: solo la limpieza. No habla con el servidor ni toma ninguna ubicación.
+            hilo = Thread {
+                try {
+                    EnvioDeUbicaciones.quitarVencidas(c, ColaUbicaciones.de(c))
+                } catch (e: RuntimeException) {
+                    // Es solo una limpieza: si el celular no deja, se intenta al día siguiente.
+                }
+                jobFinished(parametros, false)
+            }.apply { start() }
+            return true
         }
         hilo = Thread {
             val bien = try {
@@ -60,8 +75,11 @@ class TrabajoRefresco : JobService() {
         private const val PERIODICO = 3001
         private const val AL_ARRANCAR = 3002
         private const val ENVIOS = 3003
+        private const val LIMPIEZA = 3004
         private const val CADA_MS = 60L * 60 * 1000
         private const val MARGEN_MS = 15L * 60 * 1000
+        private const val CADA_DIA_MS = 24L * 60 * 60 * 1000
+        private const val MARGEN_DEL_DIA_MS = 6L * 60 * 60 * 1000
         private const val REINTENTO_MS = 30L * 1000
 
         /**
@@ -96,6 +114,22 @@ class TrabajoRefresco : JobService() {
             ) == JobScheduler.RESULT_SUCCESS
         }
 
+        /**
+         * Hallazgo 286: una vez al día, haya o no internet, se borran las ubicaciones guardadas de
+         * hace más de un día. Sigue después de reiniciar el celular. Va aparte del refresco porque
+         * ese espera internet: en un celular que no vuelve a conectarse no corría nunca.
+         */
+        fun programarLimpieza(c: Context): Boolean = seguro {
+            val planificador = c.getSystemService(JobScheduler::class.java) ?: return@seguro false
+            if (planificador.getPendingJob(LIMPIEZA) != null) return@seguro true
+            planificador.schedule(
+                JobInfo.Builder(LIMPIEZA, ComponentName(c, TrabajoRefresco::class.java))
+                    .setPeriodic(CADA_DIA_MS, MARGEN_DEL_DIA_MS)
+                    .setPersisted(true)
+                    .build(),
+            ) == JobScheduler.RESULT_SUCCESS
+        }
+
         /** Al encender el celular: apenas haya internet (las alarmas se perdieron con el reinicio). */
         fun alArrancar(c: Context): Boolean = seguro {
             val planificador = c.getSystemService(JobScheduler::class.java) ?: return@seguro false
@@ -112,6 +146,7 @@ class TrabajoRefresco : JobService() {
                 planificador.cancel(PERIODICO)
                 planificador.cancel(AL_ARRANCAR)
                 planificador.cancel(ENVIOS)
+                planificador.cancel(LIMPIEZA)
                 true
             }
         }

@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -544,6 +545,67 @@ class AppOcurrenciasYEmergenciaIT extends ConBaseDeDatos {
     assertThat(noExiste.estado()).isEqualTo(404);
     Respuesta incompleta = app("/api/app/v1/emergencia/" + e1 + "/ubicacion", s, "{}");
     assertThat(incompleta.<String>json("$.codigo")).isEqualTo("UBICACION_INVALIDA");
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 281: con el reloj del celular mal puesto, la consola muestra la última ubicación de"
+          + " la emergencia que LLEGÓ, no la de hora más alta; la hora y el lugar se guardan y se"
+          + " ven tal como llegaron")
+  void laConsolaMuestraLaUltimaUbicacionQueLlego() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    String dni = dniNuevo();
+    long ag = agente(dni);
+    String s = activar(admin, ag, dni);
+    Instant ahora = Instant.now();
+    String e1 = UUID.randomUUID().toString();
+    String suya = "$.activas[?(@.agente =~ /.*" + dni + ".*/)].ubicacion";
+    DateTimeFormatter comoSeVe = DateTimeFormatter.ofPattern("dd/MM HH:mm");
+
+    // El reloj del celular está 10 minutos adelantado: la primera ubicación, de la red, llega con
+    // una hora «del futuro».
+    Respuesta r = emergencia(s, e1, ubicacion(-12.0501, -77.0301, 40, ahora.plusSeconds(600)));
+    assertThat(r.<String>json("$.codigo")).as(r.cuerpo()).isEqualTo("RECIBIDA");
+    // Después el GPS encuentra una mejor, con la hora de verdad (la del satélite).
+    r =
+        app(
+            "/api/app/v1/emergencia/" + e1 + "/ubicacion",
+            s,
+            ubicacion(-12.0502, -77.0302, 8, ahora));
+    assertThat(r.<String>json("$.codigo")).as(r.cuerpo()).isEqualTo("UBICACION_RECIBIDA");
+
+    // El operador ve la segunda, en su lugar exacto (regla 2) y con la hora que llegó (regla 4).
+    Respuesta panel = ejecutar(get("/api/v1/emergencias").cookie(admin));
+    assertThat(panel.estado()).as(panel.cuerpo()).isEqualTo(200);
+    assertThat(panel.<List<Double>>json(suya + ".precisionM")).containsExactly(8.0);
+    assertThat(panel.<List<Double>>json(suya + ".latitud")).containsExactly(-12.0502);
+    assertThat(panel.<List<Double>>json(suya + ".longitud")).containsExactly(-77.0302);
+    assertThat(panel.<List<String>>json(suya + ".hora"))
+        .containsExactly(comoSeVe.format(ahora.atZone(Turnos.LIMA)));
+
+    // Al revés, con el reloj atrasado: se movió, volvió a pulsar y llega con una hora más vieja.
+    r =
+        emergencia(
+            s,
+            UUID.randomUUID().toString(),
+            ubicacion(-12.0503, -77.0303, 30, ahora.minusSeconds(600)));
+    assertThat(r.<String>json("$.codigo")).as(r.cuerpo()).isEqualTo("YA_LA_TIENEN");
+    panel = ejecutar(get("/api/v1/emergencias").cookie(admin));
+    assertThat(panel.<List<Double>>json(suya + ".precisionM")).containsExactly(30.0);
+    assertThat(panel.<List<Double>>json(suya + ".latitud")).containsExactly(-12.0503);
+
+    // Las tres siguen guardadas con la hora que mandó el celular: ninguna se corrigió.
+    assertThat(
+            jdbc.sql(
+                    "SELECT hora_toma FROM emergencia_ubicacion WHERE novedad_id ="
+                        + " (SELECT id FROM novedad WHERE uuid = :u) ORDER BY id")
+                .param("u", UUID.fromString(e1))
+                .query((rs, n) -> rs.getTimestamp("hora_toma").toInstant().getEpochSecond())
+                .list())
+        .containsExactly(
+            ahora.plusSeconds(600).getEpochSecond(),
+            ahora.getEpochSecond(),
+            ahora.minusSeconds(600).getEpochSecond());
   }
 
   @Test

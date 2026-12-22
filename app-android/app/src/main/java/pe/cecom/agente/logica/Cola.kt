@@ -128,6 +128,83 @@ object Cola {
     /** De dónde viene una ubicación: del GPS o de la red (antenas y Wi-Fi). */
     enum class Fuente { GPS, RED }
 
+    // ------------------------------------------------------------------ del Wi-Fi al GPS (hallazgo 291)
+
+    /**
+     * Con este margen de error (metros) o menos, el servidor toma la ubicación como confiable: es su
+     * valor de fábrica («gps.precision_max_m»).
+     */
+    const val PRECISION_CONFIABLE_M = 50.0
+
+    /**
+     * La última ubicación que se guardó para enviar.
+     *
+     * @param relojMs cuándo se tomó (reloj interno)
+     * @param precisionM su margen de error declarado
+     * @param cuentaDesdeMs desde cuándo se cuenta el intervalo normal de envío. Es la hora de esta
+     *     ubicación, salvo que sea la extra del GPS ([esRelevo]): esa no vuelve a empezar la cuenta,
+     *     para que la siguiente salga cuando le toca y no quede un hueco
+     */
+    data class Guardada(val relojMs: Long, val fuente: Fuente, val precisionM: Double, val cuentaDesdeMs: Long)
+
+    /**
+     * Hallazgo 291: la última guardada fue de la red (Wi-Fi o antenas) y ahora el GPS entregó una más
+     * nueva. Antes la del GPS se descartaba porque «ya se había guardado una hace poco»: con un GPS
+     * que tardaba más de 18 segundos en responder, el centro de control veía la aproximada durante
+     * dos minutos, o todo el turno si tardaba así en cada vuelta. Solo hay una por cada una de la
+     * red guardada, y nunca al revés. Se ELIGE entre ubicaciones enteras: nada se mueve (regla 2).
+     */
+    fun esRelevo(ultima: Guardada?, relojMs: Long, fuente: Fuente): Boolean =
+        ultima != null && ultima.fuente == Fuente.RED && fuente == Fuente.GPS && relojMs > ultima.relojMs
+
+    /**
+     * El mismo caso, cuando lo que se guardó fue una mala del GPS: el agente tocó «Reportar mi llegada»
+     * con el GPS recién encendido, salió su primera lectura (más de 50 m de error) y segundos después
+     * la ráfaga dio una buena. El límite es fijo a propósito: si bastara con mejorar a la anterior,
+     * bajo techo se encadenarían una tras otra. Después de una confiable ya no hay otra.
+     */
+    private fun mejoraUnaMalaDelGps(ultima: Guardada?, relojMs: Long, fuente: Fuente, precisionM: Double): Boolean =
+        ultima != null && ultima.fuente == Fuente.GPS && fuente == Fuente.GPS && relojMs > ultima.relojMs &&
+            ultima.precisionM > PRECISION_CONFIABLE_M && precisionM <= PRECISION_CONFIABLE_M
+
+    /**
+     * Si con esta ubicación recién llegada empieza un ciclo (y, si es del GPS, su ráfaga). Aquí no se
+     * mira el margen de error: la primera de un GPS frío suele ser mala y mejora en la ráfaga.
+     */
+    fun tocaEscuchar(ultima: Guardada?, relojMs: Long, fuente: Fuente, intervaloSeg: Int): Boolean =
+        conviene(ultima?.cuentaDesdeMs, relojMs, intervaloSeg) || esRelevo(ultima, relojMs, fuente)
+
+    /**
+     * Si esta ubicación se guarda: porque ya toca ([conviene]), porque es la del GPS que releva a una
+     * de la red ([esRelevo]) o porque es la buena que sigue a una mala del GPS. La extra solo vale si el servidor la puede tomar como confiable, o
+     * si no es peor que la de la red: así una mala del GPS (bajo techo) no tapa a una buena.
+     */
+    fun tocaGuardar(ultima: Guardada?, relojMs: Long, fuente: Fuente, precisionM: Double, intervaloSeg: Int): Boolean =
+        conviene(ultima?.cuentaDesdeMs, relojMs, intervaloSeg) ||
+            (ultima != null && esRelevo(ultima, relojMs, fuente) && precisionM <= maxOf(PRECISION_CONFIABLE_M, ultima.precisionM)) ||
+            mejoraUnaMalaDelGps(ultima, relojMs, fuente, precisionM)
+
+    /**
+     * Lo que se anota después de guardar una ubicación. Nunca retrocede: si el agente pidió una y,
+     * mientras esperaba su turno para salir, ya se guardó otra más nueva, la última sigue siendo esa
+     * (si no, la misma del GPS se guardaría dos veces).
+     *
+     * @param forzada si la pidió el agente («Reportar mi llegada», «Enviar mi reporte»): esa siempre
+     *     vuelve a empezar la cuenta, como antes
+     */
+    fun trasGuardar(
+        ultima: Guardada?,
+        relojMs: Long,
+        fuente: Fuente,
+        precisionM: Double,
+        intervaloSeg: Int,
+        forzada: Boolean,
+    ): Guardada {
+        if (ultima != null && relojMs < ultima.relojMs) return ultima
+        val esLaExtra = !forzada && ultima != null && !conviene(ultima.cuentaDesdeMs, relojMs, intervaloSeg)
+        return Guardada(relojMs, fuente, precisionM, if (esLaExtra) ultima.cuentaDesdeMs else relojMs)
+    }
+
     /**
      * Android puede entregar una ubicación que ya tenía, de hasta 30 segundos antes (hallazgo 200).
      * Hasta estos milisegundos antes de pedirla, todavía es «la de este momento».

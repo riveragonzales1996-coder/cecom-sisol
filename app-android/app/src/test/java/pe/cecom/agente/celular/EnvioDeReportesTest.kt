@@ -348,7 +348,7 @@ class EnvioDeReportesTest {
 }
 
 /** La cola de ubicaciones, en memoria (la de verdad es una base de datos del celular). */
-private class ColaDeMentira(vararg iniciales: Pendiente) : ColaDeEnvio {
+internal class ColaDeMentira(vararg iniciales: Pendiente) : ColaDeEnvio {
 
     private val guardadas = iniciales.toMutableList()
 

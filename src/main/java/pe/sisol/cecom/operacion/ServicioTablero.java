@@ -457,8 +457,10 @@ public class ServicioTablero {
       double factor,
       Instant ahora,
       List<Geo.Punto> pinesDeLaSede) {
+    // Hallazgo 284: a quien salió por un cambio de sede autorizado no se le mide contra su sede de
+    // origen: salía «fuera de rango» aquí y «en puesto» en el mapa, que usa la sede de destino.
     Gps gps =
-        conUbicacion
+        conUbicacion && f.enApoyoA() == null
             ? calcularGps(
                 f.lectura(),
                 f.confiable(),

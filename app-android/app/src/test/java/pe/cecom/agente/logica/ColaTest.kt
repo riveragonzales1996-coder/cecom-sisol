@@ -248,4 +248,138 @@ class ColaTest {
         assertEquals("Se corta apenas una declara 10 m o menos", 4, escuchadas.size)
         assertEquals(9.0, escuchadas[Cola.mejorDeRafaga(escuchadas)!!]!!, 0.0)
     }
+
+    // ------------------------------------------------------------------ del Wi-Fi al GPS (hallazgo 291)
+
+    private fun deLaRed(relojMs: Long, precisionM: Double = 13.0) =
+        Cola.Guardada(relojMs, Cola.Fuente.RED, precisionM, cuentaDesdeMs = relojMs)
+
+    private fun delGps(relojMs: Long, precisionM: Double = 8.0) =
+        Cola.Guardada(relojMs, Cola.Fuente.GPS, precisionM, cuentaDesdeMs = relojMs)
+
+    private fun tocaGps(ultima: Cola.Guardada?, relojMs: Long, precisionM: Double = 8.0, intervaloSeg: Int = 120) =
+        Cola.tocaGuardar(ultima, relojMs, Cola.Fuente.GPS, precisionM, intervaloSeg)
+
+    @Test
+    fun laDelGpsRelevaEnseguidaALaDeLaRed() {
+        // La falla del 22/12: a cielo abierto el punto seguía en la ubicación del Wi-Fi.
+        assertTrue(Cola.tocaEscuchar(deLaRed(1_000), 11_000, Cola.Fuente.GPS, 120))
+        assertTrue(tocaGps(deLaRed(1_000), 11_000))
+        // La que se guardó porque el agente tocó un botón tampoco le cierra la puerta.
+        val forzada = Cola.trasGuardar(delGps(0), 40_000, Cola.Fuente.RED, 13.0, 120, forzada = true)
+        assertEquals(40_000, forzada.cuentaDesdeMs)
+        assertTrue(tocaGps(forzada, 65_000))
+        assertFalse(tocaGps(Cola.trasGuardar(forzada, 65_000, Cola.Fuente.GPS, 8.0, 120, forzada = false), 70_000))
+    }
+
+    @Test
+    fun elRitmoNormalDeEnvioNoCambia() {
+        for (fuente in Cola.Fuente.entries) {
+            // Sin ninguna guardada, la primera vale.
+            assertTrue(Cola.tocaGuardar(null, 1_000, fuente, 8.0, 120))
+            // Después de una del GPS, ninguna antes del 80 % del intervalo.
+            assertFalse(Cola.tocaGuardar(delGps(0), 95_999, fuente, 8.0, 120))
+            assertTrue(Cola.tocaGuardar(delGps(0), 96_000, fuente, 8.0, 120))
+            assertFalse(Cola.tocaEscuchar(delGps(0), 95_999, fuente, 120))
+        }
+        // La de la red nunca se adelanta, tampoco detrás de otra de la red.
+        assertFalse(Cola.tocaGuardar(deLaRed(0), 95_999, Cola.Fuente.RED, 5.0, 120))
+        assertFalse(Cola.tocaEscuchar(deLaRed(0), 95_999, Cola.Fuente.RED, 120))
+        assertTrue(Cola.tocaGuardar(deLaRed(0), 96_000, Cola.Fuente.RED, 5.0, 120))
+    }
+
+    @Test
+    fun unaDelGpsMasViejaQueLaDeLaRedNoLaReleva() {
+        // Al volver a escuchar, Android puede entregar una que ya tenía.
+        assertFalse(tocaGps(deLaRed(10_000), 10_000))
+        assertFalse(tocaGps(deLaRed(10_000), 9_000))
+        assertFalse(Cola.tocaEscuchar(deLaRed(10_000), 9_000, Cola.Fuente.GPS, 120))
+    }
+
+    @Test
+    fun unaMalaDelGpsNoTapaAUnaBuenaDeLaRed() {
+        val red = deLaRed(0, precisionM = 13.0)
+        // La ráfaga sí se abre: ahí el GPS suele mejorar. Pero si la elegida sigue mala, no se adelanta.
+        assertTrue(Cola.tocaEscuchar(red, 10_000, Cola.Fuente.GPS, 120))
+        assertFalse(tocaGps(red, 10_000, precisionM = 80.0))
+        assertFalse(tocaGps(red, 10_000, precisionM = 9_999.0)) // no informa su margen de error
+        assertTrue(tocaGps(red, 10_000, precisionM = 50.0))
+        // Si la de la red era peor, la del GPS mejora lo que se ve.
+        assertTrue(tocaGps(deLaRed(0, precisionM = 2_000.0), 10_000, precisionM = 80.0))
+        // Cuando le toca por el ritmo normal se guarda como siempre, con el margen que tenga.
+        assertTrue(tocaGps(red, 96_000, precisionM = 80.0))
+    }
+
+    @Test
+    fun laBuenaDelGpsSaleAunqueLaPrimeraHayaSidoMala() {
+        // «Reportar mi llegada» con el GPS recién encendido: sale su primera lectura, de ±80 m, y a los
+        // 8 segundos la ráfaga da la buena. Antes se descartaba y el punto seguía en la del Wi-Fi.
+        val mala = Cola.trasGuardar(deLaRed(0), 8_000, Cola.Fuente.GPS, 80.0, 120, forzada = true)
+        assertTrue(tocaGps(mala, 16_000, precisionM = 15.0))
+        assertFalse("no encadena malas", tocaGps(mala, 16_000, precisionM = 60.0))
+        assertFalse("ni una más vieja", tocaGps(mala, 7_000, precisionM = 15.0))
+        val buena = Cola.trasGuardar(mala, 16_000, Cola.Fuente.GPS, 15.0, 120, forzada = false)
+        assertFalse("después de la buena, el ritmo de siempre", tocaGps(buena, 20_000, precisionM = 5.0))
+        assertEquals(8_000, buena.cuentaDesdeMs)
+        assertFalse("la de la red no aprovecha esto", Cola.tocaGuardar(mala, 16_000, Cola.Fuente.RED, 15.0, 120))
+    }
+
+    @Test
+    fun loUltimoGuardadoNuncaRetrocede() {
+        // El agente pidió una, y mientras esperaba salir se guardó otra más nueva del GPS.
+        val gps = delGps(170_000)
+        assertEquals(gps, Cola.trasGuardar(gps, 140_000, Cola.Fuente.RED, 13.0, 120, forzada = true))
+        // La última es de la red y se vuelve a guardar a la fuerza una del GPS de antes: la próxima del
+        // GPS todavía la releva.
+        val red = deLaRed(105_000)
+        assertEquals(red, Cola.trasGuardar(red, 100_000, Cola.Fuente.GPS, 8.0, 120, forzada = true))
+        assertTrue(tocaGps(red, 160_000))
+    }
+
+    @Test
+    fun laExtraNoVuelveAEmpezarLaCuentaDelIntervalo() {
+        val red = Cola.trasGuardar(null, 0, Cola.Fuente.RED, 13.0, 120, forzada = false)
+        assertTrue(tocaGps(red, 45_000))
+        val extra = Cola.trasGuardar(red, 45_000, Cola.Fuente.GPS, 8.0, 120, forzada = false)
+        assertEquals(Cola.Guardada(45_000, Cola.Fuente.GPS, 8.0, cuentaDesdeMs = 0), extra)
+        assertFalse(tocaGps(extra, 60_000))
+        // La siguiente sale cuando le tocaba (si la cuenta volviera a empezar, recién a los 141 s).
+        assertTrue(tocaGps(extra, 96_000))
+        assertEquals(96_000, Cola.trasGuardar(extra, 96_000, Cola.Fuente.GPS, 8.0, 120, forzada = false).cuentaDesdeMs)
+        // Con el envío rápido al confirmar una salida (30 s) vale la misma regla.
+        assertTrue(tocaGps(red, 5_000, intervaloSeg = 30))
+        val rapida = Cola.trasGuardar(red, 5_000, Cola.Fuente.GPS, 8.0, 30, forzada = false)
+        assertFalse(tocaGps(rapida, 10_000, intervaloSeg = 30))
+        assertTrue(tocaGps(rapida, 24_000, intervaloSeg = 30))
+    }
+
+    @Test
+    fun unGpsQueVaYVieneNuncaMandaMasDeUnaExtraPorCiclo() {
+        // Dos horas, segundo a segundo, con la red cada 5 s y un GPS más rápido o más lento.
+        for (gpsCada in listOf(1, 7, 19, 25, 45, 77)) {
+            val guardadas = mutableListOf<Cola.Guardada>()
+            for (segundo in 1..7_200) {
+                val reloj = segundo * 1_000L
+                val llegan = buildList {
+                    if (segundo % 5 == 0) add(Cola.Fuente.RED)
+                    if (segundo % gpsCada == 0) add(Cola.Fuente.GPS)
+                }
+                for (fuente in llegan) {
+                    val ultima = guardadas.lastOrNull()
+                    if (reloj == ultima?.relojMs || !Cola.tocaGuardar(ultima, reloj, fuente, 10.0, 120)) continue
+                    guardadas.add(Cola.trasGuardar(ultima, reloj, fuente, 10.0, 120, forzada = false))
+                }
+            }
+            // Cada ciclo es lo guardado con la misma cuenta: una, o una de la red y su relevo del GPS.
+            val ciclos = guardadas.groupBy { it.cuentaDesdeMs }
+            for (ciclo in ciclos.values) {
+                val fuentes = ciclo.map { it.fuente }
+                assertTrue("cada $gpsCada s: $fuentes", fuentes.size == 1 || fuentes == listOf(Cola.Fuente.RED, Cola.Fuente.GPS))
+            }
+            // Los ciclos siguen al ritmo de siempre: ni más seguidos ni con huecos.
+            for ((antes, despues) in ciclos.keys.sorted().zipWithNext()) {
+                assertTrue("cada $gpsCada s: ${despues - antes} ms", despues - antes in 96_000L..101_000L)
+            }
+        }
+    }
 }

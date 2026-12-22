@@ -66,6 +66,8 @@ Funciona como un grupo de mensajes: **lo más nuevo, arriba**, y se actualiza so
 - **Filtros:** zona, sede y qué mostrar (ocurrencias, emergencias, reportes de ronda).
 - Muestra las **últimas 24 horas** y, además, cualquier ocurrencia o emergencia que siga sin atender.
 
+**Franja roja «Sin conexión con el servidor desde las HH:mm»:** esta computadora no logra hablar con el servidor. Lo que se ve puede ser viejo, también las alertas y las emergencias: revisa el internet y, si hace falta, llama a las sedes. La franja se quita sola cuando la conexión vuelve.
+
 ## 5. Cambiar tu clave cuando quieras
 
 1. Menú → **Mi clave**.
@@ -173,11 +175,12 @@ Pulsa un marcador o elige la sede en la lista para ver su punto, su radio y el *
 - **Círculo punteado con un aro vacío en el centro: ubicación aproximada.** Es una ubicación **imprecisa** (mala precisión, por ejemplo ±180 m). No dice dónde está el agente, solo «por aquí», y por eso **no mueve el punto ni cambia su color**. Si el agente tiene además un punto relleno, el punto es su última ubicación confiable y el círculo punteado es la más nueva. Si solo tiene el círculo punteado, es que no hay ninguna confiable reciente: al pasar el mouse dice desde hace cuántos minutos no llega una precisa. Antes el punto «saltaba» cientos de metros y se ponía rojo sin que el agente se hubiera movido.
 - **Sin señal** se sigue decidiendo con la última ubicación de cualquier calidad (5 minutos): un celular que solo manda ubicaciones imprecisas no está apagado.
 - Pasa el mouse sobre el punto para ver quién es, su sede, a cuántos metros está del punto, la precisión y hace cuántos minutos se tomó.
-- **Punto con borde punteado y relleno claro (D246):** la ubicación es **aproximada**. El celular no tenía GPS en ese momento (por ejemplo, bajo techo) y mandó la de Wi-Fi o antenas, que puede fallar por decenas de metros y a veces por más.
+- **Punto con borde punteado y relleno claro (D246):** la ubicación es **aproximada**. El celular no tenía GPS en ese momento (por ejemplo, bajo techo) y mandó la de Wi-Fi o antenas, que puede fallar por decenas de metros y a veces por más. A cielo abierto debe pasar solo a punto sólido en menos de un minuto y medio (desde la app 0.6.15 la del GPS sale apenas llega). Si sigue punteado varios minutos, mira «Estado del celular» en su tarjeta de «Sedes y relevos»: el GPS puede estar apagado o frenado por el «Ahorro de batería».
 - **Punto negro con borde rojo (D247):** el celular envió una **ubicación simulada** (una app de «GPS falso»). No se sabe dónde está ese agente. Salta además una alerta en «Reportes y alertas».
 - Encima del mapa dice cuántos agentes se ven y cuántos tienen turno pero **todavía no mandaron su ubicación** (por ejemplo, no abrieron la app). Aparte dice cuántos **retenes están en espera**: no envían ubicación hasta que los envían a un puesto, así que no cuentan entre los que faltan. Esos dos números (los que todavía no mandaron su ubicación y los retenes en espera) son de **todas las zonas**, aunque tengas elegida una zona en el filtro.
 - **Quien todavía no llega** aparece solo con las ubicaciones de su turno (desde 10 minutos antes de la hora). Si tocó «Reportar mi llegada» antes, lejos de la sede, esa ubicación queda guardada y «Sedes y relevos» la tiene en cuenta, pero el mapa no la dibuja hasta que su llegada quede registrada.
 - Se actualiza solo cada 30 segundos. El filtro de zona también filtra a los agentes.
+- **Si se pierde la conexión con el servidor**, los puntos se ven atenuados y la línea de arriba dice «SIN CONEXIÓN: lo que ves es de las HH:mm:ss». Vuelve a lo normal solo.
 - Lo ven el administrador, el operador y los supervisores (todas las zonas). **Nunca se muestra una ubicación de fuera del turno** ni el recorrido del día, y **cada consulta queda registrada** con quién y cuándo (regla 8).
 
 **Mover el punto o cambiar el radio** (solo el administrador):
@@ -516,13 +519,13 @@ Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a 
 
 - **Enviando:** todo bien; dice cada cuánto se envía y la hora del último envío.
 - **En espera:** por ejemplo, un retén al que todavía no envían a cubrir. No se usa el GPS; cuando lo envían, empieza solo.
-- **Atención:** sin conexión (lo tomado se guarda y se envía solo al volver la señal) o sin GPS (salir a un lugar abierto y revisar que esté encendido).
+- **Atención:** sin conexión (lo tomado se guarda y se envía solo al volver la señal) sin GPS (salir a un lugar abierto y revisar que esté encendido) o celular sin espacio (borrar fotos o videos: mientras tanto no se puede guardar su ubicación).
 - **Detenido:** el envío no está funcionando (por ejemplo, después de reiniciar el celular). Botón **«Empezar a enviar mi ubicación»**.
 - **Falta el permiso de ubicación precisa:** lleva a la revisión del celular.
 
 **Avisos que puede recibir el agente**
 
-- **«Tu turno empieza pronto»:** 9 minutos antes de su turno, si ya abrió la app antes y conocía ese turno.
+- **«Tu turno empieza pronto»:** 9 minutos antes de su turno, si ya abrió la app antes y conocía ese turno. **Hay que tocarlo y abrir la app:** desde Android 11 el envío de la ubicación solo puede empezar con la app en pantalla. Cuando sale «Turno en curso», ya se puede guardar el celular.
 - **«Tu turno sigue: toca para continuar»:** el celular se reinició o la marca cerró la app. Al tocarla, el envío vuelve a empezar.
 - **«Llegada validada».**
 - **«Este celular ya no está registrado»:** la base bloqueó la app o se activó otro celular. La app borra sus datos; hay que pedir un código nuevo (7.9).

@@ -55,7 +55,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Envío de la ubicación durante el turno: solo lo empieza la propia app, a la vista. -->
+        <!-- Envío de la ubicación durante el turno: solo lo empieza la propia app. Que esté a la vista
+             lo comprueba la app misma (hallazgo 280): Android no siempre lo impide. -->
         <service
             android:name=".celular.ServicioTurno"
             android:exported="false"
@@ -111,7 +112,8 @@
             android:exported="false" />
 
         <!-- Cada hora, con internet: el próximo turno y las rondas, para que las alarmas suenen a
-             tiempo con la app cerrada (F2.3). Sin ubicación. -->
+             tiempo con la app cerrada (F2.3). Sin ubicación. El mismo servicio atiende, una vez al
+             día y sin internet, el borrado de las ubicaciones de hace más de un día (hallazgo 286). -->
         <service
             android:name=".celular.TrabajoRefresco"
             android:exported="false"

@@ -65,13 +65,25 @@ object UbicacionDeLlegada {
     }
 
     /**
+     * La ubicación que se envía para la llegada antes de hora.
+     *
+     * @param esNueva si se tomó después de tocar el botón (hallazgo 289); con false es una que el
+     *     celular ya tenía. Se envía igual y decide el servidor: solo cambia lo que se le dice al agente
+     */
+    class Toma(val ubicacion: Pendiente, val esNueva: Boolean)
+
+    /**
      * La del GPS. Si no responde en [esperaMs] (por ejemplo, bajo techo), la de la red, que se pidió
      * al mismo tiempo: igual que en el turno. null si el celular no dio ninguna.
      */
-    suspend fun tomar(c: Context, esperaMs: Long): Pendiente? {
+    suspend fun tomar(c: Context, esperaMs: Long): Toma? {
         val gestor = c.getSystemService(LocationManager::class.java) ?: return null
-        return pedirLasDos(c, gestor, esperaMs).paraLaLlegada()?.let { convertir(c, it) }
+        return deLasTomas(c, pedirLasDos(c, gestor, esperaMs))
     }
+
+    /** Lo que se envía de lo que entregó el celular, y si es de después de tocar (hallazgo 289). */
+    internal fun deLasTomas(c: Context, tomas: Tomas): Toma? =
+        tomas.paraLaLlegada()?.let { convertir(c, it) }?.let { Toma(it, esNueva = tomas.nueva() != null) }
 
     /**
      * Hallazgo 213: la ubicación de este momento, pedida al GPS y a la red A LA VEZ. La usan la

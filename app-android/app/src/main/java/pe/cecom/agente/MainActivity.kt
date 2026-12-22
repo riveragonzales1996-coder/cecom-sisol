@@ -54,13 +54,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // El agente pudo cambiar permisos o ajustes fuera de la app: la revisión se recalcula.
+        // El agente pudo cambiar permisos o ajustes fuera de la app: la revisión se recalcula. Y la
+        // app anota que está a la vista: ya puede empezar el envío de la ubicación (hallazgo 280).
         estado.alVolver()
     }
 
     override fun onStop() {
         // Hallazgo 244: la ocurrencia que quedó anotada al abrir la cámara se pone al día con lo
         // último que escribió el agente, por si Android cierra la app mientras no está a la vista.
+        // Hallazgo 280: y la app anota que está oculta, para no empezar el envío de la ubicación así.
         estado.alOcultarse()
         super.onStop()
     }

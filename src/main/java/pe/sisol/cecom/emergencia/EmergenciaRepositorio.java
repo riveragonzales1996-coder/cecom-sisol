@@ -196,16 +196,19 @@ public class EmergenciaRepositorio {
         LEFT JOIN novedad n
                ON n.id = CASE WHEN al.clave_unica LIKE 'EMERGENCIA:%'
                               THEN substring(al.clave_unica FROM 12)::bigint END
+        -- Hallazgo 281: la última que LLEGÓ (el id), no la de hora más alta. Esa hora es la del
+        -- reloj del celular: si está mal puesto, la ubicación vieja tapaba a la nueva. Se muestra
+        -- tal como llegó (regla 4).
         LEFT JOIN LATERAL (
               SELECT x.latitud, x.longitud, x.precision_m, x.hora, x.en_turno, x.fuente
                 FROM (SELECT eu.latitud, eu.longitud, eu.precision_m, eu.hora_toma AS hora,
-                             eu.en_turno, 'ENVIADA' AS fuente, 1 AS prioridad
+                             eu.en_turno, 'ENVIADA' AS fuente, 1 AS prioridad, eu.id AS orden
                         FROM emergencia_ubicacion eu WHERE eu.novedad_id = n.id
                       UNION ALL
                       SELECT l.latitud, l.longitud, l.precision_m,
-                             coalesce(l.hora_toma, l.hora_celular), true, 'TURNO', 2
+                             coalesce(l.hora_toma, l.hora_celular), true, 'TURNO', 2, l.id
                         FROM lectura_ubicacion l WHERE l.id = n.lectura_id) x
-               ORDER BY x.prioridad, x.hora DESC
+               ORDER BY x.prioridad, x.orden DESC
                LIMIT 1) ub ON true
        WHERE al.tipo = 'EMERGENCIA'
       """;

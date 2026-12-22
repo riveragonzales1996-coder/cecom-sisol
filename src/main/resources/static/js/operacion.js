@@ -11,6 +11,8 @@ const OPERACION = (function () {
   let turnoElegido = null;   // { fecha, turno } o null = turno actual
   let temporizador = null;
   let pedidoTablero = 0;     // cuántas veces se pidió el tablero: solo se pinta la respuesta del último pedido
+  let lecturaFalla = false;  // la última lectura del tablero falló: lo que se ve es viejo (hallazgo 282)
+  let avisoLectura = null;   // { texto, antes, clase }: aviso que puso la lectura y el que había en su lugar
 
   const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
   const FASES = { ANTES_DE_VENTANA: 'Antes de la ventana', FASE_1: 'Fase 1 · normal', FASE_2: 'Fase 2 · ámbar', FASE_3: 'Fase 3 · sin relevo' };
@@ -63,14 +65,46 @@ const OPERACION = (function () {
     let ruta = '/api/v1/tablero';
     if (turnoElegido) { ruta += '?fecha=' + encodeURIComponent(turnoElegido.fecha) + '&turno=' + encodeURIComponent(turnoElegido.turno); }
     const pedido = ++pedidoTablero;
-    const r = await ctx.pedir('GET', ruta);
+    let r;
+    try {
+      r = await ctx.pedir('GET', ruta);
+    } catch (e) {
+      if (pedido === pedidoTablero) { lecturaFalla = true; pintarHora(); }
+      throw e; // después de una acción, quien llama avisa que se cortó la red (hallazgo 174)
+    }
     // Hallazgo 202: si mientras tanto se pidió otra vez, esta respuesta ya es vieja y no se pinta.
     if (pedido !== pedidoTablero) { return; }
-    if (!r.bien) { ctx.avisar('rel-aviso', mensaje(r, 'No se pudo leer el tablero.'), 'aviso-error'); return; }
+    lecturaFalla = !r.bien;
+    if (!r.bien) { pintarHora(); avisarLectura(mensaje(r, 'No se pudo leer el tablero.')); return; }
+    quitarAvisoLectura();
     tablero = r.datos;
     pintarResumen();
     pintarSedes();
     if (sedeAbierta !== null) { pintarDetalle(); }
+  }
+
+  /* La lectura que nadie espera (al abrir, cada 20 s, al cambiar de turno). Si falla no hace falta
+     otro aviso: ya lo dicen la franja de arriba y la hora marcada, y se reintenta sola. */
+  function leerRelevos() { cargarRelevos().catch(function () { /* hallazgo 282: ya quedó marcado */ }); }
+
+  /* Hallazgo 282: «No se pudo leer el tablero.» se quita solo cuando la lectura vuelve, y en su lugar
+     queda lo que había antes (el resultado de una acción del operador no se pierde). */
+  function avisarLectura(texto) {
+    const e = porId('rel-aviso');
+    const propio = avisoLectura && e.textContent === avisoLectura.texto;
+    avisoLectura = { texto: texto, antes: propio ? avisoLectura.antes : e.textContent, clase: propio ? avisoLectura.clase : e.className };
+    ctx.avisar('rel-aviso', texto, 'aviso-error');
+  }
+  function quitarAvisoLectura() {
+    if (avisoLectura && porId('rel-aviso').textContent === avisoLectura.texto) { ctx.avisar('rel-aviso', avisoLectura.antes, avisoLectura.clase); }
+    avisoLectura = null;
+  }
+
+  function pintarHora() {
+    if (!tablero) { return; } // todavía no se leyó nada: no hay hora que marcar
+    const e = porId('rel-hora');
+    e.textContent = 'Actualizado ' + tablero.horaServidor + ' (hora del servidor)' + (lecturaFalla ? ' · DESACTUALIZADO: no se pudo volver a leer' : '');
+    e.className = lecturaFalla ? 'nota desactualizado' : 'nota';
   }
 
   function pintarResumen() {
@@ -80,7 +114,7 @@ const OPERACION = (function () {
     const f = porId('rel-fase');
     f.textContent = FASES[t.fase] || t.fase;
     f.className = 'chip ' + (t.fase === 'FASE_3' ? 'chip-bloqueado' : t.fase === 'FASE_2' ? 'chip-pendiente' : 'chip-activo');
-    porId('rel-hora').textContent = 'Actualizado ' + t.horaServidor + ' (hora del servidor)';
+    pintarHora();
     const c = porId('rel-resumen');
     CECOM.vaciar(c);
     const s = t.resumen;
@@ -581,9 +615,9 @@ const OPERACION = (function () {
     porId('rel-ver').addEventListener('click', function () {
       const f = porId('rel-fecha').value;
       if (!f) { ctx.avisar('rel-aviso', 'Elige una fecha.', 'aviso-error'); return; }
-      turnoElegido = { fecha: f, turno: porId('rel-turno-sel').value }; sedeAbierta = null; formAbierto = null; COBERTURA.cerrar(); cargarRelevos();
+      turnoElegido = { fecha: f, turno: porId('rel-turno-sel').value }; sedeAbierta = null; formAbierto = null; COBERTURA.cerrar(); leerRelevos();
     });
-    porId('rel-actual').addEventListener('click', function () { turnoElegido = null; sedeAbierta = null; formAbierto = null; COBERTURA.cerrar(); cargarRelevos(); });
+    porId('rel-actual').addEventListener('click', function () { turnoElegido = null; sedeAbierta = null; formAbierto = null; COBERTURA.cerrar(); leerRelevos(); });
     porId('bit-ver').addEventListener('click', cargarBitacora);
     porId('bit-integridad').addEventListener('click', verificarIntegridad);
     porId('bit-nota').addEventListener('submit', guardarNota);
@@ -610,8 +644,8 @@ const OPERACION = (function () {
     const yo = ctx.yo();
     if (vista === 'relevos') {
       porId('rel-zona-campo').hidden = false; /* D134: todos ven todas las zonas y pueden filtrar */
-      cargarRelevos();
-      temporizador = window.setInterval(function () { if (!formAbierto && !COBERTURA.ocupado()) { cargarRelevos(); } }, 20000);
+      leerRelevos();
+      temporizador = window.setInterval(function () { if (!formAbierto && !COBERTURA.ocupado()) { leerRelevos(); } }, 20000);
     } else if (vista === 'solicitudes') {
       cargarSolicitudes();
       temporizador = window.setInterval(cargarSolicitudes, 30000);

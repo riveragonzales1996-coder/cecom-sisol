@@ -78,4 +78,19 @@ class EmergenciaALaVistaTest {
         // La pantalla usa ese texto (no uno propio).
         assertTrue(pantalla("PantallaEmergencia").contains("EmergenciaReglas.textoElige("))
     }
+
+    @Test
+    fun laUbicacionDeUnaPulsacionAnteriorNoSaleDespuesDeUnaMasNueva() {
+        // Hallazgo 281: el centro de control ve la última que le llegó. Con mala señal, los reintentos
+        // de la primera pulsación podían llegar después de la segunda y tapar dónde está el agente.
+        val relativo = "java/pe/cecom/agente/EstadoApp.kt"
+        val codigo = listOf("src/main/$relativo", "app/src/main/$relativo", "app-android/app/src/main/$relativo")
+            .map { File(it) }.first { it.isFile }.readText()
+        assertTrue(codigo.contains("if (rapida != null) emergenciaConLaUltimaUbicacion = uuid"))
+        val reintentos = codigo.substringAfter("            emergenciaConLaUltimaUbicacion = uuid\n", "")
+        assertTrue(
+            "Antes de cada intento se mira si hay una más nueva",
+            Regex("""^\s*repeat\(6\) \{\s+if \(emergenciaConLaUltimaUbicacion != uuid\) return@launch\s+when \(""").containsMatchIn(reintentos),
+        )
+    }
 }

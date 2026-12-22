@@ -217,6 +217,12 @@ tr.fila-sede td { background: #eef2f7; }
 .emergencia-texto { margin: 4px 0 8px; }
 .emergencia-nota { margin: 0 0 6px; font-weight: 700; }
 
+/* Hallazgo 282: franja «Sin conexión con el servidor». Se queda arriba aunque se baje la pantalla y
+   por encima del mapa y de la foto en grande. Lo que se trae a la vista no queda debajo de ella. */
+.franja-conexion { position: sticky; top: 0; z-index: 1100; background: #b00020; color: #ffffff; padding: 10px 20px; text-align: center; font-weight: 700; }
+.franja-conexion:not([hidden]) ~ .contenido * { scroll-margin-top: 64px; }
+.desactualizado { color: #7a0d2a; font-weight: 700; }
+
 /* Ocurrencias con foto (F1.8) */
 .ocu-caso { border: 1px solid #d5dbe5; border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
 .ocu-texto { margin: 6px 0; white-space: pre-wrap; }
@@ -229,7 +235,7 @@ td.permiso-no { color: #94a3b8; }
 
 /* Parte diario (F1.8): al imprimir, solo el parte */
 @media print {
-  header, .menu, .emergencia-barra, .ayuda, .no-imprimir, #aviso-general { display: none !important; }
+  header, .menu, .emergencia-barra, .franja-conexion, .ayuda, .no-imprimir, #aviso-general { display: none !important; }
   .caja { border: 0; box-shadow: none; padding: 0; }
   .rollo { overflow: visible; }
 }

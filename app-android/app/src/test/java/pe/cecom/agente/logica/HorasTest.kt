@@ -144,10 +144,10 @@ class HorasTest {
     fun alQuitarLaAppDeLasRecientesElVigiaSeAdelantaSoloSiElTurnoSigue() {
         val ahora = 1_000_000L
         // Hallazgo 220: el envío estaba permitido y el turno que la app conoce no terminó.
-        assertTrue(Horas.adelantarVigia(envioPermitido = true, finTurnoMs = ahora + 60_000, ahoraCelularMs = ahora))
+        assertTrue(Horas.adelantarVigia(envioPermitido = true, finTurnoMs = ahora + 60_000, ahoraMs = ahora))
         // Sin turno conocido, con el turno terminado o con el envío detenido no se avisa nada.
-        assertFalse(Horas.adelantarVigia(envioPermitido = true, finTurnoMs = 0, ahoraCelularMs = ahora))
-        assertFalse(Horas.adelantarVigia(envioPermitido = true, finTurnoMs = ahora - 1, ahoraCelularMs = ahora))
-        assertFalse(Horas.adelantarVigia(envioPermitido = false, finTurnoMs = ahora + 60_000, ahoraCelularMs = ahora))
+        assertFalse(Horas.adelantarVigia(envioPermitido = true, finTurnoMs = 0, ahoraMs = ahora))
+        assertFalse(Horas.adelantarVigia(envioPermitido = true, finTurnoMs = ahora - 1, ahoraMs = ahora))
+        assertFalse(Horas.adelantarVigia(envioPermitido = false, finTurnoMs = ahora + 60_000, ahoraMs = ahora))
     }
 }

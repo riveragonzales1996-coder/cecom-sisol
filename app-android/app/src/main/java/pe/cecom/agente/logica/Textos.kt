@@ -404,7 +404,7 @@ object Textos {
         .ifEmpty { null }
 
     /** Cómo va el envío de la ubicación durante el turno (pantalla y notificación). */
-    enum class Envio { ENVIANDO, SIN_SENAL, SIN_GPS, ESPERA, DETENIDO }
+    enum class Envio { ENVIANDO, SIN_SENAL, SIN_GPS, SIN_ESPACIO, ESPERA, DETENIDO }
 
     fun envio(modo: Envio, guardadas: Int, intervaloSeg: Int): String {
         val cada = if (intervaloSeg % 60 == 0) "${intervaloSeg / 60} min" else "$intervaloSeg s"
@@ -417,6 +417,9 @@ object Textos {
             Envio.ENVIANDO -> "Turno en curso: tu ubicación se envía cada $cada$pendientes"
             Envio.SIN_SENAL -> "Sin conexión con el servidor: se guarda y se envía al volver la señal$pendientes"
             Envio.SIN_GPS -> "Sin ubicación del GPS: sal a un lugar abierto y revisa que esté encendido$pendientes"
+            // Hallazgo 287: con el celular lleno. Sin contar las guardadas: puede que ya hayan salido
+            // y que el celular tampoco deje borrarlas.
+            Envio.SIN_ESPACIO -> "No se pudo guardar tu ubicación: libera espacio en el celular"
             Envio.ESPERA -> "En espera: todavía no hace falta enviar tu ubicación$pendientes"
             Envio.DETENIDO -> "El envío de tu ubicación está detenido$pendientes"
         }

@@ -27,6 +27,7 @@ import pe.cecom.agente.celular.Celular
 import pe.cecom.agente.celular.EnvioDeEmergencia
 import pe.cecom.agente.celular.EnvioDeOcurrencias
 import pe.cecom.agente.celular.EnvioDeReportes
+import pe.cecom.agente.celular.EnvioDeUbicaciones
 import pe.cecom.agente.celular.EnviosGuardados
 import pe.cecom.agente.celular.FotosDeOcurrencia
 import pe.cecom.agente.celular.Refresco
@@ -41,6 +42,7 @@ import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.Api
 import pe.cecom.agente.datos.Asistencia
 import pe.cecom.agente.datos.BorradorGuardado
+import pe.cecom.agente.datos.ColaUbicaciones
 import pe.cecom.agente.datos.EmergenciaPendiente
 import pe.cecom.agente.datos.Inicio
 import pe.cecom.agente.datos.MisHoras
@@ -182,6 +184,25 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     var vueltas by mutableIntStateOf(0)
         private set
 
+    /**
+     * Hallazgo 280: si el agente tiene la app delante. Lo ponen [alVolver] y [alOcultarse]. Al abrir
+     * la app ya es verdadero antes de la primera lectura del servidor: Android pasa por onResume
+     * antes de seguir con lo que [arrancar] dejó pendiente.
+     */
+    private var aLaVista = false
+
+    /** La app acaba de volver a la vista: el envío que ya funciona se arranca otra vez, una sola vez. */
+    private var acabaDeVolver = false
+
+    /**
+     * Ya se programó el vigía en este turno desde que la app se ocultó: no se aplaza en cada intento.
+     * Vuelve a falso al abrir la app y fuera del turno.
+     */
+    private var vigiaTrasOcultarse = false
+
+    /** La emergencia que lleva la ubicación más nueva de las pulsadas (hallazgo 281). */
+    private var emergenciaConLaUltimaUbicacion: String? = null
+
     private var reloj: RelojServidor? = null
 
     val servidor: String? get() = Servidor.vigente(BuildConfig.SERVIDOR, almacen.servidor, servidorEditable)
@@ -190,6 +211,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     fun arrancar() {
         limpiarFotosSinDueno()
+        limpiarUbicacionesVencidas()
         val base = servidor
         if (base == null) {
             pantalla = if (servidorEditable) {
@@ -238,6 +260,21 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                 FotosDeOcurrencia.limpiarSinDueno(contexto, conservar, abierta)
             } catch (e: RuntimeException) {
                 // Es solo una limpieza: si el celular no deja, se intenta la próxima vez que se abra.
+            }
+        }
+    }
+
+    /**
+     * Hallazgo 286 (regla 8): al abrir la app se borran las ubicaciones guardadas de hace más de un
+     * día, haya o no internet. Antes solo se borraban en el turno o cuando el servidor respondía.
+     * Fuera del hilo de la pantalla. No se toma ninguna ubicación.
+     */
+    private fun limpiarUbicacionesVencidas() {
+        alcance.launch(Dispatchers.IO) {
+            try {
+                EnvioDeUbicaciones.quitarVencidas(contexto, ColaUbicaciones.de(contexto))
+            } catch (e: RuntimeException) {
+                // Es solo una limpieza: si el celular no deja, la hace el trabajo de cada día.
             }
         }
     }
@@ -551,8 +588,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     }
 
     /**
-     * Empieza el envío si toca, o lo detiene si el agente no aceptó el aviso. Solo se puede empezar
-     * con la app a la vista (Android lo exige para usar la ubicación).
+     * Empieza el envío si toca, o lo detiene si el agente no aceptó el aviso. Con la app oculta no
+     * empieza (hallazgo 280), salvo en Android 10 o anterior: ver [Botones.puedeEmpezarEnvio].
      */
     private fun revisarTurno(avisar: Boolean, recienLeido: Boolean = false) {
         val datos = inicio ?: return
@@ -577,17 +614,36 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             // hallazgo 279). Solo con datos recién leídos: con los de memoria, que pueden ser viejos,
             // no se borra nada.
             if (recienLeido && !ServicioTurno.activo) almacen.finTurnoMs = 0L
+            // Fuera del turno el vigía ya no se repite: si la app sigue oculta hasta el próximo, ahí se
+            // programa otra vez (hallazgo 280).
+            vigiaTrasOcultarse = false
             recordarProximo(datos)
             return
         }
         datos.turno?.let { almacen.finTurnoMs = it.fin.toEpochMilli() }
         if (ServicioTurno.activo) {
-            // La app volvió a la vista: una vuelta ahora (por ejemplo, un retén al que acaban de enviar).
-            ServicioTurno.despertar()
+            // Hallazgo 280: si la app acaba de volver a la vista, se repite el arranque (una vez por
+            // cada vuelta). Android mira de nuevo si el envío puede usar la ubicación, ahora con la
+            // app delante, y así se recupera uno que hubiera quedado sin ella.
+            val repetido = acabaDeVolver && ServicioTurno.iniciar(contexto)
+            acabaDeVolver = false
+            // Si no tocaba o Android no lo dejó, lo de siempre: una vuelta ahora (por ejemplo, un
+            // retén al que acaban de enviar). El arranque repetido ya pide la suya.
+            if (!repetido) ServicioTurno.despertar()
             return
         }
         if (!Celular.tienePrecisa(contexto)) {
             if (avisar) mostrarError("Falta el permiso de ubicación precisa: actívalo en «Revisión del celular».")
+            return
+        }
+        if (!Botones.puedeEmpezarEnvio(aLaVista, Build.VERSION.SDK_INT)) {
+            // Hallazgo 280: la app está oculta (el inicio se sigue leyendo cada 90 segundos). No se
+            // arranca: el recordatorio y el vigía le piden al agente que la abra. El vigía se programa
+            // una sola vez por turno mientras siga oculta; si no, cada intento lo aplazaría.
+            if (!vigiaTrasOcultarse) {
+                vigiaTrasOcultarse = true
+                Vigia.programar(contexto)
+            }
             return
         }
         if (!ServicioTurno.iniciar(contexto)) {
@@ -693,17 +749,18 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
      * este momento, y se envía. Si con ella el servidor validó la llegada, esa es la respuesta; si
      * no, se le pregunta qué falta, como siempre. Sin señal no se guarda nada: se vuelve a tocar.
      *
-     * @return la respuesta del servidor y si el celular consiguió esa ubicación (hallazgo 228)
+     * @return la respuesta del servidor y si el celular consiguió una ubicación de después de tocar
+     *     (hallazgos 228 y 289: una que ya tenía de antes se envía igual, pero no cuenta como nueva)
      */
     private suspend fun pedirLlegadaAntesDeHora(base: String, secreto: String): Pair<Api.Respuesta, Boolean> {
-        val ubicacion = UbicacionDeLlegada.tomar(contexto, ESPERA_UBICACION_MS)
-        val huboNueva = ubicacion != null
-        if (ubicacion != null) {
+        val toma = UbicacionDeLlegada.tomar(contexto, ESPERA_UBICACION_MS)
+        val huboNueva = toma?.esNueva == true
+        if (toma != null) {
             val envio = pedir {
                 val relojAhora = SystemClock.elapsedRealtime()
                 val arranque = Celular.arranque(contexto)
                 val cuerpo = Modelos.cuerpoLecturas(
-                    listOf(ubicacion),
+                    listOf(toma.ubicacion),
                     { Cola.edadMs(it, relojAhora, arranque) },
                     Celular.estado(contexto),
                 )
@@ -1043,6 +1100,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         }
         // Sin el refresco de cada hora, las alarmas se ponen al día al abrir la app o en el turno.
         TrabajoRefresco.programar(contexto)
+        // Hallazgo 286: lo guardado de más de un día se borra aunque no vuelva a haber internet.
+        TrabajoRefresco.programarLimpieza(contexto)
     }
 
     /** Para avisar una sola vez si el celular no deja programar las alarmas. */
@@ -1113,8 +1172,12 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
      * quedó anotada al abrir la cámara, se pone al día con lo que escribió después. Así, si se
      * retoma, no vuelve con un texto viejo. No anota una que nunca abrió la cámara (la ficha no lo
      * pide), ni mientras se está guardando para enviarse: esa ya no es un borrador.
+     *
+     * Hallazgo 280: antes que nada se anota que la app está oculta, esté en la pantalla que esté.
      */
     fun alOcultarse() {
+        aLaVista = false
+        acabaDeVolver = false
         if (pantalla != Pantalla.Ocurrencia || tarea == Tarea.OCURRENCIA) return
         if (almacen.borradorOcurrencia != null) anotarBorrador()
     }
@@ -1396,6 +1459,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         // Desde aquí la pantalla es de esta emergencia. Va antes de guardarla: el envío de fondo puede
         // salir enseguida, y con la pantalla abierta no debe sonar (hallazgo 204).
         EnvioDeEmergencia.enPantalla = uuid
+        if (rapida != null) emergenciaConLaUltimaUbicacion = uuid
         // Hallazgos 193 y 201: si la anterior todavía no salió, esta lleva también lo suyo.
         val guardada = EnvioDeEmergencia.guardar(
             contexto,
@@ -1556,7 +1620,12 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             } else {
                 "Tu ubicación nueva no llegó al centro de control: si te moviste, llama a la central."
             }
+            // Hallazgo 281: el centro de control ve la última ubicación que le llegó. Si mientras se
+            // reintenta el agente pulsó otra vez y esa emergencia ya lleva una más nueva, esta no sale:
+            // con mala señal llegaría después y taparía dónde está ahora.
+            emergenciaConLaUltimaUbicacion = uuid
             repeat(6) {
+                if (emergenciaConLaUltimaUbicacion != uuid) return@launch
                 when (withContext(Dispatchers.IO) { EnvioDeEmergencia.enviarUbicacion(base, secreto, uuid, fresca) }) {
                     EnvioDeEmergencia.EnvioUbicacion.ENVIADA -> {
                         mostrar(emergencia?.copy(ubicacion = textoUbicacion(fresca, enviada = true)))
@@ -1753,6 +1822,10 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     // ------------------------------------------------------------------ apoyo
 
     fun alVolver() {
+        // Hallazgo 280: lo primero, porque la lectura de abajo puede empezar el envío.
+        aLaVista = true
+        acabaDeVolver = true
+        vigiaTrasOcultarse = false
         vueltas++
         // Con la app a la vista, la alarma deja de sonar (el aviso queda mientras falte responder).
         Alarmas.callar(contexto)

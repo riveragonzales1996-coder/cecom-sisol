@@ -35,6 +35,21 @@ object Botones {
     fun empezarSinRespuesta(estadoHttp: Int?, turnoActivo: Boolean, envioActivo: Boolean, servidorCorto: Boolean): Boolean =
         (estadoHttp == null || estadoHttp >= 500) && turnoActivo && !envioActivo && !servidorCorto
 
+    /** Desde esta versión (Android 11), empezar el envío con la app oculta lo deja sin ubicación. */
+    private const val ANDROID_11 = 30
+
+    /**
+     * Hallazgo 280: si el envío de la ubicación puede EMPEZAR ahora. Con la app a la vista, siempre.
+     * Con la app oculta, solo en Android 10 o anterior, donde la ubicación llega igual. En Android
+     * 11, 12 y 13 el envío arrancaba, el aviso decía «Turno en curso» y no llegaba ninguna ubicación
+     * al guardar el celular; en Android 14 o más ni siquiera arranca.
+     *
+     * @param aLaVista si el agente tiene la app delante
+     * @param versionAndroid el número de versión del celular (Build.VERSION.SDK_INT)
+     */
+    fun puedeEmpezarEnvio(aLaVista: Boolean, versionAndroid: Int): Boolean =
+        aLaVista || versionAndroid < ANDROID_11
+
     /** Qué pasa cuando el agente toca «Enviar mi reporte» o «Intentar de nuevo». */
     enum class AlEnviarReporte { NADA, AVISAR_QUE_CERRO, ENVIAR }
 

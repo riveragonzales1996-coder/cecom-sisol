@@ -612,6 +612,25 @@ class RelevosIT extends ConBaseDeDatos {
     List<String> enApoyo =
         leer(op, "/api/v1/tablero").json("$.sedes[?(@.codigo=='S18')].puestos[*].enApoyoA");
     assertThat(enApoyo).contains(destinoNombre);
+
+    // Hallazgo 284: el Mapa lo mide contra la sede de destino («en puesto»). La tarjeta de su sede
+    // de origen ya no lo mide contra esa sede: antes decía «fuera de rango» del mismo agente.
+    String nombre =
+        jdbc.sql("SELECT apellidos || ', ' || nombres FROM agente WHERE id = :a")
+            .param("a", o1.agente())
+            .query(String.class)
+            .single();
+    List<String> enMapa =
+        leer(op, "/api/v1/mapa/agentes").json("$.agentes[?(@.agente == '" + nombre + "')].estado");
+    assertThat(enMapa).containsExactly("EN_PUESTO");
+    Respuesta tablero = leer(op, "/api/v1/tablero");
+    String puestos = "$.sedes[?(@.codigo=='S18')].puestos";
+    assertThat(tablero.<List<Object>>json(puestos + "[?(@.relevoId==" + o1.relevo() + ")].gps"))
+        .containsExactly((Object) null);
+    // A su compañero, que sigue en esa sede, se le mide como siempre.
+    assertThat(
+            tablero.<List<String>>json(puestos + "[?(@.relevoId==" + o2.relevo() + ")].gps.estado"))
+        .containsExactly("EN_PUESTO");
   }
 
   @Test

@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -710,17 +711,23 @@ class AppUbicacionIT extends ConBaseDeDatos {
 
   /** Una lectura sin edad medida (el celular se reinició) con la hora que dice el celular. */
   String lecturaSinEdad(String uuid, double metros, Instant horaCelular) {
+    return lecturaConReloj(uuid, metros, null, horaCelular);
+  }
+
+  /** Una lectura con la edad medida (o null) y la hora que dice el celular, bien o mal puesta. */
+  String lecturaConReloj(String uuid, double metros, Long edadMs, Instant horaCelular) {
     double[] p = sede();
     double lat = p[0] + Math.toDegrees(metros / Geo.RADIO_TIERRA_M);
     return String.format(
         Locale.ROOT,
         "{\"uuid\":\"%s\",\"latitud\":%.6f,\"longitud\":%.6f,\"precision\":8.0,\"bateria\":77,"
-            + "\"horaCelular\":\"%s\",\"edadMs\":null,\"secuencia\":%d,\"simulada\":false,"
+            + "\"horaCelular\":\"%s\",\"edadMs\":%s,\"secuencia\":%d,\"simulada\":false,"
             + "\"proveedor\":\"gps\"}",
         uuid,
         lat,
         p[1],
         horaCelular,
+        edadMs == null ? "null" : edadMs.toString(),
         SERIE.incrementAndGet());
   }
 
@@ -773,6 +780,142 @@ class AppUbicacionIT extends ConBaseDeDatos {
                 "SELECT lecturas_fuera_consecutivas FROM estado_agente_actual WHERE agente_id = :a",
                 id))
         .isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 290: con la edad medida y la hora del celular equivocada (12 horas adelantada o"
+          + " atrasada), la hora real sale de la recepción menos la edad: la llegada y la alerta de"
+          + " salida funcionan igual, y la hora del celular se guarda como llegó")
+  void laHoraRealNoDependeDelRelojDelCelular() throws Exception {
+    esperarLejosDelCambioDeTurno();
+    Cookie admin = admin();
+    // 12 horas (a. m. por p. m.): con esa hora el agente estaría en otro turno, sin asignación.
+    int[] desfases = {12, -12};
+    for (int n = 0; n < desfases.length; n++) {
+      int horas = desfases[n];
+      String caso = "reloj del celular a " + horas + " horas";
+      String dni = "4930905" + (3 + n);
+      long id = agente(dni, "Reloj Cambiado " + (n + 1));
+      long relevo = titular(id);
+      String secreto = celular(admin, id, dni, true);
+
+      // Dentro de su sede: el envío mismo registra su llegada.
+      Respuesta r = enviarConReloj(secreto, 10, 100_000L, horas);
+      assertThat(r.<String>json("$.llegada.codigo")).as(caso).isEqualTo("DENTRO");
+      assertThat(estado(relevo)).as(caso).isEqualTo("VALIDADO/true/true");
+      // Sale: dos lecturas fuera abren la alerta, con la hora real de la segunda.
+      enviarConReloj(secreto, 300, 80_000L, horas);
+      enviarConReloj(secreto, 310, 60_000L, horas);
+      Instant salio =
+          jdbc.sql(
+                  "SELECT inicio FROM alerta WHERE tipo = 'FUERA_GEOCERCA' AND agente_id = :a"
+                      + " AND fin IS NULL")
+              .param("a", id)
+              .query(OffsetDateTime.class)
+              .single()
+              .toInstant();
+      assertThat(salio)
+          .as(caso)
+          .isCloseTo(reloj.instant().minusSeconds(60), within(30, ChronoUnit.SECONDS));
+    }
+  }
+
+  /** Envía una lectura con el reloj del celular corrido esas horas y mira qué hora se guardó. */
+  Respuesta enviarConReloj(String secreto, double metros, long edadMs, int horas) throws Exception {
+    String uuid = UUID.randomUUID().toString();
+    Instant antes = reloj.instant();
+    Instant delCelular =
+        antes
+            .minusMillis(edadMs)
+            .plus(java.time.Duration.ofHours(horas))
+            .truncatedTo(ChronoUnit.MILLIS);
+    Respuesta r = enviar(secreto, lecturaConReloj(uuid, metros, edadMs, delCelular));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(r.<Integer>json("$.recibido.aceptadas")).as(r.cuerpo()).isEqualTo(1);
+    record Guardada(Instant toma, Instant recepcion, Instant celular, boolean marcada) {}
+    Guardada g =
+        jdbc.sql(
+                "SELECT hora_toma, hora_recepcion, hora_celular, hora_futura OR tardia AS marcada"
+                    + " FROM lectura_ubicacion WHERE uuid = :u")
+            .param("u", UUID.fromString(uuid))
+            .query(
+                (rs, n) ->
+                    new Guardada(
+                        rs.getTimestamp("hora_toma").toInstant(),
+                        rs.getTimestamp("hora_recepcion").toInstant(),
+                        rs.getTimestamp("hora_celular").toInstant(),
+                        rs.getBoolean("marcada")))
+            .single();
+    assertThat(g.recepcion()).isCloseTo(antes, within(30, ChronoUnit.SECONDS));
+    assertThat(g.toma()).as("hora real").isEqualTo(g.recepcion().minusMillis(edadMs));
+    assertThat(g.celular()).as("la del celular, tal como llegó").isEqualTo(delCelular);
+    assertThat(g.marcada()).as("ni «futura» ni «tardía»").isFalse();
+    return r;
+  }
+
+  /** Lo que quedó en la bitácora de esa acción para ese agente. */
+  String enBitacora(String accion, String dato, long agenteId) {
+    return jdbc.sql(
+            "SELECT coalesce(detalle ->> :d, 'sin hora') FROM bitacora WHERE accion = :c"
+                + " AND detalle ->> 'agente_id' = :a")
+        .param("d", dato)
+        .param("c", accion)
+        .param("a", String.valueOf(agenteId))
+        .query(String.class)
+        .single();
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 285: si las ubicaciones llegan atrasadas, la bitácora dice a qué hora salió de su"
+          + " puesto (o envió la ubicación simulada), no la hora en que llegó el dato")
+  void laBitacoraDiceLaHoraRealDeLaSalida() throws Exception {
+    esperarLejosDelCambioDeTurno();
+    Cookie admin = admin();
+    long id = agente("49309055", "Datos Atrasados");
+    titular(id);
+    String secreto = celular(admin, id, "49309055", true);
+
+    // Estuvo sin datos: en un solo envío llegan que estaba, que salió y que volvió.
+    Respuesta r =
+        enviar(
+            secreto,
+            lectura(UUID.randomUUID().toString(), 10, 8, 160_000L, false),
+            lectura(UUID.randomUUID().toString(), 300, 8, 140_000L, false),
+            lectura(UUID.randomUUID().toString(), 310, 8, 120_000L, false),
+            lectura(UUID.randomUUID().toString(), 12, 8, 90_000L, false));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(r.<Integer>json("$.recibido.aceptadas")).isEqualTo(4);
+    // Lo mismo con una ubicación simulada que llega tarde.
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 12, 8, 80_000L, true));
+    assertThat(r.<Integer>json("$.recibido.aceptadas")).isEqualTo(1);
+
+    String[][] casos = {
+      {"FUERA_GEOCERCA", "AGENTE_FUERA_DE_SU_PUESTO", "salio"},
+      {"UBICACION_SIMULADA", "UBICACION_SIMULADA_DETECTADA", "hora_de_la_lectura"}
+    };
+    for (String[] caso : casos) {
+      String anotada = enBitacora(caso[1], caso[2], id);
+      // La alerta lleva la hora real de la lectura; la fila se escribió más de un minuto después.
+      record Horas(String lectura, String escrita) {}
+      Horas h =
+          jdbc.sql(
+                  "SELECT to_char(al.inicio AT TIME ZONE 'America/Lima', 'HH24:MI') AS lectura,"
+                      + " to_char(b.hora_servidor AT TIME ZONE 'America/Lima', 'HH24:MI')"
+                      + " AS escrita FROM alerta al JOIN bitacora b ON b.accion = :c"
+                      + " AND b.detalle ->> 'alerta' = CAST(al.id AS text)"
+                      + " WHERE al.tipo = :t AND al.agente_id = :a")
+              .param("c", caso[1])
+              .param("t", caso[0])
+              .param("a", id)
+              .query((rs, n) -> new Horas(rs.getString("lectura"), rs.getString("escrita")))
+              .single();
+      // Termina así porque, justo después de medianoche, lleva el día delante.
+      assertThat(anotada).as(caso[1]).endsWith(h.lectura());
+      assertThat(anotada).as(caso[1]).doesNotEndWith(h.escrita());
+    }
+    assertThat(enBitacora("AGENTE_VOLVIO_A_SU_PUESTO", "volvio", id)).isNotEqualTo("sin hora");
   }
 
   @Test
@@ -1208,6 +1351,47 @@ class AppUbicacionIT extends ConBaseDeDatos {
     assertThat(contar(cuenta, id)).isEqualTo(1000);
     assertThat(contar("SELECT count(*) FROM lectura_ubicacion WHERE agente_id = :a", id))
         .isEqualTo(3);
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 292: la del GPS que llega segundos después de una de la red muy corrida es confiable"
+          + " y mueve el punto; un salto entre dos del GPS se sigue marcando")
+  void laDelGpsNoSeComparaConLaDeLaRed() throws Exception {
+    esperarSiSeAbreLaVentana(turnos, reloj);
+    Cookie admin = admin();
+    long id = agente("49309071", "Wifi Mudado");
+    titular(id);
+    String secreto = celular(admin, id, "49309071", true);
+    String filtro = "$.agentes[?(@.agente == 'Wifi Mudado, Prueba')]";
+
+    // La red lo ubica a 1500 m diciendo ±20 m; a los 16 segundos el GPS da la buena, a 5 m.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 1500, 20, 76_000L, false, "network"));
+    String buena = UUID.randomUUID().toString();
+    Respuesta e = enviar(secreto, lectura(buena, 5, 8, 60_000L, false));
+    assertThat(e.<Integer>json("$.recibido.aceptadas")).as(e.cuerpo()).isEqualTo(1);
+    // Antes: más de 300 km/h contra la de la red, «salto imposible», y el punto no se movía.
+    assertThat(salto(buena)).isFalse();
+    Respuesta r = mapa(admin);
+    assertThat(r.<List<String>>json(filtro + ".estado")).containsExactly("EN_PUESTO");
+    assertThat(r.<List<Double>>json(filtro + ".distanciaM").get(0)).isBetween(4.0, 6.0);
+    assertThat(r.<List<Boolean>>json(filtro + ".confiable")).containsExactly(true);
+
+    // Lo de siempre: 14 km en 30 segundos entre dos del GPS no puede ser; y una de la red se sigue
+    // comparando con la última confiable, sea del GPS o no.
+    String lejos = UUID.randomUUID().toString();
+    enviar(secreto, lectura(lejos, 14_000, 8, 30_000L, false));
+    assertThat(salto(lejos)).isTrue();
+    String redLejos = UUID.randomUUID().toString();
+    enviar(secreto, lectura(redLejos, 14_000, 20, 20_000L, false, "network"));
+    assertThat(salto(redLejos)).isTrue();
+  }
+
+  private boolean salto(String uuid) {
+    return jdbc.sql("SELECT salto_imposible FROM lectura_ubicacion WHERE uuid = CAST(:u AS uuid)")
+        .param("u", uuid)
+        .query(Boolean.class)
+        .single();
   }
 
   @Test
