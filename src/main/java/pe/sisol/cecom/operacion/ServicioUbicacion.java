@@ -242,7 +242,18 @@ public class ServicioUbicacion {
     boolean delGps = app == null || PROVEEDOR_GPS.equals(app.proveedor());
     ReglasGps.Evidencia evidencia =
         simulada ? ReglasGps.Evidencia.NINGUNA : reglas.evidencia(r, punto.radioM(), precisionM);
-    int fuera = reglas.actualizarContadorFuera(repo.fueraConsecutivas(agenteId), evidencia);
+    // Hallazgo 221: «seguidas» también en el tiempo. Si la lectura «fuera» anterior es más vieja
+    // que la ventana, la cuenta empieza de nuevo. Se compara con la hora real de la lectura.
+    OperacionRepositorio.FueraSeguidas antes = repo.fueraSeguidas(agenteId);
+    int fuera =
+        reglas.actualizarContadorFuera(
+            antes.cuenta(), evidencia, antes.ultimaEn(), horaEstado, repo.ventanaFuera());
+    Instant fueraUltimaEn =
+        switch (evidencia) {
+          case FUERA -> horaEstado;
+          case EN_PUESTO -> null;
+          case NINGUNA -> antes.ultimaEn(); // no prueba nada: ni suma ni reinicia (D246)
+        };
     repo.actualizarEstadoAgente(
         agenteId,
         id.get(),
@@ -251,7 +262,8 @@ public class ServicioUbicacion {
         r.distanciaM(),
         precisionM,
         bateria,
-        fuera);
+        fuera,
+        fueraUltimaEn);
     // D249: llegó una ubicación: si tenía una alerta «sin señal», vuelve.
     fueraDeZona.llegoUbicacion(agenteId, g.sedeId(), recepcion);
     if (simulada) {

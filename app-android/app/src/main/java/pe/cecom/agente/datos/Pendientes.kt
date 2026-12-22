@@ -37,11 +37,64 @@ data class EmergenciaPendiente(
     val arranque: Int? = null,
 )
 
+/**
+ * La ocurrencia que el agente está escribiendo, anotada por si Android cierra la app (hallazgo 244).
+ * Sus fotos ya achicadas están en la carpeta de la app (ocurrencias/[uuid]).
+ *
+ * @param captura el nombre del archivo donde la cámara está dejando una foto; null si no hay cámara abierta
+ * @param anotadoMs cuándo se anotó (hora del celular): pasado un turno ya no se retoma
+ */
+data class BorradorGuardado(
+    val uuid: String,
+    val texto: String,
+    val captura: String?,
+    val anotadoMs: Long,
+)
+
 /** Lo que espera señal en el celular, guardado como texto JSON. */
 object Pendientes {
 
+    fun borradorAJson(b: BorradorGuardado): String {
+        val o = JSONObject().put("uuid", b.uuid).put("texto", b.texto).put("anotado", b.anotadoMs)
+        b.captura?.let { o.put("captura", it) }
+        return o.toString()
+    }
+
+    /** El número de una ocurrencia lo pone la app (un UUID): solo letras, números y guiones. */
+    private val NUMERO_DE_OCURRENCIA = Regex("[0-9a-fA-F-]{1,64}")
+
+    /** null si no hay nada anotado o no se entiende (se trata como si no hubiera borrador). */
+    fun borradorDeJson(texto: String?): BorradorGuardado? {
+        if (texto.isNullOrBlank()) return null
+        return try {
+            val o = JSONObject(texto)
+            val uuid = o.optString("uuid", "")
+            // Ese número se usa como nombre de la carpeta de sus fotos: si no lo parece, no se usa.
+            if (!NUMERO_DE_OCURRENCIA.matches(uuid)) {
+                null
+            } else {
+                BorradorGuardado(
+                    uuid = uuid,
+                    texto = o.optString("texto", ""),
+                    captura = if (o.isNull("captura")) null else o.optString("captura", "").ifBlank { null },
+                    anotadoMs = o.optLong("anotado", 0L),
+                )
+            }
+        } catch (e: JSONException) {
+            null
+        }
+    }
+
     /** Más de esto no se guarda: las más antiguas se descartan. */
     const val MAXIMO_OCURRENCIAS = 10
+
+    /**
+     * Hallazgo 260: las que ya no caben y salen de la lista al guardarla (las más antiguas). Antes
+     * desaparecían sin aviso y sus fotos quedaban en el celular: quien guarda la lista usa esto para
+     * borrar sus fotos y avisarle al agente.
+     */
+    fun ocurrenciasQueSalen(lista: List<OcurrenciaPendiente>): List<OcurrenciaPendiente> =
+        lista.dropLast(MAXIMO_OCURRENCIAS)
 
     fun ocurrenciasAJson(lista: List<OcurrenciaPendiente>): String? {
         if (lista.isEmpty()) return null

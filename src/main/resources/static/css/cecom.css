@@ -112,7 +112,9 @@ tr.anulado td:last-child { text-decoration: none; }
 .zona-norte { background: #1d4ed8; } .zona-sur { background: #047857; } .zona-este { background: #b45309; } .zona-centro { background: #7c3aed; }
 /* Agentes en el mapa (F2.2): los mismos colores que sus puntos. */
 .gps-en-puesto { background: #15803d; } .gps-en-transito { background: #d97706; } .gps-fuera { background: #dc2626; } .gps-sin-senal { background: #6b7280; } .gps-espera { background: #0e7490; }
-.gps-aproximada { background: transparent; border: 2px dashed #334155; box-sizing: border-box; }
+.gps-por-confirmar { background: #334155; }
+.gps-aproximada { background: rgba(51, 65, 85, 0.35); border: 2px dashed #334155; box-sizing: border-box; }
+.gps-imprecisa { background: transparent; border: 2px dashed #334155; box-sizing: border-box; }
 .gps-simulada { background: #111827; border: 3px solid #dc2626; box-sizing: border-box; }
 .leaflet-container { font: inherit; }
 @media (max-width: 900px) { .mapa-cuerpo { grid-template-columns: 1fr; } .mapa { height: 420px; } .mapa-panel { max-height: none; } }

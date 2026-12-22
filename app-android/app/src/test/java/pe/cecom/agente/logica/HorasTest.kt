@@ -99,4 +99,55 @@ class HorasTest {
         // A las 06:51 la app ya puede empezar: el recordatorio llega cuando abrirla sirve.
         assertTrue(Horas.enTurno(inicio.minus(Horas.RECORDATORIO_ANTES), inicio, Instant.parse("2026-12-11T00:00:00Z")))
     }
+
+    // ------------------------------------------------------------------ hallazgo 252
+
+    @Test
+    fun elRecordatorioSigueAlTurnoQueDiceElServidor() {
+        val inicio = Instant.parse("2026-12-10T12:00:00Z")
+        val ahora = Instant.parse("2026-12-10T11:30:00Z")
+        // Con un turno próximo se programa para 9 minutos antes: también en el refresco de cada
+        // hora y después de reiniciar el celular, no solo con la app abierta.
+        assertEquals(
+            Horas.Recordatorio.Programar(Duration.ofMinutes(21).toMillis()),
+            Horas.recordatorio(avisoAceptado = true, estadoTurno = "PROXIMO", inicio = inicio, ahora = ahora),
+        )
+        // Si le cambian el turno, se mueve al turno nuevo.
+        assertEquals(
+            Horas.Recordatorio.Programar(Duration.ofHours(12).plusMinutes(21).toMillis()),
+            Horas.recordatorio(true, "PROXIMO", inicio.plus(Duration.ofHours(12)), ahora),
+        )
+    }
+
+    @Test
+    fun elRecordatorioSeQuitaSiYaNoHayTurnoProximoOSinElAviso() {
+        val inicio = Instant.parse("2026-12-10T12:00:00Z")
+        val ahora = Instant.parse("2026-12-10T11:30:00Z")
+        // Antes: le quitaban el turno con la app cerrada y a las 06:51 sonaba «Tu turno empieza pronto».
+        assertEquals(Horas.Recordatorio.Quitar, Horas.recordatorio(true, estadoTurno = null, inicio = null, ahora = ahora))
+        assertEquals(Horas.Recordatorio.Quitar, Horas.recordatorio(true, "EN_CURSO", inicio.minus(Duration.ofHours(1)), ahora))
+        // Sin el aviso aceptado la app no usa la ubicación: no se le recuerda que la abra para enviarla.
+        assertEquals(Horas.Recordatorio.Quitar, Horas.recordatorio(false, "PROXIMO", inicio, ahora))
+    }
+
+    @Test
+    fun elRecordatorioNoSeTocaSiSuMomentoYaPasoYElTurnoSigueProximo() {
+        val inicio = Instant.parse("2026-12-10T12:00:00Z")
+        // Faltan 5 minutos: el recordatorio de las 06:51 ya sonó (o está sonando); no se cancela.
+        assertEquals(
+            Horas.Recordatorio.Dejar,
+            Horas.recordatorio(true, "PROXIMO", inicio, Instant.parse("2026-12-10T11:55:00Z")),
+        )
+    }
+
+    @Test
+    fun alQuitarLaAppDeLasRecientesElVigiaSeAdelantaSoloSiElTurnoSigue() {
+        val ahora = 1_000_000L
+        // Hallazgo 220: el envío estaba permitido y el turno que la app conoce no terminó.
+        assertTrue(Horas.adelantarVigia(envioPermitido = true, finTurnoMs = ahora + 60_000, ahoraCelularMs = ahora))
+        // Sin turno conocido, con el turno terminado o con el envío detenido no se avisa nada.
+        assertFalse(Horas.adelantarVigia(envioPermitido = true, finTurnoMs = 0, ahoraCelularMs = ahora))
+        assertFalse(Horas.adelantarVigia(envioPermitido = true, finTurnoMs = ahora - 1, ahoraCelularMs = ahora))
+        assertFalse(Horas.adelantarVigia(envioPermitido = false, finTurnoMs = ahora + 60_000, ahoraCelularMs = ahora))
+    }
 }

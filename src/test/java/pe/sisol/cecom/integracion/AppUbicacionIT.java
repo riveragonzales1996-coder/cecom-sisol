@@ -196,7 +196,7 @@ class AppUbicacionIT extends ConBaseDeDatos {
     String secreto = a.json("$.secreto");
     if (aceptarAviso) {
       Respuesta r =
-          app("/api/app/v1/consentimiento", secreto, "{\"version\":\"0.1\",\"aceptado\":true}");
+          app("/api/app/v1/consentimiento", secreto, "{\"version\":\"0.2\",\"aceptado\":true}");
       assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     }
     return secreto;
@@ -295,8 +295,23 @@ class AppUbicacionIT extends ConBaseDeDatos {
     assertThat(sinAviso.<String>json("$.codigo")).isEqualTo("AVISO_PENDIENTE");
     assertThat(app("/api/app/v1/llegada", secreto, null).estado()).isEqualTo(409);
     assertThat(contar("SELECT count(*) FROM lectura_ubicacion WHERE agente_id = :a", id)).isZero();
+    // D269 (migración V42): haber aceptado el texto anterior (0.1) no vale para el nuevo. Hasta que
+    // acepte el 0.2 sigue sin recibirse su ubicación, y la app le vuelve a mostrar el aviso.
+    jdbc.sql(
+            "INSERT INTO consentimiento (agente_id, version, aceptado, canal)"
+                + " VALUES (:a, '0.1', true, 'APP')")
+        .param("a", id)
+        .update();
+    Respuesta conElAnterior =
+        enviar(secreto, lectura(UUID.randomUUID().toString(), 5, 8, 1000L, false));
+    assertThat(conElAnterior.estado()).isEqualTo(409);
+    assertThat(conElAnterior.<String>json("$.codigo")).isEqualTo("AVISO_PENDIENTE");
+    assertThat(contar("SELECT count(*) FROM lectura_ubicacion WHERE agente_id = :a", id)).isZero();
+    Respuesta pendiente = inicio(secreto);
+    assertThat(pendiente.<String>json("$.aviso.version")).isEqualTo("0.2");
+    assertThat(pendiente.<String>json("$.aviso.respuesta")).isEqualTo("PENDIENTE");
     Respuesta acepta =
-        app("/api/app/v1/consentimiento", secreto, "{\"version\":\"0.1\",\"aceptado\":true}");
+        app("/api/app/v1/consentimiento", secreto, "{\"version\":\"0.2\",\"aceptado\":true}");
     assertThat(acepta.estado()).isEqualTo(200);
 
     assertThat(llegada(secreto)).isEqualTo("SIN_LECTURA");
@@ -323,6 +338,8 @@ class AppUbicacionIT extends ConBaseDeDatos {
     Respuesta fuera = app("/api/app/v1/llegada", secreto, null);
     assertThat(fuera.<String>json("$.codigo")).isEqualTo("FUERA");
     assertThat(fuera.<String>json("$.mensaje")).contains("del punto").contains("80 m");
+    // Hallazgo 213: dice de hace cuánto es la ubicación con la que se midió.
+    assertThat(fuera.<String>json("$.mensaje")).contains("(medido con tu ubicación de hace 4 min)");
     assertThat(fuera.<Double>json("$.distanciaM")).isBetween(195.0, 205.0);
 
     // El mismo envío dos veces no se duplica.
@@ -334,6 +351,8 @@ class AppUbicacionIT extends ConBaseDeDatos {
     assertThat(llegada(secreto)).isEqualTo("UBICACION_SIMULADA");
     enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 80, 180_000L, false));
     assertThat(llegada(secreto)).isEqualTo("GPS_DEBIL");
+    assertThat(app("/api/app/v1/llegada", secreto, null).<String>json("$.mensaje"))
+        .contains("(medido con tu ubicación de hace 3 min)");
     enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, null, false));
     assertThat(llegada(secreto)).isEqualTo("SIN_LECTURA");
     assertThat(estado(relevo)).isEqualTo("PENDIENTE/true/false");
@@ -502,7 +521,7 @@ class AppUbicacionIT extends ConBaseDeDatos {
     // Su ubicación del turno, tal como llegó (sin mover ni corregir) y con su estado.
     double[] p = sede();
     double lat = p[0] + Math.toDegrees(10 / Geo.RADIO_TIERRA_M);
-    Respuesta e = enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 5_000L, false));
+    Respuesta e = enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 60_000L, false));
     assertThat(e.<Integer>json("$.recibido.aceptadas")).as(e.cuerpo()).isEqualTo(1);
     r = ejecutar(get("/api/v1/mapa/agentes").cookie(admin));
     assertThat(r.<List<String>>json(filtro + ".estado")).containsExactly("EN_PUESTO");
@@ -518,7 +537,9 @@ class AppUbicacionIT extends ConBaseDeDatos {
         .as("la tomó el GPS")
         .containsExactly(false);
 
-    // La más nueva manda: a 400 m queda fuera de rango (80 m de radio y tránsito hasta 240 m).
+    // La más nueva, si es confiable, manda: a 400 m queda fuera de rango (80 m de radio y
+    // tránsito hasta 240 m). Va un minuto después de la anterior: 390 m en 4 segundos sería un
+    // salto imposible, que ya no mueve el punto (hallazgo 223).
     enviar(secreto, lectura(UUID.randomUUID().toString(), 400, 8, 1_000L, false));
     r = ejecutar(get("/api/v1/mapa/agentes").cookie(admin));
     assertThat(r.<List<String>>json(filtro + ".estado")).containsExactly("FUERA_RANGO");
@@ -1048,5 +1069,328 @@ class AppUbicacionIT extends ConBaseDeDatos {
     // Cuando vuelve la señal queda anotado, y si se pierde de nuevo vuelve a alertar.
     enviar(secreto, lectura(UUID.randomUUID().toString(), 12, 8, 2_000L, false));
     assertThat(contar(suyas + " AND regreso_en IS NULL", id)).isZero();
+  }
+
+  // ---------------------------------------------------------------- auditoría de la app y el GPS
+
+  /** Un retén del turno de ahora, en espera: todavía sin puesto al que ir. */
+  void retenEnEspera(long agenteId) {
+    Turnos.TurnoOperativo t = turnos.propuesto(reloj.instant());
+    jdbc.sql(
+            "INSERT INTO asignacion (agente_id, tipo, zona_id, fecha_operativa, turno, inicio, fin)"
+                + " SELECT :a, 'RETEN', s.zona_id, :f, :t, :i, :fin FROM sede s"
+                + " WHERE s.codigo = :s")
+        .param("a", agenteId)
+        .param("s", SEDE)
+        .param("f", t.fechaOperativa())
+        .param("t", t.turno().name())
+        .param("i", OffsetDateTime.ofInstant(turnos.inicio(t), ZoneOffset.UTC))
+        .param("fin", OffsetDateTime.ofInstant(turnos.fin(t), ZoneOffset.UTC))
+        .update();
+  }
+
+  /** Una lectura guardada directamente, a esos metros al norte de la sede y con esa hora. */
+  void lecturaGuardada(long agenteId, double metros, Instant hora) {
+    double[] p = sede();
+    jdbc.sql(
+            "INSERT INTO lectura_ubicacion (uuid, agente_id, latitud, longitud, precision_m,"
+                + " hora_celular, hora_recepcion, origen) VALUES (gen_random_uuid(), :a, :lat,"
+                + " :lon, 8, :h, :h, 'SIMULADOR')")
+        .param("a", agenteId)
+        .param("lat", p[0] + Math.toDegrees(metros / Geo.RADIO_TIERRA_M))
+        .param("lon", p[1])
+        .param("h", OffsetDateTime.ofInstant(hora, ZoneOffset.UTC))
+        .update();
+  }
+
+  Respuesta mapa(Cookie quien) throws Exception {
+    Respuesta r = ejecutar(get("/api/v1/mapa/agentes").cookie(quien));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    return r;
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 221: dos lecturas fuera separadas por más de la ventana (15 minutos) no son"
+          + " seguidas: no abren la alerta ni dejan al celular enviando cada 30 s; con 2 minutos"
+          + " entre ellas, sí alertan")
+  void fueraSeguidasTambienEnElTiempo() throws Exception {
+    esperarLejosDelCambioDeTurno();
+    Cookie admin = admin();
+    long id = agente("49309061", "Rebote De Antena");
+    titular(id);
+    String secreto = celular(admin, id, "49309061", true);
+    String alertas = "SELECT count(*) FROM alerta WHERE tipo = 'FUERA_GEOCERCA' AND agente_id = :a";
+    String cuenta =
+        "SELECT lecturas_fuera_consecutivas FROM estado_agente_actual WHERE agente_id = :a";
+
+    // La ventana está en Configuración: 15 minutos, entre 5 y 120.
+    assertThat(
+            jdbc.sql(
+                    "SELECT valor || '/' || minimo || '/' || maximo FROM configuracion"
+                        + " WHERE clave = 'gps.fuera_ventana_min'")
+                .query(String.class)
+                .single())
+        .isEqualTo("15/5/120");
+
+    // Llega a su puesto y una lectura rebota fuera: una sola no alerta; el celular confirma pronto.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 290_000L, false));
+    Respuesta r = enviar(secreto, lectura(UUID.randomUUID().toString(), 300, 8, 280_000L, false));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(30);
+    assertThat(contar(cuenta, id)).isEqualTo(1);
+    // Se guarda la hora REAL de esa lectura fuera (cuando se tomó, no cuando llegó).
+    assertThat(
+            contar(
+                "SELECT count(*) FROM estado_agente_actual WHERE agente_id = :a"
+                    + " AND fuera_ultima_en BETWEEN now() - interval '300 seconds'"
+                    + " AND now() - interval '260 seconds'",
+                id))
+        .isEqualTo(1);
+
+    // La prueba no puede esperar: se deja esa lectura fuera como tomada 20 minutos antes (el
+    // rebote de las 08:10)...
+    jdbc.sql(
+            "UPDATE estado_agente_actual SET fuera_ultima_en = fuera_ultima_en"
+                + " - interval '20 minutes' WHERE agente_id = :a")
+        .param("a", id)
+        .update();
+    // ...toda la mañana llegan lecturas imprecisas, que no suman ni reinician la cuenta (D246)...
+    List<String> imprecisas = new ArrayList<>();
+    for (int i = 0; i < 20; i++) {
+      imprecisas.add(lectura(UUID.randomUUID().toString(), 300, 90, 270_000L - 5_000L * i, false));
+    }
+    r = enviar(secreto, imprecisas.toArray(new String[0]));
+    assertThat(r.<Integer>json("$.recibido.aceptadas")).as(r.cuerpo()).isEqualTo(20);
+    assertThat(contar(cuenta, id)).isEqualTo(1);
+    // ...y el celular ya volvió al intervalo normal (antes seguía cada 30 s todo el turno).
+    assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(120);
+
+    // Otro rebote (el de las 11:40). Antes era «la segunda seguida» y abría la alerta.
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 310, 8, 130_000L, false));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(contar(alertas, id)).isZero();
+    assertThat(contar(cuenta, id)).as("la cuenta empieza de nuevo").isEqualTo(1);
+    assertThat(r.<Integer>json("$.recibido.intervaloSeg")).as("confirma pronto").isEqualTo(30);
+
+    // Una salida de verdad: otra lectura fuera 2 minutos después. Ahora sí alerta.
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 320, 8, 10_000L, false));
+    assertThat(contar(cuenta, id)).isEqualTo(2);
+    assertThat(contar(alertas, id)).isEqualTo(1);
+    assertThat(r.<Integer>json("$.recibido.intervaloSeg")).isEqualTo(60);
+
+    // Vuelve a su puesto: la cuenta y su hora se borran.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 2_000L, false));
+    assertThat(
+            contar(
+                "SELECT count(*) FROM estado_agente_actual WHERE agente_id = :a"
+                    + " AND lecturas_fuera_consecutivas = 0 AND fuera_ultima_en IS NULL",
+                id))
+        .isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 225: con el contador de lecturas fuera en el límite de la columna (32 767), la"
+          + " siguiente lectura fuera se acepta igual; el contador queda en el tope (1000)")
+  void elContadorDeFueraNoSeDesborda() throws Exception {
+    esperarSiSeAbreLaVentana(turnos, reloj);
+    Cookie admin = admin();
+    long id = agente("49309062", "Contador Lleno");
+    titular(id);
+    String secreto = celular(admin, id, "49309062", true);
+    String cuenta =
+        "SELECT lecturas_fuera_consecutivas FROM estado_agente_actual WHERE agente_id = :a";
+
+    // Una sede con el punto corrido: el agente siempre sale «fuera» y nunca «dentro».
+    Respuesta r = enviar(secreto, lectura(UUID.randomUUID().toString(), 300, 8, 60_000L, false));
+    assertThat(r.<Integer>json("$.recibido.aceptadas")).as(r.cuerpo()).isEqualTo(1);
+    assertThat(contar(cuenta, id)).isEqualTo(1);
+    // Así quedaba a los pocos meses.
+    jdbc.sql(
+            "UPDATE estado_agente_actual SET lecturas_fuera_consecutivas = 32767"
+                + " WHERE agente_id = :a")
+        .param("a", id)
+        .update();
+
+    // Antes: la base rechazaba el 32 768, el envío entero fallaba y el celular lo repetía sin fin.
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 310, 8, 30_000L, false));
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    assertThat(r.<Integer>json("$.recibido.aceptadas")).isEqualTo(1);
+    assertThat(contar(cuenta, id)).isEqualTo(1000);
+    r = enviar(secreto, lectura(UUID.randomUUID().toString(), 310, 8, 10_000L, false));
+    assertThat(r.<Integer>json("$.recibido.aceptadas")).isEqualTo(1);
+    assertThat(contar(cuenta, id)).isEqualTo(1000);
+    assertThat(contar("SELECT count(*) FROM lectura_ubicacion WHERE agente_id = :a", id))
+        .isEqualTo(3);
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgos 223 y 224: una lectura imprecisa más nueva (±180 m, a 260 m) no mueve el punto del"
+          + " mapa ni lo pone rojo: el punto sigue en la última confiable y la nueva va aparte,"
+          + " sin tocar lo guardado; en el borde de la geocerca el estado es «por confirmar»")
+  void elMapaNoSaltaConUnaLecturaImprecisa() throws Exception {
+    esperarSiSeAbreLaVentana(turnos, reloj);
+    Cookie admin = admin();
+    long id = agente("49309063", "Salto De Antena");
+    titular(id);
+    String secreto = celular(admin, id, "49309063", true);
+    String filtro = "$.agentes[?(@.agente == 'Salto De Antena, Prueba')]";
+    String enTablero = "$.sedes[*].puestos[?(@.agente == 'Salto De Antena, Prueba')].gps";
+    double[] p = sede();
+    double lat10 = p[0] + Math.toDegrees(10 / Geo.RADIO_TIERRA_M);
+    double lat260 = p[0] + Math.toDegrees(260 / Geo.RADIO_TIERRA_M);
+
+    // Una lectura confiable del GPS dentro de la geocerca y, después, una imprecisa de la red.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 8, 60_000L, false));
+    String imprecisa = UUID.randomUUID().toString();
+    Respuesta e = enviar(secreto, lectura(imprecisa, 260, 180, 50_000L, false, "network"));
+    assertThat(e.<Integer>json("$.recibido.aceptadas")).as(e.cuerpo()).isEqualTo(1);
+
+    // El mapa recibe las dos. Antes: una sola, la imprecisa, «fuera de rango» (260 m > 240 m).
+    Respuesta r = mapa(admin);
+    assertThat(r.<List<String>>json(filtro + ".estado")).containsExactly("EN_PUESTO");
+    assertThat(r.<List<Double>>json(filtro + ".latitud").get(0)).isCloseTo(lat10, within(1e-6));
+    assertThat(r.<List<Double>>json(filtro + ".precisionM").get(0)).isEqualTo(8.0);
+    assertThat(r.<List<Double>>json(filtro + ".distanciaM").get(0)).isBetween(9.0, 11.0);
+    assertThat(r.<List<Boolean>>json(filtro + ".confiable")).containsExactly(true);
+    assertThat(r.<List<Integer>>json(filtro + ".minutos")).as("su hora real").containsExactly(1);
+    assertThat(r.<List<Double>>json(filtro + ".reciente.latitud").get(0))
+        .isCloseTo(lat260, within(1e-6));
+    assertThat(r.<List<Double>>json(filtro + ".reciente.longitud").get(0))
+        .isCloseTo(p[1], within(1e-6));
+    assertThat(r.<List<Double>>json(filtro + ".reciente.precisionM")).containsExactly(180.0);
+    assertThat(r.<List<Boolean>>json(filtro + ".reciente.aproximada")).containsExactly(true);
+    // «Sedes y relevos» dice lo mismo.
+    Respuesta t = ejecutar(get("/api/v1/tablero").cookie(admin));
+    assertThat(t.estado()).as(t.cuerpo()).isEqualTo(200);
+    assertThat(t.<List<String>>json(enTablero + ".estado")).containsExactly("EN_PUESTO");
+    assertThat(t.<List<Double>>json(enTablero + ".reciente.precisionM")).containsExactly(180.0);
+    // La lectura imprecisa sigue guardada tal como la mandó el celular (regla 2).
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM lectura_ubicacion WHERE uuid = CAST(:u AS uuid)"
+                        + " AND baja_confianza AND precision_m = 180 AND proveedor = 'network'"
+                        + " AND abs(latitud - CAST(:lat AS numeric)) < 0.000002"
+                        + " AND abs(longitud - CAST(:lon AS numeric)) < 0.000002")
+                .param("u", imprecisa)
+                .param("lat", lat260)
+                .param("lon", p[1])
+                .query(Integer.class)
+                .single())
+        .isEqualTo(1);
+
+    // Hallazgo 224: del GPS y confiable, pero a 85 m con ±45 m (radio 80 m) puede estar dentro.
+    // Antes: «en tránsito» (ámbar). Ahora: por confirmar, igual que para la alerta (D246).
+    String borde = UUID.randomUUID().toString();
+    enviar(secreto, lectura(borde, 85, 45, 30_000L, false));
+    r = mapa(admin);
+    assertThat(r.<List<String>>json(filtro + ".estado")).containsExactly("POR_CONFIRMAR");
+    assertThat(r.<List<Boolean>>json(filtro + ".confiable")).containsExactly(true);
+    assertThat(r.<List<Object>>json(filtro + ".reciente")).containsExactly((Object) null);
+    t = ejecutar(get("/api/v1/tablero").cookie(admin));
+    assertThat(t.<List<String>>json(enTablero + ".estado")).containsExactly("POR_CONFIRMAR");
+    // Fuera con certeza (140 m con ±15 m): en tránsito, como siempre.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 140, 15, 10_000L, false));
+    r = mapa(admin);
+    assertThat(r.<List<String>>json(filtro + ".estado")).containsExactly("EN_TRANSITO");
+    // El estado nuevo es solo de pantalla: la lectura del borde se guardó como siempre, con la
+    // clasificación de la geocerca («en tránsito») y sin marcarla de baja confianza.
+    assertThat(
+            jdbc.sql(
+                    "SELECT estado || '/' || baja_confianza FROM lectura_ubicacion"
+                        + " WHERE uuid = CAST(:u AS uuid)")
+                .param("u", borde)
+                .query(String.class)
+                .single())
+        .isEqualTo("EN_TRANSITO/false");
+    assertThat(
+            contar(
+                "SELECT count(*) FROM estado_agente_actual WHERE agente_id = :a"
+                    + " AND estado_gps = 'EN_TRANSITO'",
+                id))
+        .isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 227: los retenes en espera no cuentan como «todavía no mandaron su ubicación»: van"
+          + " aparte; y un retén en espera con una lectura vieja sigue «en espera», no «sin señal»")
+  void losRetenesEnEsperaVanAparte() throws Exception {
+    esperarLejosDelCambioDeTurno();
+    Cookie admin = admin();
+    Respuesta r = mapa(admin);
+    int sinAntes = r.<Integer>json("$.sinUbicacion");
+    int retenesAntes = r.<Integer>json("$.retenesEnEspera");
+
+    long callado = agente("49309064", "Titular Callado");
+    titular(callado);
+    long uno = agente("49309065", "Reten Espera Uno");
+    retenEnEspera(uno);
+    long dos = agente("49309066", "Reten Espera Dos");
+    retenEnEspera(dos);
+
+    // Antes: los tres sumaban a «todavía no mandaron su ubicación» y tapaban al titular.
+    r = mapa(admin);
+    assertThat(r.<Integer>json("$.sinUbicacion")).isEqualTo(sinAntes + 1);
+    assertThat(r.<Integer>json("$.retenesEnEspera")).isEqualTo(retenesAntes + 2);
+    assertThat(r.<List<Object>>json("$.agentes[?(@.tipo == 'RETEN' && @.estado == 'SIN_SENAL')]"))
+        .isEmpty();
+
+    // Un retén en espera con una lectura de hace 8 minutos: se ve dónde estuvo, «en espera».
+    lecturaGuardada(dos, 500, reloj.instant().minusSeconds(480));
+    r = mapa(admin);
+    String delReten = "$.agentes[?(@.agente == 'Reten Espera Dos, Prueba')]";
+    assertThat(r.<List<String>>json(delReten + ".estado")).containsExactly("EN_ESPERA");
+    assertThat(r.<List<Integer>>json(delReten + ".minutos")).containsExactly(8);
+    assertThat(r.<Integer>json("$.retenesEnEspera")).isEqualTo(retenesAntes + 1);
+    assertThat(r.<Integer>json("$.sinUbicacion")).isEqualTo(sinAntes + 1);
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 226: el mapa no muestra la ubicación que alguien envió antes de su turno sin haber"
+          + " llegado (sigue guardada y «Sedes y relevos» la sigue viendo); con la llegada"
+          + " registrada, sí")
+  void elMapaNoMuestraLoEnviadoAntesDelTurnoSinLlegar() throws Exception {
+    esperarLejosDelCambioDeTurno();
+    Cookie admin = admin();
+    long id = agente("49309067", "Antes De Turno");
+    long relevo = titular(id);
+    String filtro = "$.agentes[?(@.agente == 'Antes De Turno, Prueba')]";
+    Instant inicio = turnos.inicio(turnos.propuesto(reloj.instant()));
+
+    // Tocó «Reportar mi llegada» media hora antes de su turno, lejos de la sede (D265).
+    lecturaGuardada(id, 400, inicio.minus(java.time.Duration.ofMinutes(30)));
+
+    // Su turno ya empezó y no ha llegado: antes el mapa lo pintaba donde estaba entonces.
+    int sinAntes = mapa(admin).<Integer>json("$.sinUbicacion");
+    Respuesta r = mapa(admin);
+    assertThat(r.<List<Object>>json(filtro)).isEmpty();
+    assertThat(sinAntes).as("cuenta como «todavía no mandó su ubicación»").isPositive();
+    // La lectura sigue guardada y «Sedes y relevos» la sigue teniendo en cuenta.
+    assertThat(contar("SELECT count(*) FROM lectura_ubicacion WHERE agente_id = :a", id))
+        .isEqualTo(1);
+    Respuesta t = ejecutar(get("/api/v1/tablero").cookie(admin));
+    assertThat(t.estado()).as(t.cuerpo()).isEqualTo(200);
+    List<Integer> minutos =
+        t.json("$.sedes[*].puestos[?(@.agente == 'Antes De Turno, Prueba')].gps.minutos");
+    assertThat(minutos).hasSize(1).doesNotContainNull();
+
+    // Una lectura de su turno (desde 10 minutos antes del inicio) sí se muestra aunque no llegue.
+    lecturaGuardada(id, 350, reloj.instant().minusSeconds(20));
+    r = mapa(admin);
+    assertThat(r.<List<Double>>json(filtro + ".distanciaM").get(0)).isBetween(345.0, 355.0);
+
+    // Con la llegada registrada, las de antes del turno también cuentan (D265).
+    long otro = agente("49309068", "Antes Y Llego");
+    long suRelevo = titular(otro);
+    lecturaGuardada(otro, 15, inicio.minus(java.time.Duration.ofMinutes(30)));
+    String delOtro = "$.agentes[?(@.agente == 'Antes Y Llego, Prueba')]";
+    assertThat(mapa(admin).<List<Object>>json(delOtro)).isEmpty();
+    enServicioDesdeHace(suRelevo, 1);
+    assertThat(mapa(admin).<List<Object>>json(delOtro)).hasSize(1);
+    assertThat(relevo).isNotEqualTo(suRelevo);
   }
 }

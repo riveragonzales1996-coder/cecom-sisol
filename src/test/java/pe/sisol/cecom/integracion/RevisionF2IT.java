@@ -193,7 +193,7 @@ class RevisionF2IT extends ConBaseDeDatos {
     String otro = activar(admin, agente(otroDni, "Zztope Otro", "S22"), otroDni);
     for (String s : List.of(secreto, otro)) {
       Respuesta acepto =
-          app("/api/app/v1/consentimiento", s, "{\"version\":\"0.1\",\"aceptado\":true}");
+          app("/api/app/v1/consentimiento", s, "{\"version\":\"0.2\",\"aceptado\":true}");
       assertThat(acepto.estado()).as(acepto.cuerpo()).isEqualTo(200);
     }
     for (int i = 0; i < 20; i++) {

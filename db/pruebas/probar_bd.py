@@ -1249,7 +1249,7 @@ PRUEBAS += [
   ("app: el código vale 24 horas y el celular vence a los 60 días sin conexión (D172)", "cecom_app",
    "SELECT string_agg(valor, '/' ORDER BY clave) FROM configuracion "
    "WHERE clave IN ('app.codigo_vigencia_min', 'app.sesion_inactividad_dias')", ("valor", "1440/60")),
-  ("app: el texto 0.1 del aviso de ubicación es el vigente", "cecom_app",
+  ("app: el texto 0.1 del aviso de ubicación sigue guardado, con su fecha (lo aceptaron con él)", "cecom_app",
    "SELECT count(*) FROM texto_consentimiento WHERE version='0.1' AND vigente_desde <= now()", ("valor", "1")),
   ("app: el código lo genera solo quien gestiona el personal", "cecom_app",
    codigo_app(AGA, autor=usr('sup.norte')), ("error", "PERSONAL_SIN_PERMISO")),
@@ -1641,6 +1641,50 @@ PRUEBAS += [
    "SELECT count(*) FROM texto_consentimiento WHERE version='0.1'", ("valor", "1")),
 ]
 
+# --- V42 · aviso de uso de la ubicación 0.2: permiso opcional «Permitir todo el tiempo» (D269) ---
+# La consulta del aviso vigente es la misma de la aplicación (AppRepositorio.avisoVigente).
+VIGENTE42 = ("(SELECT version FROM texto_consentimiento WHERE vigente_desde IS NOT NULL "
+             "AND vigente_desde <= now() ORDER BY vigente_desde DESC, version DESC LIMIT 1)")
+PRUEBAS += [
+  ("aviso 0.2: (preparación) un agente ficticio aceptó el texto anterior", "cecom_app",
+   f"INSERT INTO consentimiento (agente_id, version, aceptado, canal) VALUES ({AGB}, '0.1', true, 'APP')", ("ok", None)),
+  ("aviso 0.2: hay dos versiones del texto y ninguna se borró", "cecom_app",
+   "SELECT string_agg(version, '/' ORDER BY version) FROM texto_consentimiento", ("valor", "0.1/0.2")),
+  ("aviso 0.2: la vigente es la 0.2 (la que la app muestra y pide aceptar)", "cecom_app",
+   f"SELECT {VIGENTE42}", ("valor", "0.2")),
+  ("aviso 0.2: sigue marcada como borrador para revisión legal", "cecom_app",
+   "SELECT borrador_legal||'/'||(texto LIKE 'BORRADOR PARA REVISIÓN LEGAL.%')||'/'||(texto LIKE '%[TEXTO A VALIDAR POR ABOGADO].') "
+   "FROM texto_consentimiento WHERE version='0.2'", ("valor", "true/true/true")),
+  ("aviso 0.2: dice solo durante el turno, el permiso opcional y nada fuera del turno", "cecom_app",
+   "SELECT (texto LIKE '%únicamente durante su turno asignado%')||'/'||(texto LIKE '%«Permitir todo el tiempo»%')"
+   "||'/'||(texto LIKE '%Ese permiso es opcional%')||'/'||(texto LIKE '%Fuera de su turno no se registra ninguna ubicación%') "
+   "FROM texto_consentimiento WHERE version='0.2'", ("valor", "true/true/true/true")),
+  ("aviso 0.2: lo demás no cambia (finalidad, 90 días, quién lo ve, derechos)", "cecom_app",
+   "SELECT bool_and(n.texto LIKE '%'||f||'%' AND v.texto LIKE '%'||f||'%') "
+   "FROM texto_consentimiento n, texto_consentimiento v, unnest(ARRAY["
+   "'con la finalidad de verificar su presencia en el puesto y su seguridad',"
+   "'Los datos se guardan 90 días y solo los ve personal autorizado',"
+   "'Puede ejercer sus derechos de acceso, rectificación, cancelación y oposición (Ley 29733)']) f "
+   "WHERE n.version='0.2' AND v.version='0.1'", ("valor", "t")),
+  ("aviso 0.2: el texto anterior quedó tal cual", "cecom_app",
+   "SELECT (texto LIKE '%solo durante su turno asignado%')||'/'||(texto NOT LIKE '%todo el tiempo%') "
+   "FROM texto_consentimiento WHERE version='0.1'", ("valor", "true/true")),
+  ("aviso 0.2: quien aceptó el texto anterior tiene que aceptar el nuevo (al vigente todavía no respondió)", "cecom_app",
+   f"SELECT count(*) FILTER (WHERE version='0.1')||'/'||count(*) FILTER (WHERE version={VIGENTE42}) "
+   f"FROM consentimiento WHERE agente_id={AGB}", ("valor", "1/0")),
+  ("aviso 0.2: su aceptación del texto anterior no se pasa al nuevo (la aplicación solo agrega)", "cecom_app",
+   f"UPDATE consentimiento SET version='0.2' WHERE agente_id={AGB}", ("error", "permission denied")),
+  ("aviso 0.2: ni el dueño de la base la cambia (solo se agrega)", "cecom_owner",
+   f"UPDATE consentimiento SET version='0.2' WHERE agente_id={AGB}", ("error", "SOLO_AGREGAR")),
+  ("aviso 0.2: al aceptar el nuevo quedan las dos respuestas, cada una con su versión", "cecom_app",
+   f"INSERT INTO consentimiento (agente_id, version, aceptado, canal) VALUES ({AGB}, '0.2', true, 'APP'); "
+   f"SELECT string_agg(version, '/' ORDER BY id) FROM consentimiento WHERE agente_id={AGB}", ("valor", "0.1/0.2")),
+  ("aviso 0.2: la aplicación tampoco cambia el texto nuevo", "cecom_app",
+   "UPDATE texto_consentimiento SET borrador_legal=false WHERE version='0.2'", ("error", "permission denied")),
+  ("aviso 0.2: el respaldo lee las dos versiones", "cecom_backup",
+   "SELECT count(*) FROM texto_consentimiento", ("valor", "2")),
+]
+
 # --- La llegada desde una hora antes (V40, D265) ---
 # El turno diurno del 04/08/2031 en S17 lo dejan dos (01 y 02) y un tercero (05) sigue en el
 # nocturno. Al nocturno llega 03 a las 18:05 y 05 a las 18:52; 04 todavía no llega. 06 llega a
@@ -1721,6 +1765,24 @@ PRUEBAS += [
   ("relevo temprano: las funciones nuevas son solo de la aplicación", "cecom_app",
    "SELECT string_agg(has_function_privilege('cecom_backup', f, 'EXECUTE')::text, '/') FROM unnest(ARRAY["
    "'ocupante_del_puesto(bigint)','llegada_a_su_turno(bigint)','ubicaciones_desde(bigint)']) f", ("valor", "false/false/false")),
+
+  # --- V41 · lecturas «fuera» seguidas también en el tiempo (hallazgo 221) ---
+  ("fuera seguidas: la ventana es de 15 minutos por defecto (5 a 120)", "cecom_app",
+   "SELECT valor||'/'||minimo||'/'||maximo||'/'||tipo FROM configuracion WHERE clave='gps.fuera_ventana_min'",
+   ("valor", "15/5/120/ENTERO")),
+  ("fuera seguidas: la ventana no baja de 5 minutos", "cecom_app",
+   "UPDATE configuracion SET valor='4' WHERE clave='gps.fuera_ventana_min'", ("error", "CONFIG_INVALIDA")),
+  ("fuera seguidas: la ventana no pasa de 120 minutos", "cecom_app",
+   "UPDATE configuracion SET valor='121' WHERE clave='gps.fuera_ventana_min'", ("error", "CONFIG_INVALIDA")),
+  ("fuera seguidas: quien no tiene lecturas fuera no tiene hora", "cecom_app",
+   "SELECT count(*) FROM estado_agente_actual WHERE fuera_ultima_en IS NOT NULL", ("valor", "0")),
+  ("fuera seguidas: la aplicación guarda la hora real de la última lectura fuera", "cecom_app",
+   f"INSERT INTO estado_agente_actual (agente_id, lecturas_fuera_consecutivas, fuera_ultima_en) "
+   f"VALUES ({AG1}, 1, '2031-08-04 23:00Z') ON CONFLICT (agente_id) DO UPDATE SET "
+   f"lecturas_fuera_consecutivas = 1, fuera_ultima_en = EXCLUDED.fuera_ultima_en", ("ok", None)),
+  ("fuera seguidas: el respaldo lee esa hora", "cecom_backup",
+   f"SELECT lecturas_fuera_consecutivas||'/'||(fuera_ultima_en = '2031-08-04 23:00Z') "
+   f"FROM estado_agente_actual WHERE agente_id={AG1}", ("valor", "1/true")),
 ]
 
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---

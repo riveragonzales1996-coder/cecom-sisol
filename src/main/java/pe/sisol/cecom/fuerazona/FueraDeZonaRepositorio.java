@@ -113,17 +113,23 @@ public class FueraDeZonaRepositorio {
   /**
    * D228: el agente está fuera de la geocerca (al menos una lectura confiable fuera, seguida)
    * después de haber estado dentro de ESA sede desde esa hora.
+   *
+   * <p>Hallazgo 221: solo si esa lectura «fuera» es reciente (tomada desde «fueraDesde»). Una
+   * lectura «fuera» suelta de hace horas ya no deja al celular enviando cada 30 segundos.
    */
-  public boolean fueraTrasEstarEnPuesto(long agenteId, short sedeId, Instant desde) {
+  public boolean fueraTrasEstarEnPuesto(
+      long agenteId, short sedeId, Instant desde, Instant fueraDesde) {
     return jdbc.sql(
                 """
             SELECT count(*) FROM estado_agente_actual
              WHERE agente_id = :a AND lecturas_fuera_consecutivas >= 1
+               AND fuera_ultima_en >= :v
                AND en_puesto_sede_id = :s AND en_puesto_en >= :d
             """)
             .param("a", agenteId)
             .param("s", sedeId)
             .param("d", utc(desde))
+            .param("v", utc(fueraDesde))
             .query(Integer.class)
             .single()
         > 0;
@@ -519,6 +525,15 @@ public class FueraDeZonaRepositorio {
         .param("s", sedeId)
         .query(String.class)
         .single();
+  }
+
+  /** Hallazgo 221: minutos entre dos lecturas «fuera» para contar como seguidas (Configuración). */
+  public int fueraVentanaMin() {
+    return jdbc.sql("SELECT valor FROM configuracion WHERE clave = 'gps.fuera_ventana_min'")
+        .query(String.class)
+        .optional()
+        .map(Integer::valueOf)
+        .orElse(15);
   }
 
   /** Lecturas confiables seguidas fuera antes de alertar (Configuración). */

@@ -2,6 +2,9 @@ package pe.cecom.agente.celular
 
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import java.io.File
+import java.time.Instant
+import java.util.Collections
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -12,6 +15,7 @@ import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.datos.EmergenciaPendiente
 import pe.cecom.agente.datos.Pendientes
 import pe.cecom.agente.logica.EmergenciaReglas
+import pe.cecom.agente.logica.Horas
 
 /**
  * Hallazgo 194: una emergencia que no pudo salir se da por vencida SIN internet, para avisarle al
@@ -49,12 +53,16 @@ class EmergenciaVencidaTest {
     }
 
     @Test
-    fun laSegundaPulsacionNoAtrasaElAvisoDeLaPrimera() {
-        // Hallazgo 193: se juntan en una sola, con la hora de la primera.
-        EnvioDeEmergencia.guardar(celular, emergencia("uno", haceMinutos = 25))
-        EnvioDeEmergencia.guardar(celular, emergencia("dos", haceMinutos = 0))
-        assertEquals("uno", EnvioDeEmergencia.pendiente(celular)?.uuid)
-        seAvisaEn(minutos = 5)
+    fun laSegundaPulsacionLlevaLoDeLaPrimeraYTieneSusTreintaMinutos() {
+        // Hallazgo 193: la primera no se pierde. Hallazgo 201: sale con el número de la segunda.
+        val primera = emergencia("uno", haceMinutos = 25)
+        EnvioDeEmergencia.guardar(celular, primera)
+        EnvioDeEmergencia.guardar(celular, emergencia("dos", haceMinutos = 0).copy(texto = "Entraron dos"))
+        val guardada = EnvioDeEmergencia.pendiente(celular)
+        assertEquals("dos", guardada?.uuid)
+        val hora = Horas.hora(Instant.ofEpochMilli(primera.creadaMs))
+        assertEquals("Entraron dos · Pulsó también a las $hora · PRUEBA", guardada?.texto)
+        seAvisaEn(minutos = 30)
     }
 
     @Test
@@ -72,18 +80,24 @@ class EmergenciaVencidaTest {
     }
 }
 
-/** Un celular de mentira: solo la memoria de la app. Sin red ni servicios de Android. */
-private class CelularDePrueba : ContextWrapper(null) {
+/**
+ * Un celular de mentira: solo la memoria de la app. Sin red ni servicios de Android.
+ *
+ * @param carpeta la carpeta privada de la app, para las pruebas que guardan fotos; null si no hace falta
+ */
+internal class CelularDePrueba(private val carpeta: File? = null) : ContextWrapper(null) {
 
     private val memoria = MemoriaDePrueba()
 
     override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = memoria
+
+    override fun getFilesDir(): File? = carpeta
 }
 
 /** Lo que la app guarda, en memoria. */
 private class MemoriaDePrueba : SharedPreferences, SharedPreferences.Editor {
 
-    private val datos = mutableMapOf<String?, Any?>()
+    private val datos: MutableMap<String?, Any?> = Collections.synchronizedMap(mutableMapOf())
 
     private fun poner(clave: String?, valor: Any?): SharedPreferences.Editor {
         if (valor == null) datos.remove(clave) else datos[clave] = valor

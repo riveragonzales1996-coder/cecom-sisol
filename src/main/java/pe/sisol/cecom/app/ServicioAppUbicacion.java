@@ -70,16 +70,19 @@ public class ServicioAppUbicacion {
   private final ServicioUbicacion ubicacion;
   private final AppRepositorio repo;
   private final ServicioFueraDeZona fueraDeZona;
+  private final Turnos turnos;
   private final Clock reloj;
 
   public ServicioAppUbicacion(
       ServicioUbicacion ubicacion,
       AppRepositorio repo,
       ServicioFueraDeZona fueraDeZona,
+      Turnos turnos,
       Clock reloj) {
     this.ubicacion = ubicacion;
     this.repo = repo;
     this.fueraDeZona = fueraDeZona;
+    this.turnos = turnos;
     this.reloj = reloj;
   }
 
@@ -144,6 +147,17 @@ public class ServicioAppUbicacion {
     Instant empiezaHasta =
         despues.plus(objetivo.isPresent() ? Turnos.LLEGADA_DESDE : Duration.ofMinutes(10));
     int normal = repo.entero("gps.intervalo_envio_seg", 120);
+    // Hallazgo U2: quien cubre un puesto por un doble turno autorizado no tiene asignación en ese
+    // turno, así que ninguna da la hora de fin. Se le sigue hasta que termina el turno en curso
+    // (es la frontera de ServicioUbicacion.objetivo), y esa es la hora que recibe su celular: sin
+    // ella no dejaría de tomar ubicaciones si se queda sin señal al terminar (regla 8).
+    String finTurno =
+        repo.turno(quien.agenteId(), despues)
+            .filter(t -> !t.inicio().isAfter(empiezaHasta))
+            .map(AppRepositorio.Turno::fin)
+            .or(() -> objetivo.map(o -> turnos.fin(turnos.de(despues))))
+            .map(Instant::toString)
+            .orElse(null);
     return new Recibido(
         aceptadas,
         repetidas,
@@ -153,10 +167,7 @@ public class ServicioAppUbicacion {
         objetivo
             .map(o -> fueraDeZona.intervaloSeg(quien.agenteId(), o.sedeId(), despues, normal))
             .orElse(normal),
-        repo.turno(quien.agenteId(), despues)
-            .filter(t -> !t.inicio().isAfter(empiezaHasta))
-            .map(t -> t.fin().toString())
-            .orElse(null));
+        finTurno);
   }
 
   /**

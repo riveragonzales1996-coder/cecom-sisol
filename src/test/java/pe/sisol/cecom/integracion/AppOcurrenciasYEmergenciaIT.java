@@ -500,8 +500,33 @@ class AppOcurrenciasYEmergenciaIT extends ConBaseDeDatos {
     assertThat(contar("SELECT count(*) FROM emergencia_ubicacion WHERE novedad_id = :v", aviso))
         .isEqualTo(5);
 
-    // Como máximo 5 en 10 minutos por agente: ya envió 2; 3 más pasan y la sexta no.
-    for (int n = 0; n < 3; n++) {
+    // Hallazgo 201: atendida la primera, otra pulsación (con otro número) es una alarma nueva y
+    // lleva su texto. La app la envía así también cuando junta en ella lo que no pudo salir antes:
+    // con el número de la primera sería un reintento más y no sonaría.
+    String junto = "Entraron dos · Pulsó también a las 18:05 · Me amenazan";
+    Respuesta nueva =
+        app(
+            "/api/app/v1/emergencia",
+            s,
+            "{\"uuid\":\"%s\",\"texto\":\"%s\",\"horaCelular\":\"%s\"}"
+                .formatted(UUID.randomUUID(), junto, Instant.now()));
+    assertThat(nueva.estado()).as(nueva.cuerpo()).isEqualTo(200);
+    assertThat(nueva.<String>json("$.codigo")).isEqualTo("RECIBIDA");
+    assertThat(nueva.<String>json("$.emergencia.estado")).isEqualTo("RECIBIDA");
+    assertThat(
+            jdbc.sql(
+                    "SELECT detalle FROM alerta WHERE tipo = 'EMERGENCIA' AND fin IS NULL"
+                        + " AND agente_id = :a")
+                .param("a", ag)
+                .query(String.class)
+                .single())
+        .isEqualTo(junto);
+    assertThat(
+            contar("SELECT count(*) FROM alerta WHERE tipo = 'EMERGENCIA' AND agente_id = :v", ag))
+        .isEqualTo(2);
+
+    // Como máximo 5 en 10 minutos por agente: ya envió 3; 2 más pasan y la sexta no.
+    for (int n = 0; n < 2; n++) {
       assertThat(emergencia(s, UUID.randomUUID().toString(), null).estado()).isEqualTo(200);
     }
     Respuesta limite = emergencia(s, UUID.randomUUID().toString(), null);

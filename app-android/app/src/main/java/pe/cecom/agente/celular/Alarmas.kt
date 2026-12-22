@@ -241,7 +241,8 @@ object Alarmas {
     /**
      * Programa (o quita, si [dentroDeMs] es null) la alarma de ese tipo. Con el permiso de alarmas
      * exactas, como un despertador: Android la respeta aunque el celular esté en reposo profundo. Sin
-     * él, puede sonar con minutos de retraso (la revisión del celular lo avisa).
+     * él, con la app cerrada puede no sonar o sonar muy tarde (hallazgo 248: la revisión del celular
+     * y el inicio lo avisan).
      */
     private fun programarUna(c: Context, accion: String, dentroDeMs: Long?) {
         val gestor = c.getSystemService(AlarmManager::class.java) ?: return
@@ -269,10 +270,15 @@ object Alarmas {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    // Hallazgos 229 y 249: con SINGLE_TOP (y «singleTop» en el manifiesto) tocar el aviso de la
+    // alarma trae al frente la pantalla que ya está abierta; sin él, Android la cerraba y creaba
+    // otra, y el agente que la tocaba sin señal ya no podía dejar su reporte guardado.
     internal fun abrirApp(c: Context): PendingIntent = PendingIntent.getActivity(
         c,
         2003,
-        Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        Intent(c, MainActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP,
+        ),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

@@ -74,7 +74,7 @@ jobs:
   java:
     name: Filtro Java (compila, formatea, pruebas, análisis)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -85,7 +85,20 @@ jobs:
           java-version: "21"
           cache: maven
       - name: Compilar, formatear, pruebas unitarias + integración (Testcontainers), SpotBugs
-        run: mvn -B -ntp verify
+        # Maven Central a veces responde 429 («demasiados pedidos») a las máquinas de GitHub (hallazgo 263).
+        # Solo en ese caso se espera y se repite: lo ya descargado se conserva. Una prueba que falla NO se repite.
+        run: |
+          for intento in 1 2 3 4; do
+            set +e
+            mvn -B -ntp verify 2>&1 | tee /tmp/mvn.log
+            codigo=${PIPESTATUS[0]}
+            set -e
+            if [ "$codigo" -eq 0 ]; then exit 0; fi
+            if ! grep -q 'Could not transfer artifact.*status code: 429' /tmp/mvn.log; then exit "$codigo"; fi
+            echo "::warning::Maven Central respondió 429 (intento $intento de 4). Espero $((intento * 45)) s y repito."
+            sleep $((intento * 45))
+          done
+          exit 1
       # El código ya pasó por el formateador oficial (D28): desde ahora un cambio sin formatear BLOQUEA.
       # La propuesta se guarda como archivo y además se imprime en el registro para poder aplicarla.
       - name: El código respeta el formato oficial

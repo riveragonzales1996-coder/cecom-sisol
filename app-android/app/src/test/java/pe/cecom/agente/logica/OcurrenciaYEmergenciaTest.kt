@@ -42,6 +42,102 @@ class OcurrenciaYEmergenciaTest {
     }
 
     @Test
+    fun laUbicacionDeUnaPulsacionAnteriorNoTapaALaNueva() {
+        val ahora = 50 * 60_000L
+        // En la misma pulsación (la que el celular ya tenía y, a los segundos, la del GPS): solo si es mejor.
+        assertTrue(EmergenciaReglas.reemplaza(25.0, ahora - 2 * 60_000L, 8.0, ahora))
+        assertFalse(EmergenciaReglas.reemplaza(8.0, ahora - 2 * 60_000L, 25.0, ahora))
+        assertFalse(EmergenciaReglas.reemplaza(8.0, ahora - 150_000L, 25.0, ahora))
+        // Hallazgo 201: la de una pulsación de hace 20 minutos se reemplaza aunque fuera más precisa:
+        // el agente pudo moverse.
+        assertTrue(EmergenciaReglas.reemplaza(5.0, ahora - 20 * 60_000L, 30.0, ahora))
+        // Sin ninguna antes, siempre va.
+        assertTrue(EmergenciaReglas.reemplaza(null, null, 60.0, ahora))
+        // Una hora rara del celular (la «nueva» parece más vieja) no reemplaza a una mejor.
+        assertFalse(EmergenciaReglas.reemplaza(5.0, ahora, 30.0, ahora - 20 * 60_000L))
+    }
+
+    @Test
+    fun atendidaEsSoloSiAtendieronEstaEmergencia() {
+        val pulso = java.time.Instant.parse("2026-12-21T23:10:00Z")
+        val antes = pulso.minusSeconds(40)
+        // Hallazgo 206: atendieron la anterior hace 40 segundos y esta todavía no salió (sin señal).
+        assertFalse(EmergenciaReglas.atendida(recibida = false, atendidaEn = antes, atendidaAntes = antes, desde = pulso))
+        // Ya llegó, pero lo único que el celular sabe es la atención de la anterior: no es de esta.
+        assertFalse(EmergenciaReglas.atendida(recibida = true, atendidaEn = antes, atendidaAntes = antes, desde = pulso))
+        // El centro de control atendió esta.
+        assertTrue(EmergenciaReglas.atendida(recibida = true, atendidaEn = pulso.plusSeconds(90), atendidaAntes = antes, desde = pulso))
+        assertTrue(EmergenciaReglas.atendida(recibida = true, atendidaEn = pulso.plusSeconds(90), atendidaAntes = null, desde = pulso))
+        // La hora que el celular calcula puede ir unos segundos adelantada: igual cuenta.
+        assertTrue(EmergenciaReglas.atendida(recibida = true, atendidaEn = pulso.minusSeconds(30), atendidaAntes = null, desde = pulso))
+        // Una atención de hace una hora es de otra emergencia, aunque el celular no la conociera.
+        assertFalse(EmergenciaReglas.atendida(recibida = true, atendidaEn = pulso.minusSeconds(3600), atendidaAntes = null, desde = pulso))
+        // Sin atender.
+        assertFalse(EmergenciaReglas.atendida(recibida = true, atendidaEn = null, atendidaAntes = antes, desde = pulso))
+    }
+
+    @Test
+    fun laEmergenciaEnviadaSinConexionSeCuentaConLaHoraDelServidorQueElCelularGuardo() {
+        // Segunda revisión de la auditoría (sobre el hallazgo 230): desde «Sin conexión» la app no
+        // tiene en memoria la hora del servidor. Antes se tomaba la del celular: con el celular 10
+        // minutos adelantado, lo que el centro de control atendía a los 3 minutos quedaba «antes»
+        // de la pulsación y la pantalla nunca pasaba a «Atendida».
+        val servidor = java.time.Instant.parse("2026-12-21T23:10:00Z")
+        val celularAdelantado = servidor.plusSeconds(600)
+        val atendidaEn = servidor.plusSeconds(180)
+
+        // Así fallaba: con la hora del celular, la atención real no contaba.
+        assertFalse(EmergenciaReglas.atendida(recibida = true, atendidaEn = atendidaEn, atendidaAntes = null, desde = celularAdelantado))
+
+        // Ahora, sin hora en memoria, vale la que el celular guardó de la última respuesta del servidor.
+        val desde = EmergenciaReglas.desde(enMemoria = null, guardadaMs = servidor.toEpochMilli(), celular = celularAdelantado)
+        assertEquals(servidor, desde)
+        assertTrue(EmergenciaReglas.atendida(recibida = true, atendidaEn = atendidaEn, atendidaAntes = null, desde = desde))
+
+        // Con la hora en memoria (la app ya leyó el inicio), esa primero, como siempre.
+        val enMemoria = servidor.plusSeconds(2)
+        assertEquals(enMemoria, EmergenciaReglas.desde(enMemoria = enMemoria, guardadaMs = servidor.toEpochMilli(), celular = celularAdelantado))
+        // Sin ninguna de las dos (celular recién reiniciado), no queda más que la del celular.
+        assertEquals(celularAdelantado, EmergenciaReglas.desde(enMemoria = null, guardadaMs = null, celular = celularAdelantado))
+    }
+
+    @Test
+    fun alEnviarLaEmergenciaSeUsaEsaRegla() {
+        // La regla de arriba no sirve si la app no la usa.
+        val rutas = listOf("src/main/", "app/src/main/", "app-android/app/src/main/").map { it + "java/pe/cecom/agente/EstadoApp.kt" }
+        val estado = (rutas.map { java.io.File(it) }.firstOrNull { it.isFile } ?: throw AssertionError("No se encontró EstadoApp.kt")).readText()
+        val enviar = estado.substring(estado.indexOf("fun enviarEmergencia("), estado.indexOf("FaseEmergencia.ENVIANDO,"))
+        assertTrue(enviar.contains("val desde = EmergenciaReglas.desde("))
+        assertTrue(enviar.contains("enMemoria = horaServidor(),"))
+        assertTrue(enviar.contains("guardadaMs = almacen.horaServidorMs(SystemClock.elapsedRealtime(), Celular.arranque(contexto)),"))
+    }
+
+    @Test
+    fun laSegundaPulsacionLlevaTambienLoDeLaPrimera() {
+        // Hallazgos 193 y 201: primero lo que acaba de escribir, después a qué hora pulsó antes y qué escribió.
+        assertEquals(
+            "Entraron dos · Pulsó también a las 18:05 · Me amenazan",
+            EmergenciaReglas.textoJunto("Entraron dos", "Me amenazan", "18:05", 300),
+        )
+        // Sin texto en ninguna: queda la hora de la primera pulsación.
+        assertEquals("Pulsó también a las 18:05", EmergenciaReglas.textoJunto(null, null, "18:05", 300))
+        assertEquals("Pulsó también a las 18:05 · Me amenazan", EmergenciaReglas.textoJunto(null, "Me amenazan", "18:05", 300))
+        assertEquals("Ayuda · Pulsó también a las 18:05", EmergenciaReglas.textoJunto("Ayuda", " ", "18:05", 300))
+        // El mismo texto dos veces no se repite.
+        assertEquals("Ayuda · Pulsó también a las 18:05", EmergenciaReglas.textoJunto("Ayuda", "Ayuda", "18:05", 300))
+        // Tres pulsaciones: se conservan las horas de las dos anteriores.
+        val segunda = EmergenciaReglas.textoJunto("Dos", "Uno", "18:05", 300)
+        assertEquals(
+            "Tres · Pulsó también a las 18:09 · Dos · Pulsó también a las 18:05 · Uno",
+            EmergenciaReglas.textoJunto("Tres", segunda, "18:09", 300),
+        )
+        // El servidor guarda 300 letras: se corta lo más antiguo, nunca lo que acaba de escribir.
+        val largo = EmergenciaReglas.textoJunto("N".repeat(280), "A".repeat(280), "18:05", 300)
+        assertEquals(300, largo.length)
+        assertTrue(largo.startsWith("N".repeat(280) + " · Pulsó"))
+    }
+
+    @Test
     fun unaEmergenciaQueNoSalioVenceALosTreintaMinutos() {
         assertTrue(EmergenciaReglas.vigente(0L, 29 * 60_000L))
         assertFalse(EmergenciaReglas.vigente(0L, 31 * 60_000L))
@@ -105,5 +201,33 @@ class OcurrenciaYEmergenciaTest {
         // Una hora rara del celular no deja el aviso para dentro de horas.
         assertEquals(EmergenciaReglas.MARGEN_AVISO_MS, EmergenciaReglas.esperaDelAvisoMs(99 * 60_000L))
         assertEquals(EmergenciaReglas.esperaDelAvisoMs(0L), EmergenciaReglas.esperaDelAvisoMs(-5 * 60_000L))
+    }
+
+    @Test
+    fun enLaEmergenciaElGpsNoSeLlevaTodaLaEspera() {
+        // Hallazgo 215: bajo techo el GPS no responde. Si se le esperaban los 30 segundos enteros, el
+        // corte se llevaba también la ubicación de la red y la emergencia salía sin ubicación.
+        val total = EmergenciaReglas.ESPERA_UBICACION_MS
+        assertEquals(20_000L, EmergenciaReglas.esperaDelGpsMs(total, tambienLaRed = true))
+        assertEquals(28_000L, EmergenciaReglas.esperaDeLaRedMs(total))
+        assertTrue(EmergenciaReglas.esperaDelGpsMs(total, tambienLaRed = true) < EmergenciaReglas.esperaDeLaRedMs(total))
+        assertTrue(EmergenciaReglas.esperaDeLaRedMs(total) < total)
+        // Sin red a quien preguntar, el GPS tiene casi todo el tiempo (pero siempre menos que el total).
+        assertEquals(28_000L, EmergenciaReglas.esperaDelGpsMs(total, tambienLaRed = false))
+        assertEquals(0L, EmergenciaReglas.esperaDeLaRedMs(0))
+    }
+
+    @Test
+    fun unaOcurrenciaQueNoSalioEsperaCincoMinutosAntesDeReintentar() {
+        // Hallazgo 256: antes la foto se volvía a subir entera en cada vuelta del envío (cada 2 minutos).
+        assertEquals(5 * 60_000L, Subidas.PAUSA_TRAS_FALLO_MS)
+        assertEquals(90_000L, Subidas.TOPE_ARCHIVO_MS)
+        assertTrue("Sin fallo anotado se intenta", Subidas.tocaReintentar(null, 1_000))
+        assertFalse(Subidas.tocaReintentar(falloRelojMs = 1_000, ahoraRelojMs = 1_000))
+        assertFalse("La vuelta siguiente (2 minutos) no la reintenta", Subidas.tocaReintentar(1_000, 121_000))
+        assertFalse(Subidas.tocaReintentar(1_000, 300_999))
+        assertTrue(Subidas.tocaReintentar(1_000, 301_000))
+        // El celular se reinició (el reloj interno volvió a empezar): se intenta.
+        assertTrue(Subidas.tocaReintentar(900_000, 5_000))
     }
 }

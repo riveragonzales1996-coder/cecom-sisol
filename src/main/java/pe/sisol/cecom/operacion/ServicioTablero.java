@@ -28,8 +28,23 @@ import pe.sisol.cecom.dominio.Turnos;
 public class ServicioTablero {
 
   /**
+   * Estado solo de pantalla (hallazgos 223 y 224): la lectura no prueba si el agente está dentro o
+   * fuera de su geocerca, porque es imprecisa o porque está tan cerca del borde que podría estar
+   * dentro. Nunca se guarda en la base: la lectura queda tal como llegó (regla 2).
+   */
+  public static final String POR_CONFIRMAR = "POR_CONFIRMAR";
+
+  /**
+   * Lo que se muestra de la ubicación de un agente. Los datos (distancia, precisión, minutos) son
+   * los de la lectura con la que se decidió el estado.
+   *
+   * @param estado EN_PUESTO, EN_TRANSITO, FUERA_RANGO, SIN_SENAL o POR_CONFIRMAR
+   * @param confiable si esa lectura es confiable
    * @param aproximada la ubicación la dio la red (Wi-Fi o antenas), no el GPS (D246)
    * @param simulada el celular la marcó como simulada (GPS falso, D247)
+   * @param reciente una lectura más nueva pero imprecisa, que no cambia el estado (null si no hay)
+   * @param precisaHaceMin si el estado sale de una lectura imprecisa, hace cuántos minutos fue su
+   *     última lectura confiable del turno (null si no aplica o no tuvo ninguna)
    */
   public record Gps(
       String estado,
@@ -38,7 +53,62 @@ public class ServicioTablero {
       Long minutos,
       boolean confiable,
       boolean aproximada,
-      boolean simulada) {}
+      boolean simulada,
+      Reciente reciente,
+      Long precisaHaceMin) {}
+
+  /** Hallazgo 223: la lectura más nueva, cuando es imprecisa y no cambia el estado. */
+  public record Reciente(double precisionM, long minutos, boolean aproximada) {}
+
+  /**
+   * Hallazgo 223: de las lecturas del turno, cuál se muestra como punto y cuál solo como área
+   * aproximada.
+   *
+   * @param punto la lectura con la que se decide el estado
+   * @param reciente una más nueva pero imprecisa: se dibuja solo como área aproximada (o null)
+   * @param precisa cuando «punto» es imprecisa, la última confiable del turno, ya vieja (o null)
+   * @param sinSenal la lectura más nueva de cualquier calidad ya es vieja
+   */
+  record Eleccion(
+      OperacionRepositorio.Lectura punto,
+      OperacionRepositorio.Lectura reciente,
+      OperacionRepositorio.Lectura precisa,
+      boolean sinSenal) {}
+
+  /**
+   * Lo mismo, con el estado frente a la sede. Lleva las lecturas enteras (con sus coordenadas) para
+   * el mapa; al tablero solo sale {@link #gps()}, que no las tiene.
+   */
+  record Vista(
+      String estado,
+      Double distanciaM,
+      OperacionRepositorio.Lectura punto,
+      OperacionRepositorio.Lectura reciente,
+      OperacionRepositorio.Lectura precisa) {
+
+    Gps gps() {
+      if (punto == null) {
+        return new Gps(estado, null, null, null, false, false, false, null, null);
+      }
+      return new Gps(
+          estado,
+          distanciaM,
+          punto.precisionM(),
+          minutos(punto),
+          punto.confiable(),
+          punto.aproximada(),
+          punto.simulada(),
+          reciente == null
+              ? null
+              : new Reciente(reciente.precisionM(), minutos(reciente), reciente.aproximada()),
+          precisa == null ? null : minutos(precisa));
+    }
+  }
+
+  /** Hace cuántos minutos se tomó una lectura. */
+  static long minutos(OperacionRepositorio.Lectura l) {
+    return Math.max(0, l.edadSegundos() / 60);
+  }
 
   public record SolicitudVista(
       long id,
@@ -252,13 +322,67 @@ public class ServicioTablero {
         sedes);
   }
 
+  /** Si una lectura ya es vieja para mostrarla como actual (los minutos de «sin señal»). */
+  private static boolean vieja(OperacionRepositorio.Lectura l, ReglasGps reglas, Instant ahora) {
+    return reglas.estadoVisible(EstadoGps.EN_PUESTO, l.horaCelular(), ahora) == EstadoGps.SIN_SENAL;
+  }
+
+  /**
+   * Hallazgo 223: qué lectura se muestra. Antes el punto iba siempre en la última lectura, aunque
+   * fuera imprecisa (de la red, ±180 m): el agente «saltaba» cientos de metros y se ponía rojo sin
+   * haberse movido. Ahora:
+   *
+   * <ul>
+   *   <li>«Sin señal» se decide, como siempre, con la lectura más nueva de CUALQUIER calidad: un
+   *       celular que solo da lecturas imprecisas no está apagado.
+   *   <li>Si la más nueva es confiable, el punto va en ella. Si es simulada también manda ella: la
+   *       consola avisa del GPS falso (D247) y no se sabe dónde está el agente.
+   *   <li>Si la más nueva es imprecisa y hay una confiable que todavía vale (no es vieja), el punto
+   *       sigue en la confiable, con su hora real, y la nueva se dibuja aparte como área
+   *       aproximada.
+   *   <li>Si no hay ninguna confiable que valga, solo queda la imprecisa: área aproximada.
+   * </ul>
+   *
+   * <p>Aquí solo se elige qué dibujar: ninguna lectura se mueve, se corrige ni se mezcla con otra
+   * (regla 2), y las alertas no usan esta función.
+   *
+   * @param ultima la última lectura del turno, de cualquier calidad
+   * @param confiable la última lectura confiable del turno (puede ser la misma, o null)
+   */
+  static Eleccion elegir(
+      OperacionRepositorio.Lectura ultima,
+      OperacionRepositorio.Lectura confiable,
+      ReglasGps reglas,
+      Instant ahora) {
+    if (vieja(ultima, reglas, ahora)) {
+      return new Eleccion(ultima, null, null, true);
+    }
+    if (ultima.confiable() || ultima.simulada()) {
+      return new Eleccion(ultima, null, null, false);
+    }
+    if (confiable != null && !vieja(confiable, reglas, ahora)) {
+      return new Eleccion(confiable, ultima, null, false);
+    }
+    return new Eleccion(ultima, null, confiable, false);
+  }
+
   /**
    * Estado del GPS de un agente frente a su sede: el mismo cálculo para el tablero y para el mapa
    * de agentes. Se mide contra el punto que más favorece a la lectura: el principal o un pin
    * adicional (D91). Una lectura vieja se ve como «sin señal».
+   *
+   * <p>Hallazgo 224: el color sale de la misma regla que usan las alertas (D246, {@link
+   * ReglasGps#evidencia}). «En tránsito» y «fuera de rango» solo cuando la lectura PRUEBA que está
+   * fuera (ni restándole su margen de error entra en la geocerca); si no prueba nada (imprecisa,
+   * simulada o en el borde), el estado es «por confirmar». Antes un agente a 85 m con ±45 m salía
+   * «en tránsito» en la consola mientras que para la alerta esa lectura no probaba nada.
+   *
+   * @param ultima la última lectura del turno, de cualquier calidad (null si no hay ninguna)
+   * @param confiable la última lectura confiable del turno (puede ser la misma, o null)
    */
-  static Gps calcularGps(
-      OperacionRepositorio.Lectura l,
+  static Vista ver(
+      OperacionRepositorio.Lectura ultima,
+      OperacionRepositorio.Lectura confiable,
       double sedeLatitud,
       double sedeLongitud,
       int radioM,
@@ -266,9 +390,14 @@ public class ServicioTablero {
       ReglasGps reglas,
       double factor,
       Instant ahora) {
-    if (l == null) {
-      return new Gps(EstadoGps.SIN_SENAL.name(), null, null, null, false, false, false);
+    if (ultima == null) {
+      return new Vista(EstadoGps.SIN_SENAL.name(), null, null, null, null);
     }
+    Eleccion e = elegir(ultima, confiable, reglas, ahora);
+    if (e.sinSenal()) {
+      return new Vista(EstadoGps.SIN_SENAL.name(), null, e.punto(), null, null);
+    }
+    OperacionRepositorio.Lectura l = e.punto();
     Geo.Medida m =
         Geo.medir(
             Puestos.puntos(sedeLatitud, sedeLongitud, radioM, pinesDeLaSede),
@@ -276,23 +405,48 @@ public class ServicioTablero {
             l.longitud());
     double d = m.distanciaM();
     int radio = m.punto().radioM();
-    EstadoGps estado;
+    EstadoGps porDistancia;
     if (d <= radio) {
-      estado = EstadoGps.EN_PUESTO;
+      porDistancia = EstadoGps.EN_PUESTO;
     } else if (d <= radio * factor) {
-      estado = EstadoGps.EN_TRANSITO;
+      porDistancia = EstadoGps.EN_TRANSITO;
     } else {
-      estado = EstadoGps.FUERA_RANGO;
+      porDistancia = EstadoGps.FUERA_RANGO;
     }
-    estado = reglas.estadoVisible(estado, l.horaCelular(), ahora);
-    return new Gps(
-        estado.name(),
-        estado == EstadoGps.SIN_SENAL ? null : d,
-        l.precisionM(),
-        Math.max(0, l.edadSegundos() / 60),
-        l.confiable(),
-        l.aproximada(),
-        l.simulada());
+    ReglasGps.Evidencia evidencia =
+        l.simulada()
+            ? ReglasGps.Evidencia.NINGUNA
+            : reglas.evidencia(
+                new ReglasGps.Resultado(
+                    d, porDistancia, l.bajaConfianza(), l.saltoImposible(), l.horaFutura(), false),
+                radio,
+                l.precisionM());
+    String estado = evidencia == ReglasGps.Evidencia.NINGUNA ? POR_CONFIRMAR : porDistancia.name();
+    return new Vista(estado, d, l, e.reciente(), e.precisa());
+  }
+
+  /** Lo que sale al tablero de {@link #ver}: sin coordenadas. */
+  static Gps calcularGps(
+      OperacionRepositorio.Lectura ultima,
+      OperacionRepositorio.Lectura confiable,
+      double sedeLatitud,
+      double sedeLongitud,
+      int radioM,
+      List<Geo.Punto> pinesDeLaSede,
+      ReglasGps reglas,
+      double factor,
+      Instant ahora) {
+    return ver(
+            ultima,
+            confiable,
+            sedeLatitud,
+            sedeLongitud,
+            radioM,
+            pinesDeLaSede,
+            reglas,
+            factor,
+            ahora)
+        .gps();
   }
 
   private static PuestoVista vista(
@@ -307,6 +461,7 @@ public class ServicioTablero {
         conUbicacion
             ? calcularGps(
                 f.lectura(),
+                f.confiable(),
                 f.sedeLatitud(),
                 f.sedeLongitud(),
                 f.radioM(),
