@@ -372,6 +372,8 @@ jobs:
           persist-credentials: false
       - name: Revisión de los scripts del servidor (shellcheck)
         run: shellcheck -S warning despliegue/*.sh
+      - name: Puertos 80 y 443 antes de instalar
+        run: sudo ss -Hantup '( sport = :80 or sport = :443 )' || true
       # Hace lo mismo que en el servidor de Google Cloud (despliegue/instalar-servidor.sh), con un
       # certificado interno porque aquí no hay un dominio real.
       - name: Instalar como en el servidor
@@ -446,6 +448,14 @@ jobs:
           grep -q '^== FIN OK ==$' instalacion2.log
           grep -q 'administrador ya existía' instalacion2.log
           sudo sha256sum .env | diff - /tmp/env1
+      # El 22/12 falló tres veces porque la máquina de GitHub ya tenía ocupado el puerto 443 (la misma
+      # versión pasó en otra). Aquí queda escrito quién lo tiene; el filtro sigue en rojo igual.
+      - name: Quién ocupa los puertos, si algo falló
+        if: failure()
+        run: |
+          sudo ss -Hantup '( sport = :80 or sport = :443 )' || true
+          sudo docker ps -a --format '{{.Names}} {{.Status}} {{.Ports}}' || true
+          sudo journalctl -u docker --no-pager -n 25 || true
 
   app-android:
     name: Filtro App Android (compila, pruebas, análisis)
