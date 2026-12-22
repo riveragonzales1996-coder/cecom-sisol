@@ -1356,7 +1356,7 @@ class AppUbicacionIT extends ConBaseDeDatos {
   @Test
   @DisplayName(
       "Hallazgo 292: la del GPS que llega segundos después de una de la red muy corrida es confiable"
-          + " y mueve el punto; un salto entre dos del GPS se sigue marcando")
+          + " y mueve el punto; los saltos de muchos kilómetros se siguen marcando")
   void laDelGpsNoSeComparaConLaDeLaRed() throws Exception {
     esperarSiSeAbreLaVentana(turnos, reloj);
     Cookie admin = admin();
@@ -1377,8 +1377,16 @@ class AppUbicacionIT extends ConBaseDeDatos {
     assertThat(r.<List<Double>>json(filtro + ".distanciaM").get(0)).isBetween(4.0, 6.0);
     assertThat(r.<List<Boolean>>json(filtro + ".confiable")).containsExactly(true);
 
+    // El margen es para el error de la red, no para cualquier cosa: con la de la red en la sede,
+    // una
+    // del GPS a 14 km pocos segundos después sigue siendo un salto.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 10, 20, 45_000L, false, "network"));
+    String disparate = UUID.randomUUID().toString();
+    enviar(secreto, lectura(disparate, 14_000, 30, 40_000L, false));
+    assertThat(salto(disparate)).isTrue();
     // Lo de siempre: 14 km en 30 segundos entre dos del GPS no puede ser; y una de la red se sigue
     // comparando con la última confiable, sea del GPS o no.
+    enviar(secreto, lectura(UUID.randomUUID().toString(), 6, 8, 35_000L, false));
     String lejos = UUID.randomUUID().toString();
     enviar(secreto, lectura(lejos, 14_000, 8, 30_000L, false));
     assertThat(salto(lejos)).isTrue();

@@ -86,11 +86,16 @@ class EmergenciaALaVistaTest {
         val relativo = "java/pe/cecom/agente/EstadoApp.kt"
         val codigo = listOf("src/main/$relativo", "app/src/main/$relativo", "app-android/app/src/main/$relativo")
             .map { File(it) }.first { it.isFile }.readText()
-        assertTrue(codigo.contains("if (rapida != null) emergenciaConLaUltimaUbicacion = uuid"))
-        val reintentos = codigo.substringAfter("            emergenciaConLaUltimaUbicacion = uuid\n", "")
+        assertTrue("Cada pulsación tiene un número mayor", codigo.contains("val pulsacion = ++pulsaciones"))
+        assertTrue(codigo.contains("if (rapida != null) pulsacionConUbicacion = pulsacion"))
+        // Si ya hay una más nueva con ubicación, la anterior ni empieza ni le quita el sitio; y antes
+        // de cada intento se vuelve a mirar.
         assertTrue(
-            "Antes de cada intento se mira si hay una más nueva",
-            Regex("""^\s*repeat\(6\) \{\s+if \(emergenciaConLaUltimaUbicacion != uuid\) return@launch\s+when \(""").containsMatchIn(reintentos),
+            Regex(
+                """if \(pulsacionConUbicacion > pulsacion\) return@launch\s+pulsacionConUbicacion = pulsacion\s+""" +
+                    """repeat\(6\) \{\s+if \(pulsacionConUbicacion != pulsacion\) return@launch\s+when \(""",
+            ).containsMatchIn(codigo),
         )
+        assertEquals("Se anota solo en esos dos sitios", 2, Regex("""\bpulsacionConUbicacion = pulsacion\b""").findAll(codigo).count())
     }
 }

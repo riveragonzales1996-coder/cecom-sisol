@@ -26,6 +26,9 @@ public class ServicioUbicacion {
   /** Así llama Android al GPS. Cualquier otro proveedor (la red) da una ubicación aproximada. */
   public static final String PROVEEDOR_GPS = "gps";
 
+  /** Hallazgo 292: cuánto puede equivocarse la ubicación de la red aunque diga ser precisa. */
+  static final double ERROR_DE_LA_RED_M = 3_000;
+
   /** Desde cuánto antes del turno se sigue la ubicación de quien todavía no marcó su llegada. */
   private static final Duration ANTES_DE_LLEGAR = Duration.ofMinutes(10);
 
@@ -203,11 +206,11 @@ public class ServicioUbicacion {
     ReglasGps reglas = new ReglasGps(repo.parametrosGps());
     boolean delGps = app == null || PROVEEDOR_GPS.equals(app.proveedor());
     ReglasGps.Lectura anterior =
-        repo.anteriorConfiable(agenteId, horaReal, delGps)
+        repo.anteriorConfiable(agenteId, horaReal)
             .map(
                 a ->
                     new ReglasGps.Lectura(
-                        a.latitud(), a.longitud(), a.precisionM(), a.horaCelular()))
+                        a.latitud(), a.longitud(), margenParaElSalto(a, delGps), a.horaCelular()))
             .orElse(null);
     // Si la sede tiene pines adicionales, vale el punto que más favorece a la lectura (D91).
     Geo.Punto punto =
@@ -290,5 +293,19 @@ public class ServicioUbicacion {
             r.distanciaM(),
             r.estado().name(),
             r.confiable() && !simulada));
+  }
+
+  /**
+   * Hallazgo 292: el margen de la lectura anterior al buscar un salto imposible. La de la red
+   * (Wi-Fi o antenas) a veces está a cientos de metros aunque declare 20: comparada con ella, la
+   * buena del GPS que llega segundos después parecía un viaje a más de 200 km/h y no movía el
+   * punto. Contra una de la red se da un margen amplio; un salto de muchos kilómetros se sigue
+   * marcando. Es solo para esta comparación: ninguna ubicación guardada cambia (regla 2).
+   */
+  private static double margenParaElSalto(
+      OperacionRepositorio.Lectura anterior, boolean laNuevaEsDelGps) {
+    return laNuevaEsDelGps && anterior.aproximada()
+        ? Math.max(anterior.precisionM(), ERROR_DE_LA_RED_M)
+        : anterior.precisionM();
   }
 }

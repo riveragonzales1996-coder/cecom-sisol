@@ -9,7 +9,7 @@ Este informe usa la plantilla de fallas del proyecto: **Falla | Severidad | Caus
 - **Cómo se hizo:** seis revisiones independientes del código, una por zona (ubicación en la app, envíos y guardado, estado y pantallas, alarmas y segundo plano, servidor y consola, seguridad), y después cuatro verificadores que intentaron refutar cada punto leyendo el código.
 - **Resultado:** 50 puntos revisados → **40 fallas reales**, 8 mejoras válidas y 2 mejoras que no convienen.
 - **Corregido:** las 40 fallas reales (una de ellas en parte, porque le falta una decisión del usuario) y 5 de las 8 mejoras, las que el usuario pidió para la ubicación. Las otras 3 mejoras y las 2 descartadas están en la sección 6.
-- **Pruebas automáticas:** la app pasa de 115 a **318 pruebas** (203 nuevas) y el servidor de 115 a **132 de unidad** (17 nuevas), más **132 de integración** con una base de datos real; todas pasan. La base de datos pasa de V40 a **V41**.
+- **Pruebas automáticas:** la app pasa de 115 a **319 pruebas** (204 nuevas) y el servidor de 115 a **132 de unidad** (17 nuevas), más **132 de integración** con una base de datos real; todas pasan. La base de datos pasa de V40 a **V41**.
 - **Servidor:** cambian el servidor y la consola (mapa, tablero, «Sedes y relevos» y Configuración). Después de instalar hay que recargar la consola con Ctrl+F5.
 - **Segunda revisión cruzada:** tres revisores y tres verificadores volvieron a leer lo corregido y confirmaron 7 puntos más (1 alto, 2 medios, 4 bajos), ya corregidos: sección 9.
 - **Versión de la app:** 0.6.15 (versionCode 28); la auditoría salió en la 0.6.14 y el último filtro (§10) en la 0.6.15. Rama `auditoria-app-gps`, que sale de la 0.6.13 (`llegada-una-hora-antes`). **Fuera de `main` y sin instalar** hasta el visto bueno del usuario.
@@ -692,24 +692,24 @@ El 22/12 por la tarde, a pedido del usuario, cinco revisores volvieron a leer to
 ### Hallazgo 292: una buena del GPS podía quedar marcada como «salto imposible»
 
 - **Severidad:** baja (servidor; ya existía y lo encontró la revisión del 291).
-- **Causa:** el servidor comparaba cada ubicación con la última confiable, sin mirar de dónde venía. Si el Wi-Fi ubicaba al agente a cientos de metros diciendo ser preciso, la buena del GPS que llegaba segundos después parecía un viaje a más de 200 km/h y no movía el punto (`OperacionRepositorio.anteriorConfiable`).
-- **Corrección:** una del GPS se compara solo con otra del GPS. Un salto real entre dos del GPS se sigue marcando, y las de la red se siguen comparando con todas.
+- **Causa:** el servidor comparaba cada ubicación con la última confiable, sin mirar de dónde venía. Si el Wi-Fi ubicaba al agente a cientos de metros diciendo ser preciso, la buena del GPS que llegaba segundos después parecía un viaje a más de 200 km/h y no movía el punto (`ServicioUbicacion.java`).
+- **Corrección:** al comparar una del GPS con una del Wi-Fi o antenas se da un margen de 3 km, solo para esa comparación. Los saltos de muchos kilómetros se siguen marcando, y entre dos del GPS todo sigue igual. Ninguna ubicación guardada cambia (regla 2).
 - **Cómo probarlo:** no se puede provocar a mano; lo cubre `AppUbicacionIT.laDelGpsNoSeComparaConLaDeLaRed`.
 
 ### Revisión cruzada de estas correcciones
 
-Cinco revisores independientes leyeron los cambios. Ninguna corrección rompía una regla crítica. Encontraron 9 puntos, 2 medios y 7 bajos, y se corrigieron antes de publicar:
+Siete revisores independientes leyeron los cambios, los dos últimos solo lo corregido después de la primera lectura. Ninguna corrección rompía una regla crítica. Lo que encontraron se corrigió antes de publicar:
 
 - **291:** al tocar «Reportar mi llegada» con el GPS recién encendido, una primera lectura mala (más de 50 m) todavía bloqueaba a la buena que llegaba segundos después. Y la misma ubicación podía guardarse dos veces con internet muy lento.
-- **281:** al pulsar EMERGENCIA dos veces con mala señal, la ubicación de la primera podía llegar después y tapar a la segunda. Ahora, si ya hay una más nueva, la anterior no sale.
+- **281:** al pulsar EMERGENCIA dos veces con mala señal, la ubicación de la primera podía llegar después y tapar a la segunda. Ahora cada pulsación tiene su número, y una anterior nunca reemplaza a una posterior.
 - **280:** con la app oculta de un día para otro, el aviso «Tu turno sigue» no salía en el segundo turno.
-- **282:** la franja «Sin conexión» no se quitaba si el servidor respondía «no tienes permiso», y si la red fallaba justo al abrir la consola había que recargar la página a mano. Ahora se recupera sola.
+- **282:** la franja «Sin conexión» no se quitaba si el servidor respondía «no tienes permiso», y si la red fallaba justo al abrir la consola había que recargar la página a mano. Ahora se recupera sola, también si el servidor se está reiniciando.
 - **287:** con el celular lleno también fallaban el envío fuera del turno y el borrado cuando el agente no acepta el aviso o quita su cuenta.
 - **290:** la prueba de la regla 8 vigilaba solo el envío del turno; ahora vigila toda la app.
 
-Lo que los revisores vieron y queda anotado, sin corregir: con muy mala señal el servidor puede ordenar la del GPS como más vieja que la del Wi-Fi si salieron con segundos de diferencia (se arregla en la vuelta siguiente); y una del Wi-Fi y una del GPS, las dos fuera y con pocos segundos entre ellas, cuentan como dos seguidas para «salió de su puesto» (ver el punto 7 de abajo).
+Lo que los revisores vieron y queda anotado, sin corregir: con la base de datos caída y el sistema encendido, la franja «Sin conexión» no sale en todas las pantallas; con muy mala señal el servidor puede ordenar la del GPS como más vieja que la del Wi-Fi si salieron con segundos de diferencia (se arregla en la vuelta siguiente); y una del Wi-Fi y una del GPS, las dos fuera y con pocos segundos entre ellas, cuentan como dos seguidas para «salió de su puesto» (ver el punto 7 de abajo).
 
-**Comprobado en la máquina de trabajo:** app 318 pruebas, 0 fallas, y 0 errores del analizador; servidor 132 pruebas de unidad y 132 de integración con PostgreSQL real, SpotBugs 0; consola en un navegador real, 46 comprobaciones cortando y devolviendo la red. **No se ha probado en un celular real.**
+**Comprobado en la máquina de trabajo:** app 319 pruebas, 0 fallas, y 0 errores del analizador; servidor 132 pruebas de unidad y 132 de integración con PostgreSQL real, SpotBugs 0; consola en un navegador real, 48 comprobaciones cortando y devolviendo la red. **No se ha probado en un celular real.**
 
 ### Lo que espera una decisión del usuario
 

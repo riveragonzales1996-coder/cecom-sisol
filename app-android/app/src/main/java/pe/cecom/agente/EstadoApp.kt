@@ -200,8 +200,11 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
      */
     private var vigiaTrasOcultarse = false
 
-    /** La emergencia que lleva la ubicación más nueva de las pulsadas (hallazgo 281). */
-    private var emergenciaConLaUltimaUbicacion: String? = null
+    /** Cuántas veces se pulsó EMERGENCIA desde que se abrió la app: el número de cada pulsación solo sube. */
+    private var pulsaciones = 0
+
+    /** La pulsación más nueva que ya lleva ubicación (hallazgo 281). Una anterior nunca le quita el sitio. */
+    private var pulsacionConUbicacion = 0
 
     private var reloj: RelojServidor? = null
 
@@ -1459,7 +1462,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         // Desde aquí la pantalla es de esta emergencia. Va antes de guardarla: el envío de fondo puede
         // salir enseguida, y con la pantalla abierta no debe sonar (hallazgo 204).
         EnvioDeEmergencia.enPantalla = uuid
-        if (rapida != null) emergenciaConLaUltimaUbicacion = uuid
+        val pulsacion = ++pulsaciones
+        if (rapida != null) pulsacionConUbicacion = pulsacion
         // Hallazgos 193 y 201: si la anterior todavía no salió, esta lleva también lo suyo.
         val guardada = EnvioDeEmergencia.guardar(
             contexto,
@@ -1623,9 +1627,10 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             // Hallazgo 281: el centro de control ve la última ubicación que le llegó. Si mientras se
             // reintenta el agente pulsó otra vez y esa emergencia ya lleva una más nueva, esta no sale:
             // con mala señal llegaría después y taparía dónde está ahora.
-            emergenciaConLaUltimaUbicacion = uuid
+            if (pulsacionConUbicacion > pulsacion) return@launch
+            pulsacionConUbicacion = pulsacion
             repeat(6) {
-                if (emergenciaConLaUltimaUbicacion != uuid) return@launch
+                if (pulsacionConUbicacion != pulsacion) return@launch
                 when (withContext(Dispatchers.IO) { EnvioDeEmergencia.enviarUbicacion(base, secreto, uuid, fresca) }) {
                     EnvioDeEmergencia.EnvioUbicacion.ENVIADA -> {
                         mostrar(emergencia?.copy(ubicacion = textoUbicacion(fresca, enviada = true)))

@@ -73,6 +73,12 @@ class ConsolaSinConexionTest {
         .contains("iniciar().catch(")
         .contains("if (e && e.message === 'sin sesion') { return; }")
         .contains("window.setTimeout(arrancar, 10000)");
+    // Con el sistema reiniciando tampoco se manda al ingreso a quien ya había entrado.
+    String iniciar = funcion(js, "iniciar");
+    assertThat(iniciar.indexOf("if (r.estado >= 500) { throw new Error("))
+        .isNotNegative()
+        .isLessThan(iniciar.indexOf("if (!r.bien) { irAlIngreso(); return; }"));
+    assertThat(funcion(js, "guardarClave")).contains("window.setTimeout(arrancar, 10000)");
     assertThat(funcion(js, "marcarConexion"))
         .contains("'Sin conexión con el servidor desde las '")
         .contains("Lo que ves puede estar desactualizado")

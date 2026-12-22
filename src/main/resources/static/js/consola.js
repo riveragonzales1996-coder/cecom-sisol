@@ -118,7 +118,13 @@
     if (!r.bien) { avisar('clave-aviso', (r.datos && r.datos.mensaje) || 'No se pudo cambiar la clave.', 'aviso-error'); return; }
     avisar('clave-aviso', 'Clave cambiada. Úsala desde tu próximo ingreso.', 'aviso-bien');
     if (yo.debeCambiarClave) {
-      await iniciar();
+      try {
+        await iniciar();
+      } catch (e) {
+        // Se cortó la red justo ahora: la clave ya cambió; el menú aparece solo al volver (hallazgo 282).
+        if (!(e && e.message === 'sin sesion')) { window.setTimeout(arrancar, 10000); }
+        return;
+      }
       avisar('clave-aviso', '');
       avisar('aviso-general', 'Clave cambiada. Ya puedes usar el sistema.', 'aviso-bien');
     }
@@ -253,6 +259,9 @@
   // ------------------------------------------------------------ arranque
   async function iniciar() {
     const r = await pedir('GET', '/api/v1/sesion/yo');
+    // Con el sistema caído o reiniciando no se sabe si hay sesión: se reintenta (arrancar), no se
+    // manda al ingreso a quien ya había entrado.
+    if (r.estado >= 500) { throw new Error('servidor no disponible'); }
     if (!r.bien) { irAlIngreso(); return; }
     yo = r.datos;
     // D219: horario de los turnos vigente hoy, para los textos de todas las pantallas.

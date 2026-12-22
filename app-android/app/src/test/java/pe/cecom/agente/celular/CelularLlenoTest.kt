@@ -101,6 +101,18 @@ class CelularLlenoTest {
     }
 
     @Test
+    fun siLaBaseNoSeDejaLeerNoSeCierraLaPantallaNiSeCortaLaVuelta() {
+        val cola = CodigoDeLaApp.archivo("datos/ColaUbicaciones.kt")
+        for (lectura in listOf("override fun todas(", "fun cuantas(")) {
+            val funcion = CodigoDeLaApp.funcion(cola, lectura)
+            val protegido = CodigoDeLaApp.bloque(funcion, "siLaBaseDeja {")
+            assertEquals("$lectura lee la base protegida", 1, Regex("readableDatabase").findAll(protegido).count())
+            assertEquals(1, Regex("readableDatabase").findAll(funcion).count())
+        }
+        assertEquals("Nadie más lee la base", 2, Regex("readableDatabase").findAll(cola).count())
+    }
+
+    @Test
     fun soloSeAtrapanLosErroresDeLaBase() {
         assertTrue(siLaBaseDeja { })
         assertFalse(siLaBaseDeja { throw SQLiteFullException("disco lleno") })

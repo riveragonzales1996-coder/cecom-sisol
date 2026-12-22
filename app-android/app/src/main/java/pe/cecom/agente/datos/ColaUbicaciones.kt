@@ -108,21 +108,33 @@ class ColaUbicaciones private constructor(contexto: Context) :
         )
     }
 
-    /** Todas las guardadas (como máximo [Cola.MAXIMO_GUARDADAS]). */
+    /**
+     * Todas las guardadas (como máximo [Cola.MAXIMO_GUARDADAS]). Hallazgo 287: si la base no se deja
+     * abrir ni leer (celular sin nada de espacio), ninguna por ahora: antes ese error cerraba la
+     * pantalla o cortaba la vuelta. No se borra nada: salen cuando la base vuelva a responder.
+     */
     @Synchronized
     override fun todas(): List<Pendiente> {
         val lista = mutableListOf<Pendiente>()
-        readableDatabase.query("pendiente", null, null, null, null, null, "id").use { c ->
-            while (c.moveToNext()) lista.add(leer(c))
+        siLaBaseDeja {
+            readableDatabase.query("pendiente", null, null, null, null, null, "id").use { c ->
+                while (c.moveToNext()) lista.add(leer(c))
+            }
         }
         return lista
     }
 
+    /** Cuántas hay guardadas; 0 si la base no se deja leer, igual que [todas]. */
     @Synchronized
-    fun cuantas(): Int =
-        readableDatabase.rawQuery("SELECT count(*) FROM pendiente", null).use { c ->
-            if (c.moveToFirst()) c.getInt(0) else 0
+    fun cuantas(): Int {
+        var cuantas = 0
+        siLaBaseDeja {
+            readableDatabase.rawQuery("SELECT count(*) FROM pendiente", null).use { c ->
+                if (c.moveToFirst()) cuantas = c.getInt(0)
+            }
         }
+        return cuantas
+    }
 
     /** Quita las que el servidor ya recibió (o descartó, o que ya no conviene enviar). */
     @Synchronized
