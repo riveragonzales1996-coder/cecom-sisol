@@ -109,11 +109,18 @@ class DobleTurnoEnLaAppTest {
         val recordar = CodigoDeLaApp.enUnaLinea(CodigoDeLaApp.funcion(refresco, "fun recordarTurno("))
         assertTrue(recordar.contains("datos.asistencia?.inicio?.takeIf { turno?.tipo == Horas.DOBLE_TURNO }"))
         // Sin turno en curso (terminó o se anuló), «Tu turno sigue» no se queda en la barra ni se repite.
-        assertTrue(Horas.nadaEnCurso(null, envioActivo = false))
-        assertTrue(Horas.nadaEnCurso(doble.copy(estado = "PROXIMO"), envioActivo = false))
-        assertFalse("Dos turnos seguidos: sigue trabajando", Horas.nadaEnCurso(doble.copy(tipo = "TITULAR"), envioActivo = false))
-        assertFalse("Marcó su llegada antes de la hora", Horas.nadaEnCurso(doble.copy(estado = "PROXIMO", llegada = "REGISTRADA"), envioActivo = false))
-        assertFalse(Horas.nadaEnCurso(null, envioActivo = true))
+        val ahora = Instant.parse("2026-12-23T13:00:00Z")
+        fun titularEn(minutos: Long, llegada: String?) = doble.copy(
+            tipo = "TITULAR", estado = "PROXIMO", llegada = llegada,
+            inicio = ahora.plusSeconds(minutos * 60), fin = ahora.plusSeconds(minutos * 60 + 43_200),
+        )
+        assertTrue(Horas.nadaEnCurso(null, ahora, envioActivo = false))
+        assertTrue("Su próximo turno es en 3 horas", Horas.nadaEnCurso(titularEn(180, "PENDIENTE"), ahora, envioActivo = false))
+        assertTrue("Terminaron sus horas", Horas.nadaEnCurso(doble, doble.fin, envioActivo = false))
+        assertFalse("Falta poco para su turno: el aviso se queda", Horas.nadaEnCurso(titularEn(4, "PENDIENTE"), ahora, envioActivo = false))
+        assertFalse("Marcó su llegada antes de la hora", Horas.nadaEnCurso(titularEn(40, "REGISTRADA"), ahora, envioActivo = false))
+        assertFalse("Dos turnos seguidos: sigue trabajando", Horas.nadaEnCurso(doble.copy(tipo = "TITULAR"), ahora, envioActivo = false))
+        assertFalse(Horas.nadaEnCurso(null, ahora, envioActivo = true))
         assertTrue(avisar.contains("Almacen(c).finTurnoMs = 0L Vigia.cancelar(c) Avisos.quitarSigue(c) return"))
     }
 }

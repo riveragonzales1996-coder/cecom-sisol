@@ -118,11 +118,14 @@ object Horas {
     const val DOBLE_TURNO = "DOBLE_TURNO"
 
     /**
-     * Si el servidor dice que el agente no tiene un turno en curso y el envío no está funcionando. Con
-     * la llegada ya registrada antes de la hora (D265) sí hay algo en curso: el envío de ese turno.
+     * Si al agente no le toca enviar su ubicación en este momento y el envío no está funcionando. Con la
+     * misma regla de la pantalla ([deServicio]): los 10 minutos antes de su turno ya cuentan, y quien
+     * marcó su llegada antes de la hora (D265) también está enviando.
+     *
+     * @param ahora la hora del servidor
      */
-    fun nadaEnCurso(turno: Turno?, envioActivo: Boolean): Boolean =
-        !envioActivo && turno?.estado != "EN_CURSO" && turno?.llegada != "REGISTRADA"
+    fun nadaEnCurso(turno: Turno?, ahora: Instant, envioActivo: Boolean): Boolean =
+        !envioActivo && (turno == null || !deServicio(ahora, turno.inicio, turno.fin, turno.llegada))
 
     /**
      * Hasta cuándo dura el doble turno que hay que avisarle al agente desde el refresco sin pantalla;

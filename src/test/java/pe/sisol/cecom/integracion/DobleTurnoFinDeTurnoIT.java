@@ -972,4 +972,35 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
         .isEmpty();
     assertThat(alertas.relevoLibre(companero, sede, e.turno(), inicio, fin, e.fin())).isPresent();
   }
+
+  @Test
+  @DisplayName(
+      "Nadie es su propio relevo: quien cubrió unas horas en una sede y llega otra vez a ella para el"
+          + " turno siguiente, con su turno programado en otra sede, no se libera solo")
+  void nadieSeRelevaASiMismo() {
+    Escena e = enMedioDelTurno();
+    long vuelve = agente("49320121", "Vuelve A La Misma Sede");
+    long cubrio = programar(vuelve, e.turno());
+    jdbc.sql("UPDATE asignacion SET fin = :fin WHERE id = :a")
+        .param("fin", OffsetDateTime.ofInstant(e.fin(), ZoneOffset.UTC))
+        .param("a", cubrio)
+        .update();
+    validar(puesto(cubrio));
+    long siguiente = programar(vuelve, Turnos.siguiente(e.turno()));
+    validar(puesto(siguiente));
+    jdbc.sql(
+            "UPDATE asignacion SET sede_despacho_id = (SELECT id FROM sede WHERE codigo = 'S19')"
+                + " WHERE id = :a")
+        .param("a", siguiente)
+        .update();
+    short sede =
+        jdbc.sql("SELECT id FROM sede WHERE codigo = :s")
+            .param("s", SEDE)
+            .query(Short.class)
+            .single();
+    assertThat(
+            alertas.relevoLibre(
+                vuelve, sede, e.turno(), turnos.inicio(e.turno()), turnos.fin(e.turno()), e.fin()))
+        .isEmpty();
+  }
 }

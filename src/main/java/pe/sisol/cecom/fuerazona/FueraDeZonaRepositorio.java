@@ -185,6 +185,8 @@ public class FueraDeZonaRepositorio {
                                   'CUBIERTO_CAMBIO_SEDE')
                AND ent.validado_en <= :h
                AND ocupante_del_puesto(ent.id) IS NOT NULL
+               -- Nadie se releva a sí mismo (lo mismo exige la base al anotar la salida).
+               AND ocupante_del_puesto(ent.id) <> :a
                AND NOT EXISTS (SELECT 1 FROM salida_por_relevo v
                                 WHERE v.saliente_id = sal.id OR v.entrante_id = ent.id)
                AND NOT EXISTS (SELECT 1 FROM relevo o
