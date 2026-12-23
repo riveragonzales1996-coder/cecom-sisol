@@ -245,7 +245,13 @@ public class ServicioReportes {
         vistaRondas,
         new ArrayList<>(sedes.values()),
         alarmas,
-        new Resumen(personas.size(), cumplidos, enCurso, omitidos, sinAtender),
+        // Quien tuvo dos tramos en el turno (D273) es una sola persona.
+        new Resumen(
+            (int) personas.stream().map(EnServicio::agenteId).distinct().count(),
+            cumplidos,
+            enCurso,
+            omitidos,
+            sinAtender),
         quien.puede("ALERTA_SILENCIAR"),
         quien.puede("CONFIG_EDITAR"),
         interruptor.activo(),
@@ -374,7 +380,8 @@ public class ServicioReportes {
     Instant inicio = turnos.inicio(t);
     Instant fin = turnos.fin(t);
     EnServicio e =
-        repo.enServicioDe(agenteId, t.fechaOperativa(), t.turno().name(), inicio, fin).orElse(null);
+        repo.enServicioDe(agenteId, t.fechaOperativa(), t.turno().name(), inicio, fin, hecho)
+            .orElse(null);
     if (e == null) {
       return new Evaluacion(Desenlace.SIN_SERVICIO, null, null, hecho, null);
     }
@@ -472,7 +479,8 @@ public class ServicioReportes {
     Instant inicio = turnos.inicio(t);
     Instant fin = turnos.fin(t);
     EnServicio e =
-        repo.enServicioDe(agenteId, t.fechaOperativa(), t.turno().name(), inicio, fin).orElse(null);
+        repo.enServicioDe(agenteId, t.fechaOperativa(), t.turno().name(), inicio, fin, ahora)
+            .orElse(null);
     if (e == null) {
       return Optional.empty();
     }

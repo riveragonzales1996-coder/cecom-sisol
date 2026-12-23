@@ -46,7 +46,7 @@ const PARTE = (function () {
     const filas = [
       ['Puestos programados', 'puestos'], ['Relevos validados', 'validados'], ['Validados con excepción', 'conExcepcion'],
       ['Cubiertos (doble turno, retén o cambio de sede)', 'cubiertos'], ['Sin relevo o por confirmar', 'pendientes'],
-      ['Dobles turnos autorizados', 'doblesTurnos'], ['Cambios de sede autorizados', 'cambiosDeSede'], ['Retenes que llegaron', 'retenes'], ['Coberturas de puestos sin asignar', 'coberturas'],
+      ['Dobles turnos marcados', 'doblesTurnos'], ['Cambios de sede autorizados', 'cambiosDeSede'], ['Retenes que llegaron', 'retenes'], ['Coberturas de puestos sin asignar', 'coberturas'],
       ['Reportes aceptados', 'reportesAceptados'], ['Reportes rechazados', 'reportesRechazados'], ['Alarmas por reporte omitido', 'alarmasReporte'], ['   de ellas, atendidas', 'alarmasReporteAtendidas'],
       ['Confirmaron su asistencia', 'confirmaron'], ['Avisaron que no irían', 'avisaronQueNo'], ['Alertas por no confirmar', 'sinConfirmar']
     ];
@@ -55,7 +55,7 @@ const PARTE = (function () {
       filas.map(function (f) { return [f[0]].concat(datos.turnos.map(function (t) { return t[f[1]]; })); })));
     c.appendChild(N('p', {}, [N('strong', { texto: 'Ocurrencias del día: ' + datos.ocurrencias + '. ' }), datos.ocurrenciasSinAtender ? 'Sin atender: ' + datos.ocurrenciasSinAtender + '.' : 'Todas atendidas.']));
     lista(c, 'Emergencias', datos.emergencias, 'No hubo emergencias.', ['Hora', 'Agente', 'Sede', 'Qué pasó y qué se hizo'], function (l) { return [l.hora, l.agente, l.sede, l.detalle]; });
-    lista(c, 'Puestos sin relevo', datos.sinRelevo, 'Ningún puesto quedó sin relevo.', ['Turno', 'Sede', 'Agente programado'], function (l) { return [CORTO[l.turno] || l.turno, l.sede, l.agente]; });
+    lista(c, 'Puestos sin relevo', datos.sinRelevo, 'Ningún puesto quedó sin relevo.', ['Turno', 'Sede', 'Agente programado', 'Detalle'], function (l) { return [CORTO[l.turno] || l.turno, l.sede, l.agente, l.detalle || '']; });
     lista(c, 'Relevos validados con excepción', datos.excepciones, 'No hubo excepciones.', ['Hora', 'Turno', 'Sede', 'Agente', 'Motivo'], function (l) { return [l.hora, CORTO[l.turno] || l.turno, l.sede, l.agente, l.detalle]; });
   }
 

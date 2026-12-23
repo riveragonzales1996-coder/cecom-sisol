@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,6 +19,7 @@ import pe.sisol.cecom.dominio.TextoSeguro;
 import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.operacion.DobleTurno;
 import pe.sisol.cecom.operacion.OperacionRepositorio;
+import pe.sisol.cecom.operacion.Puestos;
 import pe.sisol.cecom.programacion.ProgramacionRepositorio;
 import pe.sisol.cecom.programacion.ServicioProgramacion;
 import pe.sisol.cecom.registro.Bitacora;
@@ -36,7 +38,13 @@ public class ServicioCoberturas {
 
   private static final DateTimeFormatter DIA_MES_ANIO = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
-  /** Lo que ve quien va a pedir una cobertura para una sede en el turno actual. */
+  /**
+   * Lo que ve quien va a pedir una cobertura para una sede en el turno actual.
+   *
+   * @param horasMax cuántas horas extras se pueden pedir como máximo en un doble turno
+   * @param desdeAhora si esas horas se cuentan desde ahora y no desde que empezó el turno, porque
+   *     en esa sede ya terminó otra cobertura por horas (D273)
+   */
   public record Opciones(
       short sedeId,
       String sede,
@@ -47,7 +55,9 @@ public class ServicioCoberturas {
       int faltan,
       int pendientes,
       List<Candidato> candidatos,
-      List<Candidato> candidatosDoble) {}
+      List<Candidato> candidatosDoble,
+      int horasMax,
+      boolean desdeAhora) {}
 
   /** Una solicitud tal como la ve una persona, con lo que ella puede hacer. */
   public record Item(
@@ -128,8 +138,10 @@ public class ServicioCoberturas {
   @Transactional(readOnly = true)
   public Opciones opciones(UsuarioActual quien, Short sedeId) {
     ProgramacionRepositorio.Sede sede = sedeVisible(quien, sedeId);
-    Turnos.TurnoOperativo t = turnos.propuesto(reloj.instant());
+    Instant ahora = reloj.instant();
+    Turnos.TurnoOperativo t = turnos.propuesto(ahora);
     String turno = t.turno().name();
+    boolean desdeAhora = repo.terminoUna(sede.id(), t.fechaOperativa(), turno, ahora);
     int pide = sede.pide(turno);
     int programados = programacion.ocupadas(sede.id(), t.fechaOperativa(), turno);
     int faltan = Math.max(0, pide - programados);
@@ -147,14 +159,15 @@ public class ServicioCoberturas {
             : repo.candidatos(t.fechaOperativa(), turno, sede.zonaId(), null, null),
         faltan == 0
             ? List.of()
-            : repo.candidatosDoble(
-                t.fechaOperativa(), turno, sede.id(), sede.zonaId(), null, null));
+            : repo.candidatosDoble(t.fechaOperativa(), turno, sede.id(), sede.zonaId(), null, null),
+        desdeAhora ? DobleTurno.horasQueQuedan(ahora, turnos.fin(t)) : Puestos.HORAS_MAX,
+        desdeAhora);
   }
 
   @Transactional
   public String pedir(
       UsuarioActual quien, Short sedeId, Long agenteId, String texto, Integer horas) {
-    if (horas != null && (horas < 1 || horas > 12)) {
+    if (horas != null && (horas < 1 || horas > Puestos.HORAS_MAX)) {
       throw ErrorDeNegocio.invalido("Las horas extras deben ser un número entero entre 1 y 12.");
     }
     ProgramacionRepositorio.Sede sede = sedeVisible(quien, sedeId);
@@ -167,11 +180,19 @@ public class ServicioCoberturas {
           "Escribe el motivo de la cobertura (mínimo 10 letras). Por ejemplo: «el titular"
               + " renunció y aún no hay reemplazo».");
     }
-    Turnos.TurnoOperativo t = turnos.propuesto(reloj.instant());
+    Instant ahora = reloj.instant();
+    Turnos.TurnoOperativo t = turnos.propuesto(ahora);
     LocalDate f = t.fechaOperativa();
     String turno = t.turno().name();
-    // Las horas se cuentan desde que empezó el turno: si ya pasaron, se avisa al pedirla.
-    String hasta = horas == null ? "" : hasta(t, horas);
+    if (horas != null && desdeQueSePide(sede.id(), t, agenteId, ahora)) {
+      int quedan = DobleTurno.horasQueQuedan(ahora, turnos.fin(t));
+      if (horas > quedan) {
+        throw ErrorDeNegocio.conflicto(
+            "Al turno le quedan " + quedan + " h: pide como máximo " + quedan + ".");
+      }
+    }
+    // Si esas horas ya pasaron, se avisa al pedirla.
+    String hasta = horas == null ? "" : hasta(t, desdeCuando(sede.id(), t, agenteId, ahora), horas);
     programacion.bloquearPlaza(sede.id(), f, turno);
     int faltan = sede.pide(turno) - programacion.ocupadas(sede.id(), f, turno);
     if (faltan <= 0) {
@@ -216,9 +237,28 @@ public class ServicioCoberturas {
         + ". Debe autorizarla el supervisor de la zona (o el administrador).";
   }
 
+  /**
+   * Si las horas de un doble turno pedido a esa hora se cuentan desde que se pide: ya terminó otra
+   * cobertura por horas en esa sede, u otro doble turno de ese mismo agente en cualquier puesto
+   * (D273). Si no, se le pagarían dos veces las mismas horas.
+   */
+  private boolean desdeQueSePide(
+      short sedeId, Turnos.TurnoOperativo t, long agenteId, Instant pedido) {
+    String turno = t.turno().name();
+    return repo.terminoUna(sedeId, t.fechaOperativa(), turno, pedido)
+        || operacion.yaDoblo(agenteId, t.fechaOperativa(), turno, pedido);
+  }
+
+  /** Desde cuándo se cuentan esas horas: si no es desde que se piden, desde que empezó el turno. */
+  private Instant desdeCuando(
+      short sedeId, Turnos.TurnoOperativo t, long agenteId, Instant pedido) {
+    return desdeQueSePide(sedeId, t, agenteId, pedido)
+        ? pedido.truncatedTo(ChronoUnit.MINUTES)
+        : turnos.inicio(t);
+  }
+
   /** « hasta las 11:00», o falla si esas horas ya pasaron. */
-  private String hasta(Turnos.TurnoOperativo t, int horas) {
-    Instant inicio = turnos.inicio(t);
+  private String hasta(Turnos.TurnoOperativo t, Instant inicio, int horas) {
     return " hasta las "
         + DobleTurno.hastaCuando(
             inicio, DobleTurno.fin(inicio, horas, turnos.fin(t)), reloj.instant());
@@ -311,10 +351,13 @@ public class ServicioCoberturas {
         new Turnos.TurnoOperativo(s.fecha(), Turnos.Turno.valueOf(s.turno()));
     // Hallazgo 306: en un doble turno (D121) la asignación termina a las horas autorizadas. Antes
     // duraba el turno completo: con 4 horas se le seguía la ubicación 12 (regla 8).
-    Instant inicio = turnos.inicio(to);
+    Instant inicio =
+        s.horas() == null
+            ? turnos.inicio(to)
+            : desdeCuando(sede.id(), to, s.agenteId(), s.solicitadoEn());
     Instant fin =
         s.horas() == null ? turnos.fin(to) : DobleTurno.fin(inicio, s.horas(), turnos.fin(to));
-    String hasta = s.horas() == null ? "" : hasta(to, s.horas());
+    String hasta = s.horas() == null ? "" : hasta(to, inicio, s.horas());
     long asignacion =
         programacion.crearTurno(
             c.id(),
@@ -353,7 +396,12 @@ public class ServicioCoberturas {
             + (s.horas() == null
                 ? "el día entra a su tareo"
                 : "las " + s.horas() + " h extras entran a su tareo")
-            + " cuando se valide su relevo.");
+            + " cuando se valide su relevo."
+            // D273: quien acaba de trabajar ahí no se valida solo; estar en la sede no dice nada.
+            + (operacion.tieneQueMarcar(asignacion)
+                ? " Como ya está en esa sede, tiene que tocar «Reportar mi llegada» en su celular."
+                    + DobleTurno.desdeCuandoSaleElBoton(turnos.inicio(to), ahora)
+                : ""));
   }
 
   @Transactional

@@ -156,7 +156,8 @@ public class FueraDeZonaRepositorio {
    * La llegada más antigua del turno siguiente, en la misma sede, que puede liberar al agente que
    * ocupa un puesto en ese turno: registrada a esa hora o antes y sin usar por otro que salió. No
    * cuenta la de alguien que también entrega un puesto en esa sede. Vacío si no hay ninguna, o si
-   * el agente sigue en la misma sede en el turno siguiente (no entrega nada).
+   * el agente sigue en la misma sede en el turno siguiente (no entrega nada). Un doble turno
+   * autorizado que todavía no marca no dice que se queda (D273).
    *
    * <p>Hallazgo 304: quien dobló pocas horas en esa sede y ya las terminó no entrega nada a esa
    * hora: cuando vuelve a su turno, su llegada sí libera a un compañero. Antes saltaba «salió de su
@@ -208,7 +209,9 @@ public class FueraDeZonaRepositorio {
                AND NOT EXISTS (SELECT 1 FROM solicitud n
                                 WHERE n.agente_id = :a AND n.estado = 'AUTORIZADA'
                                   AND n.fecha_operativa = :fs AND n.turno = :ts
-                                  AND n.tipo = 'DOBLE_TURNO' AND n.sede_id = sal.sede_id)
+                                  AND n.tipo = 'DOBLE_TURNO' AND n.sede_id = sal.sede_id
+                                  AND EXISTS (SELECT 1 FROM contingencia c
+                                               WHERE c.solicitud_id = n.id))
              ORDER BY ent.validado_en, ent.id, sal.id LIMIT 1
             """
                 .formatted(DobleTurno.DEL_TURNO))

@@ -28,7 +28,11 @@ public class ServicioParte {
 
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
 
-  /** Los números de un turno. */
+  /**
+   * Los números de un turno.
+   *
+   * @param doblesTurnos los que el agente marcó, no los que solo se autorizaron (D273)
+   */
   public record Turno(
       String turno,
       int puestos,
@@ -119,8 +123,9 @@ public class ServicioParte {
             fecha);
     Map<String, Integer> solicitudes =
         cuenta(
-            "SELECT turno, tipo, count(*) FROM solicitud WHERE fecha_operativa = :f"
-                + " AND estado = 'AUTORIZADA' GROUP BY 1, 2",
+            "SELECT s.turno, s.tipo, count(*) FROM solicitud s WHERE s.fecha_operativa = :f"
+                + " AND s.estado = 'AUTORIZADA' AND (s.tipo <> 'DOBLE_TURNO' OR EXISTS"
+                + " (SELECT 1 FROM contingencia c WHERE c.solicitud_id = s.id)) GROUP BY 1, 2",
             fecha);
     Map<String, Integer> otros =
         cuenta(
@@ -203,12 +208,23 @@ public class ServicioParte {
                         rs.getString("agente"),
                         rs.getString("motivo")))
             .list();
-    // Puestos sin relevo: solo de los turnos que ya pasaron su ventana (inicio + 21 minutos).
+    // Puestos sin relevo: solo de los turnos que ya pasaron su ventana (inicio + 21 minutos). Si
+    // un doble turno lo cubrió unas horas, se dice quién y hasta cuándo (D273).
     List<Linea> sinRelevo =
         jdbc.sql(
                 """
                 SELECT r.turno, s.codigo || ' · ' || s.nombre AS sede,
-                       ag.apellidos || ', ' || ag.nombres AS agente
+                       ag.apellidos || ', ' || ag.nombres AS agente,
+                       (SELECT string_agg('Lo cubrió ' || g.apellidos || ', ' || g.nombres
+                                 || ' en doble turno hasta las '
+                                 || to_char(x.termino_en AT TIME ZONE 'America/Lima', 'HH24:MI'),
+                                 '. ' ORDER BY x.termino_en, x.id)
+                          FROM solicitud x
+                          JOIN contingencia c ON c.solicitud_id = x.id
+                          JOIN agente g ON g.id = x.agente_id
+                         WHERE x.relevo_id = r.id AND x.termino_en IS NOT NULL
+                           AND NOT EXISTS (SELECT 1 FROM bitacora an
+                                            WHERE an.anula_a = c.bitacora_id)) AS doblo
                   FROM relevo r
                   JOIN asignacion a ON a.id = r.asignacion_id
                   JOIN agente ag ON ag.id = a.agente_id
@@ -226,7 +242,7 @@ public class ServicioParte {
                         rs.getString("turno"),
                         rs.getString("sede"),
                         rs.getString("agente"),
-                        ""))
+                        rs.getString("doblo") == null ? "" : rs.getString("doblo")))
             .list();
     // Emergencias y ocurrencias: las del día de calendario (hora de Lima).
     Instant desde = fecha.atStartOfDay(Turnos.LIMA).toInstant();

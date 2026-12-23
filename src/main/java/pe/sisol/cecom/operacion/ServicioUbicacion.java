@@ -32,9 +32,29 @@ public class ServicioUbicacion {
   /** Desde cuánto antes del turno se sigue la ubicación de quien todavía no marcó su llegada. */
   private static final Duration ANTES_DE_LLEGAR = Duration.ofMinutes(10);
 
-  /** Resultado de registrar una lectura. */
+  /**
+   * D273: a más de esta distancia de la sede, descontado todo lo que puede equivocarse su
+   * ubicación, quien no marcó su doble turno ya se fue.
+   */
+  private static final double SE_FUE_M = 1_000;
+
+  /**
+   * De quien ya se fue sin marcar se guarda, como mucho, una ubicación en este tiempo (regla 8).
+   */
+  private static final Duration SE_FUE_CADA = Duration.ofMinutes(4);
+
+  /**
+   * Resultado de registrar una lectura.
+   *
+   * @param lejos si prueba que el agente está fuera de la geocerca (D246)
+   */
   public record Registro(
-      long lecturaId, String sede, Double distanciaM, String estado, boolean confiable) {}
+      long lecturaId,
+      String sede,
+      Double distanciaM,
+      String estado,
+      boolean confiable,
+      boolean lejos) {}
 
   private final OperacionRepositorio repo;
   private final Turnos turnos;
@@ -77,6 +97,20 @@ public class ServicioUbicacion {
     return objetivo(agenteId, hora, turnos.porEmpezar(hora), Turnos.LLEGADA_DESDE);
   }
 
+  /**
+   * La geocerca del doble turno que el agente todavía no marca (D273), también si es una cobertura
+   * por horas en la sede donde acaba de trabajar: sirve para medir si ya puede tocar «Reportar mi
+   * llegada», y para saber de qué sede es su emergencia. Todavía no está de turno.
+   */
+  public Optional<OperacionRepositorio.Objetivo> doblePorMarcar(long agenteId, Instant hora) {
+    return repo.doblePorMarcar(agenteId, turnos.de(hora), hora)
+        .map(OperacionRepositorio.DoblePorMarcar::sede)
+        .or(
+            () ->
+                repo.coberturaPorMarcar(agenteId, hora)
+                    .map(OperacionRepositorio.CoberturaPorMarcar::sede));
+  }
+
   private Optional<OperacionRepositorio.Objetivo> objetivo(
       long agenteId, Instant hora, Turnos.TurnoOperativo t, Duration antes) {
     return repo.objetivo(agenteId, hora, t.fechaOperativa(), t.turno().name(), antes.toMinutes());
@@ -95,7 +129,9 @@ public class ServicioUbicacion {
     validar(latitud, longitud, precisionM, bateria);
     Optional<OperacionRepositorio.Objetivo> enTurno = objetivo(agenteId, horaCelular);
     Optional<OperacionRepositorio.Objetivo> objetivo =
-        enTurno.or(() -> puestoPorLlegar(agenteId, horaCelular));
+        enTurno
+            .or(() -> puestoPorLlegar(agenteId, horaCelular))
+            .or(() -> doblePorMarcar(agenteId, horaCelular));
     if (objetivo.isEmpty()) {
       // Regla 8 (Ley 29733): solo se rastrea durante el turno asignado. Fuera de él, nada se
       // guarda.
@@ -126,16 +162,27 @@ public class ServicioUbicacion {
   }
 
   /**
+   * Una lectura de la app ya atendida.
+   *
+   * @param lejos si prueba que el agente está fuera de la geocerca, o que se fue sin marcar su
+   *     doble turno. Solo decide si su celular deja de enviar
+   */
+  public record Recibida(Recepcion recepcion, boolean lejos) {}
+
+  /**
    * Lectura enviada por la app (F2.2). La hora que vale es la del SERVIDOR: hora de recepción menos
    * la edad que midió el celular con su reloj interno (D168). Solo si no se pudo medir la edad se
    * usa la hora que dice el celular, y entonces vale como cualquier lectura (puede quedar tardía o
    * con hora adelantada).
    *
    * <p>No lanza error si el agente no tiene turno: la lectura se descarta (regla 8) y la app deja
-   * de enviar.
+   * de enviar. La de quien tiene un doble turno autorizado sin marcar se guarda como la de quien
+   * todavía no llega (D265): solo mide; no abre alertas ni sale en el Mapa (D273). Si ya se fue, no
+   * se guarda una detrás de otra: las apps anteriores a la 0.6.18 vuelven a empezar el envío cada
+   * vez que el agente las tiene en pantalla.
    */
   @Transactional
-  public Recepcion registrarDeApp(
+  public Recibida registrarDeApp(
       UUID uuid,
       long agenteId,
       double latitud,
@@ -151,26 +198,58 @@ public class ServicioUbicacion {
     Optional<OperacionRepositorio.Objetivo> enTurno = objetivo(agenteId, horaReal);
     Optional<OperacionRepositorio.Objetivo> objetivo =
         enTurno.or(() -> puestoPorLlegar(agenteId, horaReal));
+    boolean seFue = false;
     if (objetivo.isEmpty()) {
-      return Recepcion.FUERA_DE_TURNO;
+      objetivo = doblePorMarcar(agenteId, horaReal);
+      if (objetivo.isEmpty()) {
+        return new Recibida(Recepcion.FUERA_DE_TURNO, false);
+      }
+      seFue = !app.simulada() && seFue(objetivo.get(), latitud, longitud, precisionM, app);
+      if (seFue && repo.hayLecturaDesde(agenteId, recepcion.minus(SE_FUE_CADA))) {
+        return new Recibida(Recepcion.FUERA_DE_TURNO, true);
+      }
     }
+    boolean sinMarcarYLejos = seFue;
     return guardar(
-                uuid,
-                agenteId,
+            uuid,
+            agenteId,
+            latitud,
+            longitud,
+            precisionM,
+            bateria,
+            horaCelular,
+            horaReal,
+            recepcion,
+            "APP",
+            app,
+            objetivo.get(),
+            enTurno.isPresent())
+        .map(r -> new Recibida(Recepcion.NUEVA, r.lejos() || sinMarcarYLejos))
+        .orElse(new Recibida(Recepcion.REPETIDA, false));
+  }
+
+  /**
+   * D273: si quien no marcó su doble turno ya está lejos de la sede aun contando lo que puede
+   * equivocarse esa ubicación, también una imprecisa. No valida nada ni abre ninguna alerta: solo
+   * sirve para dejar de seguirlo. Bajo techo en la sede no se llega a esa distancia.
+   */
+  private boolean seFue(
+      OperacionRepositorio.Objetivo g,
+      double latitud,
+      double longitud,
+      double precisionM,
+      OperacionRepositorio.DatosApp app) {
+    double margen =
+        PROVEEDOR_GPS.equals(app.proveedor())
+            ? precisionM
+            : Math.max(precisionM, ERROR_DE_LA_RED_M);
+    return Geo.medir(
+                Puestos.puntos(
+                    g.latitud(), g.longitud(), g.radioM(), repo.pinesAdicionales(g.sedeId())),
                 latitud,
-                longitud,
-                precisionM,
-                bateria,
-                horaCelular,
-                horaReal,
-                recepcion,
-                "APP",
-                app,
-                objetivo.get(),
-                enTurno.isPresent())
-            .isPresent()
-        ? Recepcion.NUEVA
-        : Recepcion.REPETIDA;
+                longitud)
+            .distanciaM()
+        > SE_FUE_M + margen;
   }
 
   /** Comprueba que los números de una lectura tengan sentido (lanza IllegalArgumentException). */
@@ -187,7 +266,7 @@ public class ServicioUbicacion {
   /**
    * @param horaCelular la hora que dice el celular (se guarda tal cual, regla 4)
    * @param horaReal la hora con la que se aplican las reglas
-   * @param enTurno false si todavía no empieza a trabajar y solo se mide si ya llegó (D265)
+   * @param enTurno false si todavía no empieza a trabajar y solo se mide si ya llegó (D265, D273)
    */
   private Optional<Registro> guardar(
       UUID uuid,
@@ -292,7 +371,8 @@ public class ServicioUbicacion {
             g.sedeNombre(),
             r.distanciaM(),
             r.estado().name(),
-            r.confiable() && !simulada));
+            r.confiable() && !simulada,
+            evidencia == ReglasGps.Evidencia.FUERA));
   }
 
   /**

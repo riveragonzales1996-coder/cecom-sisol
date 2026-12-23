@@ -609,24 +609,28 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
     /**
      * Si es momento de enviar la ubicación (regla 8): el aviso aceptado y el turno en curso, el que
      * empieza dentro de 10 minutos o uno al que ya llegó (con la hora del servidor; ver
-     * [Horas.deServicio]).
+     * [Horas.deServicio]). Un doble turno sin marcar, no: todavía no se sabe si se queda (D273).
      */
     fun turnoActivo(): Boolean {
         val datos = inicio ?: return false
         if (datos.aviso?.respuesta != "ACEPTO") return false
         val t = datos.turno ?: return false
+        if (Horas.doblePorMarcar(t)) return false
         return Horas.deServicio(horaServidor() ?: datos.ahora, t.inicio, t.fin, t.llegada)
     }
 
     /**
      * Si ya puede marcar su llegada antes de que empiece el envío del turno (D265): el aviso
-     * aceptado y el servidor lo abrió (desde una hora antes; ver [Horas.llegadaTemprana]).
+     * aceptado y el servidor lo abrió (desde una hora antes; ver [Horas.llegadaTemprana]). El doble
+     * turno autorizado se marca igual, con una sola ubicación al tocar, hasta que terminen sus horas (D273).
      */
     fun llegadaTemprana(): Boolean {
         val datos = inicio ?: return false
         if (datos.aviso?.respuesta != "ACEPTO") return false
         val t = datos.turno ?: return false
-        return Horas.llegadaTemprana(horaServidor() ?: datos.ahora, t.inicio, t.llegada)
+        val ahora = horaServidor() ?: datos.ahora
+        if (Horas.doblePorMarcar(t)) return ahora.isBefore(t.fin)
+        return Horas.llegadaTemprana(ahora, t.inicio, t.llegada)
     }
 
     fun ubicacionPermitida(): Boolean = Celular.tienePrecisa(contexto)
@@ -668,6 +672,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
      */
     private fun revisarTurno(avisar: Boolean, recienLeido: Boolean = false) {
         val datos = inicio ?: return
+        // D273: ya lo marcó, se lo retiraron o terminaron sus horas: ese aviso ya no es cierto.
+        if (!Horas.doblePorMarcar(datos.turno)) Avisos.quitarDobleTurno(contexto)
         when (datos.aviso?.respuesta) {
             "ACEPTO" -> Unit
             // No acepta: se detiene y se borra lo que quedaba por enviar (regla 8).

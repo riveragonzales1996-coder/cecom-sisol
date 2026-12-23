@@ -38,12 +38,14 @@ public class ServicioAppInicio {
   /**
    * Turno en curso o próximo.
    *
-   * @param tipo TITULAR, RETEN o DOBLE_TURNO (autorizado y en curso, hallazgo 301)
+   * @param tipo TITULAR, RETEN o DOBLE_TURNO (autorizado: en curso, o por marcar si la llegada está
+   *     PENDIENTE; hallazgo 301 y D273)
    * @param estado EN_CURSO o PROXIMO
    * @param relevo estado del relevo de ese puesto (null si es retén en espera o doble turno)
    * @param llegada PENDIENTE (tiene un puesto al que llegar), REGISTRADA (ya llegó a su puesto o al
    *     que cubre) o null (nada que reportar: por ejemplo, retén en espera, puesto cubierto por
-   *     otro o doble turno). La app muestra «Reportar mi llegada» solo si está PENDIENTE.
+   *     otro o doble turno ya marcado). La app muestra «Reportar mi llegada» solo si está
+   *     PENDIENTE.
    * @param equiposPendientes si ya llegó y todavía no registró el relevo de equipos de ese puesto
    */
   public record TurnoVista(
@@ -109,9 +111,9 @@ public class ServicioAppInicio {
 
   @Transactional(readOnly = true)
   public Inicio inicio(AgenteActual quien, Instant ahora) {
+    Optional<AppRepositorio.Turno> suyo = repo.turno(quien.agenteId(), ahora);
     TurnoVista turno =
-        repo.turno(quien.agenteId(), ahora)
-            .map(
+        suyo.map(
                 t -> {
                   // Hallazgo 301: quien se quedó en doble turno ya está en el puesto. No tiene que
                   // llegar otra vez ni recibir los equipos. Lo que haya registrado o pendiente es
@@ -144,6 +146,9 @@ public class ServicioAppInicio {
                       equipos);
                 })
             .orElse(null);
+    if (suyo.filter(t -> !t.inicio().isAfter(ahora)).isEmpty()) {
+      turno = doblePorMarcar(quien.agenteId(), ahora).orElse(turno);
+    }
     AvisoVista aviso = aviso(quien.agenteId(), ahora);
     // Sin el aviso aceptado no hay reportes (D173); la confirmación de asistencia sí.
     boolean acepto = aviso != null && "ACEPTO".equals(aviso.respuesta());
@@ -160,6 +165,33 @@ public class ServicioAppInicio {
             VERSION_MINIMA,
             repo.texto(CLAVE_TELEFONO).filter(x -> !x.isBlank()).orElse(null),
             repo.entero(CLAVE_FOTOS, 3)));
+  }
+
+  /**
+   * D273: el doble turno que le autorizaron y todavía no marca, también si es una cobertura por
+   * horas en la sede donde acaba de trabajar. La app le muestra «Reportar mi llegada»; mientras no
+   * lo toque dentro de la sede, no está de turno.
+   */
+  private Optional<TurnoVista> doblePorMarcar(long agenteId, Instant ahora) {
+    if (llegada.faltaMarcarHasta(agenteId, ahora).isEmpty()) {
+      return Optional.empty();
+    }
+    return repo.dobleTurnoPorMarcar(agenteId, ahora)
+        .map(
+            t ->
+                new TurnoVista(
+                    AppRepositorio.DOBLE_TURNO,
+                    t.fecha(),
+                    t.turno(),
+                    t.inicio().toString(),
+                    t.fin().toString(),
+                    "EN_CURSO",
+                    t.sede(),
+                    t.direccion(),
+                    t.zona(),
+                    null,
+                    "PENDIENTE",
+                    false));
   }
 
   private AvisoVista aviso(long agenteId, Instant ahora) {

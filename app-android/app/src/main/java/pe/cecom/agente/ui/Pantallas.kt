@@ -928,18 +928,31 @@ private fun FilaDiaHoras(d: DiaHoras) {
 /**
  * Desde una hora antes del turno ya puede marcar su llegada (D265): hay sedes que se relevan a las
  * 06:00 o a las 06:30. Lo abre el servidor. Su ubicación se usa solo cuando toca el botón.
+ *
+ * También el doble turno que le autorizaron (D273): marcarlo es decir que se queda.
  */
 @Composable
 private fun TarjetaLlegadaTemprana(estado: EstadoApp) {
+    val doble = Horas.doblePorMarcar(estado.inicio?.turno)
     Tarjeta {
-        Subtitulo("¿Ya llegaste a tu puesto?")
-        Parrafo("Ya puedes marcar tu llegada: no tienes que esperar a la hora de tu turno.")
+        Subtitulo(if (doble) "¿Te quedas en doble turno?" else "¿Ya llegaste a tu puesto?")
+        Parrafo(
+            if (doble) {
+                "Te autorizaron este doble turno. Si te quedas, toca el botón dentro de la sede: recién ahí cubres " +
+                    "el puesto y cuentan tus horas extras. Si no te quedas, no toques nada y avisa al operador."
+            } else {
+                "Ya puedes marcar tu llegada: no tienes que esperar a la hora de tu turno."
+            },
+        )
         BotonPrincipal(
             Tareas.texto(estado.tarea, Tarea.LLEGADA, "Reportar mi llegada", "Revisando tu ubicación…"),
             estado::reportarLlegada,
             habilitado = !estado.ocupado,
         )
-        Nota("Tu ubicación se usa solo al tocar el botón y, ya registrada tu llegada, hasta que termine tu turno.")
+        Nota(
+            "Tu ubicación se usa solo al tocar el botón y, ya registrada tu llegada, hasta que " +
+                if (doble) "terminen tus horas." else "termine tu turno.",
+        )
     }
 }
 

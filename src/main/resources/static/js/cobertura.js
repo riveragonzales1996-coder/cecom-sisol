@@ -117,8 +117,9 @@ const COBERTURA = (function () {
       }
       sel.appendChild(g2);
     }
-    const horas = N('input', { type: 'number', min: '1', max: '12', step: '1', value: '12', 'aria-label': 'Horas extras del doble turno' });
-    const campoHoras = N('label', { clase: 'campo campo-corto' }, ['Horas extras (1 a 12)', horas]);
+    const tope = o.horasMax || 12; // las que quedan del turno, si el puesto ya tuvo otro doble turno
+    const horas = N('input', { type: 'number', min: '1', max: String(tope), step: '1', value: String(tope), 'aria-label': 'Horas extras del doble turno' });
+    const campoHoras = N('label', { clase: 'campo campo-corto' }, ['Horas extras (1 a ' + tope + ')', horas]);
     const esDoble = function () { return sel.value.charAt(0) === 'X'; };
     const alElegir = function () { campoHoras.hidden = !esDoble(); };
     sel.addEventListener('change', alElegir);
@@ -127,7 +128,7 @@ const COBERTURA = (function () {
     f.appendChild(campoHoras);
     alElegir();
     f.appendChild(N('label', { clase: 'campo campo-ancho' }, ['Motivo (mínimo 10 letras): por qué el puesto está sin asignar', t]));
-    f.appendChild(N('p', { clase: 'nota', texto: 'El agente recién queda en el puesto cuando lo autorice el supervisor de la zona o el administrador. Si está en su día de descanso, ese día pasa a ser trabajado. En doble turno puede apoyar en otra sede: las horas extras entran a su tareo cuando llegue y se valide su relevo. Queda en la bitácora quién pidió y quién autorizó.' }));
+    f.appendChild(N('p', { clase: 'nota', texto: 'El agente recién queda en el puesto cuando lo autorice el supervisor de la zona o el administrador. Si está en su día de descanso, ese día pasa a ser trabajado. En doble turno puede apoyar en otra sede: las horas extras entran a su tareo cuando llegue y se valide su relevo.' + (o.desdeAhora ? ' Las horas se cuentan desde ahora.' : '') + ' Si se queda en la misma sede donde acaba de trabajar, tiene que tocar «Reportar mi llegada» en su celular. Queda en la bitácora quién pidió y quién autorizó.' }));
     f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Pedir autorización' }), cancelar]));
     f.addEventListener('submit', async function (e) {
       e.preventDefault();

@@ -127,10 +127,12 @@ public class ServicioEmergencias {
     if (t.isEmpty()) {
       t = "Emergencia (sin texto)";
     }
-    // La sede: donde le toca estar ahora; si está fuera de turno, la de su puesto habitual.
+    // La sede: donde le toca estar ahora, también si se queda en doble turno y todavía no lo marca
+    // (D273); si está fuera de turno, la de su puesto habitual.
     Short sedeId =
         ubicacion
             .objetivo(agenteId, ahora)
+            .or(() -> ubicacion.doblePorMarcar(agenteId, ahora))
             .map(OperacionRepositorio.Objetivo::sedeId)
             .orElse(a.sedeId());
     short zonaId = sedeId == null ? a.zonaId() : repo.zonaDeSede(sedeId);

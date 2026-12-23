@@ -235,7 +235,7 @@ public class ExcelProgramacion {
     // ---- Hoja 2: cuántos titulares hay programados en cada sede, cada día y turno.
     Map<String, Integer> ocupadas = new HashMap<>();
     for (Turno t : turnos) {
-      if ("TITULAR".equals(t.tipo()) && t.sedeId() != null) {
+      if ("TITULAR".equals(t.tipo()) && t.sedeId() != null && !t.terminado()) {
         ocupadas.merge(t.sedeId() + "|" + t.fecha() + "|" + t.turno(), 1, Integer::sum);
       }
     }
@@ -357,19 +357,23 @@ public class ExcelProgramacion {
   private static String celda(List<Turno> ts, Libre l, Cuenta c, Map<Short, String> nombreSede) {
     if (!ts.isEmpty()) {
       List<String> partes = new ArrayList<>();
+      Set<String> distintos = new HashSet<>();
       for (Turno t : ts) {
         boolean reten = "RETEN".equals(t.tipo());
         boolean noche = "NOCTURNO".equals(t.turno());
-        if (reten) {
-          c.retenes++;
-        } else if (noche) {
-          c.noche++;
-        } else {
-          c.dia++;
+        // Cubrir por horas dos veces en el mismo turno (D273) es un solo día.
+        if (distintos.add(t.turno())) {
+          if (reten) {
+            c.retenes++;
+          } else if (noche) {
+            c.noche++;
+          } else {
+            c.dia++;
+          }
         }
         partes.add((reten ? "R" : "") + (noche ? "N" : "D") + " · " + lugar(t, nombreSede));
       }
-      if (ts.size() > 1) {
+      if (distintos.size() > 1) {
         c.dobles++;
       }
       return String.join(" + ", partes);

@@ -66,13 +66,16 @@ public class ReporteRepositorio {
 
   /**
    * Quiénes están en servicio en un turno y desde cuándo: los titulares (y quienes cubren un puesto
-   * sin asignar) con el relevo validado, los retenes cuya llegada se confirmó y los agentes con un
-   * doble turno autorizado (por sus horas, ver {@link DobleTurno}). Cada agente sale una sola vez.
-   * Quien entregó el puesto a su relevo antes de la hora está en servicio hasta que se fue (D265).
+   * sin asignar) con el relevo validado, los retenes cuya llegada se confirmó y los agentes que
+   * marcaron su doble turno (desde que lo marcaron y por sus horas, ver {@link DobleTurno}). Quien
+   * entregó el puesto a su relevo antes de la hora está en servicio hasta que se fue (D265).
+   *
+   * <p>D273: sale una fila por cada tramo. Quien dobló 4 horas, terminó y más tarde se quedó otras
+   * 3 tiene dos: en el hueco no trabajó y no se le piden rondas ni se le espera su ubicación.
    */
   private static final String EN_SERVICIO =
       """
-      SELECT DISTINCT ON (x.agente_id)
+      SELECT DISTINCT ON (x.agente_id, x.desde)
              x.agente_id, ag.apellidos || ', ' || ag.nombres AS agente, s.id AS sede_id,
              s.codigo, s.nombre, z.codigo AS zona, x.desde,
              least(x.hasta, v.salida_en) AS hasta
@@ -87,7 +90,7 @@ public class ReporteRepositorio {
                 FROM envio_reten e JOIN asignacion a ON a.id = e.asignacion_reten_id
                WHERE a.fecha_operativa = :f AND a.turno = :t AND e.estado = 'LLEGO'
               UNION ALL
-              SELECT d.agente_id, d.sede_id, greatest(d.resuelto_en, d.inicio), d.fin
+              SELECT d.agente_id, d.sede_id, greatest(d.marcado_en, d.inicio), d.fin
                 FROM (%s) d
              ) x
         JOIN agente ag ON ag.id = x.agente_id
@@ -186,7 +189,20 @@ public class ReporteRepositorio {
   /** Si ese agente está en servicio en ese turno, y desde cuándo (lo pide la app, F2.3). */
   public Optional<EnServicio> enServicioDe(
       long agenteId, LocalDate fecha, String turno, Instant inicio, Instant fin) {
-    return jdbc.sql("SELECT * FROM (" + EN_SERVICIO + ") q WHERE q.agente_id = :a")
+    return enServicioDe(agenteId, fecha, turno, inicio, fin, fin);
+  }
+
+  /**
+   * Lo mismo a esa hora: si tuvo dos tramos en el turno (D273), el que ya había empezado entonces.
+   */
+  public Optional<EnServicio> enServicioDe(
+      long agenteId, LocalDate fecha, String turno, Instant inicio, Instant fin, Instant momento) {
+    return jdbc.sql(
+            "SELECT * FROM ("
+                + EN_SERVICIO
+                + ") q WHERE q.agente_id = :a"
+                + " ORDER BY (q.desde <= CAST(:m AS timestamptz)) DESC, q.desde DESC LIMIT 1")
+        .param("m", utc(momento))
         .param("f", fecha)
         .param("t", turno)
         .param("ini", utc(inicio))

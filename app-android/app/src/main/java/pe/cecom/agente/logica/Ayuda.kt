@@ -93,6 +93,7 @@ object Ayuda {
                 "Lee lo que dice el servidor.",
                 "Si aparece «Intentar de nuevo», acércate a tu puesto, espera unos segundos y tócalo.",
                 "Si no aparece y tu llegada no quedó validada, avisa al operador: él decide.",
+                "Si te autorizaron un doble turno y te quedas, toca «Reportar mi llegada» dentro de la sede: recién ahí cubres el puesto y cuentan tus horas extras.",
                 "Toca «Volver al inicio».",
             ),
         ),

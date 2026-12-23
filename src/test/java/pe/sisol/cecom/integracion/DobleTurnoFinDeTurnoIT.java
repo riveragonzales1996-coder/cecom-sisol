@@ -56,6 +56,9 @@ import pe.sisol.cecom.reportes.ReporteRepositorio;
  * pedir la llegada otra vez, y sale en el Mapa; al terminar esas horas (no el turno completo) ya no
  * se le sigue.
  *
+ * <p>D273: todo eso empieza cuando el agente marca su doble turno (ayuda «marcar»). Lo que pasa
+ * mientras no lo marca se prueba en DobleTurnoSeMarcaIT.
+ *
  * <p>No se mueve el reloj (las ubicaciones valen por su hora real): se mueve el horario de los
  * turnos, solo dentro de esta prueba.
  */
@@ -396,6 +399,16 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
     consola(admin, "/api/v1/solicitudes/" + solicitud + "/autorizar", null);
   }
 
+  /**
+   * D273: envía su ubicación desde la sede y toca «Reportar mi llegada». La ubicación es de hace
+   * 110 segundos: las pruebas envían después otras de hace 100, 60 y 30, y deben ser más nuevas.
+   */
+  void marcar(Persona p) throws Exception {
+    enviarUbicacion(p, 10, Duration.ofSeconds(110));
+    Respuesta r = app(post("/api/app/v1/llegada"), p.secreto(), "{}");
+    assertThat(r.<String>json("$.codigo")).as(r.cuerpo()).isEqualTo("DENTRO");
+  }
+
   Respuesta inicio(Persona p) throws Exception {
     return app(get("/api/app/v1/inicio"), p.secreto(), null);
   }
@@ -481,6 +494,8 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
                 segundo))
         .isZero();
 
+    marcar(seQueda);
+
     // Durante el segundo turno se le sigue, y su celular sabe a qué hora termina.
     assertThat(reloj.instant()).isBefore(fin);
     r = enviarUbicacion(seQueda);
@@ -501,7 +516,7 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
                 .param("a", seQueda.id())
                 .query(Integer.class)
                 .single())
-        .isEqualTo(1);
+        .isEqualTo(2); // con la que marcó y la siguiente
   }
 
   @Test
@@ -529,6 +544,7 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
     int horas = e.horas() + 3;
     Instant fin = e.inicio().plus(Duration.ofHours(horas));
     autorizarDoble(admin, puesto, seQueda, horas);
+    marcar(seQueda);
     r = inicio(seQueda);
     assertThat(r.<String>json("$.turno.tipo")).isEqualTo("DOBLE_TURNO");
     assertThat(r.<String>json("$.turno.estado")).isEqualTo("EN_CURSO");
@@ -578,6 +594,7 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
     programar(otro.id(), Turnos.anterior(e.turno()));
     programar(otro.id(), suyo);
     autorizarDoble(admin, puesto2, otro, e.horas());
+    marcar(otro);
     assertThat(inicio(otro).<String>json("$.turno.tipo")).isEqualTo("DOBLE_TURNO");
     pasanLasHoras(e);
     r = inicio(otro);
@@ -597,6 +614,7 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
     Escena e = enMedioDelTurno();
     programar(seQueda.id(), Turnos.anterior(e.turno()));
     autorizarDoble(admin, puesto(programar(ausente, e.turno())), seQueda, e.horas());
+    marcar(seQueda);
 
     Respuesta r = enviarUbicacion(seQueda);
     assertThat(r.<Integer>json("$.recibido.aceptadas")).isEqualTo(1);
@@ -612,13 +630,13 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
     assertThat(r.<Integer>json("$.recibido.descartadas")).isEqualTo(1);
     assertThat(r.<Boolean>json("$.recibido.seguir")).isFalse();
     assertThat(r.<Object>json("$.recibido.finTurno")).isNull();
-    assertThat(lecturas(seQueda)).isEqualTo(1);
+    assertThat(lecturas(seQueda)).isEqualTo(2); // con la que marcó y la siguiente
 
     // La que tomó sin señal dentro de sus horas vale por su hora real (regla 4).
     r = enviarUbicacion(seQueda, 12, Duration.ofMinutes(20));
     assertThat(r.<Integer>json("$.recibido.aceptadas")).isEqualTo(1);
     assertThat(r.<Boolean>json("$.recibido.seguir")).isFalse();
-    assertThat(lecturas(seQueda)).isEqualTo(2);
+    assertThat(lecturas(seQueda)).isEqualTo(3);
 
     assertThat(
             contar(
@@ -671,23 +689,39 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
     assertThat(enElMapa(r, "agentes", apellidos)).isEmpty();
     assertThat(enElMapa(r, "listaSinUbicacion", apellidos)).isEmpty();
 
-    // Doblando y sin mandar su ubicación en ESTE turno: en la lista, con la sede que cubre.
+    // Autorizado y sin marcar (D273): tampoco. El que falta es el titular, que sigue en la lista.
     autorizarDoble(admin, puesto, seQueda, e.horas());
     r = mapa(admin);
     assertThat(enElMapa(r, "agentes", apellidos)).isEmpty();
-    List<Map<String, Object>> suya = enElMapa(r, "listaSinUbicacion", apellidos);
+    assertThat(enElMapa(r, "listaSinUbicacion", apellidos)).isEmpty();
+    assertThat(enElMapa(r, "listaSinUbicacion", "No Vino Cuatro")).hasSize(1);
+
+    // Doblando y sin mandar su ubicación en ESTE turno: en la lista, con la sede que cubre. Es el
+    // caso de quien ya doblaba al instalar la versión que pide marcarlo.
+    String deAntes = "Doblaba Antes En El Mapa";
+    Persona yaDoblaba = persona(admin, "49330401", deAntes);
+    long ausente2 = agente("49330402", "No Vino Cuatro Bis");
+    programar(yaDoblaba.id(), Turnos.anterior(e.turno()));
+    long puesto2 = puesto(programar(ausente2, e.turno()));
+    autorizarDoble(admin, puesto2, yaDoblaba, e.horas());
+    comoAntesDeMarcar(puesto2);
+    r = mapa(admin);
+    assertThat(enElMapa(r, "agentes", deAntes)).isEmpty();
+    List<Map<String, Object>> suya = enElMapa(r, "listaSinUbicacion", deAntes);
     assertThat(suya).hasSize(1);
     assertThat(suya.get(0))
         .containsEntry("tipo", "DOBLE_TURNO")
         .containsEntry("sede", SEDE + " · " + deLaSede("s.nombre"))
         .containsEntry("zona", deLaSede("z.codigo"));
     // El titular que no vino tiene su puesto cubierto: no está en la lista.
-    assertThat(enElMapa(r, "listaSinUbicacion", "No Vino Cuatro")).isEmpty();
+    assertThat(enElMapa(r, "listaSinUbicacion", "No Vino Cuatro Bis")).isEmpty();
 
-    // Manda su ubicación: en su punto, tal como llegó, y ya no en la lista.
+    // Marca y manda su ubicación: en su punto, tal como llegó, y ya no en la lista.
+    marcar(seQueda);
     enviarUbicacion(seQueda);
     r = mapa(admin);
     assertThat(enElMapa(r, "listaSinUbicacion", apellidos)).isEmpty();
+    assertThat(enElMapa(r, "listaSinUbicacion", "No Vino Cuatro")).isEmpty();
     suya = enElMapa(r, "agentes", apellidos);
     assertThat(suya).hasSize(1);
     assertThat(suya.get(0))
@@ -701,6 +735,36 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
     r = mapa(admin);
     assertThat(enElMapa(r, "agentes", apellidos)).isEmpty();
     assertThat(enElMapa(r, "listaSinUbicacion", apellidos)).isEmpty();
+    assertThat(enElMapa(r, "listaSinUbicacion", deAntes)).isEmpty();
+  }
+
+  /**
+   * Deja el doble turno autorizado de ese puesto como los guardaba el sistema antes de la migración
+   * V42: con su contingencia y el puesto cubierto por quien lo autorizó, sin marca del agente. Va
+   * como administrador de la base porque la aplicación ya no lo puede hacer.
+   */
+  private void comoAntesDeMarcar(long puesto) throws Exception {
+    var r =
+        PG.execInContainer(
+            "psql",
+            "-U",
+            PG.getUsername(),
+            "-d",
+            "cecom",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-c",
+            ("SET session_replication_role = replica;"
+                    + " INSERT INTO contingencia (tipo, relevo_id, sede_id, fecha_operativa, turno,"
+                    + " agente_que_cubre_id, solicitud_id, bitacora_id, creado_por)"
+                    + " SELECT 'DOBLE_TURNO', relevo_id, sede_id, fecha_operativa, turno, agente_id,"
+                    + " id, bitacora_id, resuelto_por FROM solicitud"
+                    + " WHERE relevo_id = PUESTO AND estado = 'AUTORIZADA';"
+                    + " UPDATE relevo SET estado = 'CUBIERTO_DOBLE_TURNO', validado_en = now(),"
+                    + " validado_por = (SELECT resuelto_por FROM solicitud WHERE relevo_id = PUESTO"
+                    + " AND estado = 'AUTORIZADA') WHERE id = PUESTO")
+                .replace("PUESTO", String.valueOf(puesto)));
+    assertThat(r.getExitCode()).as(r.getStderr()).isZero();
   }
 
   @Test
@@ -717,8 +781,10 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
     Instant fin = turnos.fin(turno);
     programar(seQueda.id(), Turnos.anterior(turno));
     long puesto = puesto(programar(ausente, turno));
-    puesto(programar(seQueda.id(), Turnos.siguiente(turno)));
     autorizarDoble(admin, puesto, seQueda, 12);
+    marcar(seQueda);
+    // Su propio turno, el siguiente. Si estuviera antes, se le pediría ese y no el doble (D273).
+    puesto(programar(seQueda.id(), Turnos.siguiente(turno)));
 
     Respuesta r = inicio(seQueda);
     assertThat(r.<String>json("$.turno.tipo")).isEqualTo("DOBLE_TURNO");
@@ -747,6 +813,7 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
     Turnos.TurnoOperativo turno = porTerminarElTurno();
     programar(seQueda.id(), Turnos.anterior(turno));
     autorizarDoble(admin, puesto(programar(ausente, turno)), seQueda, 12);
+    marcar(seQueda);
     // Ya llegó quien lo releva en el turno siguiente.
     jdbc.sql(
             "UPDATE relevo SET estado = 'VALIDADO', validado_en = now() - interval '2 minutes',"
@@ -786,6 +853,7 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
     Escena e = enMedioDelTurno();
     programar(seQueda.id(), Turnos.anterior(e.turno()));
     autorizarDoble(admin, puesto(programar(ausente, e.turno())), seQueda, e.horas());
+    marcar(seQueda);
 
     enviarUbicacion(seQueda, 10, Duration.ofSeconds(100));
     enviarUbicacion(seQueda, 300, Duration.ofSeconds(60));
@@ -804,7 +872,7 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
     pasanLasHoras(e);
     enviarUbicacion(seQueda, 2_000, Duration.ofSeconds(20));
     enviarUbicacion(seQueda, 2_010, Duration.ZERO);
-    assertThat(lecturas(seQueda)).isEqualTo(3);
+    assertThat(lecturas(seQueda)).isEqualTo(4); // con la que marcó y las tres de arriba
     assertThat(contar(alertas + "'FUERA_GEOCERCA'", seQueda.id(), e.turno())).isEqualTo(1);
   }
 
@@ -836,6 +904,7 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
     programar(porError.id(), Turnos.anterior(e.turno()));
     long puesto = puesto(programar(ausente, e.turno()));
     autorizarDoble(admin, puesto, porError, e.horas());
+    marcar(porError);
     assertThat(inicio(porError).<String>json("$.turno.tipo")).isEqualTo("DOBLE_TURNO");
     long registro =
         jdbc.sql("SELECT bitacora_id FROM contingencia WHERE relevo_id = :r")
@@ -851,7 +920,7 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
     Respuesta r = enviarUbicacion(porError);
     assertThat(r.<Integer>json("$.recibido.aceptadas")).isZero();
     assertThat(r.<Boolean>json("$.recibido.seguir")).isFalse();
-    assertThat(lecturas(porError)).isZero();
+    assertThat(lecturas(porError)).isEqualTo(1); // solo con la que marcó, antes de anularlo
     r = mapa(admin);
     assertThat(enElMapa(r, "agentes", apellidos)).isEmpty();
     assertThat(enElMapa(r, "listaSinUbicacion", apellidos)).isEmpty();
@@ -868,6 +937,9 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
     Escena e = enMedioDelTurno();
     programar(seQueda.id(), Turnos.anterior(e.turno()));
     autorizarDoble(admin, puesto(programar(ausente, e.turno())), seQueda, e.horas());
+    // Sin marcar todavía no lo trabaja (D273).
+    assertThat(operacion.trabajaEn(seQueda.id(), e.turno(), reloj.instant())).isFalse();
+    marcar(seQueda);
     assertThat(operacion.trabajaEn(seQueda.id(), e.turno(), reloj.instant())).isTrue();
     assertThat(operacion.trabajaEn(seQueda.id(), e.turno(), e.fin().minusSeconds(1))).isTrue();
     assertThat(operacion.trabajaEn(seQueda.id(), e.turno(), e.fin())).isFalse();
@@ -959,6 +1031,7 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
     Escena e = enMedioDelTurno();
     programar(doblo.id(), Turnos.anterior(e.turno()));
     autorizarDoble(admin, puesto(programar(ausente, e.turno())), doblo, e.horas());
+    marcar(doblo); // antes de tener su turno siguiente: si no, se le pediría ese primero
     validar(puesto(programar(companero, e.turno())));
     validar(puesto(programar(doblo.id(), Turnos.siguiente(e.turno()))));
     short sede =

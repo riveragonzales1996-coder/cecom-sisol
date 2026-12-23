@@ -339,8 +339,28 @@ class RelevosIT extends ConBaseDeDatos {
     assertThat(todas).contains("NORTE", "SUR", "ESTE", "CENTRO");
   }
 
+  /**
+   * D273: autorizar un doble turno no cubre el puesto. Falta que el agente lo marque con su celular
+   * (eso se prueba en DobleTurnoSeMarcaIT): todavía no hay contingencia ni horas extras.
+   */
+  void autorizadoSinMarcar(long relevo, long solicitud, long agente) {
+    assertThat(estadoRelevo(relevo)).isEqualTo("PENDIENTE");
+    assertThat(
+            contar(
+                "SELECT count(*) FROM solicitud s JOIN bitacora b ON b.id = s.bitacora_id"
+                    + " WHERE s.id = :id AND s.estado = 'AUTORIZADA' AND s.llegada_en IS NULL"
+                    + " AND b.accion = 'DOBLE_TURNO_AUTORIZADO'",
+                solicitud))
+        .isEqualTo(1L);
+    assertThat(contar("SELECT count(*) FROM contingencia WHERE solicitud_id = :id", solicitud))
+        .isZero();
+    assertThat(contar("SELECT count(*) FROM hora_extra WHERE agente_id = :id", agente)).isZero();
+  }
+
   @Test
-  @DisplayName("Doble turno: lo pide el operador y SOLO lo autoriza el supervisor de la zona")
+  @DisplayName(
+      "Doble turno: lo pide el operador y SOLO lo autoriza el supervisor de la zona; el puesto sigue"
+          + " pendiente hasta que el agente lo marque (D273)")
   void dobleTurno() throws Exception {
     Puesto p = puesto("S09");
     long saliente = agente("S09");
@@ -390,19 +410,8 @@ class RelevosIT extends ConBaseDeDatos {
 
     r = enviar(norte, "/api/v1/solicitudes/" + sol + "/autorizar", null);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
-    assertThat(estadoRelevo(p.relevo())).isEqualTo("CUBIERTO_DOBLE_TURNO");
-    assertThat(
-            jdbc.sql("SELECT horas FROM hora_extra WHERE agente_id = :a")
-                .param("a", saliente)
-                .query(Integer.class)
-                .single())
-        .isEqualTo(12);
-    assertThat(
-            contar(
-                "SELECT count(*) FROM contingencia WHERE solicitud_id = :id AND bitacora_id IS NOT"
-                    + " NULL",
-                sol))
-        .isEqualTo(1L);
+    assertThat(r.cuerpo()).contains("sigue PENDIENTE", "Reportar mi llegada");
+    autorizadoSinMarcar(p.relevo(), sol, saliente);
     // Ya resuelta: no se decide otra vez.
     assertThat(enviar(norte, "/api/v1/solicitudes/" + sol + "/rechazar", null).estado())
         .isEqualTo(409);
@@ -458,7 +467,7 @@ class RelevosIT extends ConBaseDeDatos {
         .isNotEqualTo(200);
     r = enviar(noche, "/api/v1/solicitudes/" + sol + "/autorizar", null);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
-    assertThat(estadoRelevo(p.relevo())).isEqualTo("CUBIERTO_DOBLE_TURNO");
+    autorizadoSinMarcar(p.relevo(), sol, saliente);
   }
 
   @Test
@@ -532,7 +541,7 @@ class RelevosIT extends ConBaseDeDatos {
                 .query(Boolean.class)
                 .single())
         .isTrue();
-    assertThat(estadoRelevo(p.relevo())).isEqualTo("CUBIERTO_DOBLE_TURNO");
+    autorizadoSinMarcar(p.relevo(), sol, saliente);
   }
 
   @Test

@@ -43,7 +43,7 @@ public class AppRepositorio {
   /** Última respuesta de un agente a una versión del aviso. */
   public record Respuesta(boolean aceptado, Instant hora) {}
 
-  /** Tipo de turno de quien se quedó en un doble turno autorizado (hallazgo 301). */
+  /** Tipo de turno de quien se queda en un doble turno autorizado (hallazgo 301). */
   public static final String DOBLE_TURNO = "DOBLE_TURNO";
 
   /**
@@ -455,20 +455,33 @@ public class AppRepositorio {
    * El turno en curso del agente o, si no tiene, el próximo que le toca. El que ya entregó a su
    * relevo terminó para él, aunque falten unos minutos para la hora (D265).
    *
-   * <p>Hallazgo 301: el doble turno autorizado no tiene asignación. Antes, a quien estaba en uno se
-   * le decía que no tenía turno (o se le mostraba el próximo) y su app no reanudaba el envío. Va
-   * después del turno programado en curso y antes del próximo.
+   * <p>Hallazgo 301: el doble turno no tiene asignación. Antes, a quien estaba en uno se le decía
+   * que no tenía turno (o se le mostraba el próximo) y su app no reanudaba el envío. Va después del
+   * turno programado en curso y antes del próximo. Solo si ya lo marcó (D273).
    */
   public Optional<Turno> turno(long agenteId, Instant ahora) {
-    Optional<Turno> programado = turnoProgramado(agenteId, ahora);
+    Optional<Turno> programado = turnoProgramado(agenteId, ahora, false);
     if (programado.isPresent() && !programado.get().inicio().isAfter(ahora)) {
       return programado;
     }
-    return dobleTurno(agenteId, ahora).or(() -> programado);
+    return dobleTurno(DobleTurno.DEL_TURNO, agenteId, ahora).or(() -> programado);
   }
 
-  /** El doble turno autorizado en el que está ahora, hasta sus horas ({@link DobleTurno}). */
-  private Optional<Turno> dobleTurno(long agenteId, Instant ahora) {
+  /**
+   * El doble turno autorizado que todavía no marca, si lo puede marcar ahora (D273), o la cobertura
+   * por horas que tiene que marcar porque ya estaba en esa sede.
+   */
+  public Optional<Turno> dobleTurnoPorMarcar(long agenteId, Instant ahora) {
+    return dobleTurno(DobleTurno.POR_MARCAR, agenteId, ahora)
+        .or(() -> turnoProgramado(agenteId, ahora, true).filter(t -> !t.inicio().isAfter(ahora)));
+  }
+
+  /**
+   * El doble turno de este momento, hasta sus horas.
+   *
+   * @param cuales {@link DobleTurno#DEL_TURNO} (en el que está) o {@link DobleTurno#POR_MARCAR}
+   */
+  private Optional<Turno> dobleTurno(String cuales, long agenteId, Instant ahora) {
     Turnos.TurnoOperativo t = turnos.de(ahora);
     return jdbc.sql(
             """
@@ -478,8 +491,9 @@ public class AppRepositorio {
               JOIN sede s ON s.id = d.sede_id
               JOIN zona z ON z.id = d.zona_id
              WHERE d.agente_id = :a AND d.fin > :h
+             ORDER BY d.id DESC LIMIT 1
             """
-                .formatted(DobleTurno.DEL_TURNO))
+                .formatted(cuales))
         .param("tipo", DOBLE_TURNO)
         .param("a", agenteId)
         .param("h", utc(ahora))
@@ -491,7 +505,13 @@ public class AppRepositorio {
         .optional();
   }
 
-  private Optional<Turno> turnoProgramado(long agenteId, Instant ahora) {
+  /**
+   * El turno programado en curso o el próximo.
+   *
+   * @param sinMarcar true para la cobertura por horas que todavía no marca, que no cuenta como su
+   *     turno mientras tanto ({@link DobleTurno#COBERTURA_SIN_MARCAR}); false para los demás
+   */
+  private Optional<Turno> turnoProgramado(long agenteId, Instant ahora, boolean sinMarcar) {
     return jdbc.sql(
             """
             SELECT a.tipo, a.fecha_operativa, a.turno, a.inicio, a.fin, s.nombre AS sede,
@@ -504,8 +524,11 @@ public class AppRepositorio {
                AND NOT EXISTS (SELECT 1 FROM salida_por_relevo v
                                 WHERE v.agente_id = a.agente_id AND v.turno = a.turno
                                   AND v.fecha_operativa = a.fecha_operativa)
+               AND %s = :sinMarcar
              ORDER BY a.inicio LIMIT 1
-            """)
+            """
+                .formatted(DobleTurno.COBERTURA_SIN_MARCAR))
+        .param("sinMarcar", sinMarcar)
         .param("a", agenteId)
         .param("h", utc(ahora))
         .query(AppRepositorio::leerTurno)

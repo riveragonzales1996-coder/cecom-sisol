@@ -42,6 +42,7 @@
         <li>Pulsa una sede para ver sus puestos. Ahí validas el relevo: el servidor mide la distancia con la última ubicación del celular del agente.</li>
         <li>Si el agente está fuera de la geocerca, solo se valida con una excepción y un motivo escrito.</li>
         <li>Si el agente no llega, pide un doble turno (lo autoriza el supervisor de la zona), envía un retén de la zona o pide un cambio de sede (lo autoriza el administrador o el supervisor de la zona).</li>
+        <li>Autorizar un doble turno no cubre el puesto. Lo cubre el agente cuando toca «Reportar mi llegada» en su celular, dentro de la sede; recién ahí cuentan sus horas extras. El botón le sale cuando empieza el turno. Mientras no lo toque, el puesto sigue pendiente: puedes cubrirlo con otro o pulsar «Retirar doble turno». Cuando terminan sus horas y el turno sigue, el puesto vuelve a pendiente y se puede cubrir otra vez.</li>
         <li>El retén y el agente en cambio de sede cubren el puesto recién cuando llegan: su celular debe reportar desde dentro de la geocerca y se pulsa «Confirmar llegada». Si el retén ya no va, cancela el envío con un motivo.</li>
         <li>Arriba, «Servicios del turno» dice cuántos agentes hay contra los que piden las sedes (en su puesto, por confirmar y sin asignar) y cuántos supervisores están en servicio. Una sede con un puesto «sin asignar» no tiene a nadie programado ahí: el administrador lo asigna en Programación → Descanseros.</li>
         <li>La pantalla se actualiza sola cada 20 segundos. Todo queda en la bitácora.</li>
@@ -187,7 +188,7 @@
         <li>Todos los agentes en servicio, de día y de noche, deben reportarse cada cierto tiempo desde su celular. Las horas de cada ronda las calcula el servidor, contando desde el inicio del turno.</li>
         <li>Un reporte vale si llega dentro de los minutos de espera de su ronda y el celular del agente está dentro de la geocerca de su sede, con una ubicación reciente y confiable.</li>
         <li>Si un agente no se reporta a tiempo, aparece una <strong>alarma</strong>, y la pestaña muestra cuántas hay sin atender. El supervisor, el operador o el administrador llaman al agente o a la sede, pulsan «Atender…» y escriben qué pasó. La alarma no se borra: queda como atendida, con quién y a qué hora, y pasa a la bitácora.</li>
-        <li>Un agente aparece aquí cuando se valida su relevo (o se confirma su llegada como retén, o se autoriza su doble turno). Las rondas anteriores a su llegada no le tocan.</li>
+        <li>Un agente aparece aquí cuando se valida su relevo (o se confirma su llegada como retén, o marca su doble turno). Las rondas anteriores a su llegada no le tocan.</li>
         <li>Solo el administrador cambia los minutos entre reportes y la espera antes de la alarma.</li>
         <li><strong>Activar o desactivar los reportes</strong> (solo el administrador): «Desactivar los reportes…» apaga los reportes de ronda en todo el sistema, de día y de noche: los celulares dejan de pedirlos y no salta la alarma de reporte omitido. Las alarmas que ya estaban siguen para atender. «Activar los reportes…» los vuelve a encender: cuentan las rondas que empiezan desde ese momento. Las dos cosas quedan en la bitácora.</li>
         <li><strong>Confirmación de asistencia</strong> (abajo): antes de su turno, cada agente programado confirma desde su celular si asistirá. Si avisa que no irá, escribe el motivo y aparece aquí de inmediato. Si falta poco para el turno y no respondió, aparece la alerta «No confirmó». Estas alertas las atienden el supervisor (de cualquier zona), el operador y el administrador, escribiendo qué se hizo. El sistema no cambia la programación por su cuenta: tú decides si envías un retén, pides un doble turno o una cobertura.</li>
@@ -224,7 +225,7 @@
         <li>Aquí están los dobles turnos y cambios de sede pendientes de autorizar, y los resueltos en las últimas 24 horas.</li>
         <li>El doble turno y el cambio de sede los autoriza el supervisor de la zona o el administrador. Puede autorizarlos la misma persona que los pidió: la bitácora guarda quién pidió y quién autorizó.</li>
         <li>Si una solicitud de otra zona lleva demasiado tiempo sin respuesta, un supervisor puede autorizarla con un motivo escrito: aparece en «Urgentes de otras zonas».</li>
-        <li>Quien pidió una solicitud puede retirarla mientras siga pendiente.</li>
+        <li>Quien pidió una solicitud puede retirarla mientras siga pendiente. Un doble turno autorizado que el agente todavía no marcó también se puede retirar: lo hace quien lo pidió o quien puede autorizarlo.</li>
         <li>Abajo están las <strong>coberturas de puestos sin asignar</strong>: cuando a una sede le falta asignar un puesto, el operador pide en «Sedes y relevos» que un agente lo cubra, y lo autoriza el supervisor de la zona o el administrador. Recién autorizado, el agente queda en el puesto y el día entra a su tareo.</li>
       </ol>
     </details>

@@ -77,8 +77,9 @@ object Textos {
      * llegada del agente va por encima del estado de su puesto: quien ya la tiene registrada en la
      * sede a la que lo enviaron no debe leer «todavía no está registrada». Sin frases repetidas.
      *
-     * @param dobleTurno si se quedó en un doble turno: ya está en el puesto y no tiene otra llegada que
-     *   marcar, así que no se dice nada de ella, tampoco a quien no aceptó el aviso (hallazgo 301)
+     * @param dobleTurno si es un doble turno. Con la llegada PENDIENTE falta que lo marque (D273). Si no,
+     *   ya está en el puesto y no tiene otra llegada que marcar, así que no se dice nada de ella, tampoco a
+     *   quien no aceptó el aviso (hallazgo 301)
      */
     fun notasDeLlegada(
         respuestaAviso: String?,
@@ -88,7 +89,12 @@ object Textos {
         retenSinSede: Boolean,
         dobleTurno: Boolean = false,
     ): List<String> {
-        if (dobleTurno) return emptyList()
+        if (dobleTurno) {
+            if (llegada != "PENDIENTE") return emptyList()
+            // Sin el aviso aceptado no hay botón: se le dice por qué, como en su turno.
+            if (respuestaAviso == RespuestaAviso.ACEPTO) return listOf(FALTA_MARCAR_DOBLE_TURNO)
+            return listOfNotNull(pasoLlegada(respuestaAviso, llegada, estadoTurno, relevo, retenSinSede))
+        }
         val registrada = llegada == "REGISTRADA"
         val delPuesto = relevo(relevo).takeUnless { registrada && relevo == "PENDIENTE" }
         // El estado del puesto ya dice que su llegada está registrada (y si fue con una excepción).
@@ -96,6 +102,10 @@ object Textos {
         val paso = pasoLlegada(respuestaAviso, llegada, estadoTurno, relevo, retenSinSede).takeUnless { yaLoDice }
         return listOfNotNull(delPuesto, paso)
     }
+
+    /** D273: autorizar el doble turno no cubre el puesto; lo cubre su llegada, que decide el servidor. */
+    const val FALTA_MARCAR_DOBLE_TURNO =
+        "Falta que marques: el puesto no queda cubierto hasta que toques «Reportar mi llegada»."
 
     /** Cómo se ve la respuesta de «Reportar mi llegada». */
     enum class Tono { BIEN, ATENCION, MAL, NEUTRO }

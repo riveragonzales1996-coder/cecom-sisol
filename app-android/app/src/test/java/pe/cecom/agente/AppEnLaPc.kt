@@ -2,7 +2,10 @@ package pe.cecom.agente
 
 import android.Manifest
 import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import java.io.File
@@ -11,6 +14,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -41,13 +45,22 @@ internal class AppEnLaPc(carpeta: File? = null, registrado: Boolean = true) {
     /** Los avisos de Android: aquí no muestran nada, pero la app los quita al abrirse. */
     private val avisos = NotificationManager::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
 
+    /** Cuántas veces la app quiso empezar el envío del turno (aquí ningún servicio arranca de verdad). */
+    val arranques = AtomicInteger()
+
     private val memoria = CelularDePrueba(carpeta)
-    private val celular = object : ContextWrapper(null) {
+    val celular: Context = object : ContextWrapper(null) {
         override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = memoria.getSharedPreferences(name, mode)
         override fun getFilesDir(): File? = memoria.filesDir
         override fun getSystemService(name: String): Any? = if (name == NOTIFICATION_SERVICE) avisos else null
         override fun checkPermission(permission: String, pid: Int, uid: Int): Int =
             if (permission in permisos) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
+        override fun startService(service: Intent?): ComponentName? = arrancar()
+        override fun startForegroundService(service: Intent?): ComponentName? = arrancar()
+        private fun arrancar(): ComponentName? {
+            arranques.incrementAndGet()
+            return null
+        }
     }
 
     /** El almacén de llaves de Android no existe aquí; el secreto queda en la memoria de la app. */

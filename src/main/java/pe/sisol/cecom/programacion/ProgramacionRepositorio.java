@@ -34,7 +34,12 @@ public class ProgramacionRepositorio {
       String zona,
       List<Short> descansos) {}
 
-  /** Un turno programado y vigente. tipo: TITULAR (puesto en una sede) o RETEN (de una zona). */
+  /**
+   * Un turno programado y vigente. tipo: TITULAR (puesto en una sede) o RETEN (de una zona).
+   *
+   * @param terminado si era una cobertura por horas y ya terminó, aunque el turno siga: esa plaza
+   *     vuelve a estar sin asignar (D273)
+   */
   public record Turno(
       long id,
       long agenteId,
@@ -46,7 +51,8 @@ public class ProgramacionRepositorio {
       short zonaId,
       Long cubreA,
       String motivo,
-      Instant inicio) {}
+      Instant inicio,
+      boolean terminado) {}
 
   /** Un día libre (vigente o no) de una persona. */
   public record Libre(long agenteId, LocalDate fecha, String tipo, boolean activo) {}
@@ -188,7 +194,8 @@ public class ProgramacionRepositorio {
   private static final String TURNO =
       """
       SELECT a.id, a.agente_id, a.fecha_operativa, a.turno, a.tipo, a.sede_id,
-             s.codigo || ' · ' || s.nombre AS sede, a.zona_id, a.cubre_a, a.motivo, a.inicio
+             s.codigo || ' · ' || s.nombre AS sede, a.zona_id, a.cubre_a, a.motivo, a.inicio,
+             a.termino_en IS NOT NULL AS terminado
         FROM asignacion a LEFT JOIN sede s ON s.id = a.sede_id WHERE a.estado <> 'CANCELADA'
       """;
 
@@ -208,7 +215,8 @@ public class ProgramacionRepositorio {
         rs.getShort("zona_id"),
         cubreA,
         rs.getString("motivo"),
-        rs.getTimestamp("inicio").toInstant());
+        rs.getTimestamp("inicio").toInstant(),
+        rs.getBoolean("terminado"));
   }
 
   /** Turnos vigentes entre dos fechas operativas. */
@@ -240,13 +248,16 @@ public class ProgramacionRepositorio {
         .single();
   }
 
-  /** Agentes programados y vigentes en una sede, un día y un turno. */
+  /**
+   * Agentes programados y vigentes en una sede, un día y un turno. No cuenta la cobertura por horas
+   * que ya terminó (D273).
+   */
   public int ocupadas(short sedeId, LocalDate fecha, String turno) {
     return jdbc.sql(
             """
             SELECT count(*) FROM asignacion
-             WHERE tipo = 'TITULAR' AND estado <> 'CANCELADA' AND sede_id = :s
-               AND fecha_operativa = :f AND turno = :t
+             WHERE tipo = 'TITULAR' AND estado <> 'CANCELADA' AND termino_en IS NULL
+               AND sede_id = :s AND fecha_operativa = :f AND turno = :t
             """)
         .param("s", sedeId)
         .param("f", fecha)

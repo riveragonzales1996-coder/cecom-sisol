@@ -13,6 +13,7 @@ import pe.sisol.cecom.dominio.EstadoCelular;
 import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.fuerazona.ServicioFueraDeZona;
 import pe.sisol.cecom.operacion.OperacionRepositorio;
+import pe.sisol.cecom.operacion.ServicioLlegada;
 import pe.sisol.cecom.operacion.ServicioUbicacion;
 
 /**
@@ -54,6 +55,8 @@ public class ServicioAppUbicacion {
    * @param seguir si la app debe seguir enviando (el agente está en su turno o por empezarlo)
    * @param intervaloSeg cada cuántos segundos enviar
    * @param finTurno cuándo termina su turno (hora del servidor), o null
+   * @param porMarcar si tiene un doble turno autorizado que todavía no marca (D273): la app detiene
+   *     el envío seguido y espera a que toque «Reportar mi llegada»
    */
   public record Recibido(
       int aceptadas,
@@ -61,13 +64,17 @@ public class ServicioAppUbicacion {
       int descartadas,
       boolean seguir,
       int intervaloSeg,
-      String finTurno) {}
+      String finTurno,
+      boolean porMarcar) {}
 
   private static final Pattern PROVEEDOR = Pattern.compile("^[a-z_]{1,20}$");
   private static final Pattern VERSION = Pattern.compile("^[0-9A-Za-z.+-]{1,20}$");
   private static final long EDAD_MAX_MS = 86_400_000L;
+  private static final ServicioUbicacion.Recibida DESCARTADA =
+      new ServicioUbicacion.Recibida(ServicioUbicacion.Recepcion.FUERA_DE_TURNO, false);
 
   private final ServicioUbicacion ubicacion;
+  private final ServicioLlegada llegada;
   private final AppRepositorio repo;
   private final ServicioFueraDeZona fueraDeZona;
   private final Turnos turnos;
@@ -75,11 +82,13 @@ public class ServicioAppUbicacion {
 
   public ServicioAppUbicacion(
       ServicioUbicacion ubicacion,
+      ServicioLlegada llegada,
       AppRepositorio repo,
       ServicioFueraDeZona fueraDeZona,
       Turnos turnos,
       Clock reloj) {
     this.ubicacion = ubicacion;
+    this.llegada = llegada;
     this.repo = repo;
     this.fueraDeZona = fueraDeZona;
     this.turnos = turnos;
@@ -127,14 +136,17 @@ public class ServicioAppUbicacion {
     int aceptadas = 0;
     int repetidas = 0;
     int descartadas = 0;
+    boolean lejos = false; // lo que prueba la última ubicación de este envío
     for (LecturaApp l : lista) {
-      ServicioUbicacion.Recepcion r = guardar(quien, l);
-      if (r == ServicioUbicacion.Recepcion.NUEVA) {
+      ServicioUbicacion.Recibida r = guardar(quien, l);
+      if (r.recepcion() == ServicioUbicacion.Recepcion.NUEVA) {
         aceptadas++;
-      } else if (r == ServicioUbicacion.Recepcion.REPETIDA) {
+        lejos = r.lejos();
+      } else if (r.recepcion() == ServicioUbicacion.Recepcion.REPETIDA) {
         repetidas++;
       } else {
         descartadas++;
+        lejos |= r.lejos(); // no se guardó porque ya se fue sin marcar su doble turno (D273)
       }
     }
     // D265: se decide con la hora de después de guardar. Si una de estas lecturas prueba que ya
@@ -142,6 +154,24 @@ public class ServicioAppUbicacion {
     Instant despues = reloj.instant();
     Optional<OperacionRepositorio.Objetivo> objetivo =
         ubicacion.objetivo(quien.agenteId(), despues);
+    // D273: tiene un doble turno autorizado y todavía no lo marca. Quizá ya se fue a su casa: con
+    // la primera ubicación que lo prueba, su celular deja de enviar (regla 8). Con el GPS débil o
+    // sin ninguna ubicación no se sabe, y puede estar bajo techo en la sede: sigue, para que pueda
+    // marcar. Nunca es el caso de quien va a su propio ingreso (faltaMarcarHasta).
+    Optional<Instant> porMarcar =
+        objetivo.isPresent()
+            ? Optional.empty()
+            : llegada.faltaMarcarHasta(quien.agenteId(), despues);
+    if (porMarcar.isPresent()) {
+      return new Recibido(
+          aceptadas,
+          repetidas,
+          descartadas,
+          !lejos,
+          repo.entero("gps.intervalo_envio_seg", 120),
+          lejos ? null : porMarcar.get().toString(),
+          true);
+    }
     // D265: a quien ya marcó su llegada antes de tiempo se le dice cuándo termina ese turno, para
     // que su celular siga enviando; a quien todavía no llega, solo desde 10 minutos antes.
     Instant empiezaHasta =
@@ -167,21 +197,22 @@ public class ServicioAppUbicacion {
         objetivo
             .map(o -> fueraDeZona.intervaloSeg(quien.agenteId(), o.sedeId(), despues, normal))
             .orElse(normal),
-        finTurno);
+        finTurno,
+        false);
   }
 
   /**
    * Una lectura mal formada no detiene el envío: se descarta (la app la quita de su cola), porque
    * reenviarla no la arreglaría.
    */
-  private ServicioUbicacion.Recepcion guardar(AgenteActual quien, LecturaApp l) {
+  private ServicioUbicacion.Recibida guardar(AgenteActual quien, LecturaApp l) {
     if (l == null
         || l.uuid() == null
         || l.latitud() == null
         || l.longitud() == null
         || l.precision() == null
         || l.horaCelular() == null) {
-      return ServicioUbicacion.Recepcion.FUERA_DE_TURNO;
+      return DESCARTADA;
     }
     UUID uuid;
     Instant horaCelular;
@@ -189,7 +220,7 @@ public class ServicioAppUbicacion {
       uuid = UUID.fromString(l.uuid());
       horaCelular = Instant.parse(l.horaCelular());
     } catch (RuntimeException e) {
-      return ServicioUbicacion.Recepcion.FUERA_DE_TURNO;
+      return DESCARTADA;
     }
     Integer edad =
         l.edadMs() == null || l.edadMs() < 0 || l.edadMs() > EDAD_MAX_MS
@@ -202,7 +233,7 @@ public class ServicioAppUbicacion {
       // Se comprueba ANTES de entrar al servicio: un error adentro anularía todo el envío.
       ServicioUbicacion.validar(l.latitud(), l.longitud(), l.precision(), l.bateria());
     } catch (IllegalArgumentException e) {
-      return ServicioUbicacion.Recepcion.FUERA_DE_TURNO;
+      return DESCARTADA;
     }
     return ubicacion.registrarDeApp(
         uuid,
