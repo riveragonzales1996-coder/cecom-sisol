@@ -389,5 +389,14 @@ class ColaTest {
         assertTrue(Cola.BUSQUEDA_MS >= 90_000L)
         assertFalse("con GPS no se busca", Cola.tocaBuscarGps(0))
         assertEquals(listOf(1, 2, 3, 5, 10, 15, 20), (1..20).filter { Cola.tocaBuscarGps(it) })
+        // Un puesto donde el GPS solo responde con la búsqueda larga: cada vez que lo encuentra la
+        // cuenta vuelve a cero, así que se sigue buscando en todas las vueltas.
+        var cuenta = 0
+        repeat(12) {
+            cuenta = Cola.vueltasSinGps(cuenta, respondio = false)
+            assertTrue(Cola.tocaBuscarGps(cuenta))
+            cuenta = 0 // la búsqueda larga lo encontró
+        }
+        assertEquals(0, Cola.vueltasSinGps(7, respondio = true))
     }
 }

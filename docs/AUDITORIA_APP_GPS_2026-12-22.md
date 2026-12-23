@@ -9,10 +9,10 @@ Este informe usa la plantilla de fallas del proyecto: **Falla | Severidad | Caus
 - **Cómo se hizo:** seis revisiones independientes del código, una por zona (ubicación en la app, envíos y guardado, estado y pantallas, alarmas y segundo plano, servidor y consola, seguridad), y después cuatro verificadores que intentaron refutar cada punto leyendo el código.
 - **Resultado:** 50 puntos revisados → **40 fallas reales**, 8 mejoras válidas y 2 mejoras que no convienen.
 - **Corregido:** las 40 fallas reales (una de ellas en parte, porque le falta una decisión del usuario) y 5 de las 8 mejoras, las que el usuario pidió para la ubicación. Las otras 3 mejoras y las 2 descartadas están en la sección 6.
-- **Pruebas automáticas:** la app pasa de 115 a **319 pruebas** (204 nuevas) y el servidor de 115 a **132 de unidad** (17 nuevas), más **132 de integración** con una base de datos real; todas pasan. La base de datos pasa de V40 a **V41**.
+- **Pruebas automáticas:** la app pasa de 115 a **342 pruebas** (227 nuevas) y el servidor de 115 a **142 de unidad** (27 nuevas), más **135 de integración** con una base de datos real; todas pasan. La base de datos pasa de V40 a **V41**.
 - **Servidor:** cambian el servidor y la consola (mapa, tablero, «Sedes y relevos» y Configuración). Después de instalar hay que recargar la consola con Ctrl+F5.
 - **Segunda revisión cruzada:** tres revisores y tres verificadores volvieron a leer lo corregido y confirmaron 7 puntos más (1 alto, 2 medios, 4 bajos), ya corregidos: sección 9.
-- **Versión de la app:** 0.6.15 (versionCode 28); la auditoría salió en la 0.6.14 y el último filtro (§10) en la 0.6.15. Rama `auditoria-app-gps`, que sale de la 0.6.13 (`llegada-una-hora-antes`). **Fuera de `main` y sin instalar** hasta el visto bueno del usuario.
+- **Versión de la app:** 0.6.16 (versionCode 29); la auditoría salió en la 0.6.14, el último filtro (§10) en la 0.6.15 y lo del ingreso (§11) en la 0.6.16. Rama `auditoria-app-gps`, que sale de la 0.6.13 (`llegada-una-hora-antes`). **Fuera de `main` y sin instalar** hasta el visto bueno del usuario.
 - **Límite importante: nada de esto se probó en un celular real.** Las pruebas automáticas cubren las decisiones (qué ubicación vale, cuándo suena, qué texto sale), no el GPS de verdad, ni Xiaomi, ni la cámara. La sección 3 dice qué probar en el campo, en orden de importancia.
 
 ## 2. Qué cambia para las tres quejas de la ubicación
@@ -720,4 +720,39 @@ Lo que los revisores vieron y queda anotado, sin corregir: con la base de datos 
 5. **Quien marcó su llegada antes de la hora y se va en los 10 minutos previos al turno** no genera alerta hasta que empieza su turno.
 6. **Abrir la app sin señal después de que el celular la cerró** (es la mejora 237, ya anotada): queda en «Sin conexión» y no reintenta sola.
 7. **La segunda lectura «fuera» llega a los 30 segundos de la primera** y un rebote del GPS puede durar más. Si en el campo aparecen alertas que se cierran solas en 1 o 2 minutos con el agente dentro, primero subir en Configuración las lecturas para alertar de 2 a 3. También se puede decidir que una del Wi-Fi y una del GPS casi juntas cuenten como una sola.
+
+## 11. Lo que podía estorbar el ingreso de los agentes (hallazgos 293 a 300, app 0.6.16)
+
+El usuario fijó la prioridad: que cada agente registre su ingreso y salga dentro de la geocerca. Aclaró también que la falla «no aparece Reportar mi llegada» fue la semana pasada, **con los turnos programados**. Tres investigadores y un verificador revisaron el código de esa semana y el de hoy.
+
+**Qué falló la semana pasada (lo más probable):** en la versión del 17/12, el puesto de cada turno solo se creaba cuando alguien de la central abría «Sedes y relevos» después de las 06:50 o de las 18:50. Desde el 13/12 la consola abre en «Inicio», así que esa fue la primera semana completa en que nadie lo hacía sin querer. Sin puesto, la app escondía el botón a todos y el tareo ponía «Falta». Está corregido e instalado desde el 21/12 (hallazgo 195, D264). Falta confirmarlo con los datos: mirar Tareo y Bitácora del 14 al 21/12.
+
+| Hallazgo | Qué pasaba | Severidad | Dónde |
+|---|---|---|---|
+| 293 | El «Llegada validada» del turno anterior seguía en pantalla y tapaba el botón de hoy: el agente creía que ya había marcado | Media | App |
+| 294 | «Sin conexión» no reintentaba sola: sin tocar «Reintentar» no había botón ni envío | Media | App |
+| 295 | Si faltaba el permiso de ubicación precisa, el servidor nunca se enteraba y la central veía «Activa» | Media | App |
+| 296 | Un código de activación vencido se veía igual que «todavía no tiene un código» | Baja | Servidor y consola |
+| 297 | Recién corregida una geocerca, la llegada decía «avisa al operador» aunque se arreglaba sola en 2 minutos | Baja | Servidor |
+| 298 | Si el almacén de librerías de Java bloqueaba la descarga (429), fallaban los filtros y podía fallar la instalación en el servidor | Media | Instalación |
+| 299 | Un GPS «frío» necesita más tiempo seguido de búsqueda del que la app le daba | Media | App |
+| 300 | «15 agentes no mandaron su ubicación» era solo un número: no se sabía quiénes ni por qué | Media | Consola y servidor |
+
+- **293.** *Corrección:* cada resultado sabe de qué turno es y hasta qué hora vale. Al abrir la app en otro turno se ve el inicio con el botón, también sin señal y después de un doble turno. *Probar:* marcar la llegada, dejar esa pantalla abierta y abrir la app en el turno siguiente: debe salir «Reportar mi llegada».
+- **294.** *Corrección:* reintenta al volver a la app y cada 30 segundos mientras se ve, sin quitar el botón EMERGENCIA. *Probar:* abrir la app en modo avión, quitarlo y esperar sin tocar nada.
+- **295.** *Corrección:* en el turno y con el aviso aceptado, la app avisa qué permiso falta. No toma ni envía ninguna ubicación (regla 8). *Probar:* dejar la ubicación en «Aproximada» y mirar la lista del hallazgo 300.
+- **296 y 297.** *Corrección:* textos claros con qué hacer. *Probar:* mirar en Personal a un agente con el código vencido.
+- **298.** *Corrección:* si Maven Central bloquea, se sigue con el espejo oficial que mantiene Google. Se compararon 690 librerías y son idénticas.
+- **299.** *Corrección:* si el GPS no responde en 18 segundos, la app lo sigue buscando sin soltarlo hasta 100 segundos, sin demorar el envío. Bajo techo, tras 3 intentos busca así una vuelta de cada 5, para cuidar la batería; al abrir la app o tocar un botón vuelve a buscar. *Probar:* salir a la calle después de horas bajo techo, con la app en pantalla: el punto debe pasar a sólido en unos 2 minutos.
+- **300.** *Corrección:* al tocar el número en el Mapa se abre la lista con nombre, sede, motivo y qué hacer. Los retenes en espera y los titulares ausentes cuyo puesto ya está cubierto van aparte. Solo el administrador ve si un agente no aceptó el aviso (Ley 29733); a los demás les dice que falta revisarlo. Aprobada por el usuario el 22/12. **Se ve recién al instalar el servidor nuevo.**
+
+**El punto corrido del usuario:** a las 16:53, en el mismo celular, Google Maps lo ubicaba en el mismo sitio equivocado que la app (unos 60 m) y con círculo de error. No es la app: a ese celular no le entraba GPS ahí. Falta probar en la calle, lejos de paredes, hasta que ese círculo casi desaparezca.
+
+**Revisión cruzada:** tres revisores independientes. Encontraron una falla **alta** en la primera versión del 299 (en Android 8, 9 y 10 el GPS podía quedar encendido todo el turno), 5 medias y 9 bajas. Se corrigieron todas menos las que esperan una decisión.
+
+**Comprobado en la máquina de trabajo:** app 342 pruebas, 0 fallas; servidor 142 de unidad y 135 de integración con PostgreSQL real; la lista, en un navegador real en escritorio y en tamaño de celular. **No se ha probado en un celular real.**
+
+**Geocercas (datos, no código):** el 11/12 se cargaron 19 sedes con el punto tomado de Google Maps y radio de 80 m (Mirones, 110 m), y no consta que alguna se haya verificado en la puerta. La llegada exige estar dentro del radio con 50 m de error o menos. Si dos o más agentes de una sede salen «a X m» con una distancia parecida, el punto está mal puesto: se corrige en Mapa, con motivo. Sugerencia: 100 m, o 120 m donde se trabaja bajo techo.
+
+**Siguen esperando una decisión del usuario:** avisar a la central cuando varios agentes de una sede quedan fuera a una distancia parecida; un botón «Punto verificado en campo»; que «Tu turno sigue» vuelva a sonar (250); el doble turno en la app; y qué hacer con los turnos ya programados si cambia el horario (178).
 

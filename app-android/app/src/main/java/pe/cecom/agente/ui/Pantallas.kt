@@ -73,6 +73,7 @@ import pe.cecom.agente.logica.Ayuda
 import pe.cecom.agente.logica.EmergenciaReglas
 import pe.cecom.agente.logica.Equipos
 import pe.cecom.agente.logica.Horas
+import pe.cecom.agente.logica.Navegacion
 import pe.cecom.agente.logica.RespuestaAviso
 import pe.cecom.agente.logica.Tarea
 import pe.cecom.agente.logica.Tareas
@@ -212,6 +213,14 @@ private fun PantallaServidor(estado: EstadoApp) {
 
 @Composable
 private fun PantallaSinConexion(estado: EstadoApp, mensaje: String) {
+    // Hallazgo 294: mientras está a la vista vuelve a intentar sola. El reloj sigue también con la
+    // app oculta, y ahí no se intenta nada: lo decide EstadoApp.reintentarSola.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(Navegacion.REINTENTO_SIN_CONEXION_MS)
+            estado.reintentarSola()
+        }
+    }
     Titulo("Sin conexión")
     // Hallazgo 230: la emergencia no necesita los datos del inicio (queda guardada y se sigue
     // intentando sola), así que el botón está también aquí si el celular ya está registrado.

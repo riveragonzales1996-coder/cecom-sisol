@@ -763,10 +763,18 @@ class RelevosIT extends ConBaseDeDatos {
     assertThat(r.estado()).isEqualTo(409);
     assertThat(r.cuerpo()).contains("aún no llega");
     // Ya en la sede: el servidor confirma la llegada y el puesto queda cubierto.
+    // Hallazgo 300: el titular que no vino está entre los que no mandan su ubicación…
+    Respuesta mapa = leer(op, "/api/v1/mapa/agentes");
+    int faltan = mapa.<Integer>json("$.sinUbicacion");
+    int cubiertos = mapa.<Integer>json("$.puestosCubiertos");
     lectura(reten, "S01", 10, 8);
     r = enviar(op, "/api/v1/relevos/" + p.relevo() + "/llegada", null);
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     assertThat(estadoRelevo(p.relevo())).isEqualTo("CUBIERTO_RETEN");
+    // …hasta que otra persona cubre su puesto: ya no hay a quién llamar, y se cuenta aparte.
+    mapa = leer(op, "/api/v1/mapa/agentes");
+    assertThat(mapa.<Integer>json("$.sinUbicacion")).isEqualTo(faltan - 1);
+    assertThat(mapa.<Integer>json("$.puestosCubiertos")).isEqualTo(cubiertos + 1);
     assertThat(
             contar(
                 "SELECT count(*) FROM envio_reten WHERE relevo_id = :id AND estado = 'LLEGO' AND"

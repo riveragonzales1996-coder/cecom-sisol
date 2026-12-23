@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import pe.sisol.cecom.acceso.UsuarioActual;
 import pe.sisol.cecom.dominio.EstadoGps;
 import pe.sisol.cecom.dominio.Geo;
+import pe.sisol.cecom.dominio.MotivoSinUbicacion;
 import pe.sisol.cecom.dominio.ReglasGps;
 import pe.sisol.cecom.dominio.Turnos;
 
@@ -223,19 +224,35 @@ class UbicacionEnPantallaTest {
       boolean conSede,
       OperacionRepositorio.Lectura ultima,
       OperacionRepositorio.Lectura confiable) {
+    return enTurno(nombre, conSede ? "S06" : null, ultima, confiable, SIN_APP);
+  }
+
+  /** Quien nunca tuvo código ni celular. */
+  static final MotivoSinUbicacion.SuApp SIN_APP =
+      new MotivoSinUbicacion.SuApp(false, null, null, null, null, null, null, null, AHORA);
+
+  static OperacionRepositorio.AgenteEnTurno enTurno(
+      String nombre,
+      String sede,
+      OperacionRepositorio.Lectura ultima,
+      OperacionRepositorio.Lectura confiable,
+      MotivoSinUbicacion.SuApp app) {
+    boolean conSede = sede != null;
     return new OperacionRepositorio.AgenteEnTurno(
         nombre.hashCode(),
         nombre,
         conSede ? "TITULAR" : "RETEN",
         "ESTE",
-        conSede ? (short) 6 : null,
-        conSede ? "S06" : null,
+        conSede ? Short.valueOf(sede.substring(1)) : null,
+        sede,
         conSede ? "Sede de prueba" : null,
         conSede ? LAT : null,
         conSede ? LON : null,
         conSede ? RADIO : null,
         ultima,
-        confiable);
+        confiable,
+        app,
+        nombre.startsWith("Cubierto"));
   }
 
   @Test
@@ -339,6 +356,68 @@ class UbicacionEnPantallaTest {
     assertNull(reten.sede());
     assertEquals(vieja.latitud(), reten.latitud());
     assertEquals(1, repo.consultasRegistradas); // la consulta sigue quedando registrada (regla 8)
+  }
+
+  /** La app activada y el aviso aceptado, con lo que informó su celular en este turno. */
+  static MotivoSinUbicacion.SuApp activa(Boolean gps, String permiso, Instant contacto) {
+    return new MotivoSinUbicacion.SuApp(
+        true, null, null, true, gps, permiso, contacto, contacto, AHORA.minusSeconds(3_600));
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 300: la lista de quienes todavía no mandaron su ubicación sale del mismo cálculo"
+          + " que el número, por motivo y después por sede, sin los retenes en espera")
+  void laListaYElNumeroSalenDelMismoCalculo() {
+    OperacionRepositorio.Lectura l = delGps(10, 8, 20);
+    Instant hace4 = AHORA.minusSeconds(250);
+    Instant ayer = Instant.parse("2026-12-02T23:40:00Z"); // 18:40 en Lima
+    RepoDePrueba repo =
+        new RepoDePrueba(
+            List.of(
+                enTurno("Callada, Ana", "S01", null, null, activa(true, "PRECISA", hace4)),
+                enTurno("Ausente, Beto", "S02", null, null, activa(false, "NINGUNO", ayer)),
+                enTurno("Sin App, Zoe", "S09", null, null, SIN_APP),
+                enTurno("Cubierto, Titular", "S09", null, null, SIN_APP),
+                enTurno("Sin App, Yola", "S10", null, null, SIN_APP),
+                enTurno("Sin App, Abel", "S10", null, null, SIN_APP),
+                enTurno("Sin Gps, Caro", "S03", null, null, activa(false, "PRECISA", hace4)),
+                enTurno("Ubicado, Dani", "S03", l, l, activa(true, "PRECISA", hace4)),
+                enTurno("En Espera, Reten", false, null, null)));
+    UsuarioActual operador =
+        new UsuarioActual(
+            7, "operador", "Operador", "OPERADOR", null, null, false, Set.of("TELEMETRIA_VER"));
+
+    ServicioMapaAgentes.MapaAgentes m =
+        new ServicioMapaAgentes(repo, Clock.fixed(AHORA, Turnos.LIMA)).agentes(operador);
+
+    assertEquals(
+        List.of(
+            "SIN_APP S09 · Sede de prueba Sin App, Zoe",
+            "SIN_APP S10 · Sede de prueba Sin App, Abel",
+            "SIN_APP S10 · Sede de prueba Sin App, Yola",
+            "GPS_APAGADO S03 · Sede de prueba Sin Gps, Caro",
+            "APP_SIN_ABRIR S02 · Sede de prueba Ausente, Beto",
+            "CONECTADA_SIN_UBICACION S01 · Sede de prueba Callada, Ana"),
+        m.listaSinUbicacion().stream()
+            .map(a -> a.motivo() + " " + a.sede() + " " + a.agente())
+            .toList());
+    assertEquals(m.listaSinUbicacion().size(), m.sinUbicacion());
+    assertEquals(1, m.retenesEnEspera());
+    assertEquals(1, m.puestosCubiertos(), "no vino y otro cubre: no hay que llamarlo");
+    assertEquals(1, m.agentes().size());
+
+    // De cuándo es lo que se dice de cada uno, con la hora real.
+    ServicioMapaAgentes.AgenteSinUbicacion sinApp = m.listaSinUbicacion().get(0);
+    assertNull(sinApp.minutos());
+    assertNull(sinApp.ultimoContacto());
+    assertEquals("ESTE", sinApp.zona());
+    assertEquals(4L, m.listaSinUbicacion().get(3).minutos());
+    assertEquals("02/12 18:40", m.listaSinUbicacion().get(4).ultimoContacto());
+    assertNull(m.listaSinUbicacion().get(4).minutos());
+    ServicioMapaAgentes.AgenteSinUbicacion callada = m.listaSinUbicacion().get(5);
+    assertEquals(4L, callada.minutos());
+    assertNull(callada.ultimoContacto());
   }
 
   @Test

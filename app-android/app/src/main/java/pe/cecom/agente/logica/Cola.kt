@@ -132,6 +132,9 @@ object Cola {
      */
     fun tocaBuscarGps(vueltasSinGps: Int): Boolean = vueltasSinGps in 1..3 || (vueltasSinGps > 0 && vueltasSinGps % 5 == 0)
 
+    /** Cuántas vueltas seguidas van sin GPS. También vuelve a cero cuando la búsqueda larga lo encuentra. */
+    fun vueltasSinGps(antes: Int, respondio: Boolean): Int = if (respondio) 0 else antes + 1
+
     /**
      * Si una ubicación nueva vale la pena guardarla: la primera, o la que llega pasado el 80 % del
      * intervalo desde la última guardada (el GPS a veces entrega varias seguidas).

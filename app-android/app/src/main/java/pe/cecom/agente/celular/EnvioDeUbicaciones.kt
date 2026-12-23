@@ -8,6 +8,7 @@ import pe.cecom.agente.datos.Modelos
 import pe.cecom.agente.datos.RespuestaEnvio
 import pe.cecom.agente.datos.siLaBaseDeja
 import pe.cecom.agente.logica.Cola
+import pe.cecom.agente.logica.Pendiente
 
 /**
  * Envío de la cola de ubicaciones al servidor, por lotes y tal como están guardadas (regla 2: nada
@@ -81,6 +82,18 @@ object EnvioDeUbicaciones {
         // Si el turno empieza mientras tanto, el refresco se aparta y sigue el envío del turno.
         return enviar(c, cola, base, secreto, sigue = { !turnoActivo() }) != Salida.SinRegistro
     }
+
+    /** Hallazgo 295: ninguna ubicación. La cola del turno ni se abre: sigue como está para su envío. */
+    private object SinUbicaciones : ColaDeEnvio {
+        override fun todas(): List<Pendiente> = emptyList()
+        override fun quitar(uuids: Collection<String>) = Unit
+    }
+
+    /**
+     * Hallazgo 295: manda SOLO el estado del celular (GPS, permiso, batería y versión), sin ninguna
+     * ubicación. Es para cuando falta el permiso y el envío del turno no puede empezar.
+     */
+    fun enviarSoloEstado(c: Context, base: String, secreto: String): Salida = enviar(c, SinUbicaciones, base, secreto)
 
     /**
      * Envía lo guardado, por lotes, con el estado del celular. Sin nada guardado, solo el estado.

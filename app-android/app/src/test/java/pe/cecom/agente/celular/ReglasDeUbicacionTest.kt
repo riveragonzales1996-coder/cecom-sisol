@@ -102,7 +102,7 @@ class ReglasDeUbicacionTest {
         assertEquals("ubicacionActual(): en el bucle y al tocar un botón", 2, llamadas(servicio, "ubicacionActual"))
         assertEquals("empezarRafaga(): al recibir una del GPS", 2, llamadas(servicio, "empezarRafaga"))
         val pide = Regex("""requestLocationUpdates|requestSingleUpdate|getCurrentLocation|[gG]etLastKnownLocation|pedirLasDos""")
-        val conocidos = listOf("private fun pedirAlGps(", "private fun escuchar(", "private fun empezarRafaga(", "private suspend fun ubicacionActual(")
+        val conocidos = listOf("private fun empezarBusqueda(", "private fun escuchar(", "private fun empezarRafaga(", "private suspend fun ubicacionActual(")
             .sumOf { pide.findAll(funcion(servicio, it)).count() }
         assertEquals("A Android solo se le pide desde esas cuatro funciones", conocidos, pide.findAll(servicio).count())
         assertTrue(conocidos >= 3)
@@ -120,12 +120,23 @@ class ReglasDeUbicacionTest {
 
     @Test
     fun laBusquedaLargaDelGpsMiraElFinDelTurnoYSeSuelta() {
-        val buscar = enUnaLinea(funcion(servicio, "private suspend fun buscarGps("))
-        assertTrue(buscar.contains("if (!seguir || terminado || pasoElFin() || !Cola.tocaBuscarGps(vueltasSinGps)) return 0L"))
-        assertTrue("Se vuelve a mirar mientras busca", buscar.contains("while (buscandoGps && !terminado && !pasoElFin()"))
-        assertTrue("Siempre vuelve al ritmo normal", buscar.contains("finally { withContext(NonCancellable + Dispatchers.Main) { if (buscandoGps) pedirAlGps(intervaloSeg) } }"))
-        assertTrue(enUnaLinea(funcion(servicio, "private fun recibir(")).contains("if (buscandoGps) pedirAlGps(intervaloSeg)"))
-        assertTrue(enUnaLinea(funcion(servicio, "private fun pedirAlGps(")).contains("if (!escuchando || terminado ||"))
+        val empezar = enUnaLinea(funcion(servicio, "private fun empezarBusqueda("))
+        assertTrue(empezar.contains("if (buscandoGps || !escuchando || !seguir || terminado || pasoElFin() || !Celular.tienePrecisa(this)) return"))
+        val esperar = enUnaLinea(funcion(servicio, "private suspend fun esperarBusqueda("))
+        assertTrue("Se vuelve a mirar mientras busca", esperar.contains("while (buscandoGps && !terminado && !pasoElFin()"))
+        assertTrue("Siempre se suelta", esperar.contains("finally { withContext(NonCancellable + Dispatchers.Main) { soltarBusqueda() } }"))
+        assertTrue("También al dejar de escuchar", funcion(servicio, "private fun dejarDeEscuchar(").contains("soltarBusqueda()"))
+        // El bucle la usa: si no responde en la espera, se busca, y la cuenta vuelve a cero al encontrarlo.
+        val bucle = enUnaLinea(funcion(servicio, "private suspend fun bucle("))
+        assertTrue(bucle.contains("if (Cola.tocaBuscarGps(vueltasSinGps)) withContext(Dispatchers.Main) { empezarBusqueda() }"))
+        assertTrue(bucle.contains("delay(espera - esperarBusqueda(espera))"))
+        assertTrue(enUnaLinea(funcion(servicio, "private fun recibirDelGps(")).contains("recibir(ubicacion) vueltasSinGps = 0 soltarBusqueda()"))
+        // Cada oyente se pide en un solo sitio: repetir el pedido con el mismo dejaba el anterior
+        // encendido todo el turno en Android 8, 9 y 10.
+        for (oyente in listOf("oyenteGps", "oyenteRed", "oyenteBusqueda", "oyenteRafaga")) {
+            val pedidos = Regex("""requestLocationUpdates\([^;{}]*?\b$oyente\b""").findAll(servicio).count()
+            assertEquals(oyente, 1, pedidos)
+        }
     }
 
     // ------------------------------------------------------------------ del Wi-Fi al GPS (hallazgo 291)

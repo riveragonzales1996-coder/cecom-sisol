@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import pe.sisol.cecom.dominio.MotivoSinUbicacion;
 
 /**
  * Los textos fijos de la pestaña Mapa dicen lo mismo que se dibuja. Se buscan palabras clave, no la
@@ -60,5 +61,45 @@ class TextosDelMapaTest {
         desde = codigo.indexOf(frase, cierre);
       }
     }
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 300: cada motivo del servidor tiene sus palabras y su «Qué hacer», y la línea es un"
+          + " botón de verdad que abre la lista ahí mismo")
+  void quienesTodaviaNoMandaronSuUbicacion() throws IOException {
+    String js =
+        Files.readString(CONSOLA.resolve("js/mapa.js"), StandardCharsets.UTF_8)
+            .replace("\r\n", "\n");
+    int inicio = js.indexOf("const SIN_UBICACION = {");
+    assertThat(inicio).as("las palabras de cada motivo").isNotNegative();
+    String palabras = js.substring(inicio, js.indexOf("\n  };", inicio));
+    for (MotivoSinUbicacion m : MotivoSinUbicacion.values()) {
+      assertThat(palabras)
+          .as("el motivo %s y su «Qué hacer»", m)
+          .containsPattern("\\n    " + m + ": \\['[^']{8,}', '[^']{20,}'\\]");
+    }
+    assertThat(palabras.lines().filter(l -> l.contains(": ['")).count())
+        .as("ningún motivo que el servidor no conozca")
+        .isEqualTo(MotivoSinUbicacion.values().length);
+
+    // El número y la lista salen de lo mismo: la lista que manda el servidor, con la misma zona.
+    int funcion = js.indexOf("function pintarSinUbicacion(z)");
+    assertThat(funcion).isNotNegative();
+    String pintar = js.substring(funcion, js.indexOf("\n  }\n", funcion));
+    assertThat(pintar)
+        .contains("const n = visibles.length;")
+        .contains("'aria-expanded', String(listaAbierta)")
+        .contains("lista.scrollTop = lugar;");
+    assertThat(js).doesNotContain("agentes.sinUbicacion");
+
+    String html = Files.readString(CONSOLA.resolve("index.html"), StandardCharsets.UTF_8);
+    int boton = html.indexOf("id=\"map-sin-ubicacion\"");
+    assertThat(boton).as("la línea que se toca").isNotNegative();
+    assertThat(html.substring(html.lastIndexOf('<', boton), html.indexOf('>', boton)))
+        .startsWith("<button type=\"button\"")
+        .contains("aria-expanded=\"false\"")
+        .contains("aria-controls=\"map-sin-ubicacion-lista\"");
+    assertThat(html).contains("id=\"map-sin-ubicacion-lista\"");
   }
 }

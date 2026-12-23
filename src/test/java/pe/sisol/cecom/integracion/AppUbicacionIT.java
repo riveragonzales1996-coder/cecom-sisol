@@ -441,10 +441,9 @@ class AppUbicacionIT extends ConBaseDeDatos {
     for (String secreto : List.of(secretoUno, secretoDos)) {
       Respuesta r = app("/api/app/v1/llegada", secreto, null);
       assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
-      assertThat(r.<String>json("$.codigo")).isEqualTo("LO_DECIDE_EL_OPERADOR");
+      assertThat(r.<String>json("$.codigo")).isEqualTo("SIN_LECTURA");
       assertThat(r.<String>json("$.mensaje"))
-          .contains("Espera 2 minutos y vuelve a tocar «Reportar mi llegada»")
-          .contains("si sigue igual, avisa al operador");
+          .contains("Espera 2 minutos y vuelve a tocar; si sigue igual, avisa al operador");
     }
     // La regla no cambió: el puesto sigue pendiente y la ubicación vieja quedó como estaba.
     assertThat(estado(relevoUno)).isEqualTo("PENDIENTE/true/false");
@@ -1687,5 +1686,165 @@ class AppUbicacionIT extends ConBaseDeDatos {
     enServicioDesdeHace(suRelevo, 1);
     assertThat(mapa(admin).<List<Object>>json(delOtro)).hasSize(1);
     assertThat(relevo).isNotEqualTo(suRelevo);
+  }
+
+  /** Un cambio que la base no deja hacer a nadie (atrasar una hora), solo para la prueba. */
+  static void comoSiFueraAntes(String sql) throws Exception {
+    var r =
+        PG.execInContainer(
+            "psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-U",
+            PG.getUsername(),
+            "-d",
+            "cecom",
+            "-c",
+            "SET session_replication_role = replica; " + sql);
+    assertThat(r.getExitCode()).as(r.getStderr()).isZero();
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 300: el mapa dice quiénes todavía no mandaron su ubicación y por qué, con lo que el"
+          + " servidor ya sabe de su app, sin DNI, código ni coordenadas; el número es el de la"
+          + " lista")
+  void quienesTodaviaNoMandaronSuUbicacion() throws Exception {
+    esperarLejosDelCambioDeTurno();
+    Cookie admin = admin();
+    String bien = "{\"celular\":{\"gpsActivo\":true,\"permiso\":\"PRECISA\"}}";
+    String lecturas = "/api/app/v1/lecturas";
+
+    titular(agente("49309171", "Motivo Sin App"));
+    long pendiente = agente("49309172", "Motivo Pendiente");
+    titular(pendiente);
+    String ruta = "/api/v1/personal/agentes/%d/app/codigo";
+    Respuesta codigo =
+        ejecutar(post(ruta.formatted(pendiente)).cookie(admin).with(csrf())); // sin usar
+    assertThat(codigo.estado()).isEqualTo(200);
+    long vencido = agente("49309173", "Motivo Vencido");
+    titular(vencido);
+    assertThat(ejecutar(post(ruta.formatted(vencido)).cookie(admin).with(csrf())).estado())
+        .isEqualTo(200);
+    comoSiFueraAntes(
+        "UPDATE app_activacion SET creado_en = now() - interval '2 days',"
+            + " vence_en = now() - interval '1 day' WHERE agente_id = "
+            + vencido);
+    long sinRespuesta = agente("49309174", "Motivo Sin Respuesta");
+    titular(sinRespuesta);
+    celular(admin, sinRespuesta, "49309174", false);
+    long noAcepta = agente("49309175", "Motivo No Acepta");
+    titular(noAcepta);
+    String secreto = celular(admin, noAcepta, "49309175", true);
+    app("/api/app/v1/consentimiento", secreto, "{\"version\":\"0.1\",\"aceptado\":false}");
+    long permiso = agente("49309176", "Motivo Permiso");
+    titular(permiso);
+    Respuesta r =
+        app(
+            lecturas,
+            celular(admin, permiso, "49309176", true),
+            "{\"celular\":{\"gpsActivo\":false,\"permiso\":\"APROXIMADA\"}}");
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+    long gps = agente("49309177", "Motivo Gps");
+    titular(gps);
+    app(
+        lecturas,
+        celular(admin, gps, "49309177", true),
+        "{\"celular\":{\"gpsActivo\":false,\"permiso\":\"PRECISA\"}}");
+    // Ayer informó el GPS apagado y desde entonces no se conecta: eso ya no dice cómo está hoy.
+    long ausente = agente("49309178", "Motivo Ausente");
+    titular(ausente);
+    app(
+        lecturas,
+        celular(admin, ausente, "49309178", true),
+        "{\"celular\":{\"gpsActivo\":false,\"permiso\":\"PRECISA\"}}");
+    comoSiFueraAntes(
+        "UPDATE app_dispositivo SET registrado_en = now() - interval '3 days',"
+            + " ultimo_contacto = now() - interval '1 day',"
+            + " estado_en = now() - interval '1 day' WHERE agente_id = "
+            + ausente);
+    long conectado = agente("49309179", "Motivo Conectado");
+    titular(conectado);
+    String suSecreto = celular(admin, conectado, "49309179", true);
+    // Ellos no van en la lista: un retén en espera y quien sí mandó su ubicación.
+    retenEnEspera(agente("49309180", "Motivo Reten"));
+    long ubicado = agente("49309181", "Motivo Ubicado");
+    titular(ubicado);
+    enviar(
+        celular(admin, ubicado, "49309181", true),
+        lectura(UUID.randomUUID().toString(), 10, 8, 5_000L, false));
+
+    Cookie operador = entrar("OPERADOR", null, "operador.lista" + SERIE.incrementAndGet());
+    r = mapa(operador);
+    List<String> todos = r.json("$.listaSinUbicacion[*].agente");
+    assertThat(r.<Integer>json("$.sinUbicacion")).isEqualTo(todos.size());
+    // En la misma sede: el orden es el de los motivos.
+    assertThat(todos.stream().filter(n -> n.startsWith("Motivo ")))
+        .containsExactly(
+            "Motivo Sin App, Prueba",
+            "Motivo Pendiente, Prueba",
+            "Motivo Vencido, Prueba",
+            "Motivo No Acepta, Prueba",
+            "Motivo Sin Respuesta, Prueba",
+            "Motivo Permiso, Prueba",
+            "Motivo Gps, Prueba",
+            "Motivo Ausente, Prueba",
+            "Motivo Conectado, Prueba");
+    assertThat(r.<List<String>>json("$.listaSinUbicacion[?(@.agente =~ /Motivo .*/)].motivo"))
+        .containsExactly(
+            "SIN_APP",
+            "CODIGO_PENDIENTE",
+            "CODIGO_VENCIDO",
+            "AVISO_POR_REVISAR",
+            "AVISO_POR_REVISAR",
+            "SIN_PERMISO_PRECISO",
+            "GPS_APAGADO",
+            "APP_SIN_ABRIR",
+            "ENVIO_SIN_EMPEZAR");
+    String de = "$.listaSinUbicacion[?(@.agente == '%s, Prueba')]";
+    // El administrador, que gestiona al personal, sí ve qué respondió cada uno.
+    Respuesta delAdmin = mapa(admin);
+    assertThat(delAdmin.<List<String>>json(de.formatted("Motivo Sin Respuesta") + ".motivo"))
+        .containsExactly("AVISO_SIN_RESPUESTA");
+    assertThat(delAdmin.<List<String>>json(de.formatted("Motivo No Acepta") + ".motivo"))
+        .containsExactly("AVISO_NO_ACEPTADO");
+    assertThat(r.<List<String>>json(de.formatted("Motivo Sin App") + ".sede").get(0))
+        .startsWith(SEDE + " · ");
+    assertThat(r.<List<String>>json(de.formatted("Motivo Sin App") + ".zona"))
+        .containsExactly(
+            jdbc.sql(
+                    "SELECT z.codigo FROM sede s JOIN zona z ON z.id = s.zona_id"
+                        + " WHERE s.codigo = :s")
+                .param("s", SEDE)
+                .query(String.class)
+                .single());
+    assertThat(r.<List<String>>json(de.formatted("Motivo Ausente") + ".ultimoContacto"))
+        .containsExactly(
+            jdbc.sql(
+                    "SELECT to_char(ultimo_contacto AT TIME ZONE 'America/Lima', 'DD/MM HH24:MI')"
+                        + " FROM app_dispositivo WHERE agente_id = :a")
+                .param("a", ausente)
+                .query(String.class)
+                .single());
+    assertThat(r.<List<Integer>>json(de.formatted("Motivo Conectado") + ".minutos").get(0))
+        .isBetween(0, 2);
+    // Solo lo necesario: ni DNI, ni código, ni celular, ni coordenadas.
+    assertThat(r.<List<java.util.Map<String, Object>>>json("$.listaSinUbicacion").get(0).keySet())
+        .containsExactlyInAnyOrder(
+            "agente", "tipo", "zona", "sede", "motivo", "minutos", "ultimoContacto");
+    String sinUsar = codigo.json("$.codigo");
+    assertThat(r.cuerpo()).doesNotContain("493091", sinUsar, sinUsar.replace("-", ""));
+
+    // Su celular informa que está todo bien, y sigue sin ubicación: el envío sí empezó.
+    assertThat(app(lecturas, suSecreto, bien).estado()).isEqualTo(200);
+    r = mapa(operador);
+    assertThat(r.<List<String>>json(de.formatted("Motivo Conectado") + ".motivo"))
+        .containsExactly("CONECTADA_SIN_UBICACION");
+    // Manda su ubicación: sale de la lista y el número baja con ella.
+    enviar(suSecreto, lectura(UUID.randomUUID().toString(), 10, 8, 1_000L, false));
+    r = mapa(operador);
+    assertThat(r.<List<Object>>json(de.formatted("Motivo Conectado"))).isEmpty();
+    assertThat(r.<Integer>json("$.sinUbicacion")).isEqualTo(todos.size() - 1);
+    assertThat(r.<List<Object>>json("$.listaSinUbicacion")).hasSize(todos.size() - 1);
   }
 }

@@ -12,6 +12,7 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import pe.sisol.cecom.dominio.Geo;
+import pe.sisol.cecom.dominio.MotivoSinUbicacion;
 import pe.sisol.cecom.dominio.ReglasGps;
 import pe.sisol.cecom.dominio.Turnos;
 
@@ -176,6 +177,8 @@ public class OperacionRepositorio {
    * espera) y su última lectura tomada dentro de ese turno (null si todavía no hay ninguna).
    *
    * @param confiable su última lectura CONFIABLE de ese turno (hallazgo 223); puede ser la misma
+   * @param app lo que se sabe de su app, para decir por qué no manda su ubicación (hallazgo 300)
+   * @param puestoCubierto no vino y otra persona ya cubre su puesto: no se espera su ubicación
    */
   public record AgenteEnTurno(
       long agenteId,
@@ -189,7 +192,9 @@ public class OperacionRepositorio {
       Double sedeLongitud,
       Integer radioM,
       Lectura lectura,
-      Lectura confiable) {}
+      Lectura confiable,
+      MotivoSinUbicacion.SuApp app,
+      boolean puestoCubierto) {}
 
   private final JdbcClient jdbc;
 
@@ -1218,6 +1223,9 @@ public class OperacionRepositorio {
    * llegada, pero no se dibuja en el mapa: todavía no está de turno (regla 8).
    *
    * <p>Hallazgo 223: junto a la última lectura va la última CONFIABLE del mismo turno.
+   *
+   * <p>Hallazgo 300: en la misma consulta va lo que se sabe de su app (celular registrado, código,
+   * respuesta al aviso vigente y lo último que informó su celular), sin DNI, código ni celular.
    */
   public List<AgenteEnTurno> agentesEnTurno(Instant ahora) {
     return jdbc.sql(
@@ -1226,6 +1234,13 @@ public class OperacionRepositorio {
                    ag.id AS agente_id, ag.apellidos || ', ' || ag.nombres AS agente, a.tipo,
                    z.codigo AS zona, s.id AS sede_id, s.codigo AS sede_codigo,
                    s.nombre AS sede_nombre, s.latitud AS s_lat, s.longitud AS s_lon, s.radio_m,
+                   desde.hora AS turno_desde, dv.id IS NOT NULL AS ap_activa,
+                   ac.vence_en AS ap_codigo_vence, rv.revocado_en AS ap_revocado,
+                   co.aceptado AS ap_aviso, dv.gps_activo AS ap_gps,
+                   dv.permiso_ubicacion AS ap_permiso, dv.estado_en AS ap_estado,
+                   greatest(dv.ultimo_contacto, dv.estado_en) AS ap_contacto,
+                   coalesce(re.estado LIKE 'CUBIERTO%%', false) AND so.sede_id IS NULL
+                     AS puesto_cubierto,
                    lu.*, lc.*
               FROM asignacion a
               JOIN agente ag ON ag.id = a.agente_id
@@ -1237,6 +1252,8 @@ public class OperacionRepositorio {
                    AND (x.tipo = 'DOBLE_TURNO' OR cambio_vigente(x))
                  ORDER BY x.id DESC LIMIT 1) so ON true
               LEFT JOIN sede s ON s.id = coalesce(so.sede_id, a.sede_despacho_id, a.sede_id)
+              -- El puesto que le tocaba (como mucho uno por turno programado, lo garantiza la base).
+              LEFT JOIN relevo re ON re.asignacion_id = a.id
               -- Desde cuándo cuentan sus ubicaciones y si ya llegó: una sola vez por agente
               -- (OFFSET 0), no una por cada lectura.
               CROSS JOIN LATERAL (
@@ -1260,6 +1277,24 @@ public class OperacionRepositorio {
                    AND (desde.llegada IS NOT NULL
                         OR coalesce(l.hora_toma, l.hora_celular) >= a.inicio - interval '10 minutes')
                  ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1) lc ON true
+              -- Hallazgo 300: su celular registrado y su código sin usar (como mucho uno de cada
+              -- uno por agente, lo garantiza la base), cuándo dejó de estar registrado el último y
+              -- su última respuesta al aviso vigente.
+              LEFT JOIN app_dispositivo dv ON dv.agente_id = a.agente_id AND dv.revocado_en IS NULL
+              LEFT JOIN app_activacion ac ON ac.agente_id = a.agente_id AND ac.usado_en IS NULL
+                                         AND ac.anulado_en IS NULL
+              LEFT JOIN LATERAL (
+                SELECT x.revocado_en FROM app_dispositivo x
+                 WHERE x.agente_id = a.agente_id AND x.revocado_en IS NOT NULL
+                 ORDER BY x.id DESC LIMIT 1) rv ON true
+              LEFT JOIN LATERAL (
+                SELECT k.aceptado FROM consentimiento k
+                 WHERE k.agente_id = a.agente_id
+                   AND k.version = (SELECT t.version FROM texto_consentimiento t
+                                     WHERE t.vigente_desde IS NOT NULL
+                                       AND t.vigente_desde <= CAST(:h AS timestamptz)
+                                     ORDER BY t.vigente_desde DESC, t.version DESC LIMIT 1)
+                 ORDER BY k.id DESC LIMIT 1) co ON true
              WHERE a.estado <> 'CANCELADA'
                AND CAST(:h AS timestamptz)
                    BETWEEN a.inicio - make_interval(mins => CAST(:m AS integer)) AND a.fin
@@ -1290,7 +1325,18 @@ public class OperacionRepositorio {
                   conSede ? rs.getBigDecimal("s_lon").doubleValue() : null,
                   conSede ? rs.getInt("radio_m") : null,
                   leerLectura(rs),
-                  leerLectura(rs, "c"));
+                  leerLectura(rs, "c"),
+                  new MotivoSinUbicacion.SuApp(
+                      rs.getBoolean("ap_activa"),
+                      instante(rs, "ap_codigo_vence"),
+                      instante(rs, "ap_revocado"),
+                      booleano(rs, "ap_aviso"),
+                      booleano(rs, "ap_gps"),
+                      rs.getString("ap_permiso"),
+                      instante(rs, "ap_estado"),
+                      instante(rs, "ap_contacto"),
+                      instante(rs, "turno_desde")),
+                  rs.getBoolean("puesto_cubierto"));
             })
         .list();
   }

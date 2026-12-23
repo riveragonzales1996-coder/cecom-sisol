@@ -9,13 +9,18 @@ import pe.cecom.agente.logica.Navegacion.Destino
 import pe.cecom.agente.logica.Navegacion.Vista
 
 /**
- * A qué pantalla va la app (auditoría de la app, hallazgos 230, 234, 236 y 242): la emergencia a la
- * vista y sin interrupciones, y los datos al día al volver a la app.
+ * A qué pantalla va la app (auditoría de la app, hallazgos 230, 234, 236, 242, 293 y 294): la
+ * emergencia a la vista y sin interrupciones, y los datos al día al volver a la app.
  */
 class NavegacionTest {
 
-    private fun tras(actual: Vista, versionVieja: Boolean = false, avisoPendiente: Boolean = false, faltaRevision: Boolean = false) =
-        Navegacion.trasLeerInicio(actual, versionVieja, avisoPendiente, faltaRevision)
+    private fun tras(
+        actual: Vista,
+        versionVieja: Boolean = false,
+        avisoPendiente: Boolean = false,
+        faltaRevision: Boolean = false,
+        resultadoViejo: Boolean = false,
+    ) = Navegacion.trasLeerInicio(actual, versionVieja, avisoPendiente, faltaRevision, resultadoViejo)
 
     @Test
     fun conElAvisoPendienteUnaLecturaNoSacaAlAgenteDeSuEmergencia() {
@@ -51,6 +56,59 @@ class NavegacionTest {
         // Desde las demás, al inicio.
         for (v in listOf(Vista.CARGANDO, Vista.SIN_CONEXION, Vista.ACTIVAR, Vista.ACTUALIZAR, Vista.INICIO, Vista.SERVIDOR)) {
             assertEquals("$v", Destino.INICIO, tras(v))
+        }
+    }
+
+    @Test
+    fun elResultadoDeOtroTurnoNoTapaElBotonDeHoy() {
+        // Hallazgo 293: el «Llegada validada» de ayer seguía a la vista y el agente creía que ya marcó.
+        val claveHoy = "2026-12-23|DIURNO"
+        val ayer = Navegacion.DelTurno("2026-12-22|DIURNO", venceMs = null)
+        val hoy = Navegacion.DelTurno(claveHoy, venceMs = 2_000)
+        val sinTurno = Navegacion.DelTurno(null, null)
+        for (v in Vista.entries) {
+            val esResultado = v == Vista.LLEGADA || v == Vista.REPORTE
+            // Del mismo turno (o sin turno antes y ahora), se queda.
+            assertFalse("$v", Navegacion.resultadoDeOtroTurno(v, hoy, claveHoy, 1_999, ocupado = false))
+            assertFalse("$v", Navegacion.resultadoDeOtroTurno(v, sinTurno, null, 1_999, ocupado = false))
+            // Con una acción del agente en curso, también: ese resultado acaba de salir.
+            assertFalse("$v", Navegacion.resultadoDeOtroTurno(v, ayer, claveHoy, 1_999, ocupado = true))
+            // De otro turno, o si ya no tiene ninguno: solo se quitan esas dos pantallas. Donde el
+            // agente escribe o lee otra cosa no cambia nada (hallazgos 234 y 244).
+            assertEquals("$v", esResultado, Navegacion.resultadoDeOtroTurno(v, ayer, claveHoy, 1_999, ocupado = false))
+            assertEquals("$v", esResultado, Navegacion.resultadoDeOtroTurno(v, ayer, null, 1_999, ocupado = false))
+            // Con la hora de fin cumplida es viejo aunque la clave sea la misma: en un doble turno la app
+            // ya ve como suyo el próximo turno. Se sabe también sin señal.
+            assertEquals("$v", esResultado, Navegacion.resultadoDeOtroTurno(v, hoy, claveHoy, 2_000, ocupado = false))
+            assertEquals("$v", esResultado, Navegacion.resultadoVencido(v, hoy, 2_000, ocupado = false))
+            assertFalse("$v", Navegacion.resultadoVencido(v, hoy, 1_999, ocupado = false))
+            assertFalse("$v", Navegacion.resultadoVencido(v, hoy, 2_000, ocupado = true))
+            assertFalse("$v", Navegacion.resultadoVencido(v, sinTurno, 2_000, ocupado = false))
+        }
+        // Vale hasta el fin más cercano que todavía no pasó (0 = no se conoce).
+        assertEquals(5_000L, Navegacion.vence(listOf(5_000L, 9_000L), 1_000))
+        assertEquals(9_000L, Navegacion.vence(listOf(5_000L, 9_000L), 5_000))
+        assertEquals(9_000L, Navegacion.vence(listOf(0L, 9_000L), 1_000))
+        assertEquals(null, Navegacion.vence(listOf(0L, 500L), 1_000))
+        assertEquals(Destino.INICIO, tras(Vista.LLEGADA, resultadoViejo = true))
+        assertEquals(Destino.INICIO, tras(Vista.REPORTE, resultadoViejo = true))
+        // Lo que va antes del inicio sigue yendo antes.
+        assertEquals(Destino.ACTUALIZAR, tras(Vista.LLEGADA, versionVieja = true, resultadoViejo = true))
+        assertEquals(Destino.AVISO, tras(Vista.LLEGADA, avisoPendiente = true, resultadoViejo = true))
+    }
+
+    @Test
+    fun soloSinConexionReintentaSolaYConLaAppALaVista() {
+        // Hallazgo 294: antes esperaba a que el agente tocara «Reintentar».
+        for (v in Vista.entries) {
+            assertEquals("$v", v == Vista.SIN_CONEXION, Navegacion.reintentaSola(v, aLaVista = true, ocupado = false, conectando = false))
+        }
+        assertFalse("Oculta, no", Navegacion.reintentaSola(Vista.SIN_CONEXION, aLaVista = false, ocupado = false, conectando = false))
+        assertFalse("Con una acción en curso, no", Navegacion.reintentaSola(Vista.SIN_CONEXION, aLaVista = true, ocupado = true, conectando = false))
+        assertFalse("Dos a la vez, no", Navegacion.reintentaSola(Vista.SIN_CONEXION, aLaVista = true, ocupado = false, conectando = true))
+        // Lo que trae ese intento solo cambia la pantalla si la app sigue abriéndose.
+        for (v in Vista.entries) {
+            assertEquals("$v", v == Vista.CARGANDO || v == Vista.SIN_CONEXION, Navegacion.abriendo(v))
         }
     }
 

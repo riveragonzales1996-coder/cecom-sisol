@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
 import pe.sisol.cecom.acceso.UsuarioActual;
 import pe.sisol.cecom.dominio.EstadoCelular;
+import pe.sisol.cecom.dominio.EstadoDeLaApp;
 import pe.sisol.cecom.dominio.TextoSeguro;
 import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.registro.Bitacora;
@@ -164,28 +165,15 @@ public class ServicioAppIngreso {
     String version = repo.avisoVigente(ahora).map(AppRepositorio.Aviso::version).orElse(null);
     List<EstadoApp> lista = new ArrayList<>();
     for (AppRepositorio.Estado e : repo.estados(version)) {
-      boolean activa = e.modelo() != null;
+      EstadoDeLaApp estado =
+          EstadoDeLaApp.de(e.modelo() != null, e.codigoVence(), e.revocadoEn(), ahora);
+      boolean activa = estado == EstadoDeLaApp.ACTIVA;
       boolean pendiente = e.codigoVence() != null && e.codigoVence().isAfter(ahora);
-      // Hallazgo 296: un código que venció sin usarse se veía igual que «todavía no tiene un
-      // código», y nadie notaba que había que darle otro. Si después de vencer pasó algo más nuevo
-      // con su celular (salió, lo bloquearon), se muestra eso, como siempre.
-      boolean vencido =
-          !activa
-              && !pendiente
-              && e.codigoVence() != null
-              && (e.revocadoEn() == null || e.codigoVence().isAfter(e.revocadoEn()));
-      String estado =
-          activa
-              ? "ACTIVA"
-              : pendiente
-                  ? "CODIGO"
-                  : vencido
-                      ? "CODIGO_VENCIDO"
-                      : e.revocadoEn() != null ? "BLOQUEADA" : "SIN_ACTIVAR";
+      boolean vencido = estado == EstadoDeLaApp.CODIGO_VENCIDO;
       lista.add(
           new EstadoApp(
               e.agenteId(),
-              estado,
+              estado.name(),
               pendiente ? HORA.format(e.codigoVence()) : null,
               vencido ? DIA_Y_HORA.format(e.codigoVence()) : null,
               activa ? e.modelo() + " · Android " + e.android() : null,

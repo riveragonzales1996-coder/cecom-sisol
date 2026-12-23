@@ -176,10 +176,10 @@ public class ServicioLlegada {
     // valida. Solo cambia lo que se le dice, porque con su siguiente ubicación se arregla solo.
     if (repo.medidaFueraAntesDeCorregirLaGeocerca(l.id(), r.sedeId())) {
       return Resultado.de(
-          "LO_DECIDE_EL_OPERADOR",
+          "SIN_LECTURA", // todas las apps lo conocen: «Esperando tu ubicación» e «Intentar de
+          // nuevo»
           "Tu última ubicación es de antes de que se corrigiera la zona de la sede. Espera 2"
-              + " minutos y vuelve a tocar «Reportar mi llegada»; si sigue igual, avisa al"
-              + " operador.");
+              + " minutos y vuelve a tocar; si sigue igual, avisa al operador.");
     }
     try {
       return switch (m.tipo()) {

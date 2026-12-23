@@ -1,6 +1,7 @@
 package pe.sisol.cecom.operacion;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
 import pe.sisol.cecom.acceso.UsuarioActual;
 import pe.sisol.cecom.dominio.Geo;
+import pe.sisol.cecom.dominio.MotivoSinUbicacion;
 import pe.sisol.cecom.dominio.ReglasGps;
 import pe.sisol.cecom.dominio.Turnos;
 
@@ -34,6 +36,10 @@ public class ServicioMapaAgentes {
   static final String RECURSO = "MAPA_AGENTES";
 
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss");
+
+  /** Igual que en Programación → Personal. */
+  private static final DateTimeFormatter DIA_Y_HORA =
+      DateTimeFormatter.ofPattern("dd/MM HH:mm").withZone(Turnos.LIMA);
 
   /**
    * Un agente en el mapa. La ubicación (latitud, longitud, precisión, minutos) es la de la lectura
@@ -70,13 +76,40 @@ public class ServicioMapaAgentes {
       double latitud, double longitud, double precisionM, long minutos, boolean aproximada) {}
 
   /**
+   * Hallazgo 300: un agente con turno que todavía no mandó su ubicación, y por qué.
+   *
+   * @param motivo un {@link MotivoSinUbicacion}; la consola lo dice en palabras
+   * @param minutos hace cuánto informó su celular ese problema (permiso o GPS), o hace cuánto se
+   *     conectó su app sin mandar ubicación; null en los demás motivos
+   * @param ultimoContacto día y hora del último contacto de su celular, solo si no abrió la app en
+   *     este turno
+   */
+  public record AgenteSinUbicacion(
+      String agente,
+      String tipo,
+      String zona,
+      String sede,
+      MotivoSinUbicacion motivo,
+      Long minutos,
+      String ultimoContacto) {}
+
+  /**
    * @param sinUbicacion agentes con turno ahora, con un puesto al que ir, que todavía no mandaron
-   *     ninguna ubicación en este turno
+   *     ninguna ubicación en este turno: siempre es el tamaño de la lista
+   * @param listaSinUbicacion quiénes son y por qué, ordenados por motivo (primero lo que hay que
+   *     resolver primero) y después por sede (hallazgo 300)
    * @param retenesEnEspera retenes sin puesto al que ir y sin ubicación que mostrar: es lo normal,
    *     no envían ubicación hasta que los mandan a un puesto (D188)
+   * @param puestosCubiertos titulares que no vinieron y cuyo puesto ya cubre otra persona: no se
+   *     espera su ubicación ni hay que llamarlos
    */
   public record MapaAgentes(
-      String hora, List<AgenteVista> agentes, int sinUbicacion, int retenesEnEspera) {}
+      String hora,
+      List<AgenteVista> agentes,
+      int sinUbicacion,
+      List<AgenteSinUbicacion> listaSinUbicacion,
+      int retenesEnEspera,
+      int puestosCubiertos) {}
 
   private final OperacionRepositorio repo;
   private final Clock reloj;
@@ -99,8 +132,10 @@ public class ServicioMapaAgentes {
     Map<Short, List<Geo.Punto>> pines = repo.pinesAdicionalesPorSede();
 
     List<AgenteVista> agentes = new ArrayList<>();
-    int sinUbicacion = 0;
+    List<AgenteSinUbicacion> sinUbicacion = new ArrayList<>();
     int retenesEnEspera = 0;
+    int puestosCubiertos = 0;
+    boolean gestionaPersonal = quien.puede("PERSONAL_GESTIONAR");
     for (OperacionRepositorio.AgenteEnTurno a : repo.agentesEnTurno(ahora)) {
       if (a.lectura() == null) {
         // Hallazgo 227: el retén en espera no envía ubicación (D188). Contarlo entre «los que
@@ -108,8 +143,10 @@ public class ServicioMapaAgentes {
         // verdad debía estar enviando y no envía.
         if (a.sedeId() == null) {
           retenesEnEspera++;
+        } else if (a.puestoCubierto()) {
+          puestosCubiertos++;
         } else {
-          sinUbicacion++;
+          sinUbicacion.add(sinUbicacion(a, gestionaPersonal, ahora));
         }
         continue;
       }
@@ -117,8 +154,46 @@ public class ServicioMapaAgentes {
       agentes.add(vista(a, pinesDeLaSede, reglas, factor, ahora));
     }
     agentes.sort(Comparator.comparing(AgenteVista::agente));
+    sinUbicacion.sort(
+        Comparator.comparing(AgenteSinUbicacion::motivo)
+            .thenComparing(AgenteSinUbicacion::sede)
+            .thenComparing(AgenteSinUbicacion::agente));
     return new MapaAgentes(
-        HORA.format(ahora.atZone(Turnos.LIMA)), agentes, sinUbicacion, retenesEnEspera);
+        HORA.format(ahora.atZone(Turnos.LIMA)),
+        agentes,
+        sinUbicacion.size(),
+        sinUbicacion,
+        retenesEnEspera,
+        puestosCubiertos);
+  }
+
+  /** Hallazgo 300: por qué no manda su ubicación alguien que tiene un puesto al que ir. */
+  static AgenteSinUbicacion sinUbicacion(
+      OperacionRepositorio.AgenteEnTurno a, boolean gestionaPersonal, Instant ahora) {
+    MotivoSinUbicacion.SuApp app = a.app();
+    MotivoSinUbicacion motivo = MotivoSinUbicacion.de(app, ahora).para(gestionaPersonal);
+    Instant desdeCuando =
+        switch (motivo) {
+          case SIN_PERMISO_PRECISO, GPS_APAGADO -> app.estadoEn();
+          case ENVIO_SIN_EMPEZAR, CONECTADA_SIN_UBICACION -> app.contacto();
+          default -> null;
+        };
+    return new AgenteSinUbicacion(
+        a.agente(),
+        a.tipo(),
+        a.zona(),
+        sede(a),
+        motivo,
+        desdeCuando == null
+            ? null
+            : Long.valueOf(Math.max(0, Duration.between(desdeCuando, ahora).toMinutes())),
+        motivo == MotivoSinUbicacion.APP_SIN_ABRIR && app.contacto() != null
+            ? DIA_Y_HORA.format(app.contacto())
+            : null);
+  }
+
+  private static String sede(OperacionRepositorio.AgenteEnTurno a) {
+    return a.sedeId() == null ? null : a.sedeCodigo() + " · " + a.sedeNombre();
   }
 
   /** Un agente que tiene al menos una lectura en este turno, tal como se dibuja. */
@@ -155,7 +230,7 @@ public class ServicioMapaAgentes {
         a.agente(),
         a.tipo(),
         a.zona(),
-        a.sedeId() == null ? null : a.sedeCodigo() + " · " + a.sedeNombre(),
+        sede(a),
         v.estado(),
         l.latitud(),
         l.longitud(),

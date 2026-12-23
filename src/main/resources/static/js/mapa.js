@@ -25,6 +25,21 @@ const MAPA = (function () {
     EN_ESPERA: ['Retén en espera', '#0e7490'],
     POR_CONFIRMAR: ['En el borde o imprecisa: por confirmar', '#334155']
   };
+  /* Hallazgo 300: por qué un agente con turno todavía no mandó su ubicación, y qué hacer. El motivo de
+     cada uno y el orden de la lista los decide el SERVIDOR (MotivoSinUbicacion): aquí van las palabras. */
+  const SIN_UBICACION = {
+    SIN_APP: ['No tiene la app activada', 'Genera su código en Programación → Personal (lo hace el administrador).'],
+    CODIGO_PENDIENTE: ['Tiene un código pendiente', 'Pídele que abra la app y escriba su DNI (o su carnet de extranjería) y su código.'],
+    CODIGO_VENCIDO: ['Su código venció', 'Genera otro código en Programación → Personal (lo hace el administrador).'],
+    AVISO_SIN_RESPUESTA: ['No respondió el aviso de ubicación', 'Pídele que abra la app, lea el aviso y lo responda.'],
+    AVISO_NO_ACEPTADO: ['No aceptó el aviso', 'Llámalo para confirmar que está en su puesto. Si quiere cambiar su respuesta: en la app, «Ver o cambiar mi respuesta».'],
+    AVISO_POR_REVISAR: ['Falta su respuesta o su aceptación del aviso de ubicación', 'Llámalo y pídele que abra la app y revise el aviso.'],
+    SIN_PERMISO_PRECISO: ['Falta el permiso de ubicación precisa', 'Pídele que lo active en la app, en «Revisión del celular».'],
+    GPS_APAGADO: ['GPS apagado', 'Pídele que encienda la ubicación (GPS) de su celular.'],
+    APP_SIN_ABRIR: ['No abrió la app en este turno', 'Llámalo y pídele que abra la app con internet.'],
+    ENVIO_SIN_EMPEZAR: ['El envío de su turno no empezó: lo más probable es que no abrió la app', 'Llámalo y pídele que abra la app y haga lo que le indique. (El celular se conecta solo cada hora, aunque no la abra.)'],
+    CONECTADA_SIN_UBICACION: ['La app se conectó, pero no manda ubicación', 'Pídele que abra la app en un lugar despejado y haga lo que le indique.']
+  };
   const AREA_COLOR = '#334155';      // área aproximada de una lectura imprecisa: color neutro
   const SIMULADA_FONDO = '#111827';  // D247: ubicación simulada (GPS falso)
   const SIMULADA_BORDE = '#dc2626';
@@ -46,6 +61,7 @@ const MAPA = (function () {
   let capasAgentes = [];      // puntos y círculos de precisión de los agentes
   let temporizador = null;    // actualización de los agentes mientras se ve el mapa
   let avisoAgentes = false;   // la lectura de los agentes está fallando (el aviso rojo sale una sola vez seguida)
+  let listaAbierta = false;   // si está abierta la lista de quienes todavía no mandaron su ubicación
   let puntoEmergencia = null; // { lat, lon, precision, texto } pedido desde la barra roja (F2.4)
   let capasEmergencia = [];
 
@@ -655,7 +671,10 @@ const MAPA = (function () {
   function pintarAgentes() {
     quitarAgentes();
     const resumen = porId('map-agentes-resumen');
-    if (!mapa || !agentes || !porId('map-agentes').checked) { resumen.hidden = true; return; }
+    if (!mapa || !agentes || !porId('map-agentes').checked) {
+      for (const id of ['map-agentes-resumen', 'map-sin-ubicacion', 'map-sin-ubicacion-lista']) { porId(id).hidden = true; }
+      return;
+    }
     const z = porId('map-zona').value;
     const visibles = agentes.agentes.filter(function (a) { return !z || a.zona === z; });
     for (const a of visibles) {
@@ -697,15 +716,66 @@ const MAPA = (function () {
     let t = (avisoAgentes ? 'SIN CONEXIÓN: lo que ves es de las ' + agentes.hora + ' · ' : '') + 'Agentes del turno en el mapa: ' + visibles.length + (z ? ' en la zona ' + (ZONAS[z] || z) : '');
     const falsas = visibles.filter(function (a) { return a.simulada; }).length;
     if (falsas > 0) { t += ' · ' + falsas + ' con UBICACIÓN SIMULADA (GPS falso)'; }
-    if (agentes.sinUbicacion > 0) {
-      t += ' · ' + agentes.sinUbicacion + (agentes.sinUbicacion === 1 ? ' agente con turno todavía no mandó' : ' agentes con turno todavía no mandaron') + ' su ubicación (todas las zonas)';
-    }
     // Hallazgo 227: los retenes en espera van aparte. No envían ubicación y eso es lo normal.
     if (agentes.retenesEnEspera > 0) {
       t += ' · ' + (agentes.retenesEnEspera === 1 ? '1 retén en espera (no envía ubicación hasta que lo envían a un puesto; todas las zonas)' : agentes.retenesEnEspera + ' retenes en espera (no envían ubicación hasta que los envían a un puesto; todas las zonas)');
     }
+    // Hallazgo 300: quien no vino y ya tiene su puesto cubierto tampoco es alguien a quien llamar.
+    if (agentes.puestosCubiertos > 0) {
+      t += ' · ' + agentes.puestosCubiertos + (agentes.puestosCubiertos === 1 ? ' titular ausente con su puesto ya cubierto' : ' titulares ausentes con su puesto ya cubierto') + ' (todas las zonas)';
+    }
     resumen.textContent = t + ' · actualizado ' + agentes.hora + ' (hora del servidor).';
     resumen.hidden = false;
+    pintarSinUbicacion(z);
+  }
+
+  function filaSinUbicacion(a) {
+    let t = ' · ' + a.sede + ' (zona ' + (ZONAS[a.zona] || a.zona) + ')';
+    if (a.ultimoContacto) { t += ' · último contacto: ' + a.ultimoContacto; }
+    if (hayDato(a.minutos)) { t += (a.motivo === 'CONECTADA_SIN_UBICACION' || a.motivo === 'ENVIO_SIN_EMPEZAR' ? ' · se conectó hace ' : ' · lo informó hace ') + a.minutos + ' min'; }
+    return N('li', {}, [N('strong', { texto: nombreAgente(a) }), t]);
+  }
+
+  /* Hallazgo 300: la línea «N agentes con turno todavía no mandaron su ubicación» es un botón que abre,
+     ahí mismo, la lista de quiénes son y por qué. El número y la lista salen de lo mismo, así que
+     siempre coinciden. Se vuelve a pintar con cada lectura (30 s) sin cerrarse ni perder el lugar. */
+  function pintarSinUbicacion(z) {
+    const b = porId('map-sin-ubicacion');
+    const lista = porId('map-sin-ubicacion-lista');
+    const total = agentes.listaSinUbicacion.length;
+    const visibles = agentes.listaSinUbicacion.filter(function (a) { return !z || a.zona === z; });
+    const n = visibles.length;
+    b.textContent = n + (n === 1 ? ' agente con turno todavía no mandó' : ' agentes con turno todavía no mandaron') + ' su ubicación'
+      + (z ? ' en la zona ' + (ZONAS[z] || z) + ' (' + total + ' en todas las zonas)' : ' (todas las zonas)');
+    b.setAttribute('aria-expanded', String(listaAbierta));
+    // Si se resolvió el último con la lista abierta, no desaparece de golpe: dice que ya no falta nadie.
+    b.hidden = total === 0 && !listaAbierta;
+    lista.hidden = !listaAbierta;
+    if (!listaAbierta) { return; }
+    const nueva = N('div');
+    if (avisoAgentes) { nueva.appendChild(linea('SIN CONEXIÓN: esta lista es de las ' + agentes.hora + '.', 'nota desactualizado')); }
+    if (z) { nueva.appendChild(linea('Solo la zona ' + (ZONAS[z] || z) + ': ' + n + ' de ' + total + '.')); }
+    if (n === 0) { nueva.appendChild(linea('Ya no falta la ubicación de ningún agente con turno' + (z ? ' de esta zona.' : '.'))); }
+    let motivo = null;
+    let ul = null;
+    for (const a of visibles) {
+      if (a.motivo !== motivo) {
+        motivo = a.motivo;
+        const m = SIN_UBICACION[motivo] || ['No se sabe por qué', 'Llámalo para confirmar que está en su puesto.'];
+        const cuantos = visibles.filter(function (x) { return x.motivo === a.motivo; }).length;
+        nueva.appendChild(N('h3', { texto: m[0] + ' (' + cuantos + ')' }));
+        nueva.appendChild(linea('Qué hacer: ' + m[1], 'nota resaltada'));
+        ul = N('ul');
+        nueva.appendChild(ul);
+      }
+      ul.appendChild(filaSinUbicacion(a));
+    }
+    // Si nada cambió no se toca: quien está leyendo o copiando un nombre no pierde el lugar.
+    if (nueva.textContent === lista.textContent) { return; }
+    const lugar = lista.scrollTop;
+    CECOM.vaciar(lista);
+    while (nueva.firstChild) { lista.appendChild(nueva.firstChild); }
+    lista.scrollTop = lugar;
   }
 
   async function cargarAgentes() {
@@ -775,6 +845,7 @@ const MAPA = (function () {
       pintarSelector(); pintarCapas(); encuadrar(); pintarPanel(); pintarAgentes();
     });
     porId('map-agentes').addEventListener('change', cargarAgentes);
+    porId('map-sin-ubicacion').addEventListener('click', function () { listaAbierta = !listaAbierta; pintarSinUbicacion(porId('map-zona').value); });
     porId('map-sede').addEventListener('change', function () {
       const v = porId('map-sede').value;
       if (v) { elegir(Number(v), true); }

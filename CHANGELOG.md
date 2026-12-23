@@ -6,6 +6,10 @@
 - **2026-12-21, 21:44: `main` (fea4f6d) instalado en el servidor**, con la app 0.6.12 en la página de descarga. Quedan en uso la revisión integral (V39), los puestos automáticos (D264) y la llegada desde una hora antes (D265, V40). Informe de la falla de campo de ese día: `docs/INFORME_FALLA_2026-12-21.md` (hallazgos 208 a 210).
 
 ### Corregido
+- **El ingreso primero, 22/12** (D271, hallazgos 293 a 300, app 0.6.16, sin migración; sección 11 de `docs/AUDITORIA_APP_GPS_2026-12-22.md`):
+  - **Lista de quienes no mandan su ubicación (300):** nombre, sede, motivo y qué hacer, al tocar el número en el Mapa.
+  - **App:** el «Llegada validada» de ayer ya no tapa el botón de hoy (293); «Sin conexión» reintenta sola (294); avisa si falta el permiso de ubicación precisa (295); busca al GPS hasta 100 segundos seguidos (299).
+  - **Servidor:** código vencido visible en Personal (296); mensaje claro tras corregir una geocerca (297); la compilación ya no depende solo de Maven Central (298).
 - **Último filtro de la ubicación del 22/12** (D270, hallazgos 280 a 292, app 0.6.15, sin migración; sección 10 de `docs/AUDITORIA_APP_GPS_2026-12-22.md`):
   - **El punto salía corrido a cielo abierto (291, reportado con foto):** la app mandaba la ubicación del Wi-Fi si el GPS tardaba más de 18 segundos y después descartaba la del GPS. Ahora la del GPS sale apenas llega.
   - **«Turno en curso» pero sin ubicación (280):** en Android 11, 12 y 13 el envío podía empezar con la app oculta. Ahora pide abrir la app.

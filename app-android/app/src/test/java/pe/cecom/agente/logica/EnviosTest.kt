@@ -106,4 +106,17 @@ class EnviosTest {
         assertEquals(listOf("vieja"), Envios.carpetasSinDueno(listOf("captura", "vieja"), emptySet(), "captura"))
         assertEquals(emptyList<String>(), Envios.carpetasSinDueno(emptyList(), emptySet(), "captura"))
     }
+
+    // ------------------------------------------------------------------ hallazgo 295
+
+    @Test
+    fun elPermisoQueFaltaSeAvisaAlCambiarOCadaDiezMinutos() {
+        val diezMin = 10L * 60 * 1000
+        assertTrue("La primera vez", Envios.tocaAvisarPermiso("APROXIMADA", ultimo = null, haceMs = 0))
+        assertTrue("Cambió", Envios.tocaAvisarPermiso("NINGUNO", ultimo = "APROXIMADA", haceMs = 1_000))
+        // Sigue igual: no se repite en cada lectura del inicio (cada 90 segundos), solo a los 10 minutos.
+        assertFalse(Envios.tocaAvisarPermiso("APROXIMADA", ultimo = "APROXIMADA", haceMs = 90_000))
+        assertFalse(Envios.tocaAvisarPermiso("APROXIMADA", ultimo = "APROXIMADA", haceMs = diezMin - 1))
+        assertTrue(Envios.tocaAvisarPermiso("APROXIMADA", ultimo = "APROXIMADA", haceMs = diezMin))
+    }
 }

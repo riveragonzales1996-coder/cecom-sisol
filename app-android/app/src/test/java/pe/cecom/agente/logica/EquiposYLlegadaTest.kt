@@ -220,7 +220,7 @@ class EquiposYLlegadaTest {
             assertTrue("«$unaVez» solo en el primer arranque", primera.contains(unaVez))
         }
         val repetido = arranque.substring(arranque.indexOf(primera) + primera.length)
-        assertTrue("El repetido solo pide una vuelta", Regex("""} else \{\s+pedirVuelta\(\)\s+}""").containsMatchIn(repetido))
+        assertTrue("El repetido solo pide una vuelta", Regex("""} else \{\s+vueltasSinGps = 0\s+pedirVuelta\(\)\s+}""").containsMatchIn(repetido))
         // El aviso fijo dice cómo va el envío de verdad, no «Enviando» a quien está sin señal.
         assertTrue(arranque.contains("val modo = if (empezado) estadoInterno.value.modo else Textos.Envio.ENVIANDO"))
         assertTrue(arranque.contains("Avisos.turno(this, textoDelAviso(modo, guardadasAlArrancar()))"))
