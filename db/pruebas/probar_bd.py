@@ -1922,6 +1922,20 @@ PRUEBAS += [
   ("cobertura por horas: si después dobla en su sede, esas horas también cuentan desde que se pide", "cecom_app",
    doble_autorizado(PC42, ag('49330003'), 3) +
    f"SELECT (cuenta_desde >= date_trunc('minute', solicitado_en))::text FROM solicitud WHERE id={doble42(PC42, '49330003')}", ("valor", "true")),
+  # Quien no la marcó no viene de trabajar: su ingreso de esa noche se mira desde una hora antes.
+  ("cobertura por horas: (preparación) el 04 cubre las 12 horas, no las marca y esa noche trabaja", "cecom_app",
+   "INSERT INTO agente (dni,nombres,apellidos,zona_id) VALUES ('49330004','Cuatro','Dobla',2); " + tit('49330004', 'S17', 2, *NOCHE42) +
+   f"INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) SELECT id,sede_id,fecha_operativa,turno FROM asignacion WHERE id={asig42('49330004', 'NOCTURNO')}; "
+   f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en=now() WHERE id={puesto42('49330004', 'NOCTURNO')}; " +
+   cobertura42('49330004', 12) + "; " + tit('49330004', 'S17', 2, *DIA42) +
+   f"UPDATE cobertura SET estado='AUTORIZADA', resuelto_por={U}, asignacion_id={asig42('49330004')} WHERE agente_id={ag('49330004')}; "
+   f"INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) SELECT id,sede_id,fecha_operativa,turno FROM asignacion WHERE id={asig42('49330004')}; " +
+   tit('49330004', 'S17', 2, '2025-08-04', 'NOCTURNO', '2025-08-05 00:00Z', '2025-08-05 12:00Z'), ("ok", None)),
+  ("cobertura por horas: sin marcar, las ubicaciones de su propio turno cuentan desde una hora antes", "cecom_app",
+   f"SELECT (ubicaciones_desde({asig42('49330004', 'NOCTURNO')}) = '2025-08-04 23:00Z')::text", ("valor", "true")),
+  ("cobertura por horas: ya marcada, desde 10 minutos antes, porque viene de trabajar", "cecom_app",
+   f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en=now() WHERE id={puesto42('49330004')}; "
+   f"SELECT (ubicaciones_desde({asig42('49330004', 'NOCTURNO')}) = '2025-08-04 23:50Z')::text", ("valor", "true")),
   ("cobertura por horas: un turno normal no termina antes", "cecom_app",
    f"UPDATE asignacion SET termino_en=fin WHERE id={asig42('49330003', 'NOCTURNO')}", ("error", "TERMINO_INVALIDO")),
   ("cobertura por horas: un turno no nace terminado", "cecom_app",

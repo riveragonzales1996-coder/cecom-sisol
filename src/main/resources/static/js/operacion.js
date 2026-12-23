@@ -203,6 +203,7 @@ const OPERACION = (function () {
       if (p.solicitud.tipo === 'CAMBIO_SEDE' && p.solicitud.estado === 'AUTORIZADA') { return 'Cambio de sede en camino'; }
       if (p.solicitud.tipo === 'DOBLE_TURNO' && p.solicitud.estado === 'AUTORIZADA') { return 'Doble turno autorizado: falta que marque'; }
     }
+    if (p.estado === 'PENDIENTE' && p.faltaQueMarque) { return 'Doble turno autorizado: falta que marque'; }
     return ESTADO_PUESTO[p.estado] || p.estado;
   }
 
@@ -286,6 +287,7 @@ const OPERACION = (function () {
       const reabierto = p.estado === 'PENDIENTE' && i === terminados.length - 1;
       caja.appendChild(linea(x.agente + ' dobló de ' + x.desde + ' a ' + x.hasta + (x.anulado ? ': la autorización se anuló.' : ' (' + x.horas + ' h).') + (reabierto ? ' El puesto volvió a quedar pendiente.' : '')));
     });
+    if (p.faltaQueMarque && p.estado === 'PENDIENTE') { caja.appendChild(linea('Ya estaba en esta sede: el puesto queda cubierto cuando toque «Reportar mi llegada» en su celular, dentro de la sede. Si no se queda, cubre el puesto con otro.', 'nota resaltada')); }
     const sol = p.solicitud;
     if (sol) {
       let t;
@@ -295,9 +297,10 @@ const OPERACION = (function () {
       else if (sol.tipo === 'CAMBIO_SEDE' && !sol.llegada) { t += ' Autorizado: falta confirmar su llegada (el servidor mide su ubicación).'; }
       else if (sol.tipo === 'DOBLE_TURNO' && p.estado === 'PENDIENTE') {
         // D273: autorizarlo no cubre el puesto; lo cubre el agente cuando toca el botón en la sede.
-        t += ' Autorizado' + (sol.hasta ? ' hasta las ' + sol.hasta : '') + '. El puesto sigue pendiente hasta que toque «Reportar mi llegada» en su celular, dentro de la sede.' + (sol.botonDesde ? ' El botón le sale a las ' + sol.botonDesde + ', cuando empieza el turno.' : '') + ' Si no se queda, cubre el puesto con otro.';
+        t += ' Autorizado' + (sol.hasta ? ' hasta las ' + sol.hasta : '') + '. El puesto sigue pendiente hasta que toque «Reportar mi llegada» en su celular, dentro de la sede.' + (sol.botonDesde ? ' El botón le sale a las ' + sol.botonDesde + ', cuando empieza el turno.' : '') + (sol.botonHasta ? ' El botón le sale hasta las ' + sol.botonHasta + ', porque su propio turno empieza a las ' + sol.suTurno + '.' : '') + ' Si no se queda, cubre el puesto con otro.';
       } else if (sol.tipo === 'DOBLE_TURNO' && p.estado === 'CUBIERTO_DOBLE_TURNO' && sol.hasta) { t += ' Cubre hasta las ' + sol.hasta + '.'; }
       caja.appendChild(linea(t, 'nota resaltada'));
+      if (sol.otroAutorizado && p.estado === 'PENDIENTE') { caja.appendChild(linea(sol.otroAutorizado + ' ya está autorizado para quedarse en doble turno y todavía puede marcar. Si autorizas a otro, lo suyo queda sin efecto.', 'nota resaltada')); }
     }
     if (p.estado === 'PENDIENTE' && !p.enApoyoA) { caja.appendChild(acciones(s, p)); }
     if (puedeFuerzaMayor(s, p)) { caja.appendChild(accionFuerzaMayor(p)); }
@@ -513,7 +516,9 @@ const OPERACION = (function () {
     }
     if (item.puedoRetirar) { acc.appendChild(boton('Retirar', function () { decidir(s.id, 'retirar', null, 'sol-aviso', cargarSolicitudes); })); }
     let estado = ESTADO_SOL[s.estado] || s.estado;
-    if (s.resueltoPor) { estado += (autorizadaSinMarcar(s) ? ' · la había autorizado ' : ' por ') + s.resueltoPor + ' (' + s.resueltoHora + ')'; }
+    // La cerró el sistema cuando otro marcó: quien figura como responsable no la tocó.
+    if (s.laCerroOtro) { estado += ' · el puesto se cubrió con otro (' + s.resueltoHora + ')'; }
+    else if (s.resueltoPor) { estado += (autorizadaSinMarcar(s) ? ' · la había autorizado ' : ' por ') + s.resueltoPor + ' (' + s.resueltoHora + ')'; }
     if (s.urgente) { estado += ' · URGENTE: ' + (s.motivoResolucion || ''); }
     else if (s.motivoResolucion) { estado += ' · ' + s.motivoResolucion; }
     const clase = s.estado === 'PENDIENTE' ? 'chip-pendiente' : s.estado === 'AUTORIZADA' ? 'chip-activo' : 'chip-baja';

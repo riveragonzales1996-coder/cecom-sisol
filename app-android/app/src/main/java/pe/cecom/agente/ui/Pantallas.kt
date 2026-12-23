@@ -871,7 +871,7 @@ private fun PantallaHoras(estado: EstadoApp) {
         val t = h.totales
         Nota(
             "Del 1 de ${Horas.mes(h.mes)} a hoy. Cada día trabajado cuenta ${h.horasPorDia} horas; " +
-                "las extras son las de tus dobles turnos autorizados.",
+                "las extras son las de los dobles turnos autorizados en los que quedó registrada tu llegada.",
         )
         Tarjeta {
             Subtitulo("En lo que va del mes")

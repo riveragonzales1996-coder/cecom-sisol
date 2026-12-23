@@ -87,6 +87,9 @@ public class ServicioSolicitudes {
     Puestos.exigirPendiente(r);
     puestos.exigirTurnoAbierto(r);
     sinOtraPendiente(r.id());
+    if (repo.leTocaSuTurno(agenteId, puestos.ahora())) {
+      throw DobleTurno.yaNoLoPuedeMarcar();
+    }
     // D273: si ya terminó otro doble turno de ese puesto o de ese agente, las horas se cuentan
     // desde ahora (al minuto, como las guarda la base) y no pasan de las que le quedan al turno.
     Instant cuentaDesde = null;
@@ -285,6 +288,9 @@ public class ServicioSolicitudes {
           "Después de esta solicitud terminó otro doble turno de ese puesto o de ese agente, y sus"
               + " horas ya se contaron. Recházala y pídela otra vez: contará desde que se pide.");
     }
+    if (doble && repo.leTocaSuTurno(s.agenteId(), puestos.ahora())) {
+      throw DobleTurno.yaNoLoPuedeMarcar();
+    }
     String hasta = doble ? puestos.finDelDoble(r, s.cuentaDesde(), s.horas()) : null;
     // D273: el puesto espera a una sola persona. Si había otro doble turno autorizado que nadie
     // marcó, queda sin efecto.
@@ -314,7 +320,7 @@ public class ServicioSolicitudes {
               + " dentro de la sede; recién ahí cubre el puesto y entran sus "
               + s.horas()
               + " h extras."
-              + DobleTurno.desdeCuandoSaleElBoton(puestos.inicio(r), puestos.ahora())
+              + puestos.cuandoSaleElBoton(r, s)
               + " Si no se queda, cúbrelo con otro."
               + (repo.retenEnCamino(r.id()).isPresent()
                   ? " También hay un retén en camino: cubre el puesto el primero que llegue."

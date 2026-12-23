@@ -599,13 +599,17 @@ BEGIN
   RETURN NEW;
 END $$;
 
--- (V40) «Viene de doblar» solo si de verdad marcó ese doble turno.
+-- (V40) «Viene de doblar» solo si de verdad marcó ese doble turno, o esa cobertura por horas (D121).
 CREATE OR REPLACE FUNCTION ubicaciones_desde(p_asignacion bigint) RETURNS timestamptz
 LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
   SELECT CASE
            WHEN EXISTS (SELECT 1 FROM asignacion p
                          WHERE p.agente_id = a.agente_id AND p.estado <> 'CANCELADA'
-                           AND p.inicio < a.inicio AND p.fin > a.inicio - interval '1 hour')
+                           AND p.inicio < a.inicio AND p.fin > a.inicio - interval '1 hour'
+                           AND NOT EXISTS (
+                                 SELECT 1 FROM cobertura c JOIN relevo r ON r.asignacion_id = c.asignacion_id
+                                  WHERE c.asignacion_id = p.id AND c.horas IS NOT NULL
+                                    AND r.estado NOT IN ('VALIDADO','VALIDADO_CON_EXCEPCION')))
              OR EXISTS (SELECT 1 FROM solicitud s
                          WHERE s.agente_id = a.agente_id AND s.tipo = 'DOBLE_TURNO'
                            AND s.estado = 'AUTORIZADA' AND s.turno <> a.turno

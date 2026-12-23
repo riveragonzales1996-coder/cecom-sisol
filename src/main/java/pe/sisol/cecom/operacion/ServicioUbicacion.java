@@ -46,7 +46,8 @@ public class ServicioUbicacion {
   /**
    * Resultado de registrar una lectura.
    *
-   * @param lejos si prueba que el agente está fuera de la geocerca (D246)
+   * @param lejos si prueba que el agente está fuera de la geocerca. Una de la red (Wi-Fi o antenas)
+   *     por sí sola no lo prueba: hacen falta varias seguidas (D246)
    */
   public record Registro(
       long lecturaId,
@@ -372,7 +373,8 @@ public class ServicioUbicacion {
             r.distanciaM(),
             r.estado().name(),
             r.confiable() && !simulada,
-            evidencia == ReglasGps.Evidencia.FUERA));
+            evidencia == ReglasGps.Evidencia.FUERA
+                && (delGps || reglas.debeAlertarFuera(fuera, false))));
   }
 
   /**

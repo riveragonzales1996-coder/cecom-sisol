@@ -119,6 +119,10 @@ public class ServicioTablero {
    *     marcó (D273). Una solicitud pendiente se retira en «Solicitudes», como siempre
    * @param botonDesde a qué hora le sale al agente el botón para marcar su doble turno autorizado,
    *     si el turno todavía no empieza; si no, null
+   * @param botonHasta hasta qué hora le sale, si antes de que terminen sus horas empieza su propio
+   *     turno; si no, null
+   * @param suTurno a qué hora empieza ese turno suyo (solo con botonHasta)
+   * @param otroAutorizado quien ya estaba autorizado y todavía puede marcar, si se pidió a otro
    */
   public record SolicitudVista(
       long id,
@@ -133,7 +137,10 @@ public class ServicioTablero {
       boolean puedoDecidir,
       String hasta,
       boolean puedoRetirar,
-      String botonDesde) {}
+      String botonDesde,
+      String botonHasta,
+      String suTurno,
+      String otroAutorizado) {}
 
   /** Retén enviado que aún no llega. */
   public record RetenVista(String agente, String por, Integer minutos) {}
@@ -146,11 +153,18 @@ public class ServicioTablero {
   public record EquiposVista(
       String faltantes, boolean arma, String comentario, String agente, String hora) {}
 
+  /**
+   * Un puesto del turno.
+   *
+   * @param faltaQueMarque si es una cobertura por horas que el agente tiene que marcar tocando
+   *     «Reportar mi llegada», porque ya estaba en esa sede (D273)
+   */
   public record PuestoVista(
       long relevoId,
       String agente,
       boolean conArma,
       String estado,
+      boolean faltaQueMarque,
       Double distanciaM,
       String validadoHora,
       String validadoPor,
@@ -519,6 +533,9 @@ public class ServicioTablero {
       boolean faltaQueMarque =
           doble && "AUTORIZADA".equals(f.solicitudEstado()) && "PENDIENTE".equals(f.estado());
       Instant desde = f.solicitudCuentaDesde() == null ? inicio : f.solicitudCuentaDesde();
+      Instant termina = doble ? DobleTurno.fin(desde, f.solicitudHoras(), fin) : null;
+      Instant botonHasta =
+          faltaQueMarque ? DobleTurno.botonHasta(f.solicitudSuTurno(), termina) : null;
       sv =
           new SolicitudVista(
               f.solicitudId(),
@@ -531,15 +548,19 @@ public class ServicioTablero {
               f.solicitudMinutos(),
               f.solicitudLlegada(),
               "PENDIENTE".equals(f.solicitudEstado()) && decide,
-              doble ? DobleTurno.hora(DobleTurno.fin(desde, f.solicitudHoras(), fin)) : null,
+              doble ? DobleTurno.hora(termina) : null,
               faltaQueMarque && (decide || f.solicitudPorId() == quien.id()),
-              faltaQueMarque && ahora.isBefore(inicio) ? DobleTurno.hora(inicio) : null);
+              faltaQueMarque && ahora.isBefore(inicio) ? DobleTurno.hora(inicio) : null,
+              botonHasta == null ? null : DobleTurno.hora(botonHasta),
+              botonHasta == null ? null : DobleTurno.hora(f.solicitudSuTurno()),
+              f.otroAutorizado());
     }
     return new PuestoVista(
         f.relevoId(),
         f.agente(),
         f.conArma(),
         f.estado(),
+        f.faltaQueMarque(),
         conUbicacion ? f.distanciaM() : null,
         f.validadoHora(),
         f.validadoPor(),

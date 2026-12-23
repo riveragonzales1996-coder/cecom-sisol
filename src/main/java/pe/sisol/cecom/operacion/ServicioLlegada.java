@@ -1,6 +1,5 @@
 package pe.sisol.cecom.operacion;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -35,13 +34,6 @@ public class ServicioLlegada {
   private static final String YA_VALIDADO = "YA_VALIDADO";
   private static final String YA_VALIDADO_TEXTO =
       "Tu llegada ya está registrada y el puesto está cubierto. No tienes que hacer nada.";
-
-  /**
-   * D273: cuando a su propio turno le falta menos que esto, ya no se le ofrece marcar un doble
-   * turno que no marcó. Quien vuelve para SU ingreso lo tocaría por error: cobraría horas que no
-   * trabajó y atrasaría su llegada.
-   */
-  private static final Duration SU_TURNO_VA_PRIMERO = Duration.ofHours(2);
 
   /** Respuesta para la app: un código fijo y un mensaje para el agente. */
   public record Resultado(String codigo, String mensaje, Double distanciaM) {
@@ -477,7 +469,7 @@ public class ServicioLlegada {
                     repo.coberturaPorMarcar(agenteId, ahora)
                         .flatMap(c -> porMarcar(Tipo.TITULAR, c.relevoId(), null, c.fin())));
     if (p.isEmpty()
-        || repo.leTocaTurnoEn(agenteId, ahora, SU_TURNO_VA_PRIMERO)
+        || repo.leTocaSuTurno(agenteId, ahora)
         || misionQueToca(agenteId, candidatos(agenteId, ahora), ahora).isPresent()) {
       return Optional.empty();
     }

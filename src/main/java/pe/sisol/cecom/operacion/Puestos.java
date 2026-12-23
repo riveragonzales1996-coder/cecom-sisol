@@ -86,6 +86,20 @@ public class Puestos {
     return turnos.inicio(turnoDe(r));
   }
 
+  /**
+   * Cuándo le sale a ese agente el botón para marcar su doble turno, si no es ahora mismo y hasta
+   * que terminen sus horas (D273).
+   */
+  String cuandoSaleElBoton(OperacionRepositorio.Relevo r, OperacionRepositorio.Solicitud s) {
+    Instant ahora = reloj.instant();
+    Instant inicio = inicio(r);
+    Instant desde = s.cuentaDesde() == null ? inicio : s.cuentaDesde();
+    return DobleTurno.desdeCuandoSaleElBoton(inicio, ahora)
+        + DobleTurno.hastaCuandoSaleElBoton(
+            repo.proximoTurno(s.agenteId(), inicio.isAfter(ahora) ? inicio : ahora).orElse(null),
+            DobleTurno.fin(desde, s.horas(), turnos.fin(turnoDe(r))));
+  }
+
   /** Cuántas horas le quedan al turno de ese puesto ({@link DobleTurno#horasQueQuedan}). */
   public int horasQueQuedan(OperacionRepositorio.Relevo r) {
     return DobleTurno.horasQueQuedan(reloj.instant(), turnos.fin(turnoDe(r)));

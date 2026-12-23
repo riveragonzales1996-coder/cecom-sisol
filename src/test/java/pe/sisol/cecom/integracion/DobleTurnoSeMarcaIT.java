@@ -863,8 +863,8 @@ class DobleTurnoSeMarcaIT extends ConBaseDeDatos {
     Turnos.TurnoOperativo t = turnoQueTerminaEn(Duration.ofMinutes(50));
     Persona p = saliente(admin, "49330031", "Tiene Su Turno", t);
     long puesto = puestoDeUnAusente("49330032", "Marca No Vino Cuatro", t);
-    long suyo = puesto(programar(p.id(), OTRA_SEDE, Turnos.siguiente(t)));
     autorizarDoble(admin, puesto, p, 12);
+    long suyo = puesto(programar(p.id(), OTRA_SEDE, Turnos.siguiente(t)));
     Respuesta r = inicio(p);
     assertThat(r.<String>json("$.turno.tipo")).isEqualTo("TITULAR");
     assertThat(r.<String>json("$.turno.estado")).isEqualTo("PROXIMO");
@@ -893,8 +893,8 @@ class DobleTurnoSeMarcaIT extends ConBaseDeDatos {
     Persona q = saliente(admin, "49330033", "Tiene Su Turno Ya", t);
     long puesto2 = puestoDeUnAusente("49330034", "Marca No Vino Cinco", t);
     Turnos.TurnoOperativo siguiente = Turnos.siguiente(t);
-    long suyo2 = puesto(programar(q.id(), OTRA_SEDE, siguiente));
     autorizarDoble(admin, puesto2, q, 12);
+    long suyo2 = puesto(programar(q.id(), OTRA_SEDE, siguiente));
     r = enviar(q, lectura(OTRA_SEDE, 200, Duration.ofSeconds(60), 8, false));
     assertThat(r.<Boolean>json("$.recibido.porMarcar")).isFalse();
     assertThat(r.<Boolean>json("$.recibido.seguir")).isTrue();
@@ -1189,6 +1189,15 @@ class DobleTurnoSeMarcaIT extends ConBaseDeDatos {
     r = enviar(p, red);
     assertThat(r.<Integer>json("$.recibido.aceptadas")).isEqualTo(1);
     assertThat(r.<Boolean>json("$.recibido.seguir")).isTrue();
+
+    // Dentro de la sede y bajo techo, el Wi-Fi puede decir que está a 250 m con ±20: una sola no
+    // lo prueba (D246) y su celular sigue buscando el GPS. Varias seguidas, sí.
+    for (int i = 1; i <= 4; i++) {
+      red = lectura(SEDE, 250, Duration.ZERO, 20, false).replace("\"gps\"", "\"network\"");
+      r = enviar(p, red);
+      assertThat(r.<Integer>json("$.recibido.aceptadas")).isEqualTo(1);
+      assertThat(r.<Boolean>json("$.recibido.seguir")).as("número " + i).isEqualTo(i < 4);
+    }
 
     // Tampoco una que el celular marcó como simulada (regla 3).
     r = enviar(p, lectura(SEDE, 9_000, Duration.ZERO, 8, true));
@@ -2221,23 +2230,44 @@ class DobleTurnoSeMarcaIT extends ConBaseDeDatos {
   @Test
   @DisplayName(
       "Quien vuelve para SU turno no ve el botón del doble que no marcó: desde dos horas antes ya no se"
-          + " le ofrece, ni el de «Sedes y relevos» ni el de una cobertura en su misma sede")
+          + " le ofrece, ni el de «Sedes y relevos» ni el de una cobertura en su misma sede. La consola"
+          + " dice hasta qué hora puede y, pasada esa hora, no deja pedirlo ni autorizarlo")
   void cercaDeSuTurnoYaNoSeLeOfreceElDoble() throws Exception {
     Cookie admin = sesion("ADMIN", null);
+    Cookie operador = sesion("OPERADOR", null);
     // Faltan 2 horas y 10 minutos: todavía lo puede marcar.
     Turnos.TurnoOperativo t = turnoQueTerminaEn(Duration.ofMinutes(130));
     Persona p = saliente(admin, "49330481", "Todavia Puede Doblar", t);
     long puesto = puestoDeUnAusente("49330482", "Marca No Vino Treinta", t);
     programar(p.id(), OTRA_SEDE, Turnos.siguiente(t));
-    autorizarDoble(admin, puesto, p, 12);
+    String hasta = HORA.format(turnos.fin(t).minus(Duration.ofHours(2)));
+    assertThat(autorizar(admin, pedirDoble(operador, puesto, p, 12)).<String>json("$.mensaje"))
+        .contains(
+            "El botón le sale hasta las "
+                + hasta
+                + ", porque su propio turno empieza a las "
+                + HORA.format(turnos.fin(t))
+                + ".");
     veElBoton(p);
+    String tarjeta = "$.sedes[*].puestos[?(@.relevoId == " + puesto + ")].solicitud";
+    Respuesta tablero =
+        leer(admin, "/api/v1/tablero?fecha=" + t.fechaOperativa() + "&turno=" + t.turno());
+    assertThat(tablero.<List<String>>json(tarjeta + ".botonHasta")).containsExactly(hasta);
+    assertThat(tablero.<List<String>>json(tarjeta + ".suTurno"))
+        .containsExactly(HORA.format(turnos.fin(t)));
+    String sedeNueva = sedeNueva(admin, "COBERTURA HASTA SU TURNO", 3);
+    Persona s = saliente(admin, "49330483", "Cubre Hasta Su Turno", sedeNueva, t);
+    programar(s.id(), OTRA_SEDE, Turnos.siguiente(t));
+    pedirCobertura(
+        admin, operador, idDeSede(sedeNueva), s, 12, "El botón le sale hasta las " + hasta);
 
     // Falta hora y media: llega temprano a su sede, que es la misma del doble, y abre la app.
     t = turnoQueTerminaEn(Duration.ofMinutes(90));
     Persona q = saliente(admin, "49330403", "Vuelve Para Su Turno", t);
     long puesto2 = puestoDeUnAusente("49330404", "Marca No Vino Treinta Y Uno", t);
-    long suyo = puesto(programar(q.id(), SEDE, Turnos.siguiente(t)));
+    // Se lo autorizaron antes de programarle su turno: si no, el sistema no lo deja.
     autorizarDoble(admin, puesto2, q, 12);
+    long suyo = puesto(programar(q.id(), SEDE, Turnos.siguiente(t)));
     Persona r = saliente(admin, "49330405", "Vuelve Y Tenia Cobertura", t);
     long puesto3 = cobertura(r, SEDE, t, 12);
     long suyo3 = puesto(programar(r.id(), SEDE, Turnos.siguiente(t)));
@@ -2256,6 +2286,44 @@ class DobleTurnoSeMarcaIT extends ConBaseDeDatos {
     for (long x : new long[] {puesto2, suyo, puesto3, suyo3}) {
       assertThat(estadoDelPuesto(x)).isEqualTo("PENDIENTE");
     }
+
+    // Ya no se puede pedir ni autorizar: el agente no tendría cómo marcarlo.
+    String no = "ya no puede marcar un doble turno. Cubre el puesto con otro.";
+    Persona u = saliente(admin, "49330484", "Se Lo Piden Tarde", t);
+    long puesto4 = puestoDeUnAusente("49330485", "Marca No Vino Cuarenta", t);
+    long pedido = pedirDoble(operador, puesto4, u, 12);
+    programar(u.id(), SEDE, Turnos.siguiente(t));
+    Respuesta x = intentar(admin, "/api/v1/solicitudes/" + pedido + "/autorizar", null);
+    assertThat(x.estado()).as(x.cuerpo()).isEqualTo(409);
+    assertThat(x.cuerpo()).contains(no);
+    assertThat(estadoDeLaSolicitud(pedido)).isEqualTo("PENDIENTE");
+    consola(admin, "/api/v1/solicitudes/" + pedido + "/rechazar", null);
+    x =
+        intentar(
+            operador,
+            "/api/v1/relevos/" + puesto4 + "/doble-turno",
+            "{\"agenteId\":" + u.id() + ",\"horas\":12}");
+    assertThat(x.estado()).as(x.cuerpo()).isEqualTo(409);
+    assertThat(x.cuerpo()).contains(no);
+    // Igual con una cobertura en la sede donde ya está; en otra sede se valida sola al llegar.
+    Persona v = saliente(admin, "49330486", "Cubriria Donde Esta", sedeNueva, t);
+    programar(v.id(), SEDE, Turnos.siguiente(t));
+    String pide =
+        "{\"sedeId\":%d,\"agenteId\":%d,\"motivo\":\"Falta un agente en la sede\",\"horas\":12}";
+    consola(operador, "/api/v1/coberturas", pide.formatted(idDeSede(sedeNueva), v.id()));
+    String cobertura = texto("SELECT max(id) FROM cobertura WHERE agente_id = :id", v.id());
+    x = intentar(admin, "/api/v1/coberturas/" + cobertura + "/autorizar", null);
+    assertThat(x.estado()).as(x.cuerpo()).isEqualTo(409);
+    assertThat(x.cuerpo()).contains(no);
+    assertThat(
+            contar(
+                "SELECT count(*) FROM asignacion WHERE agente_id = :id AND tipo = 'TITULAR'",
+                v.id()))
+        .as("no quedó ningún turno a medias")
+        .isEqualTo(2);
+    Persona w = saliente(admin, "49330487", "Cubre En Otra Sede", t);
+    programar(w.id(), SEDE, Turnos.siguiente(t));
+    pedirCobertura(admin, operador, idDeSede(sedeNueva), w, 12, "cubre un puesto");
   }
 
   @Test
@@ -2300,6 +2368,9 @@ class DobleTurnoSeMarcaIT extends ConBaseDeDatos {
     long puesto = cobertura(p, SEDE, t, 5);
     String fin = turnos.inicio(t).plus(Duration.ofHours(5)).toString();
     veElBoton(p);
+    String tablero = "/api/v1/tablero?fecha=" + t.fechaOperativa() + "&turno=" + t.turno();
+    String falta = "$.sedes[*].puestos[?(@.relevoId == " + puesto + ")].faltaQueMarque";
+    assertThat(leer(admin, tablero).<List<Boolean>>json(falta)).containsExactly(true);
     assertThat(inicio(p).<String>json("$.turno.fin")).isEqualTo(fin);
     Respuesta r = enviar(p, lectura(SEDE, 10, Duration.ofSeconds(80), 8, false));
     assertThat(r.<Object>json("$.llegada")).isNull();
@@ -2327,6 +2398,7 @@ class DobleTurnoSeMarcaIT extends ConBaseDeDatos {
     assertThat(r.<String>json("$.turno.tipo")).isEqualTo("TITULAR");
     assertThat(r.<String>json("$.turno.llegada")).isEqualTo("REGISTRADA");
     assertThat(r.<Boolean>json("$.turno.equiposPendientes")).isTrue();
+    assertThat(leer(admin, tablero).<List<Boolean>>json(falta)).containsExactly(false);
     r = ubicarse(p, SEDE, 11);
     assertThat(r.<Boolean>json("$.recibido.porMarcar")).isFalse();
     assertThat(r.<Boolean>json("$.recibido.seguir")).isTrue();
@@ -2402,10 +2474,27 @@ class DobleTurnoSeMarcaIT extends ConBaseDeDatos {
     Persona q = saliente(admin, "49330442", "Lo Pidieron Tambien", t);
     long puesto = puestoDeUnAusente("49330443", "Marca No Vino Treinta Y Cuatro", t);
     autorizarDoble(admin, puesto, p, e.horas());
+    String enTablero = "/api/v1/tablero?fecha=" + t.fechaOperativa() + "&turno=" + t.turno();
+    String tarjeta = "$.sedes[*].puestos[?(@.relevoId == " + puesto + ")].solicitud";
+    assertThat(leer(admin, enTablero).<List<Object>>json(tarjeta + ".otroAutorizado"))
+        .containsExactly((Object) null);
     long otra = pedirDoble(operador, puesto, q, 12);
+    // Mientras se decide lo de otro, la consola no esconde a quien ya puede marcar.
+    assertThat(leer(admin, enTablero).<List<String>>json(tarjeta + ".agente"))
+        .containsExactly("Lo Pidieron Tambien, Prueba");
+    assertThat(leer(admin, enTablero).<List<String>>json(tarjeta + ".otroAutorizado"))
+        .containsExactly("Marca Tarde, Prueba");
     ubicarse(p, SEDE, 10);
     tocarYQueDiga(p, "DENTRO");
     assertThat(estadoDeLaSolicitud(otra)).isEqualTo("SIN_EFECTO");
+    // La cerró el sistema: la bandeja no se lo atribuye a quien autorizó al otro.
+    String cerrada = "$.solicitudes[?(@.solicitud.id == %d)].solicitud.laCerroOtro";
+    Respuesta bandeja = leer(admin, "/api/v1/solicitudes");
+    assertThat(bandeja.<List<Boolean>>json(cerrada.formatted(otra))).containsExactly(true);
+    assertThat(
+            bandeja.<List<Boolean>>json(
+                "$.solicitudes[?(@.solicitud.agente == 'Marca Tarde, Prueba')].solicitud.laCerroOtro"))
+        .containsExactly(false);
     assertThat(
             anotado(
                 "SOLICITUD_SIN_EFECTO",
@@ -2519,6 +2608,118 @@ class DobleTurnoSeMarcaIT extends ConBaseDeDatos {
     Persona otra = saliente(admin, "49330459", "Dobla Por Primera Vez", t);
     long deOtra = pedirCobertura(admin, operador, idDeSede(sedeDos), otra, 12, "cubre un puesto");
     assertThat(coberturaDesdeQueSePidio(deOtra)).isFalse();
+  }
+
+  @Test
+  @DisplayName(
+      "Si un doble turno cubrió unas horas el puesto de una cobertura y después llega quien iba a"
+          + " cubrirlo, a él se le cuentan las que quedaban: el puesto no se paga dos veces")
+  void quienLlegaDespuesDeUnDobleCobraLoQueQuedaba() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    Escena e = conUnasHoras();
+    Turnos.TurnoOperativo t = e.turno();
+    Persona b = saliente(admin, "49330501", "Viene De Otra Sede", OTRA_SEDE, t);
+    Persona c = saliente(admin, "49330502", "Se Queda Mientras Llega", t);
+    long puesto = cobertura(b, SEDE, t, 12);
+    autorizarYMarcar(admin, puesto, c, SEDE, e.horas());
+    pasanLasHoras(e, puesto);
+    comoDueno(
+        "UPDATE asignacion SET fin = '"
+            + turnos.fin(t)
+            + "' WHERE id = (SELECT asignacion_id FROM relevo WHERE id = "
+            + puesto
+            + ")");
+    revisor.revisar(reloj.instant());
+    otraVezPendiente(puesto);
+    // Viene de otra sede: se valida solo al llegar.
+    assertThat(ubicarse(b, SEDE, 10).<String>json("$.llegada.codigo")).isEqualTo("DENTRO");
+    // Quedaban 6 horas y cuarto.
+    assertThat(enElTareo(admin, b.id(), t.fechaOperativa())).containsEntry("horasExtra", 7);
+    assertThat(enElTareo(admin, c.id(), t.fechaOperativa())).containsEntry("horasExtra", e.horas());
+
+    // Si nadie dobló en su puesto, cobra las que le autorizaron, como siempre.
+    Persona d = saliente(admin, "49330503", "Llega Y Nadie Lo Cubrio", OTRA_SEDE, t);
+    cobertura(d, SEDE, t, 12);
+    ubicarse(d, SEDE, 10);
+    assertThat(enElTareo(admin, d.id(), t.fechaOperativa())).containsEntry("horasExtra", 12);
+  }
+
+  @Test
+  @DisplayName(
+      "Una cobertura que quedó sin responder no se autoriza después de que ese agente dobló en otro"
+          + " puesto: contaría otra vez las mismas horas. Pedida de nuevo, cuenta desde que se pide")
+  void laCoberturaViejaNoSeAutorizaDespuesDeDoblar() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    Cookie operador = sesion("OPERADOR", null);
+    Escena e = conUnasHoras();
+    Turnos.TurnoOperativo t = e.turno();
+    short sede = idDeSede(sedeNueva(admin, "COBERTURA SIN RESPONDER", 2));
+    Persona p = saliente(admin, "49330511", "Nadie Le Respondio", t);
+    consola(
+        operador,
+        "/api/v1/coberturas",
+        "{\"sedeId\":%d,\"agenteId\":%d,\"motivo\":\"Falta un agente en la sede\",\"horas\":12}"
+            .formatted(sede, p.id()));
+    String vieja = texto("SELECT max(id) FROM cobertura WHERE agente_id = :id", p.id());
+    long puesto = puestoDeUnAusente("49330512", "Marca No Vino Cuarenta Y Uno", t);
+    autorizarYMarcar(admin, puesto, p, SEDE, e.horas());
+    pasanLasHoras(e, puesto);
+    comoDueno(
+        "UPDATE cobertura SET solicitado_en = solicitado_en - interval '45 minutes' WHERE id = "
+            + vieja);
+    revisor.revisar(reloj.instant());
+    Respuesta r = intentar(admin, "/api/v1/coberturas/" + vieja + "/autorizar", null);
+    assertThat(r.estado()).as(r.cuerpo()).isEqualTo(409);
+    assertThat(r.cuerpo()).contains("Recházala y pídela otra vez");
+    consola(admin, "/api/v1/coberturas/" + vieja + "/rechazar", null);
+    long nueva = pedirCobertura(admin, operador, sede, p, 3, "cubre un puesto");
+    assertThat(coberturaDesdeQueSePidio(nueva)).isTrue();
+  }
+
+  @Test
+  @DisplayName(
+      "Si anoche trabajó en otra sede por un cambio de sede, «donde acaba de trabajar» es esa: ahí la"
+          + " cobertura se marca con el botón, y en su sede de siempre se valida sola al llegar")
+  void laCoberturaMiraDondeDeVerdadTrabajo() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    Turnos.TurnoOperativo t = enMedioDelTurno();
+    Persona p = saliente(admin, "49330521", "Apoyo Anoche Y Se Queda", OTRA_SEDE, t);
+    Persona q = saliente(admin, "49330522", "Apoyo Anoche Y Vuelve", OTRA_SEDE, t);
+    for (Persona x : List.of(p, q)) {
+      anocheApoyoEn(SEDE, x, t);
+    }
+    long donde = cobertura(p, SEDE, t, 5);
+    veElBoton(p);
+    assertThat(ubicarse(p, SEDE, 10).<Object>json("$.llegada")).isNull();
+    assertThat(estadoDelPuesto(donde)).isEqualTo("PENDIENTE");
+    tocarYQueDiga(p, "DENTRO");
+
+    long suya = cobertura(q, OTRA_SEDE, t, 5);
+    assertThat(inicio(q).<String>json("$.turno.tipo")).isEqualTo("TITULAR");
+    assertThat(ubicarse(q, OTRA_SEDE, 10).<String>json("$.llegada.codigo")).isEqualTo("DENTRO");
+    assertThat(estadoDelPuesto(suya)).isEqualTo("VALIDADO");
+  }
+
+  /** El turno anterior salió de su sede a apoyar en esa, y llegó. */
+  private void anocheApoyoEn(String sede, Persona p, Turnos.TurnoOperativo t) throws Exception {
+    Turnos.TurnoOperativo antes = Turnos.anterior(t);
+    long destino =
+        puestoDeUnAusente("4933053" + SERIE.incrementAndGet() % 10, "No Vino", sede, antes);
+    comoDueno(
+        """
+        INSERT INTO solicitud (tipo, relevo_id, sede_id, zona_id, fecha_operativa, turno, agente_id,
+               sede_origen_id, relevo_origen_id, motivo, solicitado_por, estado, resuelto_por,
+               resuelto_en, llegada_en, llegada_distancia_m)
+        SELECT 'CAMBIO_SEDE', d.id, d.sede_id, s.zona_id, d.fecha_operativa, d.turno, a.agente_id,
+               o.sede_id, o.id, 'Apoyo de anoche en otra sede', (SELECT min(id) FROM usuario),
+               'AUTORIZADA', (SELECT min(id) FROM usuario), now(), now(), 5
+          FROM relevo d JOIN sede s ON s.id = d.sede_id, relevo o
+          JOIN asignacion a ON a.id = o.asignacion_id
+         WHERE d.id = DESTINO AND a.agente_id = AGENTE AND o.fecha_operativa = d.fecha_operativa
+           AND o.turno = d.turno;
+        """
+            .replace("DESTINO", String.valueOf(destino))
+            .replace("AGENTE", String.valueOf(p.id())));
   }
 
   @Test

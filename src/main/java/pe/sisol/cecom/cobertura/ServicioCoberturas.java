@@ -343,6 +343,14 @@ public class ServicioCoberturas {
       return sinEfecto(
           quien, s, "El agente ya no está disponible (se le programó un turno o un día libre).");
     }
+    if (s.horas() != null
+        && operacion.yaDoblo(s.agenteId(), s.fecha(), s.turno(), ahora)
+        && !operacion.yaDoblo(s.agenteId(), s.fecha(), s.turno(), s.solicitadoEn())) {
+      // D273: contaría desde que empezó el turno unas horas que ya se le pagaron en otro puesto.
+      throw ErrorDeNegocio.conflicto(
+          "Después de esta solicitud terminó otro doble turno de ese agente, y sus horas ya se"
+              + " contaron. Recházala y pídela otra vez: contará desde que se pide.");
+    }
     Candidato c = validos.get(0);
     // D118: el descanso o el feriado libre de quien cubre deja de valer ese día.
     programacion.quitarLibre(c.id(), s.fecha(), quien.id());
@@ -358,6 +366,10 @@ public class ServicioCoberturas {
     Instant fin =
         s.horas() == null ? turnos.fin(to) : DobleTurno.fin(inicio, s.horas(), turnos.fin(to));
     String hasta = s.horas() == null ? "" : hasta(to, inicio, s.horas());
+    // Se mira antes de crear esta cobertura: después, ella misma sería «su próximo turno».
+    boolean leTocaSuTurno = operacion.leTocaSuTurno(c.id(), ahora);
+    Instant suTurno =
+        operacion.proximoTurno(c.id(), inicio.isAfter(ahora) ? inicio : ahora).orElse(null);
     long asignacion =
         programacion.crearTurno(
             c.id(),
@@ -374,6 +386,10 @@ public class ServicioCoberturas {
     operacion.crearRelevosDelTurno(s.fecha(), s.turno());
     if (repo.resolver(s.id(), "AUTORIZADA", quien.id(), motivo, asignacion) != 1) {
       throw ErrorDeNegocio.conflicto("Otra persona decidió esta solicitud un instante antes.");
+    }
+    boolean tieneQueMarcar = operacion.tieneQueMarcar(asignacion);
+    if (tieneQueMarcar && leTocaSuTurno) {
+      throw DobleTurno.yaNoLoPuedeMarcar();
     }
     Map<String, String> det = detalle(s, motivo);
     det.put("situacion", situacionTexto(c.situacion()));
@@ -398,9 +414,10 @@ public class ServicioCoberturas {
                 : "las " + s.horas() + " h extras entran a su tareo")
             + " cuando se valide su relevo."
             // D273: quien acaba de trabajar ahí no se valida solo; estar en la sede no dice nada.
-            + (operacion.tieneQueMarcar(asignacion)
+            + (tieneQueMarcar
                 ? " Como ya está en esa sede, tiene que tocar «Reportar mi llegada» en su celular."
                     + DobleTurno.desdeCuandoSaleElBoton(turnos.inicio(to), ahora)
+                    + DobleTurno.hastaCuandoSaleElBoton(suTurno, fin)
                 : ""));
   }
 

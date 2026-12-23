@@ -160,7 +160,7 @@ object Ayuda {
         HORAS to Texto(
             "Ver lo que llevas trabajado este mes, semana por semana.",
             listOf(
-                "Cada día trabajado cuenta 12 horas normales; las horas extras son las de tus dobles turnos autorizados.",
+                "Cada día trabajado cuenta 12 horas normales; las horas extras son las de los dobles turnos autorizados en los que quedó registrada tu llegada.",
                 "Ves tu hora de ingreso y de salida, tus faltas y tus días libres, igual que en el tareo.",
                 "Si ves un error, consúltalo con tu supervisor: el centro de control puede corregirlo.",
                 "Toca «Actualizar» para ver lo último.",

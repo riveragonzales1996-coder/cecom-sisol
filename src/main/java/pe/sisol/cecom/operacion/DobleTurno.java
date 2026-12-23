@@ -67,22 +67,34 @@ public final class DobleTurno {
           + " WHERE r.id = dt.relevo_id AND r.estado = 'PENDIENTE')";
 
   /**
+   * Cuando al propio turno del agente le falta menos que esto, ya no se le ofrece marcar un doble
+   * turno que no marcó (D273). Quien vuelve para SU ingreso lo tocaría por error: cobraría horas
+   * que no trabajó y atrasaría su llegada.
+   */
+  static final Duration SU_TURNO_VA_PRIMERO = Duration.ofHours(2);
+
+  /**
    * Para la asignación «a» de otra consulta: si es una cobertura por horas (D121) en la misma sede
-   * donde el agente acaba de trabajar y todavía no la marca. Vale lo mismo que en un doble turno
-   * autorizado: hasta que toque «Reportar mi llegada» no está de turno, porque estar ahí no dice
-   * que se queda (D273). Tampoco si al final su puesto lo cubrió otro. Para cualquier otro turno es
-   * siempre falso.
+   * donde el agente acaba de trabajar (la de su puesto o la del cambio de sede que hizo esa noche)
+   * y todavía no la marca. Vale lo mismo que en un doble turno autorizado: hasta que toque
+   * «Reportar mi llegada» no está de turno, porque estar ahí no dice que se queda (D273). Tampoco
+   * si al final su puesto lo cubrió otro. Para cualquier otro turno es siempre falso.
    */
   public static final String COBERTURA_SIN_MARCAR =
       """
       EXISTS (SELECT 1 FROM cobertura k
                 JOIN relevo kr ON kr.asignacion_id = k.asignacion_id
                               AND kr.estado NOT IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION')
-                JOIN asignacion kp ON kp.agente_id = a.agente_id AND kp.sede_id = a.sede_id
-                                  AND kp.id <> a.id
+                JOIN asignacion kp ON kp.agente_id = a.agente_id AND kp.id <> a.id
                WHERE k.asignacion_id = a.id AND k.horas IS NOT NULL
                  AND kp.tipo = 'TITULAR' AND kp.estado <> 'CANCELADA'
-                 AND kp.inicio < a.inicio AND kp.fin > a.inicio - interval '12 hours')
+                 AND kp.inicio < a.inicio AND kp.fin > a.inicio - interval '12 hours'
+                 AND a.sede_id = coalesce(
+                       (SELECT ks.sede_id FROM solicitud ks
+                         WHERE ks.agente_id = kp.agente_id AND ks.turno = kp.turno
+                           AND ks.fecha_operativa = kp.fecha_operativa AND ks.tipo = 'CAMBIO_SEDE'
+                           AND ks.estado = 'AUTORIZADA' AND ks.llegada_en IS NOT NULL
+                         ORDER BY ks.id DESC LIMIT 1), kp.sede_id))
       """;
 
   /** La hora de un instante, como se le dice a una persona. */
@@ -137,6 +149,40 @@ public final class DobleTurno {
             + HORA.format(inicioDelTurno)
             + ", cuando empieza el turno: que no se vaya sin tocarlo."
         : "";
+  }
+
+  /** Lo que se dice al pedirlo o autorizarlo si ya no lo podría marcar (SU_TURNO_VA_PRIMERO). */
+  public static ErrorDeNegocio yaNoLoPuedeMarcar() {
+    return ErrorDeNegocio.conflicto(
+        "A ese agente le toca su propio turno en menos de "
+            + SU_TURNO_VA_PRIMERO.toHours()
+            + " horas: ya no puede marcar un doble turno. Cubre el puesto con otro.");
+  }
+
+  /**
+   * Hasta qué hora le sale el botón a quien tiene otro turno suyo después, si es antes de que
+   * terminen las horas de su doble turno; si no, null.
+   *
+   * @param suTurno cuándo empieza ese otro turno, o null
+   */
+  static Instant botonHasta(Instant suTurno, Instant finDelDoble) {
+    if (suTurno == null) {
+      return null;
+    }
+    Instant hasta = suTurno.minus(SU_TURNO_VA_PRIMERO);
+    return hasta.isBefore(finDelDoble) ? hasta : null;
+  }
+
+  /** Lo mismo en palabras, para quien autoriza; vacío si puede marcar todas sus horas. */
+  public static String hastaCuandoSaleElBoton(Instant suTurno, Instant finDelDoble) {
+    Instant hasta = botonHasta(suTurno, finDelDoble);
+    return hasta == null
+        ? ""
+        : " El botón le sale hasta las "
+            + HORA.format(hasta)
+            + ", porque su propio turno empieza a las "
+            + HORA.format(suTurno)
+            + ".";
   }
 
   private DobleTurno() {}

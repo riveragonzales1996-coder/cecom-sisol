@@ -147,7 +147,15 @@ public class TareoRepositorio {
                         ELSE r.estado END AS relevo_estado,
                    coalesce(fm.llegada, r.validado_en) AS validado_en, a.inicio, a.fin,
                    sd.codigo AS sede_despacho, a.sede_despacho_id, e.llegada_en,
-                   c.id IS NOT NULL AS cobertura, c.horas AS cobertura_horas,
+                   c.id IS NOT NULL AS cobertura,
+                   -- D273: si antes de que llegara, otro cubrió ese puesto en doble turno y terminó,
+                   -- esas horas ya se pagaron: a él se le cuentan las que quedaban.
+                   CASE WHEN c.horas IS NOT NULL THEN greatest(0, least(c.horas, (
+                     SELECT ceil(extract(epoch FROM a.fin - max(x.termino_en)) / 3600)::integer
+                       FROM solicitud x JOIN contingencia k ON k.solicitud_id = x.id
+                      WHERE x.relevo_id = r.id AND x.termino_en IS NOT NULL
+                        AND NOT EXISTS (SELECT 1 FROM bitacora an
+                                         WHERE an.anula_a = k.bitacora_id)))) END AS cobertura_horas,
                    s.nombre AS sede_nombre, sd.nombre AS sede_despacho_nombre, v.relevo_llego_en
               FROM asignacion a
               LEFT JOIN sede s ON s.id = a.sede_id
