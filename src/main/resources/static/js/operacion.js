@@ -30,6 +30,8 @@ const OPERACION = (function () {
     CAMBIO_SEDE_SIN_LLEGADA: 'Cambio de sede sin llegada (vuelve a su sede)', CAMBIO_SEDE_FUERZA_MAYOR: 'Cambio de sede por fuerza mayor', GEOCERCA_CAMBIADA: 'Geocerca cambiada',
     GEOCERCA_PIN_AGREGADO: 'Pin de geocerca agregado', GEOCERCA_PIN_ELIMINADO: 'Pin de geocerca eliminado',
     SEDE_CREADA: 'Sede creada', SEDE_BAJA: 'Sede dada de baja', SEDE_REACTIVADA: 'Sede reactivada',
+    AGENTE_SIN_CELULAR: 'Agente marcado «No tiene celular»', AGENTE_CON_CELULAR: 'Se quitó «No tiene celular»',
+    INGRESO_A_MANO: 'Ingreso registrado a mano', INGRESO_A_MANO_CORREGIDO: 'Ingreso a mano corregido', INGRESO_A_MANO_ANULADO: 'Ingreso a mano anulado', DOBLE_TURNO_A_MANO: 'Doble turno registrado a mano',
     AGENTE_CREADO: 'Agente registrado', AGENTE_EDITADO: 'Datos de agente cambiados', AGENTE_BAJA: 'Agente dado de baja', AGENTE_REACTIVADO: 'Agente reactivado',
     DOTACION_CAMBIADA: 'Agentes por sede cambiados', SUPERVISOR_CREADO: 'Supervisor registrado', SUPERVISOR_EDITADO: 'Datos de supervisor cambiados', SUPERVISOR_BAJA: 'Supervisor quitado de la lista',
     SUPERVISOR_DIA_CAMBIADO: 'Día de un supervisor cambiado', SUPERVISORES_REQUERIDOS_CAMBIADOS: 'Supervisores requeridos cambiados',
@@ -125,6 +127,9 @@ const OPERACION = (function () {
     c.appendChild(N('span', { clase: 'cuenta est-sin_relevo', texto: 'Sin relevo: ' + s.sinRelevo }));
     if (s.sinAsignar) { c.appendChild(N('span', { clase: 'cuenta est-sin_asignar', texto: 'Sin asignar: ' + s.sinAsignar })); }
     c.appendChild(N('span', { clase: 'cuenta', texto: 'Puestos listos: ' + s.listos + ' de ' + s.puestos }));
+    const m = cuentaAMano(t.sedes);
+    if (m.faltan) { c.appendChild(N('span', { clase: 'cuenta', texto: 'Sin celular por registrar: ' + m.faltan })); }
+    if (m.hechos) { c.appendChild(N('span', { clase: 'cuenta', texto: 'A mano, sin ubicación comprobada: ' + m.hechos })); }
     pintarServicios();
   }
 
@@ -179,6 +184,13 @@ const OPERACION = (function () {
     return tablero.sedes.filter(function (s) { return !z || s.zona === z; });
   }
 
+  /* «1 de 2 listos · 1 sin celular por registrar · 1 a mano · 1 puesto sin asignar»: solo lo que haya. */
+  function textoCuenta(s) {
+    const m = cuentaAMano([s]);
+    return [s.total ? s.listos + ' de ' + s.total + ' listos' : '', m.faltan ? m.faltan + ' sin celular por registrar' : '', m.hechos ? m.hechos + ' a mano' : '',
+      s.sinAsignar ? (s.sinAsignar === 1 ? '1 puesto sin asignar' : s.sinAsignar + ' puestos sin asignar') : ''].filter(Boolean).join(' · ');
+  }
+
   function pintarSedes() {
     const c = porId('rel-sedes');
     CECOM.vaciar(c);
@@ -189,10 +201,110 @@ const OPERACION = (function () {
         N('span', { clase: 'sede-nombre', texto: s.codigo + ' · ' + s.nombre }),
         N('span', { clase: 'sede-zona', texto: 'Zona ' + (ZONAS[s.zona] || s.zona) }),
         N('span', { clase: 'sede-estado', texto: ESTADO_SEDE[s.estado] || s.estado }),
-        N('span', { clase: 'sede-cuenta', texto: (s.total ? s.listos + ' de ' + s.total + ' listos' : '') + (s.sinAsignar ? (s.total ? ' · ' : '') + (s.sinAsignar === 1 ? '1 puesto sin asignar' : s.sinAsignar + ' puestos sin asignar') : '') })
+        N('span', { clase: 'sede-cuenta', texto: textoCuenta(s) })
       ]);
       c.appendChild(b);
     }
+  }
+
+  // ==================================================================== INGRESO A MANO (D275)
+  /* A quien no tiene celular le registra el ingreso una persona: la hora en que llegó y el motivo.
+     A quién, a qué hora y hasta cuándo se puede lo decide el SERVIDOR. No lleva ubicación ni distancia. */
+
+  /* Alguien sin celular tiene autorizado quedarse en doble turno en este puesto y falta registrarlo: el
+     de la solicitud que se ve o, si después se pidió a otro, el que ya estaba autorizado. */
+  function dobleSinCelular(p) {
+    const sol = p.solicitud;
+    if (p.estado !== 'PENDIENTE' || !sol) { return null; }
+    if (sol.tipo === 'DOBLE_TURNO' && sol.estado === 'AUTORIZADA' && sol.sinCelular) { return sol.yaNoSeRegistra ? null : { id: sol.id, horas: sol.horas, desde: sol.botonDesde }; }
+    const otro = sol.otroSinCelular;
+    return otro ? { id: otro.id, horas: otro.horas, desde: otro.desde, otro: sol.otroAutorizado } : null;
+  }
+
+  /* Al titular sin celular se le puede registrar su ingreso (unas horas extras que ya pasaron, no). */
+  function seRegistraAMano(p) { return p.estado === 'PENDIENTE' && !!p.sinCelular && !p.yaNoSeRegistra; }
+
+  /* El ingreso a mano que vale ahora en el puesto: el del titular o el de quien se quedó en doble turno. */
+  function ingresoAMano(p) {
+    const doble = p.estado === 'CUBIERTO_DOBLE_TURNO';
+    if (!doble && p.estado !== 'VALIDADO') { return null; }
+    return (p.aMano || []).find(function (r) { return r.vigente && !!r.doble === doble; }) || null;
+  }
+
+  /* Cuántos puestos falta registrar a mano y cuántos ya se registraron, en esas sedes. */
+  function cuentaAMano(sedes) {
+    const m = { faltan: 0, hechos: 0 };
+    for (const s of sedes) {
+      for (const p of s.puestos) {
+        if (p.enApoyoA) { continue; }
+        if (seRegistraAMano(p) || dobleSinCelular(p)) { m.faltan++; }
+        if (ingresoAMano(p)) { m.hechos++; }
+      }
+    }
+    return m;
+  }
+
+  function soloHora(t) { const h = /\d\d:\d\d/.exec(t || ''); return h ? h[0] : ''; }
+
+  function textoIngreso(r) {
+    const motivo = ' Motivo: «' + r.motivo + '»';
+    if (r.doble) { return 'Se registró a las ' + soloHora(r.registrado) + ' que se quedó. Lo registró ' + (r.por || '—') + '.' + motivo; }
+    return 'Sin ubicación comprobada. Llegó a las ' + soloHora(r.llego) + '. Lo registró ' + (r.por || '—') + ' el ' + String(r.registrado).replace(/^(\S+) (\d\d:\d\d)$/, '$1 a las $2') + '.' + motivo;
+  }
+
+  function textoRegistroAnterior(r) {
+    // Si después lo cambiaron de sede por fuerza mayor, dice a cuál había llegado.
+    const que = r.accion === 'ANULACION' ? 'anuló el ingreso' + (r.sede ? ' en ' + r.sede : '') : r.doble ? 'registró que se quedó en doble turno' : (r.accion === 'CORRECCION' ? 'corrigió: ' : '') + 'llegó a las ' + soloHora(r.llego) + (r.sede ? ' a ' + r.sede : '');
+    return r.registrado + ' · ' + (r.por || '—') + ' · ' + que + ' · Motivo: «' + r.motivo + '»';
+  }
+
+  /* Cada formulario a mano: si pide la hora, cómo pregunta el motivo, qué advierte y su botón. */
+  const FORM_A_MANO = {
+    registrar: { hora: true, motivo: 'Motivo (mínimo 10 letras): cómo sabes que llegó. Por ejemplo: «El supervisor lo vio en la puerta»', boton: 'Registrar ingreso',
+      nota: 'Quedará como «sin ubicación comprobada», con tu usuario, la hora que escribes y la hora de este registro.' },
+    quedo: { motivo: 'Motivo (mínimo 10 letras): cómo sabes que se quedó', boton: 'Registrar que se quedó' },
+    corregir: { hora: true, motivo: 'Por qué se corrige (mínimo 10 letras)', boton: 'Guardar la corrección', nota: 'El registro anterior no se borra: queda a la vista.' },
+    anular: { motivo: 'Por qué se anula (mínimo 10 letras)', boton: 'Anular el ingreso', nota: 'El puesto vuelve a quedar pendiente. El registro no se borra.' }
+  };
+
+  /* Lo que se advierte al anular unas horas extras que ya pasaron: no hay cómo volver a registrarlas. */
+  const HORAS_PASADAS = 'Esas horas dejan de sumar en el tareo y ya no se podrán registrar otra vez.';
+
+  /* Lo escrito se guarda en formAbierto: si el servidor no lo acepta, no se pierde al volver a pintar. */
+  function formularioAMano(ruta, nota) {
+    const abierto = formAbierto;
+    const d = FORM_A_MANO[abierto.tipo];
+    const f = N('form', { clase: 'formulario a-mano', novalidate: true });
+    const motivo = N('textarea', { maxlength: '500', rows: '2', 'aria-label': 'Motivo' });
+    motivo.value = abierto.motivo || '';
+    motivo.addEventListener('input', function () { abierto.motivo = motivo.value; });
+    let hora = null;
+    if (d.hora) {
+      hora = N('input', { type: 'time', 'aria-label': 'Hora en que llegó' });
+      hora.value = abierto.hora || '';
+      hora.addEventListener('input', function () { abierto.hora = hora.value; });
+      f.appendChild(N('label', { clase: 'campo campo-corto' }, ['Hora en que llegó', hora]));
+    }
+    f.appendChild(N('label', { clase: 'campo campo-ancho' }, [d.motivo, motivo]));
+    f.appendChild(linea(nota || d.nota));
+    f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: d.boton }), boton('Cancelar', cerrarForm)]));
+    f.addEventListener('submit', function (e) { e.preventDefault(); accion(ruta, hora ? { hora: hora.value, motivo: motivo.value } : { motivo: motivo.value }); });
+    if (!abierto.visto) { abierto.visto = true; setTimeout(function () { (hora || motivo).focus(); }, 0); }
+    return f;
+  }
+
+  /* Corregir la hora y anular. El formulario guarda el número del ingreso que la persona tenía a la
+     vista: si otro lo corrigió mientras tanto, se cierra y la tarjeta muestra lo nuevo.
+     alAnular: qué advertir al anular, si no es lo de siempre. */
+  function accionesDelIngreso(relevo, ingreso, hora, alAnular) {
+    const zona = N('div', { clase: 'puesto-acciones' });
+    const abrirDelIngreso = function (tipo) { formAbierto = { relevo: relevo, tipo: tipo, opciones: null, ingreso: ingreso, hora: hora }; pintarDetalle(); };
+    zona.appendChild(N('div', { clase: 'acciones' }, [
+      hora ? boton('Corregir la hora…', function () { abrirDelIngreso('corregir'); }) : null,
+      boton('Anular el ingreso…', function () { abrirDelIngreso('anular'); }, 'boton-2 boton-peligro')
+    ]));
+    if (formAbierto && formAbierto.ingreso === ingreso) { zona.appendChild(formularioAMano('/api/v1/ingresos-a-mano/' + ingreso + '/' + formAbierto.tipo, formAbierto.tipo === 'anular' ? alAnular : null)); }
+    return zona;
   }
 
   function textoEstadoPuesto(p) {
@@ -201,15 +313,16 @@ const OPERACION = (function () {
     if (p.estado === 'PENDIENTE' && p.solicitud) {
       if (p.solicitud.estado === 'PENDIENTE') { return p.solicitud.tipo === 'DOBLE_TURNO' ? 'Doble turno por autorizar' : 'Cambio de sede por autorizar'; }
       if (p.solicitud.tipo === 'CAMBIO_SEDE' && p.solicitud.estado === 'AUTORIZADA') { return 'Cambio de sede en camino'; }
-      if (p.solicitud.tipo === 'DOBLE_TURNO' && p.solicitud.estado === 'AUTORIZADA') { return 'Doble turno autorizado: falta que marque'; }
+      if (p.solicitud.tipo === 'DOBLE_TURNO' && p.solicitud.estado === 'AUTORIZADA') { return 'Doble turno autorizado: falta ' + (p.solicitud.sinCelular ? 'registrar que se quedó' : 'que marque'); }
     }
-    if (p.estado === 'PENDIENTE' && p.faltaQueMarque) { return 'Doble turno autorizado: falta que marque'; }
+    if (p.estado === 'PENDIENTE' && p.faltaQueMarque) { return 'Doble turno autorizado: falta ' + (p.sinCelular ? 'registrar que se quedó' : 'que marque'); }
+    if (ingresoAMano(p)) { return p.estado === 'VALIDADO' ? 'Ingreso a mano' : 'Cubierto: doble turno (a mano)'; }
     return ESTADO_PUESTO[p.estado] || p.estado;
   }
 
   function clasePuesto(p) {
     if (p.enApoyoA) { return 'chip-pendiente'; }
-    if (p.estado === 'VALIDADO') { return 'chip-activo'; }
+    if (p.estado === 'VALIDADO') { return ingresoAMano(p) ? 'chip-parcial' : 'chip-activo'; }
     if (p.estado === 'PENDIENTE') { return tablero.fase === 'FASE_3' ? 'chip-bloqueado' : 'chip-pendiente'; }
     return 'chip-parcial';
   }
@@ -229,26 +342,37 @@ const OPERACION = (function () {
       d.appendChild(N('p', { clase: 'aviso-error', texto: 'Esta sede pide ' + (s.pide === 1 ? '1 agente' : s.pide + ' agentes') + ' en este turno y tiene ' + s.total + ' programados: ' + (s.sinAsignar === 1 ? 'falta asignar 1 puesto' : 'faltan asignar ' + s.sinAsignar + ' puestos') + '. Para cubrirlo, el operador pide la cobertura y la autoriza el supervisor de la zona o el administrador (el administrador también puede asignarlo en Programación → Descanseros).' }));
     }
     for (const x of s.dobles || []) {
-      if (!x.relevoId) { d.appendChild(linea(x.agente + ' cubrió un puesto en doble turno de ' + x.desde + ' a ' + x.hasta + ' (' + x.horas + ' h).' + (s.sinAsignar ? ' Ese puesto volvió a quedar sin asignar.' : ''))); }
+      if (x.relevoId) { continue; }
+      d.appendChild(linea(x.agente + ' cubrió un puesto en doble turno de ' + x.desde + ' a ' + x.hasta + (x.anulado ? ': se anuló su ingreso, no suma horas.' : horasDelDoble(x)) + (s.sinAsignar ? ' Ese puesto volvió a quedar sin asignar.' : '')));
+      if (x.aManoId && !x.anulado && puede('RELEVO_VALIDAR')) { d.appendChild(accionesDelIngreso(null, x.aManoId, null, HORAS_PASADAS + ' El registro no se borra.')); }
     }
     COBERTURA.enSede(d, s, tablero, !turnoElegido, pintarDetalle, cargarRelevos);
     if (!s.puestos.length) { d.appendChild(N('p', { clase: 'nota', texto: 'Esta sede no tiene agentes programados en este turno.' })); }
     for (const p of s.puestos) { d.appendChild(tarjetaPuesto(s, p)); }
+    // Si el puesto cambió y su formulario ya no va, no se queda «abierto»: frenaría la actualización sola.
+    if (formAbierto && !d.querySelector('form.formulario')) { formAbierto = null; }
   }
 
   function linea(texto, clase) { return N('p', { clase: clase || 'nota', texto: texto }); }
 
   /* D273: los dobles turnos de este puesto que ya terminaron (el servidor puede no enviarlos). */
   function doblesDelPuesto(s, p) { return (s.dobles || []).filter(function (x) { return x.relevoId === p.relevoId; }); }
+  function horasDelDoble(x) { return ' (' + x.horas + ' h)' + (x.aManoId ? ' · a mano, sin ubicación comprobada.' : '.'); }
 
   function tarjetaPuesto(s, p) {
     const caja = N('div', { clase: 'puesto' });
+    const mano = ingresoAMano(p);
+    const registra = puede('RELEVO_VALIDAR');   // quien solo mira no recibe un «registra tú»
+    // Sin celular, la línea «Celular: Sin señal» confunde: en su lugar va quién registra su ingreso.
+    // Quien entró con su app se ve como siempre, aunque después se haya quedado sin celular.
+    const sinCelular = !!p.sinCelular && (p.estado === 'PENDIENTE' || (p.estado === 'VALIDADO' && !!mano));
     caja.appendChild(N('div', { clase: 'puesto-cabeza' }, [
       N('strong', { texto: p.agente }),
       p.conArma ? N('span', { clase: 'nota', texto: ' · con arma (dato informativo)' }) : null,
       chip(textoEstadoPuesto(p), clasePuesto(p))
     ]));
-    if (p.gps) {
+    if (sinCelular && p.estado === 'PENDIENTE' && !p.faltaQueMarque) { caja.appendChild(linea(p.yaNoSeRegistra || 'No tiene celular: cuando llegue, ' + (registra ? 'registra tú' : 'el operador registra') + ' su ingreso.', 'nota resaltada')); }
+    if (p.gps && !sinCelular) {
       const g = p.gps;
       const falsa = g.simulada && g.estado !== 'SIN_SENAL';   // D247
       // Hallazgos 223 y 224: el estado sale de la última lectura CONFIABLE (lo decide el servidor).
@@ -264,14 +388,18 @@ const OPERACION = (function () {
       if (g.reciente) { t += ' · su lectura más nueva (hace ' + g.reciente.minutos + ' min) es imprecisa (±' + metros(g.reciente.precisionM) + (g.reciente.aproximada ? ', Wi-Fi o antenas' : '') + ') y no cambia su estado'; }
       caja.appendChild(linea(t, falsa ? 'nota resaltada' : undefined));
     }
-    if (p.celular) { caja.appendChild(linea('Estado del celular: ' + p.celular, p.celularAviso ? 'nota resaltada' : 'nota')); }
+    if (p.celular && !sinCelular) { caja.appendChild(linea('Estado del celular: ' + p.celular, p.celularAviso ? 'nota resaltada' : 'nota')); }
+    if (p.estado === 'PENDIENTE' && p.sinApp && !p.sinCelular) {
+      caja.appendChild(linea('No tiene la app activa. Si no tiene celular, pide al administrador que lo marque en Programación → Personal: ' + (registra ? 'aquí saldrá el botón para registrar su ingreso.' : 'así el operador podrá registrar su ingreso.')));
+    }
     if (p.equipos) {
       const e = p.equipos;
       let t = 'Equipos (' + (e.agente || '—') + ', ' + e.hora + '): ' + (e.faltantes ? 'FALTA ' + e.faltantes : 'recibió todo') + (e.arma ? ' · recibió arma' : '');
       if (e.comentario) { t += ' · Comentario: «' + e.comentario + '»'; }
       caja.appendChild(linea(t, e.faltantes ? 'nota resaltada' : 'nota'));
-    }
-    if (p.validadoHora) {
+    } else if (sinCelular && mano) { caja.appendChild(linea('Equipos: sin registrar (no tiene celular)')); }
+    if (mano) { caja.appendChild(linea(textoIngreso(mano), 'nota resaltada')); }
+    else if (p.validadoHora) {
       let t = 'Resuelto a las ' + p.validadoHora + ' por ' + (p.validadoPor || '—');
       if (p.distanciaM !== null && p.distanciaM !== undefined) { t += ' · a ' + metros(p.distanciaM); }
       caja.appendChild(linea(t));
@@ -285,9 +413,12 @@ const OPERACION = (function () {
     const terminados = doblesDelPuesto(s, p);
     terminados.forEach(function (x, i) {
       const reabierto = p.estado === 'PENDIENTE' && i === terminados.length - 1;
-      caja.appendChild(linea(x.agente + ' dobló de ' + x.desde + ' a ' + x.hasta + (x.anulado ? ': la autorización se anuló.' : ' (' + x.horas + ' h).') + (reabierto ? ' El puesto volvió a quedar pendiente.' : '')));
+      caja.appendChild(linea(x.agente + ' dobló de ' + x.desde + ' a ' + x.hasta + (x.anulado ? ': la autorización se anuló.' : horasDelDoble(x)) + (reabierto ? ' El puesto volvió a quedar pendiente.' : '')));
     });
-    if (p.faltaQueMarque && p.estado === 'PENDIENTE') { caja.appendChild(linea('Ya estaba en esta sede: el puesto queda cubierto cuando toque «Reportar mi llegada» en su celular, dentro de la sede. Si no se queda, cubre el puesto con otro.', 'nota resaltada')); }
+    if (p.faltaQueMarque && p.estado === 'PENDIENTE') {
+      caja.appendChild(linea(p.sinCelular ? 'Ya estaba en esta sede y no tiene celular: si se queda, ' + (registra ? 'registra tú' : 'el operador registra') + ' su ingreso.' + (p.registraHasta ? ' Se puede hasta las ' + p.registraHasta + ', porque su propio turno empieza a las ' + p.suTurno + '.' : '')
+        : 'Ya estaba en esta sede: el puesto queda cubierto cuando toque «Reportar mi llegada» en su celular, dentro de la sede. Si no se queda, cubre el puesto con otro.', 'nota resaltada'));
+    }
     const sol = p.solicitud;
     if (sol) {
       let t;
@@ -297,12 +428,27 @@ const OPERACION = (function () {
       else if (sol.tipo === 'CAMBIO_SEDE' && !sol.llegada) { t += ' Autorizado: falta confirmar su llegada (el servidor mide su ubicación).'; }
       else if (sol.tipo === 'DOBLE_TURNO' && p.estado === 'PENDIENTE') {
         // D273: autorizarlo no cubre el puesto; lo cubre el agente cuando toca el botón en la sede.
-        t += ' Autorizado' + (sol.hasta ? ' hasta las ' + sol.hasta : '') + '. El puesto sigue pendiente hasta que toque «Reportar mi llegada» en su celular, dentro de la sede.' + (sol.botonDesde ? ' El botón le sale a las ' + sol.botonDesde + ', cuando empieza el turno.' : '') + (sol.botonHasta ? ' El botón le sale hasta las ' + sol.botonHasta + ', porque su propio turno empieza a las ' + sol.suTurno + '.' : '') + ' Si no se queda, cubre el puesto con otro.';
+        // D275: si no tiene celular, lo cubre el registro a mano de que se quedó.
+        const que = sol.sinCelular
+          ? [(registra ? 'registres' : 'el operador registre') + ' aquí que se quedó (no tiene celular).', ' Se puede desde las ', ' Se puede hasta las ']
+          : ['toque «Reportar mi llegada» en su celular, dentro de la sede.', ' El botón le sale a las ', ' El botón le sale hasta las '];
+        t += ' Autorizado' + (sol.hasta ? ' hasta las ' + sol.hasta : '') + '. El puesto sigue pendiente hasta que ' + que[0] + (sol.botonDesde ? que[1] + sol.botonDesde + ', cuando empieza el turno.' : '') + (sol.botonHasta ? que[2] + sol.botonHasta + ', porque su propio turno empieza a las ' + sol.suTurno + '.' : '') + ' Si no se queda, cubre el puesto con otro.';
       } else if (sol.tipo === 'DOBLE_TURNO' && p.estado === 'CUBIERTO_DOBLE_TURNO' && sol.hasta) { t += ' Cubre hasta las ' + sol.hasta + '.'; }
       caja.appendChild(linea(t, 'nota resaltada'));
-      if (sol.otroAutorizado && p.estado === 'PENDIENTE') { caja.appendChild(linea(sol.otroAutorizado + ' ya está autorizado para quedarse en doble turno y todavía puede marcar. Si autorizas a otro, lo suyo queda sin efecto.', 'nota resaltada')); }
+      if (sol.otroAutorizado && p.estado === 'PENDIENTE') {
+        const otro = sol.otroSinCelular;
+        caja.appendChild(linea(sol.otroAutorizado + ' ya está autorizado para quedarse en doble turno y ' + (otro
+          ? 'no tiene celular: ' + (otro.desde ? 'desde las ' + otro.desde + ', cuando empieza el turno, ' : '') + (registra ? 'puedes' : 'el operador puede') + ' registrar aquí que se quedó.'
+          : 'todavía puede marcar.') + ' Si autorizas a otro, lo suyo queda sin efecto.', 'nota resaltada'));
+      }
+    }
+    const anteriores = (p.aMano || []).filter(function (r) { return r !== mano; });
+    if (anteriores.length) {
+      caja.appendChild(linea('Registros anteriores:'));
+      for (const r of anteriores) { caja.appendChild(linea(textoRegistroAnterior(r))); }
     }
     if (p.estado === 'PENDIENTE' && !p.enApoyoA) { caja.appendChild(acciones(s, p)); }
+    if (mano && !mano.doble && registra) { caja.appendChild(accionesDelIngreso(p.relevoId, mano.id, soloHora(mano.llego), p.yaNoSeRegistra ? HORAS_PASADAS + ' Si solo está mal la hora, usa «Corregir la hora…».' : null)); }
     if (puedeFuerzaMayor(s, p)) { caja.appendChild(accionFuerzaMayor(p)); }
     return caja;
   }
@@ -316,9 +462,13 @@ const OPERACION = (function () {
     const fila = N('div', { clase: 'acciones' });
     zona.appendChild(fila);
     const abierto = formAbierto && formAbierto.relevo === p.relevoId ? formAbierto.tipo : null;
+    const doble = dobleSinCelular(p);
     if ((enCamino || retenEnCamino) && puede('RELEVO_VALIDAR')) { fila.appendChild(boton('Confirmar llegada', function () { accion('/api/v1/relevos/' + p.relevoId + '/llegada'); }, 'boton')); }
-    if (!enCamino && puede('RELEVO_VALIDAR')) { fila.appendChild(boton('Validar relevo', function () { accion('/api/v1/relevos/' + p.relevoId + '/validar'); }, retenEnCamino ? 'boton-2' : 'boton')); }
-    if (!enCamino && puede('RELEVO_EXCEPCION')) { fila.appendChild(boton('Excepción con motivo…', function () { abrir(p, 'exc'); })); }
+    // D275: sin celular no hay ubicación que medir. Los dos botones de siempre fallarían.
+    if (seRegistraAMano(p) && puede('RELEVO_VALIDAR')) { fila.appendChild(boton('Registrar ingreso a mano…', function () { abrir(p, 'registrar'); }, enCamino || retenEnCamino ? 'boton-2' : 'boton')); }
+    if (doble && !doble.desde && puede('RELEVO_VALIDAR')) { fila.appendChild(boton('Registrar que se quedó…', function () { abrir(p, 'quedo', doble.id); }, 'boton')); }
+    if (!p.sinCelular && !enCamino && puede('RELEVO_VALIDAR')) { fila.appendChild(boton('Validar relevo', function () { accion('/api/v1/relevos/' + p.relevoId + '/validar'); }, retenEnCamino ? 'boton-2' : 'boton')); }
+    if (!p.sinCelular && !enCamino && puede('RELEVO_EXCEPCION')) { fila.appendChild(boton('Excepción con motivo…', function () { abrir(p, 'exc'); })); }
     if (!pendiente && !enCamino && !retenEnCamino && puede('CONTINGENCIA_REGISTRAR')) { fila.appendChild(boton('Pedir doble turno…', function () { abrir(p, 'doble'); })); }
     if (!enCamino && !retenEnCamino && puede('RETEN_DESPACHAR')) { fila.appendChild(boton('Enviar retén…', function () { abrir(p, 'reten'); })); }
     if (retenEnCamino && puede('RETEN_DESPACHAR')) { fila.appendChild(boton('Cancelar envío del retén…', function () { abrir(p, 'cancelar'); }, 'boton-2 boton-peligro')); }
@@ -328,7 +478,10 @@ const OPERACION = (function () {
       fila.appendChild(boton('Rechazar', function () { decidir(sol.id, 'rechazar', null, 'rel-aviso', cargarRelevos); }, 'boton-2 boton-peligro'));
     }
     if (sol && sol.tipo === 'DOBLE_TURNO' && sol.puedoRetirar) { fila.appendChild(boton('Retirar doble turno', function () { decidir(sol.id, 'retirar', null, 'rel-aviso', cargarRelevos); }, 'boton-2 boton-peligro')); }
-    if (abierto) { zona.appendChild(formulario(p, abierto)); }
+    if (abierto === 'registrar' && seRegistraAMano(p)) { zona.appendChild(formularioAMano('/api/v1/relevos/' + p.relevoId + '/ingreso-a-mano')); }
+    else if (abierto === 'quedo' && doble && doble.id === formAbierto.solicitud) {
+      zona.appendChild(formularioAMano('/api/v1/solicitudes/' + doble.id + '/ingreso-a-mano', (doble.otro ? 'Vas a registrar que se quedó ' + doble.otro + '. ' : '') + 'El puesto queda cubierto ahora y entran sus ' + doble.horas + ' h extras. Quedará como «sin ubicación comprobada». Hazlo solo si confirmaste que se quedó: si te equivocas, avisa al administrador: él anula en la Bitácora el registro «Doble turno autorizado».'));
+    } else if (abierto && abierto !== 'fm' && !FORM_A_MANO[abierto]) { zona.appendChild(formulario(p, abierto)); }
     return zona;
   }
 
@@ -355,9 +508,11 @@ const OPERACION = (function () {
       if (x.id !== sedeAbierta) { sede.appendChild(N('option', { value: String(x.id), texto: x.codigo + ' · ' + x.nombre })); }
     }
     const t = N('textarea', { maxlength: '500', rows: '2', 'aria-label': 'Motivo de fuerza mayor' });
+    const mano = ingresoAMano(p);
     f.appendChild(linea(p.estado === 'VALIDADO'
-      ? p.agente + ' ya marcó su llegada aquí: en la sede nueva tendrá que marcarla otra vez. Este puesto quedará sin asignar.'
-      : p.agente + ' tendrá que marcar su llegada en la sede nueva. Este puesto quedará sin asignar.', 'nota resaltada'));
+      ? p.agente + (p.sinCelular ? ' ya llegó aquí: en la sede nueva el operador registrará su llegada a mano.' : ' ya marcó su llegada aquí: en la sede nueva tendrá que marcarla otra vez.') + ' Este puesto quedará sin asignar.'
+      : p.agente + (p.sinCelular ? ' no tiene celular: en la sede nueva el operador registrará su llegada a mano.' : ' tendrá que marcar su llegada en la sede nueva.') + ' Este puesto quedará sin asignar.', 'nota resaltada'));
+    if (mano) { f.appendChild(linea('Su llegada de las ' + soloHora(mano.llego) + ' se registró a mano. Revísala antes: después del cambio ya no se corrige aquí, solo el día en el Tareo.', 'nota resaltada')); }
     f.appendChild(N('label', { clase: 'campo' }, ['Sede nueva', sede]));
     f.appendChild(N('label', { clase: 'campo campo-ancho' }, ['Motivo de fuerza mayor (mínimo 10 letras)', t]));
     f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Cambiar de sede' }), boton('Cancelar', cerrarForm)]));
@@ -370,7 +525,8 @@ const OPERACION = (function () {
     return zona;
   }
 
-  function abrir(p, tipo) { formAbierto = { relevo: p.relevoId, tipo: tipo, opciones: null }; pintarDetalle(); }
+  // solicitud: solo al registrar que se quedó, la de esa persona. Si mientras tanto autorizan a otra, se cierra.
+  function abrir(p, tipo, solicitud) { formAbierto = { relevo: p.relevoId, tipo: tipo, opciones: null, solicitud: solicitud }; pintarDetalle(); }
 
   function cerrarForm() { formAbierto = null; pintarDetalle(); }
 
@@ -415,7 +571,7 @@ const OPERACION = (function () {
       const horas = N('input', { type: 'number', min: '1', max: String(tope), step: '1', value: String(tope), 'aria-label': 'Horas extras' });
       f.appendChild(N('label', { clase: 'campo' }, ['Agente que se queda', sel]));
       f.appendChild(N('label', { clase: 'campo campo-corto' }, ['Horas extras (1 a ' + tope + ')', horas]));
-      f.appendChild(linea('Autorizado el doble turno, el puesto sigue pendiente hasta que el agente toque «Reportar mi llegada» en su celular, dentro de la sede.' + (o.desdeAhora ? ' Las horas se cuentan desde ahora.' : '')));
+      f.appendChild(linea('Autorizado el doble turno, el puesto sigue pendiente hasta que el agente toque «Reportar mi llegada» en su celular, dentro de la sede.' + (o.desdeAhora ? ' Las horas se cuentan desde ahora.' : '') + ' Si no tiene celular, lo registras tú aquí.'));
       f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Pedir autorización' }), cancelar]));
       f.addEventListener('submit', function (e) {
         e.preventDefault();
@@ -490,10 +646,12 @@ const OPERACION = (function () {
   function marcaDelDoble(s) {
     if (s.cubrio === undefined) { return ''; }
     if (!s.cubrio) {
-      if (s.estado === 'AUTORIZADA') { return ' · falta que marque'; }
+      if (s.estado === 'AUTORIZADA') { return s.sinCelular ? ' · falta registrar que se quedó' : ' · falta que marque'; }
       return autorizadaSinMarcar(s) ? ' · no marcó' : '';
     }
-    return (s.llegadaHora ? ' · marcó ' + s.llegadaHora + ' a ' + metros(s.llegadaDistanciaM) : '') + (s.terminoHora ? ' · terminó ' + s.terminoHora : '');
+    // Una marca con celular siempre lleva la distancia que midió el servidor. Sin ella, se registró a mano (D275).
+    const aMano = s.llegadaDistanciaM === null || s.llegadaDistanciaM === undefined;
+    return (s.llegadaHora ? (aMano ? ' · registrado a mano ' + s.llegadaHora + ', sin ubicación comprobada' : ' · marcó ' + s.llegadaHora + ' a ' + metros(s.llegadaDistanciaM)) : '') + (s.terminoHora ? ' · terminó ' + s.terminoHora : '');
   }
   function autorizadaSinMarcar(s) { return s.tipo === 'DOBLE_TURNO' && s.estado === 'SIN_EFECTO' && !!s.fueAutorizada && !s.cubrio; }
 
@@ -581,6 +739,7 @@ const OPERACION = (function () {
           anul.appendChild(boton('Confirmar anulación', async function () {
             const x = await ctx.pedir('POST', '/api/v1/bitacora/' + b.id + '/anular', { motivo: m.value });
             ctx.avisar('bit-aviso', mensaje(x, x.bien ? 'Anulado.' : 'No se pudo anular.'), x.bien ? 'aviso-bien' : 'aviso-error');
+            porId('bit-aviso').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); // dice qué registro anular
             if (x.bien) { cargarBitacora(); }
           }, 'boton-2 boton-peligro'));
           m.focus();

@@ -36,7 +36,7 @@ public class ServicioAsistencia {
   static final String NO_ASISTIRA = "NO_ASISTIRA";
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
 
-  /** estado: CONFIRMO, NO_IRA o SIN_RESPONDER. */
+  /** estado: CONFIRMO, NO_IRA, SIN_RESPONDER o SIN_CELULAR (no se le puede pedir, D275). */
   public record Persona(String agente, String estado, String hora, String motivo) {}
 
   public record Grupo(String puesto, String zona, List<Persona> personas) {}
@@ -56,8 +56,17 @@ public class ServicioAsistencia {
       String nota,
       boolean puedoAtender) {}
 
+  /**
+   * @param sinCelular los que no respondieron porque no tienen celular (D275): no están en
+   *     «sinResponder»
+   */
   public record Resumen(
-      int programados, int confirmaron, int noIran, int sinResponder, int alertasSinAtender) {}
+      int programados,
+      int confirmaron,
+      int noIran,
+      int sinResponder,
+      int alertasSinAtender,
+      int sinCelular) {}
 
   public record Panel(
       String fecha,
@@ -154,11 +163,15 @@ public class ServicioAsistencia {
     int confirmaron = 0;
     int noIran = 0;
     int sinResponder = 0;
+    int sinCelular = 0;
     Map<String, Grupo> grupos = new LinkedHashMap<>();
     List<Programado> programados = repo.programados(t.fechaOperativa(), t.turno().name());
     for (Programado p : programados) {
       String estado;
-      if (p.asistira() == null) {
+      if (p.asistira() == null && p.sinCelular()) {
+        estado = "SIN_CELULAR";
+        sinCelular++;
+      } else if (p.asistira() == null) {
         estado = "SIN_RESPONDER";
         sinResponder++;
       } else if (p.asistira()) {
@@ -211,7 +224,7 @@ public class ServicioAsistencia {
         !ahora.isBefore(abre),
         antes,
         alerta,
-        new Resumen(programados.size(), confirmaron, noIran, sinResponder, sinAtender),
+        new Resumen(programados.size(), confirmaron, noIran, sinResponder, sinAtender, sinCelular),
         alertas,
         new ArrayList<>(grupos.values()),
         quien.puede("CONFIG_EDITAR"));
@@ -318,7 +331,8 @@ public class ServicioAsistencia {
 
   /**
    * Guarda la alerta «sin confirmar» de quien no respondió cuando faltan los minutos configurados
-   * para su turno. Lo llama el revisor automático. Devuelve cuántas alertas nuevas hubo.
+   * para su turno. Lo llama el revisor automático. Devuelve cuántas alertas nuevas hubo. A quien no
+   * tiene celular no se le puede pedir que confirme: no hay alerta (D275).
    */
   @Transactional
   public int revisar(Instant ahora) {
@@ -331,7 +345,7 @@ public class ServicioAsistencia {
     }
     int nuevas = 0;
     for (Programado p : repo.programados(t.fechaOperativa(), t.turno().name())) {
-      if (p.asistira() == null) {
+      if (p.asistira() == null && !p.sinCelular()) {
         nuevas +=
             repo.abrirAlerta(SIN_CONFIRMAR, p, t.fechaOperativa(), t.turno().name(), limite, null);
       }

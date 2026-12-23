@@ -149,7 +149,13 @@ public class BitacoraController {
         jdbc.sql(
                 """
                 SELECT b.sede_id, s.zona_id, (b.anula_a IS NOT NULL) AS es_anulacion,
-                       EXISTS (SELECT 1 FROM bitacora x WHERE x.anula_a = b.id) AS ya_anulado
+                       EXISTS (SELECT 1 FROM bitacora x WHERE x.anula_a = b.id) AS ya_anulado,
+                       b.accion,
+                       (SELECT 'N.º ' || o.id || ', del '
+                               || to_char(o.hora_servidor AT TIME ZONE 'America/Lima', 'DD/MM')
+                          FROM solicitud y JOIN bitacora o ON o.id = y.bitacora_id
+                         WHERE b.accion = 'DOBLE_TURNO_A_MANO'
+                           AND y.id::text = b.detalle ->> 'solicitud') AS autorizacion
                   FROM bitacora b LEFT JOIN sede s ON s.id = b.sede_id WHERE b.id = :id
                 """)
             .param("id", id)
@@ -170,12 +176,35 @@ public class BitacoraController {
         && (zonaOriginal == null || !quien.esDeSuZona(((Number) zonaOriginal).shortValue()))) {
       throw new ErrorDeNegocio(403, "Ese registro no es de tu zona.");
     }
+    seAnulaEnOtroLado(original);
     Object sedeOriginal = original.get("sede_id");
     Short sede = sedeOriginal == null ? null : ((Number) sedeOriginal).shortValue();
     long nuevo = bitacora.anular(quien, id, sede, motivo);
     return Map.of(
         "mensaje",
         "Registro " + id + " anulado con el registro " + nuevo + ". El original se conserva.");
+  }
+
+  /**
+   * Lo que se registró a mano (D275) no se deshace anulando su registro aquí: el puesto seguiría
+   * cubierto y las horas se seguirían pagando. En vez de aceptarlo sin que pase nada, dice dónde.
+   */
+  private static void seAnulaEnOtroLado(Map<String, Object> original) {
+    switch ((String) original.get("accion")) {
+      case "DOBLE_TURNO_A_MANO" ->
+          throw ErrorDeNegocio.conflicto(
+              "Anular este registro no quita esas horas. Anula el registro «Doble turno autorizado»"
+                  + " ("
+                  + original.get("autorizacion")
+                  + ").");
+      case "INGRESO_A_MANO", "INGRESO_A_MANO_CORREGIDO" ->
+          throw ErrorDeNegocio.conflicto(
+              "Anular este registro no cambia el puesto ni el tareo. Ese ingreso se anula en «Sedes y"
+                  + " relevos», con «Anular el ingreso…».");
+      default -> {
+        // los demás se anulan aquí, como siempre
+      }
+    }
   }
 
   @GetMapping("/api/v1/bitacora/integridad")

@@ -37,14 +37,17 @@ const TAREO = (function () {
       lineas.push(N('span', { texto: (c.salida || '—') + (c.salidaEstimada ? '*' : '') }));
       lineas.push(N('span', { clase: 'tar-sede', texto: c.sede || '' }));
       titulo = 'Trabajó en ' + (c.sede || '') + ' (' + (TURNOS[c.turno] || '') + '): ingreso ' + (c.ingreso || '—') + ', salida ' + (c.salida ? c.salida + (c.salidaEstimada ? ' (fin del turno: nadie lo relevó)' : '') : 'aún sin registrar');
+      if (c.aMano) { lineas.push(N('span', { clase: 'tar-cobertura', texto: 'a mano' })); titulo += ' · ingreso registrado a mano, sin ubicación comprobada'; }
     } else {
       lineas.push(N('strong', { texto: e[0] }));
       if (c.sede && (c.estado === 'FALTA' || c.estado === 'PROGRAMADO' || c.estado === 'EN_CURSO')) { lineas.push(N('span', { clase: 'tar-sede', texto: c.sede })); titulo += ' · ' + c.sede + ' (' + (TURNOS[c.turno] || '') + ')'; }
+      if (c.estado === 'FALTA' && c.sinRegistrar && !c.corregido) { titulo += ' · No tiene celular y nadie registró su ingreso: confirma si vino.'; }
     }
     if (c.cobertura) { lineas.push(N('span', { clase: 'tar-cobertura', texto: 'cob.' })); titulo += ' · cubrió un puesto sin asignar (cobertura autorizada)'; }
     if (c.horasExtra) {
       lineas.push(N('span', { clase: 'tar-extra', texto: '+' + c.horasExtra + ' h' })); titulo += ' · doble turno: ' + c.horasExtra + ' horas extras';
       if (c.sedeExtra) { lineas.push(N('span', { clase: 'tar-sede', texto: c.sedeExtra })); titulo += ' en ' + c.sedeExtra + ' (cubrió un puesto sin asignar, con autorización)'; }
+      if (c.extraAMano) { titulo += ', registradas a mano'; }
     }
     if (c.feriado && (c.estado === 'TRABAJADO' || c.estado === 'RETEN')) { titulo += ' · feriado trabajado (paga doble)'; }
     const clase = 'tar-celda ' + (c.feriado && (c.estado === 'TRABAJADO' || c.estado === 'RETEN') ? 'tar-feriado-trabajado' : e[2]);

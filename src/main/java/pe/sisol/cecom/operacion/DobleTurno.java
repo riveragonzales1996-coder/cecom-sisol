@@ -81,10 +81,15 @@ public final class DobleTurno {
    * si al final su puesto lo cubrió otro. Para cualquier otro turno es siempre falso.
    */
   public static final String COBERTURA_SIN_MARCAR =
-      """
+      enSuMismaSede("kr.estado NOT IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION')");
+
+  /** Lo mismo, también si ya la marcó o se la registraron a mano (D275). */
+  static final String COBERTURA_EN_SU_SEDE = enSuMismaSede("true");
+
+  private static String enSuMismaSede(String suPuesto) {
+    return """
       EXISTS (SELECT 1 FROM cobertura k
-                JOIN relevo kr ON kr.asignacion_id = k.asignacion_id
-                              AND kr.estado NOT IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION')
+                JOIN relevo kr ON kr.asignacion_id = k.asignacion_id AND %s
                 JOIN asignacion kp ON kp.agente_id = a.agente_id AND kp.id <> a.id
                WHERE k.asignacion_id = a.id AND k.horas IS NOT NULL
                  AND kp.tipo = 'TITULAR' AND kp.estado <> 'CANCELADA'
@@ -95,7 +100,9 @@ public final class DobleTurno {
                            AND ks.fecha_operativa = kp.fecha_operativa AND ks.tipo = 'CAMBIO_SEDE'
                            AND ks.estado = 'AUTORIZADA' AND ks.llegada_en IS NOT NULL
                          ORDER BY ks.id DESC LIMIT 1), kp.sede_id))
-      """;
+      """
+        .formatted(suPuesto);
+  }
 
   /**
    * Para otra consulta: si al agente de esa columna le empieza otro turno suyo tan pronto que ya no
@@ -192,10 +199,21 @@ public final class DobleTurno {
 
   /** Lo mismo en palabras, para quien autoriza; vacío si puede marcar todas sus horas. */
   public static String hastaCuandoSaleElBoton(Instant suTurno, Instant finDelDoble) {
+    return hastaCuando("El botón le sale", suTurno, finDelDoble);
+  }
+
+  /** Igual, de quien no tiene celular: hasta cuándo se registra a mano que se quedó (D275). */
+  public static String hastaCuandoSeRegistra(Instant suTurno, Instant finDelDoble) {
+    return hastaCuando("Se puede", suTurno, finDelDoble);
+  }
+
+  private static String hastaCuando(String que, Instant suTurno, Instant finDelDoble) {
     Instant hasta = botonHasta(suTurno, finDelDoble);
     return hasta == null
         ? ""
-        : " El botón le sale hasta las "
+        : " "
+            + que
+            + " hasta las "
             + HORA.format(hasta)
             + ", porque su propio turno empieza a las "
             + HORA.format(suTurno)

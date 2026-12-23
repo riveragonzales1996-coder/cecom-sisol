@@ -11,6 +11,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -39,10 +40,11 @@ import pe.sisol.cecom.tareo.TareoRepositorio.Turno;
  * No se escribe a mano: el SERVIDOR lo calcula con la hora real de cada relevo validado.
  *
  * <ul>
- *   <li>Trabajado: su relevo fue validado. Ingreso = hora de la validación. Salida = cuando llega
- *       su relevo, es decir, la primera llegada validada del turno siguiente en esa sede (D115); si
- *       hizo doble turno, el fin de su turno más las horas autorizadas; si nadie lo relevó, el fin
- *       de su turno (marcada como estimada).
+ *   <li>Trabajado: su relevo fue validado. Ingreso = hora de la validación o, si no tiene celular,
+ *       la que escribió quien lo registró a mano (D275). Salida = cuando llega su relevo, es decir,
+ *       la primera llegada validada del turno siguiente en esa sede (D115); si hizo doble turno, el
+ *       fin de su turno más las horas autorizadas; si nadie lo relevó, el fin de su turno (marcada
+ *       como estimada).
  *   <li>Falta: tenía turno y no llegó (el turno terminó sin relevo validado, o el puesto lo cubrió
  *       otra persona).
  *   <li>Día libre: descanso, permiso, descanso médico, vacaciones o feriado libre.
@@ -61,7 +63,17 @@ public class ServicioTareo {
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
   private static final String[] LETRAS = {"L", "M", "M", "J", "V", "S", "D"};
 
-  /** Lo que pasó con una persona un día. */
+  /** A quien no tiene celular y nadie le registró el ingreso, junto a su falta (D275). */
+  public static final String SIN_REGISTRAR =
+      "No tiene celular y nadie registró su ingreso: confirma si vino.";
+
+  /**
+   * Lo que pasó con una persona un día.
+   *
+   * @param aMano si su ingreso lo registró una persona, sin ubicación comprobada (D275)
+   * @param sinRegistrar si es una falta de quien no tenía celular y nadie registró su ingreso
+   * @param extraAMano si sus horas extras las registró una persona
+   */
   public record Celda(
       String estado,
       String turno,
@@ -74,7 +86,43 @@ public class ServicioTareo {
       boolean cobertura,
       String sedeExtra,
       boolean corregido,
-      String correccion) {}
+      String correccion,
+      boolean aMano,
+      boolean sinRegistrar,
+      boolean extraAMano) {
+
+    /** Un día sin nada registrado a mano. */
+    public Celda(
+        String estado,
+        String turno,
+        String sede,
+        String ingreso,
+        String salida,
+        boolean salidaEstimada,
+        boolean feriado,
+        Integer horasExtra,
+        boolean cobertura,
+        String sedeExtra,
+        boolean corregido,
+        String correccion) {
+      this(
+          estado,
+          turno,
+          sede,
+          ingreso,
+          salida,
+          salidaEstimada,
+          feriado,
+          horasExtra,
+          cobertura,
+          sedeExtra,
+          corregido,
+          correccion,
+          false,
+          false,
+          false);
+    }
+  }
 
   public record Totales(
       int trabajados,
@@ -234,7 +282,10 @@ public class ServicioTareo {
         .map(f -> new MesDelAgente(mes.toString(), hoy, c.dias(), sinQuienNiPorQue(f)));
   }
 
-  /** La fila sin el texto de las correcciones (quién y por qué): eso es del administrador. */
+  /**
+   * La fila sin el texto de las correcciones (quién y por qué): eso es del administrador. Tampoco
+   * lleva qué se registró a mano (D275).
+   */
   private static Fila sinQuienNiPorQue(Fila f) {
     List<Celda> dias = new ArrayList<>();
     for (Celda c : f.dias()) {
@@ -288,14 +339,19 @@ public class ServicioTareo {
     // Doble turno para cubrir un puesto sin asignar (D121): horas extras cuando llegó al puesto.
     Map<String, Integer> horasDeCobertura = new HashMap<>();
     Map<String, String> sedeDeCobertura = new HashMap<>();
+    // D275: horas extras que registró una persona: «agente|fecha|turno».
+    Set<String> extraAMano = new HashSet<>();
     for (Turno t : repo.turnos(desde, hasta.plusDays(1), soloAgente)) {
       if (t.coberturaHoras() != null) {
         boolean llego =
             "VALIDADO".equals(t.relevoEstado())
                 || "VALIDADO_CON_EXCEPCION".equals(t.relevoEstado());
         if (llego) {
-          horasDeCobertura.merge(
-              t.agenteId() + "|" + t.fecha() + "|" + t.turno(), t.coberturaHoras(), Integer::sum);
+          String clave = t.agenteId() + "|" + t.fecha() + "|" + t.turno();
+          horasDeCobertura.merge(clave, t.coberturaHoras(), Integer::sum);
+          if (t.aMano()) {
+            extraAMano.add(clave);
+          }
           sedeDeCobertura.put(t.agenteId() + "|" + t.fecha(), NombreCorto.deSede(t.sedeNombre()));
           if (sedeElegida != null && sedeElegida.equals(t.sedeId())) {
             enLaSede.put(t.agenteId(), true);
@@ -324,7 +380,11 @@ public class ServicioTareo {
     // Un día más: el doble turno o el relevo de quien trabajó la última noche del mes.
     Map<String, Integer> extraDe = new HashMap<>();
     for (Extra x : repo.extras(desde, hasta.plusDays(1), soloAgente)) {
-      extraDe.merge(x.agenteId() + "|" + x.fecha() + "|" + x.turno(), x.horas(), Integer::sum);
+      String clave = x.agenteId() + "|" + x.fecha() + "|" + x.turno();
+      extraDe.merge(clave, x.horas(), Integer::sum);
+      if (x.aMano()) {
+        extraAMano.add(clave);
+      }
     }
     horasDeCobertura.forEach((clave, horas) -> extraDe.merge(clave, horas, Integer::sum));
     Map<String, Instant> llegadas = repo.primerasLlegadas(desde, hasta.plusDays(1));
@@ -426,10 +486,13 @@ public class ServicioTareo {
               };
         }
         Integer horasExtra = null;
+        boolean registradasAMano = false;
         for (String tx : List.of("DIURNO", "NOCTURNO")) {
-          Integer h = extraDe.get(p.id() + "|" + f + "|" + tx);
+          String clave = p.id() + "|" + f + "|" + tx;
+          Integer h = extraDe.get(clave);
           if (h != null) {
             horasExtra = horasExtra == null ? h : horasExtra + h;
+            registradasAMano |= extraAMano.contains(clave);
             dobles++;
           }
         }
@@ -540,7 +603,11 @@ public class ServicioTareo {
                 cubrio,
                 horasExtra == null ? null : sedeDeCobertura.get(p.id() + "|" + f),
                 corregido,
-                correccion));
+                correccion,
+                // Una corrección del día puede haberle quitado las horas de ingreso y salida.
+                ingreso != null && t.aMano(),
+                "FALTA".equals(estado) && !corregido && t.sinRegistrar(),
+                registradasAMano));
       }
       filas.add(
           new Fila(
@@ -812,9 +879,11 @@ public class ServicioTareo {
             "Sede del doble turno",
             "Cobertura autorizada",
             "Feriado",
-            "Corrección"));
+            "Corrección",
+            "Ingreso a mano"));
     List<List<Object>> dobles = new ArrayList<>();
-    dobles.add(List.of("Apellidos y nombres", "DNI / CE", "Fecha", "Horas extras", "Sede"));
+    dobles.add(
+        List.of("Apellidos y nombres", "DNI / CE", "Fecha", "Horas extras", "Sede", "A mano"));
     int numero = 0;
     for (Fila f : t.filas()) {
       String dni = dnis.get(f.id());
@@ -844,7 +913,8 @@ public class ServicioTareo {
                   dni,
                   fecha,
                   c.horasExtra(),
-                  c.sedeExtra() != null ? c.sedeExtra() : c.sede()));
+                  c.sedeExtra() != null ? c.sedeExtra() : c.sede(),
+                  siNo(c.extraAMano())));
         }
         if (c.estado() != null && !"PROGRAMADO".equals(c.estado())) {
           detalle.add(
@@ -862,7 +932,8 @@ public class ServicioTareo {
                   c.sedeExtra(),
                   siNo(c.cobertura()),
                   siNo(c.feriado()),
-                  c.correccion()));
+                  c.correccion(),
+                  c.sinRegistrar() ? SIN_REGISTRAR : siNo(c.aMano())));
         }
       }
       Totales x = f.totales();
@@ -1005,9 +1076,44 @@ public class ServicioTareo {
               c.motivoResolucion()));
     }
 
+    // ---- Hoja 7: todo lo que una persona registró a mano, con sus correcciones (D275).
+    List<List<Object>> aMano = new ArrayList<>();
+    aMano.add(
+        List.of(
+            "Fecha",
+            "Turno",
+            "Sede",
+            "Agente",
+            "DNI / CE",
+            "Qué se registró",
+            "Hora escrita",
+            "Registrado",
+            "Quién",
+            "Motivo"));
+    for (TareoRepositorio.IngresoDelMes i : repo.ingresosAMano(mes.atDay(1), mes.atEndOfMonth())) {
+      aMano.add(
+          Arrays.asList(
+              DIA_MES_ANIO.format(i.fecha()),
+              turnoCorto(i.turno()),
+              i.sede(),
+              i.agente(),
+              i.dni(),
+              i.doble()
+                  ? "Doble turno"
+                  : switch (i.accion()) {
+                    case "REGISTRO" -> "Ingreso";
+                    case "CORRECCION" -> "Corrección";
+                    default -> "Anulación";
+                  },
+              i.llego() == null ? null : DIA_Y_HORA.format(i.llego().atZone(Turnos.LIMA)),
+              DIA_Y_HORA.format(i.registrado().atZone(Turnos.LIMA)),
+              i.por(),
+              i.motivo()));
+    }
+
     List<List<Object>> leyenda = new ArrayList<>();
     leyenda.add(List.of("Código", "Significado"));
-    leyenda.add(List.of("T", "Trabajó (relevo validado por el sistema)"));
+    leyenda.add(List.of("T", "Trabajó (relevo validado)"));
     leyenda.add(List.of("F", "Falta"));
     leyenda.add(List.of("X", "Descanso"));
     leyenda.add(List.of("P", "Permiso"));
@@ -1025,6 +1131,7 @@ public class ServicioTareo {
             "REPETIDO",
             "La misma persona aparece en dos filas (mismo DNI o mismo nombre): revísalo antes de"
                 + " pagar"));
+    leyenda.add(List.of("Ingreso a mano", "Lo registró una persona; su ubicación no se comprobó"));
     leyenda.add(List.of("Total días", "Días trabajados + dobles turnos"));
     leyenda.add(List.of("", generado));
 
@@ -1034,10 +1141,10 @@ public class ServicioTareo {
             .hoja(
                 "Detalle",
                 detalle,
-                List.of(34, 14, 12, 24, 22, 8, 9, 9, 10, 9, 22, 12, 9, 80),
+                List.of(34, 14, 12, 24, 22, 8, 9, 9, 10, 9, 22, 12, 9, 80, 30),
                 1,
                 1)
-            .hoja("Dobles turnos", dobles, List.of(34, 14, 12, 12, 24), 1, 0)
+            .hoja("Dobles turnos", dobles, List.of(34, 14, 12, 12, 24, 9), 1, 0)
             .hoja(
                 "Cambios de sede",
                 cambios,
@@ -1052,7 +1159,8 @@ public class ServicioTareo {
                 List.of(12, 8, 26, 34, 14, 15, 10, 50, 24, 17, 12, 24, 17, 40),
                 1,
                 0)
-            .hoja("Leyenda", leyenda, List.of(12, 110), 1, 0)
+            .hoja("Ingresos a mano", aMano, List.of(12, 8, 26, 34, 14, 15, 17, 17, 24, 60), 1, 0)
+            .hoja("Leyenda", leyenda, List.of(16, 110), 1, 0)
             .bytes();
     Map<String, String> det = new LinkedHashMap<>();
     det.put("mes", t.mes());

@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Bash(git push origin main)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(gh pr merge *)",
+      "PowerShell(git push origin main)",
+      "PowerShell(git push --force *)",
+      "PowerShell(git push -f *)",
+      "PowerShell(gh pr merge *)"
+    ],
+    "ask": [
+      "Edit(/src/main/java/pe/sisol/cecom/mapa/**)",
+      "Edit(/src/main/java/pe/sisol/cecom/fuerazona/**)",
+      "Edit(/src/main/java/pe/sisol/cecom/app/ServicioAppUbicacion.java)",
+      "Edit(/src/main/java/pe/sisol/cecom/dominio/Geo.java)",
+      "Edit(/src/main/java/pe/sisol/cecom/dominio/ReglasGps.java)",
+      "Edit(/src/main/java/pe/sisol/cecom/dominio/EstadoGps.java)",
+      "Edit(/src/main/java/pe/sisol/cecom/dominio/MotivoSinUbicacion.java)",
+      "Edit(/src/main/resources/static/js/mapa.js)",
+      "Edit(/src/main/java/pe/sisol/cecom/operacion/**)",
+      "Edit(/src/main/java/pe/sisol/cecom/cobertura/**)",
+      "Edit(/src/main/java/pe/sisol/cecom/dominio/Turnos.java)",
+      "Edit(/src/main/java/pe/sisol/cecom/dominio/EquiposDelRelevo.java)",
+      "Edit(/src/main/resources/static/js/operacion.js)",
+      "Edit(/src/main/resources/static/js/cobertura.js)",
+      "Edit(/src/main/java/pe/sisol/cecom/tareo/**)",
+      "Edit(/src/main/resources/static/js/tareo.js)",
+      "Edit(/src/main/java/pe/sisol/cecom/acceso/**)",
+      "Edit(/src/main/java/pe/sisol/cecom/config/**)",
+      "Edit(/src/main/java/pe/sisol/cecom/app/ServicioAppIngreso.java)",
+      "Edit(/src/main/java/pe/sisol/cecom/app/ServicioAppSesion.java)",
+      "Edit(/src/main/java/pe/sisol/cecom/app/FiltroAgenteApp.java)",
+      "Edit(/src/main/java/pe/sisol/cecom/app/AgenteActual.java)",
+      "Edit(/src/main/java/pe/sisol/cecom/app/Secretos.java)",
+      "Edit(/src/main/resources/static/ingreso.html)",
+      "Edit(/src/main/resources/static/js/ingreso.js)",
+      "Edit(/app-android/app/src/main/AndroidManifest.xml)",
+      "Edit(/app-android/app/src/main/java/pe/cecom/agente/celular/ServicioTurno.kt)",
+      "Edit(/app-android/app/src/main/java/pe/cecom/agente/celular/EnvioDeUbicaciones.kt)",
+      "Edit(/app-android/app/src/main/java/pe/cecom/agente/celular/UbicacionDeLlegada.kt)",
+      "Edit(/app-android/app/src/main/java/pe/cecom/agente/celular/UbicacionDeEmergencia.kt)",
+      "Edit(/app-android/app/src/main/java/pe/cecom/agente/celular/Vigia.kt)",
+      "Edit(/app-android/app/src/main/java/pe/cecom/agente/celular/Celular.kt)",
+      "Edit(/app-android/app/src/main/java/pe/cecom/agente/celular/Revision.kt)",
+      "Edit(/app-android/app/src/main/java/pe/cecom/agente/datos/ColaUbicaciones.kt)",
+      "Edit(/app-android/app/src/main/java/pe/cecom/agente/logica/Cola.kt)",
+      "Edit(/src/main/resources/db/migration/**)",
+      "Edit(/.claude/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "sh \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/candado-git.sh",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

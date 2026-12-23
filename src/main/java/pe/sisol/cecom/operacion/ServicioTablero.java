@@ -112,6 +112,15 @@ public class ServicioTablero {
   }
 
   /**
+   * Quien ya estaba autorizado a quedarse en doble turno en un puesto y no tiene celular, cuando
+   * después se pidió a otro: todavía se puede registrar que se quedó (D275).
+   *
+   * @param id el número de su solicitud
+   * @param desde a qué hora se puede, si el turno todavía no empieza; si no, null
+   */
+  public record OtroSinCelular(long id, Integer horas, String desde) {}
+
+  /**
    * La solicitud en curso de un puesto.
    *
    * @param hasta a qué hora terminan las horas de un doble turno, o null si es un cambio de sede
@@ -123,6 +132,9 @@ public class ServicioTablero {
    *     turno; si no, null
    * @param suTurno a qué hora empieza ese turno suyo (solo con botonHasta)
    * @param otroAutorizado quien ya estaba autorizado y todavía puede marcar, si se pidió a otro
+   * @param sinCelular si quien se queda no tiene celular: lo registra el operador (D275)
+   * @param yaNoSeRegistra si no tiene celular y ya pasó la hora de botonHasta: va primero su turno
+   * @param otroSinCelular ese «otroAutorizado», si no tiene celular; si no, null
    */
   public record SolicitudVista(
       long id,
@@ -140,7 +152,10 @@ public class ServicioTablero {
       String botonDesde,
       String botonHasta,
       String suTurno,
-      String otroAutorizado) {}
+      String otroAutorizado,
+      boolean sinCelular,
+      boolean yaNoSeRegistra,
+      OtroSinCelular otroSinCelular) {}
 
   /** Retén enviado que aún no llega. */
   public record RetenVista(String agente, String por, Integer minutos) {}
@@ -158,6 +173,14 @@ public class ServicioTablero {
    *
    * @param faltaQueMarque si es una cobertura por horas que el agente tiene que marcar tocando
    *     «Reportar mi llegada», porque ya estaba en esa sede (D273)
+   * @param sinCelular si al titular se le puede registrar a mano su ingreso a ese turno (D275)
+   * @param sinApp si el titular no tiene la app activa
+   * @param aMano lo que se registró a mano en este puesto, del más antiguo al más nuevo (D275)
+   * @param yaNoSeRegistra por qué ya no se le registra a mano, aunque no tenga celular; null si se
+   *     puede o si no le toca
+   * @param registraHasta hasta qué hora se le registra una cobertura en la sede donde acaba de
+   *     trabajar, si antes de que terminen sus horas empieza su propio turno; si no, null
+   * @param suTurno a qué hora empieza ese turno suyo (solo con registraHasta)
    */
   public record PuestoVista(
       long relevoId,
@@ -177,7 +200,13 @@ public class ServicioTablero {
       RetenVista reten,
       String celular,
       boolean celularAviso,
-      EquiposVista equipos) {}
+      EquiposVista equipos,
+      boolean sinCelular,
+      boolean sinApp,
+      List<IngresoAManoRepositorio.Registro> aMano,
+      String yaNoSeRegistra,
+      String registraHasta,
+      String suTurno) {}
 
   /**
    * Una sede con sus puestos del turno.
@@ -234,11 +263,17 @@ public class ServicioTablero {
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss");
 
   private final OperacionRepositorio repo;
+  private final IngresoAManoRepositorio ingresosAMano;
   private final Turnos turnos;
   private final Clock reloj;
 
-  public ServicioTablero(OperacionRepositorio repo, Turnos turnos, Clock reloj) {
+  public ServicioTablero(
+      OperacionRepositorio repo,
+      IngresoAManoRepositorio ingresosAMano,
+      Turnos turnos,
+      Clock reloj) {
     this.repo = repo;
+    this.ingresosAMano = ingresosAMano;
     this.turnos = turnos;
     this.reloj = reloj;
   }
@@ -266,6 +301,10 @@ public class ServicioTablero {
     double factor = parametros.factorTransito();
     Map<Short, List<Geo.Punto>> pines = conUbicacion ? repo.pinesAdicionalesPorSede() : Map.of();
 
+    Map<Long, List<IngresoAManoRepositorio.Registro>> aMano =
+        ingresosAMano.delTurno(t.fechaOperativa(), turno).stream()
+            .collect(Collectors.groupingBy(IngresoAManoRepositorio.Registro::relevoId));
+
     Instant inicio = turnos.inicio(t);
     Instant fin = turnos.fin(t);
     Map<Short, List<PuestoVista>> porSede = new LinkedHashMap<>();
@@ -282,7 +321,8 @@ public class ServicioTablero {
                   ahora,
                   pines.get(f.sedeId()),
                   inicio,
-                  fin));
+                  fin,
+                  aMano.getOrDefault(f.relevoId(), List.of())));
     }
     Map<Short, List<OperacionRepositorio.DobleTerminado>> dobles =
         repo.doblesTerminados(t.fechaOperativa(), turno).stream()
@@ -498,6 +538,31 @@ public class ServicioTablero {
         .gps();
   }
 
+  /**
+   * Por qué ya no se registra a mano a quien no tiene celular en unas horas extras (una cobertura
+   * por horas): ya pasaron, o a esta hora va primero su propio turno. Así no se ofrece lo que el
+   * servidor rechazaría ({@link ServicioIngresoAMano#registrar}) ni se cuenta como pendiente.
+   */
+  private static String yaNoSeRegistra(
+      OperacionRepositorio.FilaPuesto f, Instant ahora, Instant finDelTurno) {
+    if (!f.sinCelular() || !f.horasExtra()) {
+      return null;
+    }
+    String conOtro = ahora.isBefore(finDelTurno) ? " Si hace falta, cubre el puesto con otro." : "";
+    if (!ahora.isBefore(f.fin())) {
+      return "Sus horas ya pasaron (de "
+          + DobleTurno.hora(f.inicio())
+          + " a "
+          + DobleTurno.hora(f.fin())
+          + "): ya no se registran."
+          + conOtro;
+    }
+    return f.leTocaSuTurno()
+        ? "Ya le toca su propio turno: su ingreso se registra en ese turno, no en estas horas extras."
+            + conOtro
+        : null;
+  }
+
   private static PuestoVista vista(
       UsuarioActual quien,
       OperacionRepositorio.FilaPuesto f,
@@ -507,7 +572,8 @@ public class ServicioTablero {
       Instant ahora,
       List<Geo.Punto> pinesDeLaSede,
       Instant inicio,
-      Instant fin) {
+      Instant fin,
+      List<IngresoAManoRepositorio.Registro> aMano) {
     // Hallazgo 284: a quien salió por un cambio de sede autorizado no se le mide contra su sede de
     // origen: salía «fuera de rango» aquí y «en puesto» en el mapa, que usa la sede de destino.
     Gps gps =
@@ -553,8 +619,18 @@ public class ServicioTablero {
               faltaQueMarque && ahora.isBefore(inicio) ? DobleTurno.hora(inicio) : null,
               botonHasta == null ? null : DobleTurno.hora(botonHasta),
               botonHasta == null ? null : DobleTurno.hora(f.solicitudSuTurno()),
-              f.otroAutorizado());
+              f.otroAutorizado(),
+              f.solicitudSinCelular(),
+              f.solicitudSinCelular() && botonHasta != null && !ahora.isBefore(botonHasta),
+              f.otroSinCelular() == null
+                  ? null
+                  : new OtroSinCelular(
+                      f.otroSinCelular(),
+                      f.otroHoras(),
+                      ahora.isBefore(inicio) ? DobleTurno.hora(inicio) : null));
     }
+    Instant registraHasta =
+        f.sinCelular() && f.faltaQueMarque() ? DobleTurno.botonHasta(f.suTurno(), f.fin()) : null;
     return new PuestoVista(
         f.relevoId(),
         f.agente(),
@@ -592,6 +668,12 @@ public class ServicioTablero {
                 f.equipos().arma(),
                 f.equipos().comentario(),
                 f.equipos().agente(),
-                f.equipos().hora()));
+                f.equipos().hora()),
+        f.sinCelular(),
+        f.sinApp(),
+        aMano,
+        yaNoSeRegistra(f, ahora, fin),
+        registraHasta == null ? null : DobleTurno.hora(registraHasta),
+        registraHasta == null ? null : DobleTurno.hora(f.suTurno()));
   }
 }

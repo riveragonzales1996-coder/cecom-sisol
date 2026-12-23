@@ -50,6 +50,8 @@ const PARTE = (function () {
       ['Reportes aceptados', 'reportesAceptados'], ['Reportes rechazados', 'reportesRechazados'], ['Alarmas por reporte omitido', 'alarmasReporte'], ['   de ellas, atendidas', 'alarmasReporteAtendidas'],
       ['Confirmaron su asistencia', 'confirmaron'], ['Avisaron que no irían', 'avisaronQueNo'], ['Alertas por no confirmar', 'sinConfirmar']
     ];
+    // D275: de los validados, los que registró una persona. Si el servidor no los manda, no salen.
+    if (datos.turnos.some(function (t) { return t.aMano !== undefined; })) { filas.splice(2, 0, ['   de ellos, a mano (sin ubicación comprobada)', 'aMano']); }
     c.appendChild(N('h3', { texto: 'Resumen por turno' }));
     c.appendChild(tabla([''].concat(datos.turnos.map(function (t) { return textoTurno(t.turno); })),
       filas.map(function (f) { return [f[0]].concat(datos.turnos.map(function (t) { return t[f[1]]; })); })));
@@ -57,6 +59,7 @@ const PARTE = (function () {
     lista(c, 'Emergencias', datos.emergencias, 'No hubo emergencias.', ['Hora', 'Agente', 'Sede', 'Qué pasó y qué se hizo'], function (l) { return [l.hora, l.agente, l.sede, l.detalle]; });
     lista(c, 'Puestos sin relevo', datos.sinRelevo, 'Ningún puesto quedó sin relevo.', ['Turno', 'Sede', 'Agente programado', 'Detalle'], function (l) { return [CORTO[l.turno] || l.turno, l.sede, l.agente, l.detalle || '']; });
     lista(c, 'Relevos validados con excepción', datos.excepciones, 'No hubo excepciones.', ['Hora', 'Turno', 'Sede', 'Agente', 'Motivo'], function (l) { return [l.hora, CORTO[l.turno] || l.turno, l.sede, l.agente, l.detalle]; });
+    if (datos.aMano) { lista(c, 'Ingresos a mano', datos.aMano, 'No hubo ingresos a mano.', ['Hora escrita', 'Turno', 'Sede', 'Agente', 'Quién lo registró y por qué'], function (l) { return [l.hora, CORTO[l.turno] || l.turno, l.sede, l.agente, l.detalle]; }); }
   }
 
   async function mostrar(vista) {

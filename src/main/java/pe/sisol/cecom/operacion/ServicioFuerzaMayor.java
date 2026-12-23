@@ -144,12 +144,18 @@ public class ServicioFuerzaMayor {
             motivo);
     bitacora.deUsuario(quien, r.sedeId(), "CAMBIO_SEDE_FUERZA_MAYOR", det);
     bitacora.deUsuario(quien, d.id(), "CAMBIO_SEDE_FUERZA_MAYOR", det);
+    // D275: quien no tiene celular no puede marcarla; se la registra el operador.
+    boolean sinCelular =
+        jdbc.sql("SELECT sin_celular(:a)").param("a", r.titularId()).query(Boolean.class).single();
     return r.titular()
         + " pasa de "
         + de
         + " a "
         + a2
-        + " por fuerza mayor. Debe marcar su llegada en "
+        + " por fuerza mayor. "
+        + (sinCelular
+            ? "No tiene celular: cuando llegue, el operador registra su ingreso a mano en "
+            : "Debe marcar su llegada en ")
         + d.nombre()
         + ". El puesto que deja en "
         + r.sedeNombre()
