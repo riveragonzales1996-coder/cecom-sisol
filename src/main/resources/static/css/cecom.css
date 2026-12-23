@@ -112,8 +112,21 @@ tr.anulado td:last-child { text-decoration: none; }
 .zona-norte { background: #1d4ed8; } .zona-sur { background: #047857; } .zona-este { background: #b45309; } .zona-centro { background: #7c3aed; }
 /* Agentes en el mapa (F2.2): los mismos colores que sus puntos. */
 .gps-en-puesto { background: #15803d; } .gps-en-transito { background: #d97706; } .gps-fuera { background: #dc2626; } .gps-sin-senal { background: #6b7280; } .gps-espera { background: #0e7490; }
-.gps-aproximada { background: transparent; border: 2px dashed #334155; box-sizing: border-box; }
+.gps-por-confirmar { background: #334155; }
+.gps-aproximada { background: rgba(51, 65, 85, 0.35); border: 2px dashed #334155; box-sizing: border-box; }
+.gps-imprecisa { background: transparent; border: 2px dashed #334155; box-sizing: border-box; }
 .gps-simulada { background: #111827; border: 3px solid #dc2626; box-sizing: border-box; }
+/* Hallazgo 300: la línea de quienes todavía no mandaron su ubicación se abre ahí mismo. La lista tiene
+   su propio desplazamiento: aunque sea larga, el mapa no se va lejos. */
+.sin-ubicacion-boton { align-self: flex-start; padding: 8px 14px; text-align: left; }
+.sin-ubicacion-boton::before { content: ""; display: inline-block; margin-right: 13px; border: 5px solid transparent; border-left-color: currentColor; border-right-width: 0; }
+.sin-ubicacion-boton[aria-expanded="true"]::before { margin-right: 8px; border: 5px solid transparent; border-top-color: currentColor; border-bottom-width: 0; }
+.sin-ubicacion-lista { max-height: min(420px, 60vh); overflow-y: auto; border: 1px solid #d5dbe5; border-radius: 10px; padding: 12px; background: #fbfcfe; font-size: 0.9rem; }
+.sin-ubicacion-lista:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.sin-ubicacion-lista h3 { margin-top: 14px; }
+.sin-ubicacion-lista h3:first-child { margin-top: 0; }
+.sin-ubicacion-lista ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.sin-ubicacion-lista li { overflow-wrap: anywhere; }
 .leaflet-container { font: inherit; }
 @media (max-width: 900px) { .mapa-cuerpo { grid-template-columns: 1fr; } .mapa { height: 420px; } .mapa-panel { max-height: none; } }
 .historial li > .boton-2 { align-self: flex-start; }
@@ -215,6 +228,12 @@ tr.fila-sede td { background: #eef2f7; }
 .emergencia-texto { margin: 4px 0 8px; }
 .emergencia-nota { margin: 0 0 6px; font-weight: 700; }
 
+/* Hallazgo 282: franja «Sin conexión con el servidor». Se queda arriba aunque se baje la pantalla y
+   por encima del mapa y de la foto en grande. Lo que se trae a la vista no queda debajo de ella. */
+.franja-conexion { position: sticky; top: 0; z-index: 1100; background: #b00020; color: #ffffff; padding: 10px 20px; text-align: center; font-weight: 700; }
+.franja-conexion:not([hidden]) ~ .contenido * { scroll-margin-top: 64px; }
+.desactualizado { color: #7a0d2a; font-weight: 700; }
+
 /* Ocurrencias con foto (F1.8) */
 .ocu-caso { border: 1px solid #d5dbe5; border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
 .ocu-texto { margin: 6px 0; white-space: pre-wrap; }
@@ -227,7 +246,7 @@ td.permiso-no { color: #94a3b8; }
 
 /* Parte diario (F1.8): al imprimir, solo el parte */
 @media print {
-  header, .menu, .emergencia-barra, .ayuda, .no-imprimir, #aviso-general { display: none !important; }
+  header, .menu, .emergencia-barra, .franja-conexion, .ayuda, .no-imprimir, #aviso-general { display: none !important; }
   .caja { border: 0; box-shadow: none; padding: 0; }
   .rollo { overflow: visible; }
 }

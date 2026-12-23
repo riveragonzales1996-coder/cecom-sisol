@@ -19,10 +19,20 @@ object Vigia {
     private const val CADA_MS = 5L * 60 * 1000
     private const val RECORDAR = "pe.cecom.agente.RECORDAR_TURNO"
 
-    /** Programa la próxima revisión (el envío la vuelve a programar en cada vuelta). */
-    fun programar(c: Context) {
+    /**
+     * Hallazgo 220: cuando el agente quita la app de las recientes en pleno turno, la revisión se
+     * adelanta a un minuto: si el celular cerró la app, el aviso para abrirla llega enseguida.
+     */
+    const val TRAS_CERRAR_MS = 60L * 1000
+
+    /**
+     * Programa la próxima revisión (el envío la vuelve a programar en cada vuelta).
+     *
+     * @param dentroDeMs cuánto falta para la revisión (5 minutos si no se dice otra cosa)
+     */
+    fun programar(c: Context, dentroDeMs: Long = CADA_MS) {
         val gestor = c.getSystemService(AlarmManager::class.java) ?: return
-        val cuando = SystemClock.elapsedRealtime() + CADA_MS
+        val cuando = SystemClock.elapsedRealtime() + dentroDeMs
         val pendiente = pendiente(c)
         try {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || gestor.canScheduleExactAlarms()) {
@@ -73,10 +83,19 @@ object Vigia {
         Avisos.turnoPronto(c)
     }
 
-    /** Si hay un turno en curso guardado (con la hora del celular: solo sirve para avisar). */
+    /**
+     * Si hay un turno en curso guardado. Solo sirve para avisar: no toma ni guarda ubicaciones.
+     *
+     * Hallazgo 288: con la hora del servidor contada con el reloj interno, igual que el fin del turno
+     * en el envío. Antes se miraba la hora del celular: muy adelantada, el aviso «Tu turno sigue» no
+     * salía; atrasada, salía después del turno. Si el celular se reinició y la del servidor no se
+     * conoce, queda la del celular.
+     */
     fun turnoVigente(c: Context): Boolean {
         val almacen = Almacen(c)
-        return almacen.tieneSesion() && almacen.finTurnoMs > System.currentTimeMillis()
+        val ahoraMs = almacen.horaServidorMs(SystemClock.elapsedRealtime(), Celular.arranque(c))
+            ?: System.currentTimeMillis()
+        return almacen.tieneSesion() && almacen.finTurnoMs > ahoraMs
     }
 
     /**

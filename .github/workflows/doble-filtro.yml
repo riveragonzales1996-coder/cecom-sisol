@@ -74,7 +74,7 @@ jobs:
   java:
     name: Filtro Java (compila, formatea, pruebas, análisis)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -85,7 +85,25 @@ jobs:
           java-version: "21"
           cache: maven
       - name: Compilar, formatear, pruebas unitarias + integración (Testcontainers), SpotBugs
-        run: mvn -B -ntp verify
+        # Maven Central a veces responde 429 («demasiados pedidos») a las máquinas de GitHub (hallazgo 263).
+        # Solo en ese caso se repite, y desde el segundo intento con el espejo oficial que mantiene Google
+        # (hallazgo 298): lo ya descargado se conserva. Una prueba que falla NO se repite.
+        run: |
+          printf '%s\n' '<settings><mirrors><mirror><id>espejo-google</id><mirrorOf>central</mirrorOf>' \
+            '<url>https://maven-central.storage-download.googleapis.com/maven2/</url></mirror></mirrors></settings>' > /tmp/espejo.xml
+          espejo=()
+          for intento in 1 2 3 4; do
+            set +e
+            mvn "${espejo[@]}" -B -ntp verify 2>&1 | tee /tmp/mvn.log
+            codigo=${PIPESTATUS[0]}
+            set -e
+            if [ "$codigo" -eq 0 ]; then exit 0; fi
+            if ! grep -q 'Could not transfer artifact.*status code: 429' /tmp/mvn.log; then exit "$codigo"; fi
+            echo "::warning::Maven Central respondió 429 (intento $intento de 4). Sigo con el espejo de Google."
+            espejo=(-s /tmp/espejo.xml)
+            sleep $((intento * 10))
+          done
+          exit 1
       # El código ya pasó por el formateador oficial (D28): desde ahora un cambio sin formatear BLOQUEA.
       # La propuesta se guarda como archivo y además se imprime en el registro para poder aplicarla.
       - name: El código respeta el formato oficial
@@ -132,8 +150,8 @@ jobs:
         run: |
           V=8.24.3
           URL=https://github.com/gitleaks/gitleaks/releases/download/v$V
-          curl -sSfL -o /tmp/gitleaks.tgz "$URL/gitleaks_${V}_linux_x64.tar.gz"
-          curl -sSfL -o /tmp/gitleaks_sums.txt "$URL/gitleaks_${V}_checksums.txt"
+          curl -sSfL --retry 5 --retry-all-errors -o /tmp/gitleaks.tgz "$URL/gitleaks_${V}_linux_x64.tar.gz"
+          curl -sSfL --retry 5 --retry-all-errors -o /tmp/gitleaks_sums.txt "$URL/gitleaks_${V}_checksums.txt"
           # El programa descargado debe coincidir con la huella publicada (no fue alterado).
           echo "$(grep " gitleaks_${V}_linux_x64.tar.gz$" /tmp/gitleaks_sums.txt | cut -d' ' -f1)  /tmp/gitleaks.tgz" | sha256sum -c -
           tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
@@ -359,6 +377,18 @@ jobs:
           persist-credentials: false
       - name: Revisión de los scripts del servidor (shellcheck)
         run: shellcheck -S warning despliegue/*.sh
+      # Algunas máquinas de GitHub traen un programa suyo («outbound-proxy») escuchando en 127.0.0.2:443
+      # y el sistema no puede tomar el 443 de toda la máquina (22/12, cinco veces). Solo ahí, y solo en
+      # esta prueba, se publica en 127.0.0.1, que es la dirección por donde se prueba. No cambia nada de
+      # lo que se instala en el servidor real.
+      - name: Puertos 80 y 443 antes de instalar
+        run: |
+          sudo ss -Hantup '( sport = :80 or sport = :443 )' | tee /tmp/puertos.txt
+          if grep -q '127\.0\.0\.2:443 .*outbound-proxy' /tmp/puertos.txt; then
+            echo "::notice::El 443 lo usa un programa de GitHub: la prueba publica en 127.0.0.1."
+            sed -i -E 's/^( *- ")(80:80|443:443)/\1127.0.0.1:\2/' despliegue/docker-compose.servidor.yml
+            grep -n '127.0.0.1:' despliegue/docker-compose.servidor.yml
+          fi
       # Hace lo mismo que en el servidor de Google Cloud (despliegue/instalar-servidor.sh), con un
       # certificado interno porque aquí no hay un dominio real.
       - name: Instalar como en el servidor
@@ -433,6 +463,14 @@ jobs:
           grep -q '^== FIN OK ==$' instalacion2.log
           grep -q 'administrador ya existía' instalacion2.log
           sudo sha256sum .env | diff - /tmp/env1
+      # El 22/12 falló tres veces porque la máquina de GitHub ya tenía ocupado el puerto 443 (la misma
+      # versión pasó en otra). Aquí queda escrito quién lo tiene; el filtro sigue en rojo igual.
+      - name: Quién ocupa los puertos, si algo falló
+        if: failure()
+        run: |
+          sudo ss -Hantup '( sport = :80 or sport = :443 )' || true
+          sudo docker ps -a --format '{{.Names}} {{.Status}} {{.Ports}}' || true
+          sudo journalctl -u docker --no-pager -n 25 || true
 
   app-android:
     name: Filtro App Android (compila, pruebas, análisis)

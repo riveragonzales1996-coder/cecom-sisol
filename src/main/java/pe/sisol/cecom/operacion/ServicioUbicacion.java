@@ -26,6 +26,9 @@ public class ServicioUbicacion {
   /** Así llama Android al GPS. Cualquier otro proveedor (la red) da una ubicación aproximada. */
   public static final String PROVEEDOR_GPS = "gps";
 
+  /** Hallazgo 292: cuánto puede equivocarse la ubicación de la red aunque diga ser precisa. */
+  static final double ERROR_DE_LA_RED_M = 3_000;
+
   /** Desde cuánto antes del turno se sigue la ubicación de quien todavía no marcó su llegada. */
   private static final Duration ANTES_DE_LLEGAR = Duration.ofMinutes(10);
 
@@ -201,12 +204,13 @@ public class ServicioUbicacion {
       OperacionRepositorio.Objetivo g,
       boolean enTurno) {
     ReglasGps reglas = new ReglasGps(repo.parametrosGps());
+    boolean delGps = app == null || PROVEEDOR_GPS.equals(app.proveedor());
     ReglasGps.Lectura anterior =
         repo.anteriorConfiable(agenteId, horaReal)
             .map(
                 a ->
                     new ReglasGps.Lectura(
-                        a.latitud(), a.longitud(), a.precisionM(), a.horaCelular()))
+                        a.latitud(), a.longitud(), margenParaElSalto(a, delGps), a.horaCelular()))
             .orElse(null);
     // Si la sede tiene pines adicionales, vale el punto que más favorece a la lectura (D91).
     Geo.Punto punto =
@@ -239,10 +243,20 @@ public class ServicioUbicacion {
     // de salida. D247: en cambio, avisa al centro de control.
     boolean simulada = app != null && app.simulada();
     // D246: solo cuenta como «fuera» la lectura que lo prueba, y la de la red pesa menos.
-    boolean delGps = app == null || PROVEEDOR_GPS.equals(app.proveedor());
     ReglasGps.Evidencia evidencia =
         simulada ? ReglasGps.Evidencia.NINGUNA : reglas.evidencia(r, punto.radioM(), precisionM);
-    int fuera = reglas.actualizarContadorFuera(repo.fueraConsecutivas(agenteId), evidencia);
+    // Hallazgo 221: «seguidas» también en el tiempo. Si la lectura «fuera» anterior es más vieja
+    // que la ventana, la cuenta empieza de nuevo. Se compara con la hora real de la lectura.
+    OperacionRepositorio.FueraSeguidas antes = repo.fueraSeguidas(agenteId);
+    int fuera =
+        reglas.actualizarContadorFuera(
+            antes.cuenta(), evidencia, antes.ultimaEn(), horaEstado, repo.ventanaFuera());
+    Instant fueraUltimaEn =
+        switch (evidencia) {
+          case FUERA -> horaEstado;
+          case EN_PUESTO -> null;
+          case NINGUNA -> antes.ultimaEn(); // no prueba nada: ni suma ni reinicia (D246)
+        };
     repo.actualizarEstadoAgente(
         agenteId,
         id.get(),
@@ -251,7 +265,8 @@ public class ServicioUbicacion {
         r.distanciaM(),
         precisionM,
         bateria,
-        fuera);
+        fuera,
+        fueraUltimaEn);
     // D249: llegó una ubicación: si tenía una alerta «sin señal», vuelve.
     fueraDeZona.llegoUbicacion(agenteId, g.sedeId(), recepcion);
     if (simulada) {
@@ -278,5 +293,19 @@ public class ServicioUbicacion {
             r.distanciaM(),
             r.estado().name(),
             r.confiable() && !simulada));
+  }
+
+  /**
+   * Hallazgo 292: el margen de la lectura anterior al buscar un salto imposible. La de la red
+   * (Wi-Fi o antenas) a veces está a cientos de metros aunque declare 20: comparada con ella, la
+   * buena del GPS que llega segundos después parecía un viaje a más de 200 km/h y no movía el
+   * punto. Contra una de la red se da un margen amplio; un salto de muchos kilómetros se sigue
+   * marcando. Es solo para esta comparación: ninguna ubicación guardada cambia (regla 2).
+   */
+  private static double margenParaElSalto(
+      OperacionRepositorio.Lectura anterior, boolean laNuevaEsDelGps) {
+    return laNuevaEsDelGps && anterior.aproximada()
+        ? Math.max(anterior.precisionM(), ERROR_DE_LA_RED_M)
+        : anterior.precisionM();
   }
 }

@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
 import pe.sisol.cecom.acceso.UsuarioActual;
 import pe.sisol.cecom.dominio.EstadoCelular;
+import pe.sisol.cecom.dominio.EstadoDeLaApp;
 import pe.sisol.cecom.dominio.TextoSeguro;
 import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.registro.Bitacora;
@@ -42,14 +43,24 @@ public class ServicioAppIngreso {
   private static final DateTimeFormatter HORA =
       DateTimeFormatter.ofPattern("dd/MM HH:mm").withZone(Turnos.LIMA);
 
+  private static final DateTimeFormatter DIA_Y_HORA =
+      DateTimeFormatter.ofPattern("dd/MM 'a las' HH:mm").withZone(Turnos.LIMA);
+
   /** Lo que la consola muestra UNA sola vez al generar un código. */
   public record CodigoEntregado(String agente, String codigo, int vigenciaMin, String vence) {}
 
-  /** Estado de la app de un agente, para la pantalla Personal. */
+  /**
+   * Estado de la app de un agente, para la pantalla Personal.
+   *
+   * @param estado ACTIVA, CODIGO (pendiente), CODIGO_VENCIDO, BLOQUEADA o SIN_ACTIVAR
+   * @param codigoVence cuándo vence su código pendiente (null si no tiene uno que todavía valga)
+   * @param codigoVencido cuándo venció el código que no usó (solo en CODIGO_VENCIDO)
+   */
   public record EstadoApp(
       long agenteId,
       String estado,
       String codigoVence,
+      String codigoVencido,
       String celular,
       String appVersion,
       String registrado,
@@ -153,19 +164,18 @@ public class ServicioAppIngreso {
     Instant ahora = reloj.instant();
     String version = repo.avisoVigente(ahora).map(AppRepositorio.Aviso::version).orElse(null);
     List<EstadoApp> lista = new ArrayList<>();
-    for (AppRepositorio.Estado e : repo.estados(ahora, version)) {
-      boolean activa = e.modelo() != null;
-      String estado =
-          activa
-              ? "ACTIVA"
-              : e.codigoVence() != null
-                  ? "CODIGO"
-                  : e.revocadoEn() != null ? "BLOQUEADA" : "SIN_ACTIVAR";
+    for (AppRepositorio.Estado e : repo.estados(version)) {
+      EstadoDeLaApp estado =
+          EstadoDeLaApp.de(e.modelo() != null, e.codigoVence(), e.revocadoEn(), ahora);
+      boolean activa = estado == EstadoDeLaApp.ACTIVA;
+      boolean pendiente = e.codigoVence() != null && e.codigoVence().isAfter(ahora);
+      boolean vencido = estado == EstadoDeLaApp.CODIGO_VENCIDO;
       lista.add(
           new EstadoApp(
               e.agenteId(),
-              estado,
-              e.codigoVence() == null ? null : HORA.format(e.codigoVence()),
+              estado.name(),
+              pendiente ? HORA.format(e.codigoVence()) : null,
+              vencido ? DIA_Y_HORA.format(e.codigoVence()) : null,
               activa ? e.modelo() + " · Android " + e.android() : null,
               activa ? e.appVersion() : null,
               activa ? HORA.format(e.registradoEn()) : null,

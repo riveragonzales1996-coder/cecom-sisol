@@ -38,11 +38,16 @@
         android:theme="@style/TemaCecom"
         tools:targetApi="31">
 
-        <!-- Girar el celular o cambiar el tema no reinicia la pantalla (Compose se adapta solo). -->
+        <!-- Girar el celular o cambiar el tema no reinicia la pantalla (Compose se adapta solo).
+             launchMode «singleTop» (hallazgos 229 y 249): al tocar un aviso de la app (la alarma de
+             la ronda, el aviso fijo del turno…) Android trae al frente la pantalla que ya está
+             abierta. Sin esto la cerraba y creaba otra: se perdía lo que el agente escribía, se
+             cortaba el envío en curso y, sin señal, quedaba en «Sin conexión». -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|colorMode|touchscreen|mcc|mnc"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -50,7 +55,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Envío de la ubicación durante el turno: solo lo empieza la propia app, a la vista. -->
+        <!-- Envío de la ubicación durante el turno: solo lo empieza la propia app. Que esté a la vista
+             lo comprueba la app misma (hallazgo 280): Android no siempre lo impide. -->
         <service
             android:name=".celular.ServicioTurno"
             android:exported="false"
@@ -106,7 +112,8 @@
             android:exported="false" />
 
         <!-- Cada hora, con internet: el próximo turno y las rondas, para que las alarmas suenen a
-             tiempo con la app cerrada (F2.3). Sin ubicación. -->
+             tiempo con la app cerrada (F2.3). Sin ubicación. El mismo servicio atiende, una vez al
+             día y sin internet, el borrado de las ubicaciones de hace más de un día (hallazgo 286). -->
         <service
             android:name=".celular.TrabajoRefresco"
             android:exported="false"

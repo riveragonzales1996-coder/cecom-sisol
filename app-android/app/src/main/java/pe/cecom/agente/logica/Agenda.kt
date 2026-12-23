@@ -39,12 +39,20 @@ object Agenda {
     fun cierre(r: Rondas, ronda: Long): Long = ronda + r.toleranciaMs
 
     /**
-     * Cuándo despertar la próxima vez por las rondas: si hay una pendiente, en un minuto (o al
-     * cerrarse, para quitar el aviso); si no, cuando se abra la siguiente. null si ya no queda
-     * ninguna en el turno.
+     * Cuándo despertar la próxima vez por las rondas: si hay una pendiente, en el siguiente minuto
+     * de esa ronda (o al cerrarse, para quitar el aviso); si no, cuando se abra la siguiente. null
+     * si ya no queda ninguna en el turno.
+     *
+     * Hallazgo 247: los minutos se cuentan desde la hora de la ronda (1, 2, 3…), igual que la
+     * asistencia, y no desde «ahora». Esta cuenta se repite cada vez que la app habla con el
+     * servidor (cada envío de ubicación): contando desde «ahora», cada envío aplazaba la alarma
+     * otro minuto y, con envíos cada 30 segundos, sonaba una sola vez.
      */
     fun proximaRonda(r: Rondas, ahora: Long): Long? {
-        rondaPendiente(r, ahora)?.let { return minOf(ahora + REPETIR_RONDA_MS, cierre(r, it)) }
+        rondaPendiente(r, ahora)?.let { ronda ->
+            val siguiente = ronda + ((ahora - ronda) / REPETIR_RONDA_MS + 1) * REPETIR_RONDA_MS
+            return minOf(siguiente, cierre(r, ronda))
+        }
         return r.rondas.filter { it > ahora && it !in r.hechas && it < r.hastaMs }.minOrNull()
     }
 

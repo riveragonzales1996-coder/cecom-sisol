@@ -66,6 +66,8 @@ Funciona como un grupo de mensajes: **lo más nuevo, arriba**, y se actualiza so
 - **Filtros:** zona, sede y qué mostrar (ocurrencias, emergencias, reportes de ronda).
 - Muestra las **últimas 24 horas** y, además, cualquier ocurrencia o emergencia que siga sin atender.
 
+**Franja roja «Sin conexión con el servidor desde las HH:mm»:** esta computadora no logra hablar con el servidor. Lo que se ve puede ser viejo, también las alertas y las emergencias: revisa el internet y, si hace falta, llama a las sedes. La franja se quita sola cuando la conexión vuelve.
+
 ## 5. Cambiar tu clave cuando quieras
 
 1. Menú → **Mi clave**.
@@ -149,6 +151,7 @@ Arriba ves el turno, la **fase** (1 normal hasta +10 min, 2 ámbar hasta +20, 3 
 
 Pulsa una sede para ver sus puestos. En cada puesto:
 
+- **La línea «Celular:»** dice cómo ve el sistema al agente: en puesto, en tránsito, fuera de rango, sin señal o **«en el borde o imprecisa: por confirmar»**, con la distancia al punto, la precisión y hace cuántos minutos se tomó. Igual que en el Mapa (7.1), el estado sale de su **última ubicación confiable**; si después llegó una imprecisa, la línea lo dice («su lectura más nueva… es imprecisa y no cambia su estado»). «En tránsito» y «fuera de rango» aparecen solo cuando es seguro que está fuera. «Por confirmar» quiere decir que la ubicación no alcanza para saberlo: no es «en su puesto», y con ella **la llegada puede no validarse**.
 - **Validar relevo** (operador): el servidor toma la última ubicación del celular del agente (de los últimos 5 minutos y con buena precisión) y mide la distancia al punto de la sede. Si está dentro de la geocerca, queda validado. Si no, te dice a cuántos metros está.
 - **Excepción con motivo** (operador): solo si el agente está fuera de la geocerca. Escribe por qué validas igual (mínimo 10 letras). Queda en la bitácora.
 - **Pedir doble turno** (operador): elige al agente que sale de esa sede y las horas extras (1 a 12). No cubre el puesto todavía: debe autorizarlo el **supervisor de la zona** (o el administrador).
@@ -164,15 +167,20 @@ La pestaña **Mapa** muestra las sedes sobre el mapa de calles de Lima. Cada mar
 
 Pulsa un marcador o elige la sede en la lista para ver su punto, su radio y el **historial de cambios**.
 
-**Agentes en el mapa (F2.2).** Con la casilla **«Agentes del turno»** marcada, el mapa muestra a cada agente con turno en la **última ubicación que mandó su celular en este turno**, tal como llegó (nunca se mueve ni se corrige):
+**Agentes en el mapa (F2.2).** Con la casilla **«Agentes del turno»** marcada, el mapa muestra a cada agente con turno en la **última ubicación confiable que mandó su celular en este turno**, tal como llegó (nunca se mueve ni se corrige):
 
-- **Verde:** en su puesto. **Ámbar:** en tránsito (cerca de su sede). **Rojo:** fuera de rango. **Gris:** sin señal; el punto es su última ubicación. **Celeste:** retén en espera (todavía sin puesto).
-- El **círculo claro** alrededor del punto es la precisión del GPS: el agente está en algún lugar dentro de él.
+- **Verde:** en su puesto. **Ámbar:** en tránsito (cerca de su sede). **Rojo:** fuera de rango. **Gris:** sin señal; el punto es su última ubicación. **Celeste:** retén en espera (todavía sin puesto); como no envía ubicación mientras espera, el punto es donde estuvo la última vez y nunca pasa a «sin señal».
+- **Gris oscuro: «en el borde o imprecisa: por confirmar».** La ubicación no alcanza para decir si está dentro o fuera: está tan cerca del borde de la geocerca que, con el margen de error del celular, podría estar dentro (por ejemplo, a 85 m con ±45 m y un radio de 80 m), o es una ubicación imprecisa. **Ámbar y rojo salen solo cuando es seguro que está fuera**, con la misma regla de la alerta «Salió de su puesto». Ojo: «por confirmar» no es «en su puesto». Con una ubicación así **la llegada puede no validarse** (para la llegada y los reportes hay que estar dentro del radio); si pasa, que el agente se acerque al punto o salga a un lugar abierto.
+- El **punto relleno** es siempre una ubicación **confiable**, con su hora real. El **círculo claro** alrededor es la precisión del GPS: el agente está en algún lugar dentro de él.
+- **Círculo punteado con un aro vacío en el centro: ubicación aproximada.** Es una ubicación **imprecisa** (mala precisión, por ejemplo ±180 m). No dice dónde está el agente, solo «por aquí», y por eso **no mueve el punto ni cambia su color**. Si el agente tiene además un punto relleno, el punto es su última ubicación confiable y el círculo punteado es la más nueva. Si solo tiene el círculo punteado, es que no hay ninguna confiable reciente: al pasar el mouse dice desde hace cuántos minutos no llega una precisa. Antes el punto «saltaba» cientos de metros y se ponía rojo sin que el agente se hubiera movido.
+- **Sin señal** se sigue decidiendo con la última ubicación de cualquier calidad (5 minutos): un celular que solo manda ubicaciones imprecisas no está apagado.
 - Pasa el mouse sobre el punto para ver quién es, su sede, a cuántos metros está del punto, la precisión y hace cuántos minutos se tomó.
-- **Punto con borde punteado y relleno claro (D246):** la ubicación es **aproximada**. El celular no tenía GPS en ese momento (por ejemplo, bajo techo) y mandó la de Wi-Fi o antenas, que puede fallar por decenas de metros y a veces por más.
+- **Punto con borde punteado y relleno claro (D246):** la ubicación es **aproximada**. El celular no tenía GPS en ese momento (por ejemplo, bajo techo) y mandó la de Wi-Fi o antenas, que puede fallar por decenas de metros y a veces por más. A cielo abierto debe pasar solo a punto sólido en menos de un minuto y medio (desde la app 0.6.15 la del GPS sale apenas llega). Si sigue punteado varios minutos, mira «Estado del celular» en su tarjeta de «Sedes y relevos»: el GPS puede estar apagado o frenado por el «Ahorro de batería».
 - **Punto negro con borde rojo (D247):** el celular envió una **ubicación simulada** (una app de «GPS falso»). No se sabe dónde está ese agente. Salta además una alerta en «Reportes y alertas».
-- Encima del mapa dice cuántos agentes se ven y cuántos tienen turno pero **todavía no mandaron su ubicación** (por ejemplo, no abrieron la app).
+- Encima del mapa dice cuántos agentes se ven. Debajo, **«N agentes con turno todavía no mandaron su ubicación»** se puede **tocar**: se abre la lista con el nombre, la sede, el **motivo** y **qué hacer** con cada uno (hallazgo 300). Primero van los que hay que resolver antes: sin la app activada, código pendiente o vencido, aviso de ubicación por revisar, permiso o GPS, y quien no abrió la app. Si eliges una zona, el número y la lista son de esa zona, y entre paréntesis va el total. Aparte dice cuántos **retenes están en espera** (no envían ubicación hasta que los envían a un puesto) y cuántos **titulares ausentes ya tienen su puesto cubierto**: a esos no hay que llamarlos. Solo el administrador ve si un agente no aceptó el aviso o no lo respondió.
+- **Quien todavía no llega** aparece solo con las ubicaciones de su turno (desde 10 minutos antes de la hora). Si tocó «Reportar mi llegada» antes, lejos de la sede, esa ubicación queda guardada y «Sedes y relevos» la tiene en cuenta, pero el mapa no la dibuja hasta que su llegada quede registrada.
 - Se actualiza solo cada 30 segundos. El filtro de zona también filtra a los agentes.
+- **Si se pierde la conexión con el servidor**, los puntos se ven atenuados y la línea de arriba dice «SIN CONEXIÓN: lo que ves es de las HH:mm:ss». Vuelve a lo normal solo.
 - Lo ven el administrador, el operador y los supervisores (todas las zonas). **Nunca se muestra una ubicación de fuera del turno** ni el recorrido del día, y **cada consulta queda registrada** con quién y cuándo (regla 8).
 
 **Mover el punto o cambiar el radio** (solo el administrador):
@@ -346,7 +354,7 @@ La pestaña **Reportes y alertas** muestra el reporte periódico que todos los a
 
 **Agentes fuera de su puesto, sin señal o con ubicación simulada** (en la misma pestaña, D227, D246, D247, D249):
 
-- **Salió de su puesto.** Salta cuando un agente que ya estuvo en su puesto en ese turno queda fuera de la geocerca de su sede **con seguridad**: 2 ubicaciones seguidas del GPS en las que la distancia, menos el margen de error del celular, supera el radio. Si el celular solo tiene la ubicación aproximada (Wi-Fi o antenas, sin GPS), hacen falta 4 seguidas. Una ubicación en el borde, con mala precisión o simulada no cuenta. Si el agente vuelve, la alerta se cierra sola. No se abren alertas en los últimos 10 minutos del turno.
+- **Salió de su puesto.** Salta cuando un agente que ya estuvo en su puesto en ese turno queda fuera de la geocerca de su sede **con seguridad**: 2 ubicaciones seguidas del GPS en las que la distancia, menos el margen de error del celular, supera el radio. Si el celular solo tiene la ubicación aproximada (Wi-Fi o antenas, sin GPS), hacen falta 4 seguidas. Una ubicación en el borde, con mala precisión o simulada no cuenta. «Seguidas» es también en el tiempo: entre una y otra no pueden pasar más de **15 minutos**; si pasan, la cuenta empieza de nuevo (así, dos rebotes de la señal separados por horas no abren la alerta). Esos minutos los cambia el administrador en **Configuración → Ubicación del celular** (de 5 a 120; nunca cuentan menos de 3 veces el intervalo de envío). Si el agente vuelve, la alerta se cierra sola. No se abren alertas en los últimos 10 minutos del turno.
   - **Si ya llegó su relevo (D265):** desde una hora antes del fin de su turno, el que sale se va sin alerta y el sistema deja de seguir su ubicación. Cada llegada libera a **uno solo**, el primero que se va: si se van dos y llegó uno, el segundo sí abre la alerta. También la abre quien se va **antes** de que su relevo marque. La regla para los agentes: **primero marca el que entra y después se va el que sale**.
 - **Sin señal (D249).** Salta cuando un agente **en servicio** (su llegada ya está registrada) y con la app activada lleva **10 minutos** sin que llegue ninguna ubicación de su celular: el celular cerró la app, tiene el GPS apagado o se quedó sin datos. El detalle dice desde qué hora y si el celular sigue conectado o tampoco responde. Se cierra sola cuando vuelve a llegar una ubicación. Atendida, no insiste hasta que la señal vuelva y se pierda otra vez. Los minutos los cambia el administrador en **Configuración → Ubicación del celular** (de 5 a 120). Quien todavía no tiene la app activada no alerta. En la última hora del turno tampoco alerta si ya llegó alguien que todavía no liberó a nadie: puede haberse ido con el celular apagado (D265). Quien marcó su llegada antes de la hora sí alerta desde ese momento: el puesto ya depende de él.
 - **Ubicación simulada (GPS falso).** Salta cuando el celular de un agente envía una ubicación que el propio celular marca como simulada. Mientras siga así, su llegada y sus reportes no valen. **No se cierra sola**, ni al cambiar el turno: queda hasta que alguien la atienda. Si 15 minutos después de atendida el celular sigue igual, salta otra.
@@ -490,14 +498,14 @@ Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a 
 
 1. **Abre la app al empezar su turno** (desde 10 minutos antes). La app empieza sola a enviar su ubicación y muestra la notificación fija **«CECOM · Turno en curso»**. Después puede bloquear el celular y guardarlo: el envío sigue.
 
-   **Si llega antes** (desde la app 0.6.12, D265): desde **una hora antes** del turno, el inicio muestra la tarjeta **«¿Ya llegaste a tu puesto?»** con el botón **«Reportar mi llegada»**. Tan temprano la llegada **no se marca sola**: hay que tocar el botón. La app toma una sola ubicación, la de ese momento. Cuando la llegada queda registrada, empieza el envío del turno. Quien todavía está trabajando el turno anterior puede marcar desde 10 minutos antes, como siempre.
+   **Si llega antes** (desde la app 0.6.13, D265): desde **una hora antes** del turno, el inicio muestra la tarjeta **«¿Ya llegaste a tu puesto?»** con el botón **«Reportar mi llegada»**. Tan temprano la llegada **no se marca sola**: hay que tocar el botón. La app toma una sola ubicación, la de ese momento. Cuando la llegada queda registrada, empieza el envío del turno. Quien todavía está trabajando el turno anterior puede marcar desde 10 minutos antes, como siempre.
 
    **Quien sale** no marca nada: su salida es la llegada de su relevo (D178). Cuando su relevo ya marcó y él se va, la app deja de enviar su ubicación y muestra su próximo turno.
 2. **Al llegar a la sede**, casi siempre la llegada se valida sola y le llega la notificación **«Llegada validada»**. Si no, toca **«Reportar mi llegada»**: la app toma su ubicación de ese momento (hasta 25 segundos) y muestra lo que decidió el servidor, por ejemplo «Todavía estás fuera de la zona de la sede» o «Tu GPS no está preciso», con **«Intentar de nuevo»**. El botón aparece solo mientras le falta llegar: cuando la llegada queda registrada, desaparece (lo decide el servidor, D197).
 
    **Si a un agente no le aparece el botón**, mira qué dice su tarjeta del turno:
    - «Tu llegada está registrada»: ya se marcó sola; no tiene que hacer nada.
-   - «Tu próximo turno», y falta más de una hora: todavía no se puede marcar. Si falta menos de una hora, que pulse «Actualizar». Si sigue sin salirle, su app es anterior a la 0.6.12 o todavía está en el turno anterior: le saldrá 10 minutos antes.
+   - «Tu próximo turno», y falta más de una hora: todavía no se puede marcar. Si falta menos de una hora, que pulse «Actualizar». Si sigue sin salirle, su app es anterior a la 0.6.13 o todavía está en el turno anterior: le saldrá 10 minutos antes.
    - Otro día u otra hora, o «No tienes turnos programados por ahora»: revisa su turno en **Programación → Semana**.
    - «Retén»: le aparece cuando lo envían a un puesto.
    - «El puesto lo cubre…»: ya lo cubre otra persona; lo resuelve el operador.
@@ -511,13 +519,13 @@ Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a 
 
 - **Enviando:** todo bien; dice cada cuánto se envía y la hora del último envío.
 - **En espera:** por ejemplo, un retén al que todavía no envían a cubrir. No se usa el GPS; cuando lo envían, empieza solo.
-- **Atención:** sin conexión (lo tomado se guarda y se envía solo al volver la señal) o sin GPS (salir a un lugar abierto y revisar que esté encendido).
+- **Atención:** sin conexión (lo tomado se guarda y se envía solo al volver la señal) sin GPS (salir a un lugar abierto y revisar que esté encendido) o celular sin espacio (borrar fotos o videos: mientras tanto no se puede guardar su ubicación).
 - **Detenido:** el envío no está funcionando (por ejemplo, después de reiniciar el celular). Botón **«Empezar a enviar mi ubicación»**.
 - **Falta el permiso de ubicación precisa:** lleva a la revisión del celular.
 
 **Avisos que puede recibir el agente**
 
-- **«Tu turno empieza pronto»:** 9 minutos antes de su turno, si ya abrió la app antes y conocía ese turno.
+- **«Tu turno empieza pronto»:** 9 minutos antes de su turno, si ya abrió la app antes y conocía ese turno. **Hay que tocarlo y abrir la app:** desde Android 11 el envío de la ubicación solo puede empezar con la app en pantalla. Cuando sale «Turno en curso», ya se puede guardar el celular.
 - **«Tu turno sigue: toca para continuar»:** el celular se reinició o la marca cerró la app. Al tocarla, el envío vuelve a empezar.
 - **«Llegada validada».**
 - **«Este celular ya no está registrado»:** la base bloqueó la app o se activó otro celular. La app borra sus datos; hay que pedir un código nuevo (7.9).
@@ -559,6 +567,7 @@ Si no responde, el celular vuelve a sonar cada 15 minutos hasta que salta la ale
 4. **Sin señal**, la app sigue intentando cada 5 segundos, y sola en el fondo hasta 30 minutos. Si está puesto el número de la central, el botón **«Llamar a la central»** abre el teléfono con el número marcado.
 5. **Desde la app 0.6.10** (D259): la app dice **«Recibida»** solo cuando el servidor confirmó esa emergencia. Si se cierra la app, la emergencia se envía sola cuando vuelve la señal, también fuera del turno (con el celular en reposo, Android puede demorarlo unos minutos). Si pasan 30 minutos sin poder enviarla, o el servidor la rechaza, la pantalla y una notificación dicen **«Tu emergencia NO salió: llama a la central»**. Si el agente toca EMERGENCIA otra vez mientras la primera sigue esperando señal, se envía una sola: con la hora de la primera, los dos textos juntos y la ubicación más reciente.
 6. **Desde la app 0.6.11** (D263): la notificación **«Tu emergencia NO salió: llama a la central»** llega aunque el celular **siga sin señal**, con la app cerrada o el celular en el bolsillo, más o menos un minuto después de los 30 minutos. Respeta el modo silencioso, para no delatar a un agente escondido: en silencio aparece, pero no suena. **Límites:** con el celular apagado, avisa al encenderlo; si se usó «Forzar detención», o si la marca cierra la app (por ejemplo, un Xiaomi sin «Inicio automático»), avisa al volver a abrirla; sin «Alarmas y recordatorios» permitido, puede tardar varios minutos más.
+7. **Desde la app 0.6.13** (D267): cada vez que el agente toca EMERGENCIA es una emergencia nueva. Si la anterior todavía esperaba señal, la nueva la reemplaza y lleva todo junto: lo que escribió ahora, a qué hora pulsó antes y lo que escribió antes («Entraron dos · Pulsó también a las 18:05 · Me amenazan»); llega una sola alarma, con la hora de la última pulsación (esto cambia lo que decía el punto 5), y los 30 minutos del aviso «NO salió» se cuentan desde esa última pulsación. Si la anterior ya había llegado, vale la regla de siempre: sin atender no suena otra; ya atendida, suena una nueva. La pantalla dice **«Tu ubicación se envió»** solo de la ubicación que de verdad salió, y **«Atendida»** solo cuando el centro de control atendió esa emergencia. Con la app abierta en la emergencia, el celular no suena «Tu emergencia llegó»: lo dice la pantalla.
 
 **Ocurrencia.** En el inicio, **«Reportar una ocurrencia»**: escribe qué pasó (al menos 5 letras) y, si ayuda, toma hasta 3 fotos con **«Tomar una foto»** (se abre la cámara del celular). Toca **«Enviar al centro de control»**. Sin señal, queda guardada en el celular con sus fotos y se envía sola después. En el inicio, **«Tus ocurrencias»** muestra las de la última semana: «Recibida» y, cuando la atienden, «Respondida» con la respuesta.
 
@@ -608,6 +617,7 @@ En la PC de pruebas: el Simulador sigue enviando emergencias y ocurrencias de pr
 | El administrador olvidó su clave y no hay otro administrador | En una instalación de prueba: borra todo y reinstala (sección 2). En operación real se resolverá con un procedimiento de recuperación que se definirá antes del despliegue |
 | «No hay una lectura reciente del celular» | El agente no envió ubicación en los últimos 5 minutos. En la PC de pruebas, envíala desde el Simulador |
 | No aparece nadie para doble turno | Solo puede quedarse quien trabajó en esa sede el turno anterior y está libre ahora |
+| En un doble turno el agente aparece «sin señal» | Si su celular cerró la app durante el doble turno, abrirla todavía no reanuda el envío de su ubicación (arreglo pendiente). Llámalo para confirmar que sigue en su puesto |
 | `http://localhost:8080` no abre | Abre Docker Desktop y espera «Engine running»: desde la versión 0.4 el sistema se enciende solo. Si no, ejecuta `instalar.bat` |
 | «Confirmar llegada» dice que aún no llega una ubicación del retén | Su celular debe enviar una ubicación DESPUÉS de que lo enviaste. En la PC de pruebas, envíala desde el Simulador |
 | «Demasiados intentos desde esta conexión» | Espera 10 minutos |

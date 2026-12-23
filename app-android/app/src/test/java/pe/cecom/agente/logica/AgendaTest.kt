@@ -41,6 +41,37 @@ class AgendaTest {
     }
 
     @Test
+    fun laRepeticionDeLaRondaNoSeAplazaConCadaEnvioDeUbicacion() {
+        // Hallazgo 247: la cuenta se repite con cada envío de ubicación. Si se contara desde «ahora»,
+        // a los 10, 40 y 59 segundos daría T+70, T+100 y T+119: la alarma se correría cada vez.
+        val t = en(10)
+        assertEquals(t + m, Agenda.proximaRonda(rondas, t + 10_000))
+        assertEquals(t + m, Agenda.proximaRonda(rondas, t + 40_000))
+        assertEquals(t + m, Agenda.proximaRonda(rondas, t + 59_000))
+        // Pasado el primer minuto, toca el segundo.
+        assertEquals(t + 2 * m, Agenda.proximaRonda(rondas, t + 70_000))
+        // En el último minuto despierta al cerrarse (T + 10 minutos), no después.
+        assertEquals(t + 10 * m, Agenda.proximaRonda(rondas, t + 9 * m + 30_000))
+    }
+
+    @Test
+    fun conEnviosCada30SegundosLaAlarmaSigueSonandoCadaMinuto() {
+        // Lo que pasa en el celular: cada envío vuelve a programar la alarma y reemplaza la anterior.
+        // Se cuenta cuántas veces llega a sonar en los 10 minutos de la ronda.
+        val t = en(10)
+        var programada = Agenda.proximaRonda(rondas, t)!!
+        var sonadas = 0
+        var ahora = t
+        while (ahora < t + 10 * m) {
+            ahora += 1_000
+            if (ahora == programada && Agenda.rondaPendiente(rondas, ahora) != null) sonadas++
+            // Suena la alarma o llega la respuesta de un envío (cada 30 s, a destiempo de la ronda).
+            if (ahora == programada || (ahora - t) % 30_000 == 7_000L) programada = Agenda.proximaRonda(rondas, ahora)!!
+        }
+        assertEquals("Una vez por minuto, del minuto 1 al 9", 9, sonadas)
+    }
+
+    @Test
     fun conElReporteHechoDejaDeSonar() {
         val hecha = rondas.copy(hechas = setOf(en(10)))
         assertNull(Agenda.rondaPendiente(hecha, en(10, 2)))

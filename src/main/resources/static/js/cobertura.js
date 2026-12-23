@@ -25,18 +25,22 @@ const COBERTURA = (function () {
   }
   function dia(f) { const p = String(f || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] : String(f || ''); }
 
-  /* Hallazgo 174: mientras la decisión va al servidor, otro clic no la repite; sin red, se avisa. */
-  let enviando = false;
+  /* Hallazgo 174: mientras la decisión va al servidor, otro clic no la repite; sin red, se avisa.
+     Hallazgo 202: el candado es de esa solicitud, no de toda la pantalla. */
+  const enviando = {};
   async function decidir(id, verbo, motivo, aviso, despues) {
-    if (enviando) { return; }
-    enviando = true;
-    await CECOM.unaVez(null, async function () {
-      const r = await ctx.pedir('POST', '/api/v1/coberturas/' + id + '/' + verbo, motivo ? { motivo: motivo } : {});
-      ctx.avisar(aviso, mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar.'), r.bien ? 'aviso-bien' : 'aviso-error');
-      if (r.bien) { CECOM.olvidarEscrito('cobertura-cob-aviso-' + id); CECOM.olvidarEscrito('cobertura-rel-aviso-' + id); }
-      await despues();
-    }, function () { ctx.avisar(aviso, 'Sin conexión con el servidor: no se sabe si se guardó. Revisa la pantalla antes de repetirlo.', 'aviso-error'); });
-    enviando = false;
+    if (enviando[id]) { return; }
+    enviando[id] = true;
+    try {
+      await CECOM.unaVez(null, async function () {
+        const r = await ctx.pedir('POST', '/api/v1/coberturas/' + id + '/' + verbo, motivo ? { motivo: motivo } : {});
+        ctx.avisar(aviso, mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar.'), r.bien ? 'aviso-bien' : 'aviso-error');
+        if (r.bien) { CECOM.olvidarEscrito('cobertura-cob-aviso-' + id); CECOM.olvidarEscrito('cobertura-rel-aviso-' + id); }
+        await despues();
+      }, function () { ctx.avisar(aviso, 'Sin conexión con el servidor: no se sabe si se guardó. Revisa la pantalla antes de repetirlo.', 'aviso-error'); });
+    } finally {
+      delete enviando[id];
+    }
   }
 
   function acciones(item, aviso, despues) {

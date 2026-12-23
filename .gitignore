@@ -38,3 +38,6 @@ app-pruebas/
 
 # Página de la app que arma el instalador del servidor (D222)
 descarga-app/
+
+# Caché local del compilador de Kotlin (aparece al compilar la app en la PC o en la sesión de Claude)
+app-android/.kotlin/

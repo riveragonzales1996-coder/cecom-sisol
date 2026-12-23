@@ -103,4 +103,41 @@ class ManifiestoTest {
         val alarmas = Regex("""<receiver\s+android:name="\.celular\.ReceptorAlarmas"[^>]*>""").find(manifiesto)?.value
         assertTrue("Las alarmas solo las despierta la propia app", alarmas != null && alarmas.contains("android:exported=\"false\""))
     }
+
+    @Test
+    fun tocarUnAvisoNoReiniciaLaPantalla() {
+        // Hallazgos 229 y 249: los avisos abren la app con NEW_TASK y CLEAR_TOP. Sin «singleTop»,
+        // Android cierra la pantalla abierta y crea otra: se perdía lo que el agente escribía, se
+        // cortaba «Reportar mi llegada» a medias y, sin señal, la app quedaba en «Sin conexión»
+        // justo cuando el agente tocaba la alarma de la ronda para enviar su reporte.
+        val pantalla = Regex("""<activity\s+android:name="\.MainActivity"[^>]*>""").find(manifiesto)?.value
+        assertTrue("La pantalla de la app debe estar declarada", pantalla != null)
+        assertTrue("MainActivity debe ser singleTop", pantalla!!.contains("android:launchMode=\"singleTop\""))
+        // De refuerzo, todo lo que arma el «abrir la app» de un aviso pide lo mismo (SINGLE_TOP).
+        val carpeta = archivo("java/pe/cecom/agente/celular/Avisos.kt").parentFile!!
+        var sitios = 0
+        for (fuente in carpeta.listFiles().orEmpty().filter { it.name.endsWith(".kt") }) {
+            val codigo = fuente.readText()
+            var desde = codigo.indexOf("MainActivity::class.java")
+            while (desde >= 0) {
+                sitios++
+                val banderas = codigo.substring(desde, minOf(codigo.length, desde + 300))
+                assertTrue("${fuente.name} debe abrir la app con SINGLE_TOP", banderas.contains("Intent.FLAG_ACTIVITY_SINGLE_TOP"))
+                desde = codigo.indexOf("MainActivity::class.java", desde + 1)
+            }
+        }
+        assertTrue("Los avisos y la alarma abren la app", sitios >= 2)
+    }
+
+    @Test
+    fun elEnvioDelTurnoSeEnteraSiQuitanLaAppDeLasRecientes() {
+        // Hallazgo 220: con stopWithTask, Android cerraría el servicio sin avisarle (onTaskRemoved) y
+        // el vigía no podría adelantarse a 1 minuto.
+        val turno = Regex("""<service\s+android:name="\.celular\.ServicioTurno"[^>]*>""").find(manifiesto)?.value
+        assertTrue("El envío del turno debe estar declarado", turno != null)
+        assertTrue(!turno!!.contains("stopWithTask=\"true\""))
+        val servicio = String(archivo("java/pe/cecom/agente/celular/ServicioTurno.kt").readBytes())
+        assertTrue("El servicio debe atender onTaskRemoved", servicio.contains("override fun onTaskRemoved("))
+        assertTrue(servicio.contains("Vigia.programar(this, Vigia.TRAS_CERRAR_MS)"))
+    }
 }

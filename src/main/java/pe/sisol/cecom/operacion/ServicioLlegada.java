@@ -141,8 +141,9 @@ public class ServicioLlegada {
     if (!l.confiable()) {
       return Resultado.de(
           "GPS_DEBIL",
-          "Tu GPS no está preciso en este momento. Sal a un lugar abierto, espera un momento y"
-              + " vuelve a tocar.");
+          "Tu GPS no está preciso ("
+              + medidoHace(l.edadSegundos())
+              + "). Sal a un lugar abierto, espera un momento y vuelve a tocar.");
     }
     if (m.tipo() == Tipo.RETEN && !repo.lecturaPosteriorAlEnvio(l.id(), m.envio().id())) {
       return Resultado.de(
@@ -161,12 +162,24 @@ public class ServicioLlegada {
               + (m.tipo() == Tipo.TITULAR ? "tu sede" : r.sedeNombre())
               + " y la zona permitida es de "
               + foco.radioM()
-              + " m. Acércate y vuelve a tocar. Si estás en la sede, avisa al operador.",
+              + " m ("
+              + medidoHace(l.edadSegundos())
+              + "). Acércate y vuelve a tocar. Si estás en la sede, avisa al operador.",
           d);
     }
     // Nadie más lo valida mientras tanto: si otra persona lo resolvió un instante antes, ya está.
     if (!repo.bloquearSiPendiente(r.id())) {
       return Resultado.de(YA_VALIDADO, YA_VALIDADO_TEXTO);
+    }
+    // Hallazgo 297: está dentro de la geocerca ya corregida, pero su última ubicación se midió con
+    // la anterior y el candado de la base (V27, V39) no la acepta. La regla es la misma: no se
+    // valida. Solo cambia lo que se le dice, porque con su siguiente ubicación se arregla solo.
+    if (repo.medidaFueraAntesDeCorregirLaGeocerca(l.id(), r.sedeId())) {
+      return Resultado.de(
+          "SIN_LECTURA", // todas las apps lo conocen: «Esperando tu ubicación» e «Intentar de
+          // nuevo»
+          "Tu última ubicación es de antes de que se corrigiera la zona de la sede. Espera 2"
+              + " minutos y vuelve a tocar; si sigue igual, avisa al operador.");
     }
     try {
       return switch (m.tipo()) {
@@ -180,6 +193,18 @@ public class ServicioLlegada {
       LOG.warn("La base no aceptó validar la llegada: {}", ManejoDeErrores.notaParaElRegistro(e));
       throw e;
     }
+  }
+
+  /**
+   * Hallazgo 213: de hace cuánto es la ubicación con la que se midió. La llegada se mide con la
+   * última ubicación que envió el celular, que puede tener unos minutos: si el agente caminó desde
+   * entonces, así entiende por qué el sistema todavía lo ve lejos y que basta con esperar la
+   * siguiente.
+   */
+  static String medidoHace(long edadSegundos) {
+    long minutos = Math.max(0, edadSegundos) / 60;
+    return "medido con tu ubicación de hace "
+        + (minutos == 0 ? "menos de 1 min" : minutos + " min");
   }
 
   private Resultado cerrarTitular(

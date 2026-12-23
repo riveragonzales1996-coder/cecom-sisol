@@ -47,6 +47,7 @@ public class ServicioConfiguracion {
     EDITABLES.put("gps.sin_senal_min", gps);
     EDITABLES.put("gps.sin_ubicacion_alerta_min", gps);
     EDITABLES.put("gps.lecturas_fuera_alerta", gps);
+    EDITABLES.put("gps.fuera_ventana_min", gps);
     EDITABLES.put("gps.factor_transito", gps);
     EDITABLES.put("gps.lectura_tardia_min", gps);
     EDITABLES.put("gps.hora_futura_max_min", gps);

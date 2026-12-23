@@ -203,6 +203,9 @@ public class ServicioFueraDeZona {
     d.put("agente_id", String.valueOf(agenteId));
     d.put("distancia_m", String.valueOf(Math.round(r.distanciaM())));
     d.put("radio_m", String.valueOf(radioM));
+    // Hallazgo 285: la hora real de la lectura. La de la fila es la hora en que se escribe: con
+    // datos atrasados parecía que salió cuando llegó el dato.
+    d.put("salio", desde(hora, reloj.instant()));
     bitacora.delSistema(sedeId, "AGENTE_FUERA_DE_SU_PUESTO", d);
     return true;
   }
@@ -271,6 +274,7 @@ public class ServicioFueraDeZona {
     Map<String, String> d = new LinkedHashMap<>();
     d.put("alerta", String.valueOf(id.get()));
     d.put("agente_id", String.valueOf(agenteId));
+    d.put("hora_de_la_lectura", desde(hora, reloj.instant())); // hallazgo 285
     bitacora.delSistema(sedeId, "UBICACION_SIMULADA_DETECTADA", d);
     return true;
   }
@@ -415,6 +419,10 @@ public class ServicioFueraDeZona {
    * salió, más seguido: 30 s hasta confirmar la salida (la segunda lectura fuera) y 60 s mientras
    * la alerta siga abierta. En su puesto (o antes de llegar) vale el intervalo normal.
    *
+   * <p>Hallazgo 221: «confirmando» dura lo que dura la ventana de lecturas seguidas. Si la segunda
+   * lectura fuera no llega en ese tiempo, la primera ya no cuenta y el celular vuelve al intervalo
+   * normal (antes se quedaba enviando cada 30 segundos y gastando batería).
+   *
    * @param sedeId la sede contra la que se mide al agente ahora
    * @param normal el intervalo de Configuración
    */
@@ -427,7 +435,10 @@ public class ServicioFueraDeZona {
     Instant fin = turnos.fin(t);
     if (ahora.isBefore(fin.minus(Duration.ofMinutes(SIN_ALERTA_ANTES_DEL_FIN_MIN)))
         && repo.fueraTrasEstarEnPuesto(
-            agenteId, sedeId, turnos.inicio(t).minus(Turnos.LLEGADA_DESDE))) {
+            agenteId,
+            sedeId,
+            turnos.inicio(t).minus(Turnos.LLEGADA_DESDE),
+            ahora.minus(ReglasGps.ventanaFuera(repo.fueraVentanaMin(), normal)))) {
       return Math.min(normal, INTERVALO_CONFIRMANDO_SEG);
     }
     return normal;
@@ -441,7 +452,10 @@ public class ServicioFueraDeZona {
     }
   }
 
-  /** La hora; con el día delante si no es de hoy (una ubicación simulada sin atender de ayer). */
+  /**
+   * La hora; con el día delante si no es de hoy (una ubicación simulada sin atender de ayer, o una
+   * lectura que llegó pasada la medianoche).
+   */
   private static String desde(Instant inicio, Instant ahora) {
     boolean hoy =
         inicio.atZone(Turnos.LIMA).toLocalDate().equals(ahora.atZone(Turnos.LIMA).toLocalDate());

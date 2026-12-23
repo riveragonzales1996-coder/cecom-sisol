@@ -1721,6 +1721,24 @@ PRUEBAS += [
   ("relevo temprano: las funciones nuevas son solo de la aplicación", "cecom_app",
    "SELECT string_agg(has_function_privilege('cecom_backup', f, 'EXECUTE')::text, '/') FROM unnest(ARRAY["
    "'ocupante_del_puesto(bigint)','llegada_a_su_turno(bigint)','ubicaciones_desde(bigint)']) f", ("valor", "false/false/false")),
+
+  # --- V41 · lecturas «fuera» seguidas también en el tiempo (hallazgo 221) ---
+  ("fuera seguidas: la ventana es de 15 minutos por defecto (5 a 120)", "cecom_app",
+   "SELECT valor||'/'||minimo||'/'||maximo||'/'||tipo FROM configuracion WHERE clave='gps.fuera_ventana_min'",
+   ("valor", "15/5/120/ENTERO")),
+  ("fuera seguidas: la ventana no baja de 5 minutos", "cecom_app",
+   "UPDATE configuracion SET valor='4' WHERE clave='gps.fuera_ventana_min'", ("error", "CONFIG_INVALIDA")),
+  ("fuera seguidas: la ventana no pasa de 120 minutos", "cecom_app",
+   "UPDATE configuracion SET valor='121' WHERE clave='gps.fuera_ventana_min'", ("error", "CONFIG_INVALIDA")),
+  ("fuera seguidas: quien no tiene lecturas fuera no tiene hora", "cecom_app",
+   "SELECT count(*) FROM estado_agente_actual WHERE fuera_ultima_en IS NOT NULL", ("valor", "0")),
+  ("fuera seguidas: la aplicación guarda la hora real de la última lectura fuera", "cecom_app",
+   f"INSERT INTO estado_agente_actual (agente_id, lecturas_fuera_consecutivas, fuera_ultima_en) "
+   f"VALUES ({AG1}, 1, '2031-08-04 23:00Z') ON CONFLICT (agente_id) DO UPDATE SET "
+   f"lecturas_fuera_consecutivas = 1, fuera_ultima_en = EXCLUDED.fuera_ultima_en", ("ok", None)),
+  ("fuera seguidas: el respaldo lee esa hora", "cecom_backup",
+   f"SELECT lecturas_fuera_consecutivas||'/'||(fuera_ultima_en = '2031-08-04 23:00Z') "
+   f"FROM estado_agente_actual WHERE agente_id={AG1}", ("valor", "1/true")),
 ]
 
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---

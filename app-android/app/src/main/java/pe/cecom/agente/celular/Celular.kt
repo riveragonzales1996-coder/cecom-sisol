@@ -5,12 +5,14 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.BatteryManager
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import pe.cecom.agente.BuildConfig
 import pe.cecom.agente.datos.EstadoDelCelular
+import pe.cecom.agente.logica.AhorroBateria
 
 /** Lo que la app sabe de este celular para el turno (D189). Nada de esto es la ubicación. */
 object Celular {
@@ -49,6 +51,18 @@ object Celular {
         return !energia.isIgnoringBatteryOptimizations(c.packageName)
     }
 
+    /**
+     * Hallazgo 219: true si el celular tiene encendido el «Ahorro de batería» (muchos lo encienden
+     * solos al bajar de 20 %) en un modo que apaga o frena la ubicación con la pantalla apagada.
+     * Android lo informa sin pedir ningún permiso; antes de Android 9 no se puede saber y no se
+     * marca. Es solo un diagnóstico: no cambia ninguna regla ni toca ningún dato.
+     */
+    fun ahorroCortaUbicacion(c: Context): Boolean {
+        val energia = c.getSystemService(PowerManager::class.java) ?: return false
+        val modo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) energia.locationPowerSaveMode else null
+        return AhorroBateria.cortaUbicacion(energia.isPowerSaveMode, modo)
+    }
+
     /** Porcentaje de batería; null si el celular no lo informa. */
     fun bateria(c: Context): Int? {
         val gestor = c.getSystemService(BatteryManager::class.java) ?: return null
@@ -59,7 +73,9 @@ object Celular {
     fun estado(c: Context): EstadoDelCelular = EstadoDelCelular(
         gpsActivo = gpsActivo(c),
         permiso = permiso(c),
-        ahorroBateria = ahorroBateria(c),
+        // La app puede ser restringida, o el «Ahorro de batería» del celular corta la ubicación
+        // (hallazgo 219): en los dos casos el envío puede cortarse y el centro de control debe verlo.
+        ahorroBateria = ahorroBateria(c) || ahorroCortaUbicacion(c),
         version = BuildConfig.VERSION_NAME,
     )
 }

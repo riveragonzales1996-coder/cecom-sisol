@@ -10,6 +10,9 @@ const OPERACION = (function () {
   let formAbierto = null;    // { relevo, tipo } mientras se escribe en un formulario
   let turnoElegido = null;   // { fecha, turno } o null = turno actual
   let temporizador = null;
+  let pedidoTablero = 0;     // cuántas veces se pidió el tablero: solo se pinta la respuesta del último pedido
+  let lecturaFalla = false;  // la última lectura del tablero falló: lo que se ve es viejo (hallazgo 282)
+  let avisoLectura = null;   // { texto, antes, clase }: aviso que puso la lectura y el que había en su lugar
 
   const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
   const FASES = { ANTES_DE_VENTANA: 'Antes de la ventana', FASE_1: 'Fase 1 · normal', FASE_2: 'Fase 2 · ámbar', FASE_3: 'Fase 3 · sin relevo' };
@@ -18,7 +21,7 @@ const OPERACION = (function () {
     PENDIENTE: 'Pendiente', VALIDADO: 'Relevo validado', VALIDADO_CON_EXCEPCION: 'Validado con excepción',
     CUBIERTO_DOBLE_TURNO: 'Cubierto: doble turno', CUBIERTO_RETEN: 'Cubierto: retén', CUBIERTO_CAMBIO_SEDE: 'Cubierto: cambio de sede'
   };
-  const GPS = { EN_PUESTO: 'En puesto', EN_TRANSITO: 'En tránsito', FUERA_RANGO: 'Fuera de rango', SIN_SENAL: 'Sin señal' };
+  const GPS = { EN_PUESTO: 'En puesto', EN_TRANSITO: 'En tránsito', FUERA_RANGO: 'Fuera de rango', SIN_SENAL: 'Sin señal', POR_CONFIRMAR: 'En el borde o imprecisa: por confirmar' };
   const TIPO = { DOBLE_TURNO: 'Doble turno', CAMBIO_SEDE: 'Cambio de sede' };
   const ESTADO_SOL = { PENDIENTE: 'Pendiente', AUTORIZADA: 'Autorizada', RECHAZADA: 'Rechazada', SIN_EFECTO: 'Sin efecto' };
   const ACCIONES = {
@@ -61,12 +64,47 @@ const OPERACION = (function () {
   async function cargarRelevos() {
     let ruta = '/api/v1/tablero';
     if (turnoElegido) { ruta += '?fecha=' + encodeURIComponent(turnoElegido.fecha) + '&turno=' + encodeURIComponent(turnoElegido.turno); }
-    const r = await ctx.pedir('GET', ruta);
-    if (!r.bien) { ctx.avisar('rel-aviso', mensaje(r, 'No se pudo leer el tablero.'), 'aviso-error'); return; }
+    const pedido = ++pedidoTablero;
+    let r;
+    try {
+      r = await ctx.pedir('GET', ruta);
+    } catch (e) {
+      if (pedido === pedidoTablero) { lecturaFalla = true; pintarHora(); }
+      throw e; // después de una acción, quien llama avisa que se cortó la red (hallazgo 174)
+    }
+    // Hallazgo 202: si mientras tanto se pidió otra vez, esta respuesta ya es vieja y no se pinta.
+    if (pedido !== pedidoTablero) { return; }
+    lecturaFalla = !r.bien;
+    if (!r.bien) { pintarHora(); avisarLectura(mensaje(r, 'No se pudo leer el tablero.')); return; }
+    quitarAvisoLectura();
     tablero = r.datos;
     pintarResumen();
     pintarSedes();
     if (sedeAbierta !== null) { pintarDetalle(); }
+  }
+
+  /* La lectura que nadie espera (al abrir, cada 20 s, al cambiar de turno). Si falla no hace falta
+     otro aviso: ya lo dicen la franja de arriba y la hora marcada, y se reintenta sola. */
+  function leerRelevos() { cargarRelevos().catch(function () { /* hallazgo 282: ya quedó marcado */ }); }
+
+  /* Hallazgo 282: «No se pudo leer el tablero.» se quita solo cuando la lectura vuelve, y en su lugar
+     queda lo que había antes (el resultado de una acción del operador no se pierde). */
+  function avisarLectura(texto) {
+    const e = porId('rel-aviso');
+    const propio = avisoLectura && e.textContent === avisoLectura.texto;
+    avisoLectura = { texto: texto, antes: propio ? avisoLectura.antes : e.textContent, clase: propio ? avisoLectura.clase : e.className };
+    ctx.avisar('rel-aviso', texto, 'aviso-error');
+  }
+  function quitarAvisoLectura() {
+    if (avisoLectura && porId('rel-aviso').textContent === avisoLectura.texto) { ctx.avisar('rel-aviso', avisoLectura.antes, avisoLectura.clase); }
+    avisoLectura = null;
+  }
+
+  function pintarHora() {
+    if (!tablero) { return; } // todavía no se leyó nada: no hay hora que marcar
+    const e = porId('rel-hora');
+    e.textContent = 'Actualizado ' + tablero.horaServidor + ' (hora del servidor)' + (lecturaFalla ? ' · DESACTUALIZADO: no se pudo volver a leer' : '');
+    e.className = lecturaFalla ? 'nota desactualizado' : 'nota';
   }
 
   function pintarResumen() {
@@ -76,7 +114,7 @@ const OPERACION = (function () {
     const f = porId('rel-fase');
     f.textContent = FASES[t.fase] || t.fase;
     f.className = 'chip ' + (t.fase === 'FASE_3' ? 'chip-bloqueado' : t.fase === 'FASE_2' ? 'chip-pendiente' : 'chip-activo');
-    porId('rel-hora').textContent = 'Actualizado ' + t.horaServidor + ' (hora del servidor)';
+    pintarHora();
     const c = porId('rel-resumen');
     CECOM.vaciar(c);
     const s = t.resumen;
@@ -204,11 +242,17 @@ const OPERACION = (function () {
     if (p.gps) {
       const g = p.gps;
       const falsa = g.simulada && g.estado !== 'SIN_SENAL';   // D247
-      let t = 'Celular: ' + (falsa ? 'UBICACIÓN SIMULADA (GPS falso), no se sabe dónde está. Dice: ' : '') + (GPS[g.estado] || g.estado);
-      if (g.estado !== 'SIN_SENAL') { t += ' · a ' + metros(g.distanciaM) + ' del punto · precisión ±' + metros(g.precisionM) + ' · hace ' + g.minutos + ' min'; }
+      // Hallazgos 223 y 224: el estado sale de la última lectura CONFIABLE (lo decide el servidor).
+      // Una lectura simulada no tiene estado: solo se dice a cuántos metros dice estar.
+      let t = 'Celular: ' + (falsa ? 'UBICACIÓN SIMULADA (GPS falso), no se sabe dónde está. Dice estar' : (GPS[g.estado] || g.estado));
+      if (g.estado !== 'SIN_SENAL') { t += (falsa ? ' a ' : ' · a ') + metros(g.distanciaM) + ' del punto · precisión ±' + metros(g.precisionM) + ' · hace ' + g.minutos + ' min'; }
       else if (g.minutos !== null && g.minutos !== undefined) { t += ' · última lectura hace ' + g.minutos + ' min'; }
-      if (g.estado !== 'SIN_SENAL' && !g.confiable && !falsa) { t += ' · lectura NO confiable'; }
+      if (g.estado !== 'SIN_SENAL' && !g.confiable && !falsa) {
+        t += ' · lectura NO confiable';
+        if (g.precisaHaceMin !== null && g.precisaHaceMin !== undefined) { t += ' · sin lectura precisa desde hace ' + g.precisaHaceMin + ' min'; }
+      }
       if (g.estado !== 'SIN_SENAL' && g.aproximada) { t += ' · ubicación aproximada (Wi-Fi o antenas, sin GPS)'; }
+      if (g.reciente) { t += ' · su lectura más nueva (hace ' + g.reciente.minutos + ' min) es imprecisa (±' + metros(g.reciente.precisionM) + (g.reciente.aproximada ? ', Wi-Fi o antenas' : '') + ') y no cambia su estado'; }
       caja.appendChild(linea(t, falsa ? 'nota resaltada' : undefined));
     }
     if (p.celular) { caja.appendChild(linea('Estado del celular: ' + p.celular, p.celularAviso ? 'nota resaltada' : 'nota')); }
@@ -378,33 +422,43 @@ const OPERACION = (function () {
   }
 
   /* Hallazgo 174: mientras una acción va al servidor, otro clic no la repite; si se corta la red,
-     se avisa (antes no pasaba nada en la pantalla). */
+     se avisa (antes no pasaba nada en la pantalla). Hallazgo 202: el candado es de esa acción, no
+     de toda la pantalla: mientras un puesto se guarda, el clic en otro puesto ya no se pierde. */
   const SIN_RED = 'Sin conexión con el servidor: no se sabe si se guardó. Revisa la pantalla antes de repetirlo.';
-  let enviando = false;
+  const enviando = {};
 
   async function accion(ruta, cuerpo) {
-    if (enviando) { return; }
-    enviando = true;
-    await CECOM.unaVez(null, async function () {
-      const r = await ctx.pedir('POST', ruta, cuerpo);
-      ctx.avisar('rel-aviso', mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar la acción.'), r.bien ? 'aviso-bien' : 'aviso-error');
-      if (r.bien) { formAbierto = null; }
-      await cargarRelevos();
-      porId('rel-aviso').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }, function () { ctx.avisar('rel-aviso', SIN_RED, 'aviso-error'); });
-    enviando = false;
+    if (enviando[ruta]) { return; }
+    enviando[ruta] = true;
+    const formulario = formAbierto;
+    try {
+      await CECOM.unaVez(null, async function () {
+        const r = await ctx.pedir('POST', ruta, cuerpo);
+        ctx.avisar('rel-aviso', mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar la acción.'), r.bien ? 'aviso-bien' : 'aviso-error');
+        // Se cierra el formulario desde el que se envió, no otro que se haya abierto mientras tanto.
+        if (r.bien && formAbierto === formulario) { formAbierto = null; }
+        await cargarRelevos();
+        porId('rel-aviso').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, function () { ctx.avisar('rel-aviso', SIN_RED, 'aviso-error'); });
+    } finally {
+      delete enviando[ruta];
+    }
   }
 
   async function decidir(id, verbo, motivo, aviso, recargar) {
-    if (enviando) { return; }
-    enviando = true;
-    await CECOM.unaVez(null, async function () {
-      const r = await ctx.pedir('POST', '/api/v1/solicitudes/' + id + '/' + verbo, motivo ? { motivo: motivo } : {});
-      ctx.avisar(aviso, mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar.'), r.bien ? 'aviso-bien' : 'aviso-error');
-      if (r.bien) { CECOM.olvidarEscrito('solicitud-' + id); CECOM.olvidarEscrito('solicitud-urgente-' + id); }
-      await recargar();
-    }, function () { ctx.avisar(aviso, SIN_RED, 'aviso-error'); });
-    enviando = false;
+    const candado = 'solicitud-' + id;
+    if (enviando[candado]) { return; }
+    enviando[candado] = true;
+    try {
+      await CECOM.unaVez(null, async function () {
+        const r = await ctx.pedir('POST', '/api/v1/solicitudes/' + id + '/' + verbo, motivo ? { motivo: motivo } : {});
+        ctx.avisar(aviso, mensaje(r, r.bien ? 'Hecho.' : 'No se pudo completar.'), r.bien ? 'aviso-bien' : 'aviso-error');
+        if (r.bien) { CECOM.olvidarEscrito('solicitud-' + id); CECOM.olvidarEscrito('solicitud-urgente-' + id); }
+        await recargar();
+      }, function () { ctx.avisar(aviso, SIN_RED, 'aviso-error'); });
+    } finally {
+      delete enviando[candado];
+    }
   }
 
   // ==================================================================== SOLICITUDES
@@ -561,9 +615,9 @@ const OPERACION = (function () {
     porId('rel-ver').addEventListener('click', function () {
       const f = porId('rel-fecha').value;
       if (!f) { ctx.avisar('rel-aviso', 'Elige una fecha.', 'aviso-error'); return; }
-      turnoElegido = { fecha: f, turno: porId('rel-turno-sel').value }; sedeAbierta = null; formAbierto = null; COBERTURA.cerrar(); cargarRelevos();
+      turnoElegido = { fecha: f, turno: porId('rel-turno-sel').value }; sedeAbierta = null; formAbierto = null; COBERTURA.cerrar(); leerRelevos();
     });
-    porId('rel-actual').addEventListener('click', function () { turnoElegido = null; sedeAbierta = null; formAbierto = null; COBERTURA.cerrar(); cargarRelevos(); });
+    porId('rel-actual').addEventListener('click', function () { turnoElegido = null; sedeAbierta = null; formAbierto = null; COBERTURA.cerrar(); leerRelevos(); });
     porId('bit-ver').addEventListener('click', cargarBitacora);
     porId('bit-integridad').addEventListener('click', verificarIntegridad);
     porId('bit-nota').addEventListener('submit', guardarNota);
@@ -590,8 +644,8 @@ const OPERACION = (function () {
     const yo = ctx.yo();
     if (vista === 'relevos') {
       porId('rel-zona-campo').hidden = false; /* D134: todos ven todas las zonas y pueden filtrar */
-      cargarRelevos();
-      temporizador = window.setInterval(function () { if (!formAbierto && !COBERTURA.ocupado()) { cargarRelevos(); } }, 20000);
+      leerRelevos();
+      temporizador = window.setInterval(function () { if (!formAbierto && !COBERTURA.ocupado()) { leerRelevos(); } }, 20000);
     } else if (vista === 'solicitudes') {
       cargarSolicitudes();
       temporizador = window.setInterval(cargarSolicitudes, 30000);

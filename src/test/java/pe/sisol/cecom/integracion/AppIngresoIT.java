@@ -9,10 +9,13 @@ import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.sql.Types;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,8 +30,11 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import pe.sisol.cecom.acceso.UsuarioActual;
+import pe.sisol.cecom.app.AppRepositorio;
 import pe.sisol.cecom.app.ServicioAppIngreso;
 import pe.sisol.cecom.app.ServicioAppSesion;
+import pe.sisol.cecom.registro.Bitacora;
 
 /**
  * Fase F2.1: ingreso del agente a la app, con el sistema completo y un PostgreSQL REAL. El
@@ -51,6 +57,8 @@ class AppIngresoIT extends ConBaseDeDatos {
   @Autowired JdbcClient jdbc;
   @Autowired PasswordEncoder codificador;
   @Autowired ServicioAppIngreso ingreso;
+  @Autowired AppRepositorio repositorio;
+  @Autowired Bitacora bitacora;
   @Autowired ServicioAppSesion sesiones;
 
   Cookie sesion(String rol, String zona) throws Exception {
@@ -259,6 +267,72 @@ class AppIngresoIT extends ConBaseDeDatos {
     // Un agente que no existe.
     assertThat(enviar(admin, "/api/v1/personal/agentes/99999999/app/codigo", null).estado())
         .isEqualTo(404);
+  }
+
+  /** El estado de la app de un agente como lo daría el servidor a esa hora de su reloj. */
+  ServicioAppIngreso.EstadoApp estadoALas(long agenteId, Instant hora) {
+    long admin =
+        jdbc.sql(
+                "SELECT max(u.id) FROM usuario u JOIN rol r ON r.id = u.rol_id WHERE r.codigo = 'ADMIN'")
+            .query(Long.class)
+            .single();
+    UsuarioActual quien =
+        new UsuarioActual(
+            admin,
+            "admin",
+            "Persona de Prueba",
+            "ADMIN",
+            null,
+            null,
+            false,
+            Set.of("PERSONAL_GESTIONAR"));
+    return new ServicioAppIngreso(
+            repositorio, codificador, bitacora, Clock.fixed(hora, ZoneOffset.UTC))
+        .estados(quien).stream().filter(e -> e.agenteId() == agenteId).findFirst().orElseThrow();
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 296: un código que venció sin usarse se ve como vencido, con su fecha, y no como"
+          + " «sin activar»; al generar otro vuelve a estar pendiente")
+  void codigoVencido() throws Exception {
+    long id = agente("49200006", "Julia", "Vencido Seis");
+    Cookie admin = sesion("ADMIN", null);
+    Instant ahora = Instant.now();
+    Instant manana = ahora.plus(Duration.ofMinutes(1441));
+
+    // Nunca tuvo código: «sin activar», hoy y mañana.
+    assertThat(estadoALas(id, manana).estado()).isEqualTo("SIN_ACTIVAR");
+    assertThat(estadoALas(id, manana).codigoVencido()).isNull();
+
+    String codigo = codigoPara(admin, id);
+    ServicioAppIngreso.EstadoApp e = estadoALas(id, ahora);
+    assertThat(e.estado()).isEqualTo("CODIGO");
+    assertThat(e.codigoVence()).isNotNull();
+    assertThat(e.codigoVencido()).isNull();
+
+    // Pasadas las 24 horas sin usarlo: vencido, con su fecha. Ya no cuenta como pendiente.
+    e = estadoALas(id, manana);
+    assertThat(e.estado()).isEqualTo("CODIGO_VENCIDO");
+    assertThat(e.codigoVencido())
+        .isEqualTo(
+            jdbc.sql(
+                    "SELECT to_char(vence_en AT TIME ZONE 'America/Lima', 'DD/MM \"a las\" HH24:MI')"
+                        + " FROM app_activacion WHERE agente_id = :a")
+                .param("a", id)
+                .query(String.class)
+                .single());
+    assertThat(e.codigoVence()).isNull();
+    assertThat(e.toString()).doesNotContain(codigo).doesNotContain(codigo.replace("-", ""));
+
+    // Con la app activa, el código vencido para otro celular no se anuncia como pendiente.
+    assertThat(activar("49200006", codigo, "10.19.206.1").estado()).isEqualTo(200);
+    codigoPara(admin, id);
+    assertThat(estadoALas(id, ahora).codigoVence()).isNotNull();
+    e = estadoALas(id, manana);
+    assertThat(e.estado()).isEqualTo("ACTIVA");
+    assertThat(e.codigoVence()).isNull();
+    assertThat(e.codigoVencido()).isNull();
   }
 
   @Test

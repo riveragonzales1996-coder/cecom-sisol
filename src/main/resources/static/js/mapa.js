@@ -5,7 +5,10 @@
    administrador, crear sedes, darlas de baja y reactivarlas. Todo texto entra con textContent (CECOM.nodo). El SERVIDOR valida y decide:
    esta pantalla solo ayuda a elegir el punto. Los cuadritos del mapa los trae el propio servidor.
    F2.2: a quien puede ver ubicaciones (TELEMETRIA_VER) le muestra los agentes con turno, en la
-   última ubicación que mandó su celular en ese turno, tal como llegó (nunca se mueve ni se corrige). */
+   última ubicación que mandó su celular en ese turno, tal como llegó (nunca se mueve ni se corrige).
+   Hallazgos 223 y 224: el punto relleno va en la última lectura CONFIABLE; una lectura imprecisa se
+   dibuja solo como área aproximada (círculo punteado), sin punto relleno ni rojo ni ámbar. Qué
+   lectura es cuál y el estado los decide el SERVIDOR: aquí solo se dibuja lo que manda. */
 const MAPA = (function () {
   const N = CECOM.nodo;
   const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
@@ -19,8 +22,25 @@ const MAPA = (function () {
     EN_TRANSITO: ['En tránsito', '#d97706'],
     FUERA_RANGO: ['Fuera de rango', '#dc2626'],
     SIN_SENAL: ['Sin señal', '#6b7280'],
-    EN_ESPERA: ['Retén en espera', '#0e7490']
+    EN_ESPERA: ['Retén en espera', '#0e7490'],
+    POR_CONFIRMAR: ['En el borde o imprecisa: por confirmar', '#334155']
   };
+  /* Hallazgo 300: por qué un agente con turno todavía no mandó su ubicación, y qué hacer. El motivo de
+     cada uno y el orden de la lista los decide el SERVIDOR (MotivoSinUbicacion): aquí van las palabras. */
+  const SIN_UBICACION = {
+    SIN_APP: ['No tiene la app activada', 'Genera su código en Programación → Personal (lo hace el administrador).'],
+    CODIGO_PENDIENTE: ['Tiene un código pendiente', 'Pídele que abra la app y escriba su DNI (o su carnet de extranjería) y su código.'],
+    CODIGO_VENCIDO: ['Su código venció', 'Genera otro código en Programación → Personal (lo hace el administrador).'],
+    AVISO_SIN_RESPUESTA: ['No respondió el aviso de ubicación', 'Pídele que abra la app, lea el aviso y lo responda.'],
+    AVISO_NO_ACEPTADO: ['No aceptó el aviso', 'Llámalo para confirmar que está en su puesto. Si quiere cambiar su respuesta: en la app, «Ver o cambiar mi respuesta».'],
+    AVISO_POR_REVISAR: ['Falta su respuesta o su aceptación del aviso de ubicación', 'Llámalo y pídele que abra la app y revise el aviso.'],
+    SIN_PERMISO_PRECISO: ['Falta el permiso de ubicación precisa', 'Pídele que lo active en la app, en «Revisión del celular».'],
+    GPS_APAGADO: ['GPS apagado', 'Pídele que encienda la ubicación (GPS) de su celular.'],
+    APP_SIN_ABRIR: ['No abrió la app en este turno', 'Llámalo y pídele que abra la app con internet.'],
+    ENVIO_SIN_EMPEZAR: ['El envío de su turno no empezó: lo más probable es que no abrió la app', 'Llámalo y pídele que abra la app y haga lo que le indique. (El celular se conecta solo cada hora, aunque no la abra.)'],
+    CONECTADA_SIN_UBICACION: ['La app se conectó, pero no manda ubicación', 'Pídele que abra la app en un lugar despejado y haga lo que le indique.']
+  };
+  const AREA_COLOR = '#334155';      // área aproximada de una lectura imprecisa: color neutro
   const SIMULADA_FONDO = '#111827';  // D247: ubicación simulada (GPS falso)
   const SIMULADA_BORDE = '#dc2626';
   const SIN_PRECISION_M = 9999;      // la app la manda así cuando el celular no informa precisión
@@ -40,7 +60,8 @@ const MAPA = (function () {
   let agentes = null;         // respuesta de /api/v1/mapa/agentes
   let capasAgentes = [];      // puntos y círculos de precisión de los agentes
   let temporizador = null;    // actualización de los agentes mientras se ve el mapa
-  let avisoAgentes = false;   // el error al leer los agentes se avisa una sola vez seguida
+  let avisoAgentes = false;   // la lectura de los agentes está fallando (el aviso rojo sale una sola vez seguida)
+  let listaAbierta = false;   // si está abierta la lista de quienes todavía no mandaron su ubicación
   let puntoEmergencia = null; // { lat, lon, precision, texto } pedido desde la barra roja (F2.4)
   let capasEmergencia = [];
 
@@ -613,26 +634,64 @@ const MAPA = (function () {
   }
 
   function metrosAgente(m) { return Math.round(m) + ' m'; }
+  function precisionAgente(m) { return m >= SIN_PRECISION_M ? 'desconocida' : '±' + metrosAgente(m); }
+  function hayDato(x) { return x !== null && x !== undefined; }
+  function nombreAgente(a) { return a.agente + (a.tipo === 'RETEN' ? ' (retén)' : ''); }
 
   function textoAgente(a, estado) {
-    let t = a.agente + (a.tipo === 'RETEN' ? ' (retén)' : '') + ' · ' + (a.sede || 'sin puesto asignado') + ' · ' + estado;
-    if (a.distanciaM !== null && a.distanciaM !== undefined) { t += ' · a ' + metrosAgente(a.distanciaM) + ' del punto'; }
-    t += ' · precisión ' + (a.precisionM >= SIN_PRECISION_M ? 'desconocida' : '±' + metrosAgente(a.precisionM));
-    t += (a.estado === 'SIN_SENAL' ? ' · última ubicación hace ' : ' · hace ') + a.minutos + ' min';
-    if (!a.simulada && !a.confiable) { t += ' · lectura NO confiable'; }
-    if (a.aproximada) { t += ' · ubicación aproximada (Wi-Fi o antenas, sin GPS)'; }
+    let t = nombreAgente(a) + ' · ' + (a.sede || 'sin puesto asignado') + ' · ' + estado;
+    if (hayDato(a.distanciaM)) { t += ' · a ' + metrosAgente(a.distanciaM) + ' del punto'; }
+    t += ' · precisión ' + precisionAgente(a.precisionM);
+    t += (a.estado === 'SIN_SENAL' || a.estado === 'EN_ESPERA' ? ' · última ubicación hace ' : ' · hace ') + a.minutos + ' min';
+    if (!a.simulada && !a.confiable) {
+      t += ' · lectura NO confiable: ubicación aproximada' + (a.aproximada ? ' (Wi-Fi o antenas, sin GPS)' : '');
+      if (hayDato(a.precisaHaceMin)) { t += ' · sin lectura precisa desde hace ' + a.precisaHaceMin + ' min'; }
+    } else if (a.aproximada) { t += ' · ubicación aproximada (Wi-Fi o antenas, sin GPS)'; }
+    if (a.reciente) { t += ' · su lectura más nueva (hace ' + a.reciente.minutos + ' min) es imprecisa y no cambia su estado: es el círculo punteado'; }
     return t;
+  }
+
+  /* Hallazgo 223: una lectura imprecisa no dice dónde está el agente, solo «por aquí». Se dibuja
+     como un círculo punteado tenue del tamaño de su precisión y un aro vacío en el centro (para
+     poder pasar el cursor), nunca como punto relleno. Va donde la mandó el celular: no se mueve. */
+  function pintarAreaAproximada(lat, lon, precisionM, color, texto) {
+    const centro = [lat, lon];
+    if (precisionM < CIRCULO_MAXIMO_M) {
+      capasAgentes.push(L.circle(centro, {
+        pane: 'agentes', radius: precisionM, color: color, weight: 1, opacity: 0.6, dashArray: '4 6', fillColor: color, fillOpacity: 0.05, interactive: false
+      }).addTo(mapa));
+    }
+    const aro = L.circleMarker(centro, {
+      pane: 'agentes', radius: 6, color: color, weight: 2, opacity: 0.8, dashArray: '3 3', fillColor: color, fillOpacity: 0, bubblingMouseEvents: false
+    }).addTo(mapa);
+    aro.bindTooltip(N('span', { texto: texto }), { direction: 'top' });
+    capasAgentes.push(aro);
   }
 
   function pintarAgentes() {
     quitarAgentes();
     const resumen = porId('map-agentes-resumen');
-    if (!mapa || !agentes || !porId('map-agentes').checked) { resumen.hidden = true; return; }
+    if (!mapa || !agentes || !porId('map-agentes').checked) {
+      for (const id of ['map-agentes-resumen', 'map-sin-ubicacion', 'map-sin-ubicacion-lista']) { porId(id).hidden = true; }
+      return;
+    }
     const z = porId('map-zona').value;
     const visibles = agentes.agentes.filter(function (a) { return !z || a.zona === z; });
     for (const a of visibles) {
       const e = AGENTE[a.estado] || [a.estado, '#334155'];
       const centro = [a.latitud, a.longitud];
+      // Hallazgo 223: si el servidor manda además una lectura más nueva pero imprecisa, va aparte
+      // y debajo del punto: solo el área aproximada, en color neutro.
+      if (a.reciente) {
+        pintarAreaAproximada(a.reciente.latitud, a.reciente.longitud, a.reciente.precisionM, AREA_COLOR,
+          nombreAgente(a) + ' · ubicación aproximada ' + precisionAgente(a.reciente.precisionM) + (a.reciente.aproximada ? ' (Wi-Fi o antenas, sin GPS)' : '') + ' · hace ' + a.reciente.minutos + ' min · lectura NO confiable: no cambia su estado (' + e[0] + ')');
+      }
+      // Una lectura imprecisa nunca es un punto relleno: solo su área, con el color de su estado
+      // (neutro, gris de «sin señal» o celeste del retén), nunca rojo ni ámbar.
+      if (!a.simulada && !a.confiable) {
+        pintarAreaAproximada(a.latitud, a.longitud, a.precisionM, e[1], textoAgente(a, e[0]));
+        continue;
+      }
       // D247: una ubicación simulada (GPS falso) no dice dónde está el agente. Se pinta distinta
       // (negra con borde rojo, sin círculo de precisión) para que nadie la tome por real.
       // D246: la aproximada (Wi-Fi o antenas, sin GPS) va con borde punteado y relleno claro.
@@ -649,14 +708,74 @@ const MAPA = (function () {
       punto.bindTooltip(N('span', { texto: textoAgente(a, a.simulada ? 'UBICACIÓN SIMULADA (GPS falso): no se sabe dónde está' : e[0]) }), { direction: 'top' });
       capasAgentes.push(punto);
     }
-    let t = 'Agentes del turno en el mapa: ' + visibles.length + (z ? ' en la zona ' + (ZONAS[z] || z) : '');
+    // Hallazgo 283: mientras la lectura falle, esto es lo último que se leyó. La línea empieza
+    // diciéndolo (ningún otro aviso se escribe en ese lugar) y los agentes se ven atenuados. No se
+    // mueve ni se borra ningún punto; el de una emergencia no se atenúa.
+    if (avisoAgentes) { for (const c of capasAgentes) { c.getElement().style.opacity = '0.4'; } }
+    resumen.className = avisoAgentes ? 'nota desactualizado' : 'nota';
+    let t = (avisoAgentes ? 'SIN CONEXIÓN: lo que ves es de las ' + agentes.hora + ' · ' : '') + 'Agentes del turno en el mapa: ' + visibles.length + (z ? ' en la zona ' + (ZONAS[z] || z) : '');
     const falsas = visibles.filter(function (a) { return a.simulada; }).length;
     if (falsas > 0) { t += ' · ' + falsas + ' con UBICACIÓN SIMULADA (GPS falso)'; }
-    if (agentes.sinUbicacion > 0) {
-      t += ' · ' + agentes.sinUbicacion + (agentes.sinUbicacion === 1 ? ' agente con turno todavía no mandó' : ' agentes con turno todavía no mandaron') + ' su ubicación (todas las zonas)';
+    // Hallazgo 227: los retenes en espera van aparte. No envían ubicación y eso es lo normal.
+    if (agentes.retenesEnEspera > 0) {
+      t += ' · ' + (agentes.retenesEnEspera === 1 ? '1 retén en espera (no envía ubicación hasta que lo envían a un puesto; todas las zonas)' : agentes.retenesEnEspera + ' retenes en espera (no envían ubicación hasta que los envían a un puesto; todas las zonas)');
+    }
+    // Hallazgo 300: quien no vino y ya tiene su puesto cubierto tampoco es alguien a quien llamar.
+    if (agentes.puestosCubiertos > 0) {
+      t += ' · ' + agentes.puestosCubiertos + (agentes.puestosCubiertos === 1 ? ' titular ausente con su puesto ya cubierto' : ' titulares ausentes con su puesto ya cubierto') + ' (todas las zonas)';
     }
     resumen.textContent = t + ' · actualizado ' + agentes.hora + ' (hora del servidor).';
     resumen.hidden = false;
+    pintarSinUbicacion(z);
+  }
+
+  function filaSinUbicacion(a) {
+    let t = ' · ' + a.sede + ' (zona ' + (ZONAS[a.zona] || a.zona) + ')';
+    if (a.ultimoContacto) { t += ' · último contacto: ' + a.ultimoContacto; }
+    if (hayDato(a.minutos)) { t += (a.motivo === 'CONECTADA_SIN_UBICACION' || a.motivo === 'ENVIO_SIN_EMPEZAR' ? ' · se conectó hace ' : ' · lo informó hace ') + a.minutos + ' min'; }
+    return N('li', {}, [N('strong', { texto: nombreAgente(a) }), t]);
+  }
+
+  /* Hallazgo 300: la línea «N agentes con turno todavía no mandaron su ubicación» es un botón que abre,
+     ahí mismo, la lista de quiénes son y por qué. El número y la lista salen de lo mismo, así que
+     siempre coinciden. Se vuelve a pintar con cada lectura (30 s) sin cerrarse ni perder el lugar. */
+  function pintarSinUbicacion(z) {
+    const b = porId('map-sin-ubicacion');
+    const lista = porId('map-sin-ubicacion-lista');
+    const total = agentes.listaSinUbicacion.length;
+    const visibles = agentes.listaSinUbicacion.filter(function (a) { return !z || a.zona === z; });
+    const n = visibles.length;
+    b.textContent = n + (n === 1 ? ' agente con turno todavía no mandó' : ' agentes con turno todavía no mandaron') + ' su ubicación'
+      + (z ? ' en la zona ' + (ZONAS[z] || z) + ' (' + total + ' en todas las zonas)' : ' (todas las zonas)');
+    b.setAttribute('aria-expanded', String(listaAbierta));
+    // Si se resolvió el último con la lista abierta, no desaparece de golpe: dice que ya no falta nadie.
+    b.hidden = total === 0 && !listaAbierta;
+    lista.hidden = !listaAbierta;
+    if (!listaAbierta) { return; }
+    const nueva = N('div');
+    if (avisoAgentes) { nueva.appendChild(linea('SIN CONEXIÓN: esta lista es de las ' + agentes.hora + '.', 'nota desactualizado')); }
+    if (z) { nueva.appendChild(linea('Solo la zona ' + (ZONAS[z] || z) + ': ' + n + ' de ' + total + '.')); }
+    if (n === 0) { nueva.appendChild(linea('Ya no falta la ubicación de ningún agente con turno' + (z ? ' de esta zona.' : '.'))); }
+    let motivo = null;
+    let ul = null;
+    for (const a of visibles) {
+      if (a.motivo !== motivo) {
+        motivo = a.motivo;
+        const m = SIN_UBICACION[motivo] || ['No se sabe por qué', 'Llámalo para confirmar que está en su puesto.'];
+        const cuantos = visibles.filter(function (x) { return x.motivo === a.motivo; }).length;
+        nueva.appendChild(N('h3', { texto: m[0] + ' (' + cuantos + ')' }));
+        nueva.appendChild(linea('Qué hacer: ' + m[1], 'nota resaltada'));
+        ul = N('ul');
+        nueva.appendChild(ul);
+      }
+      ul.appendChild(filaSinUbicacion(a));
+    }
+    // Si nada cambió no se toca: quien está leyendo o copiando un nombre no pierde el lugar.
+    if (nueva.textContent === lista.textContent) { return; }
+    const lugar = lista.scrollTop;
+    CECOM.vaciar(lista);
+    while (nueva.firstChild) { lista.appendChild(nueva.firstChild); }
+    lista.scrollTop = lugar;
   }
 
   async function cargarAgentes() {
@@ -680,6 +799,7 @@ const MAPA = (function () {
         avisar(mensaje(r, porDefecto), 'aviso-error');
       }
       avisoAgentes = true;
+      pintarAgentes(); // los mismos puntos, marcados como viejos (hallazgo 283)
       return;
     }
     // Si el error anterior ya pasó, el aviso rojo se quita solo (antes se quedaba pegado).
@@ -725,6 +845,7 @@ const MAPA = (function () {
       pintarSelector(); pintarCapas(); encuadrar(); pintarPanel(); pintarAgentes();
     });
     porId('map-agentes').addEventListener('change', cargarAgentes);
+    porId('map-sin-ubicacion').addEventListener('click', function () { listaAbierta = !listaAbierta; pintarSinUbicacion(porId('map-zona').value); });
     porId('map-sede').addEventListener('change', function () {
       const v = porId('map-sede').value;
       if (v) { elegir(Number(v), true); }
