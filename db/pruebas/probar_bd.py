@@ -1947,7 +1947,7 @@ PRUEBAS += [
    "'doble_turno_terminado(bigint)','asignacion_termino_reglas()']) f", ("valor", "false/false")),
 ]
 
-# --- Agentes sin celular: su ingreso lo registra una persona (V43, D274) ---
+# --- Agentes sin celular: su ingreso lo registra una persona (V43, D275) ---
 # El turno diurno de AYER en S17 ya terminó (se registra hasta 2 días después). 01 y 02 no tienen
 # celular; 03 tiene la app. Lo que tiene que estar en curso (horas extras y fuerza mayor) usa un turno
 # «de hoy» cuyas horas se cuentan desde ahora. 04 salió del nocturno y dobla en el puesto de 05.

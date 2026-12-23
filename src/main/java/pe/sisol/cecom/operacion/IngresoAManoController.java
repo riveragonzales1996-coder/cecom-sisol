@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 import pe.sisol.cecom.acceso.UsuarioActual;
 
 /**
- * El ingreso de quien no tiene celular (D274): lo registra, lo corrige o lo anula una persona. Al
+ * El ingreso de quien no tiene celular (D275): lo registra, lo corrige o lo anula una persona. Al
  * corregir o anular va el número del ingreso que esa persona tiene a la vista: si otro ya lo
  * cambió, se le avisa y no lo pisa.
  */

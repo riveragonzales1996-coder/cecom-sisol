@@ -159,7 +159,7 @@ const PROGRAMACION = (function () {
   /* ---- App del agente (fase F2.1): estado, código de activación y bloqueo ---- */
   const AVISOS_APP = { ACEPTO: 'aceptó el aviso de ubicación', NO_ACEPTO: 'NO aceptó el aviso de ubicación', PENDIENTE: 'aún no responde el aviso de ubicación' };
   function estadoApp(a) { return app[a.id] || { estado: 'SIN_ACTIVAR' }; }
-  /* D274: la marca «No tiene celular» y la app activa nunca van juntas (lo cuida el servidor). */
+  /* D275: la marca «No tiene celular» y la app activa nunca van juntas (lo cuida el servidor). */
   function sinCelular(e) { return !!e.sinCelularDesde && e.estado !== 'ACTIVA'; }
   function desdeCuando(e) { return 'Desde el ' + String(e.sinCelularDesde).replace(' a las ', ' ') + (e.sinCelularMotivo ? ' · ' + e.sinCelularMotivo : ''); }
   /* ¿El servidor manda ese dato? Si no se pudo leer el estado de la app, no se ofrece marcar a ciegas. */

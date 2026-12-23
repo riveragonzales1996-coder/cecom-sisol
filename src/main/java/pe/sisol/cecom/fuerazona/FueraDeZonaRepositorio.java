@@ -38,7 +38,7 @@ public class FueraDeZonaRepositorio {
    * @param contacto la última vez que su celular habló con el servidor
    * @param gpsActivo lo último que informó su app (null si no informó)
    * @param permiso PRECISA, APROXIMADA o NINGUNO (null si no informó)
-   * @param conCelularDesde cuándo se le quitó su última marca «No tiene celular» (D274); null si
+   * @param conCelularDesde cuándo se le quitó su última marca «No tiene celular» (D275); null si
    *     nunca la tuvo
    */
   public record Senal(

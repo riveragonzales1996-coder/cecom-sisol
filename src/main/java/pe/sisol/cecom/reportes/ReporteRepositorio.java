@@ -228,7 +228,7 @@ public class ReporteRepositorio {
   }
 
   /**
-   * D274: hasta cuándo le vale la marca «No tiene celular» a cada agente que la tuvo en ese turno.
+   * D275: hasta cuándo le vale la marca «No tiene celular» a cada agente que la tuvo en ese turno.
    * Las rondas de antes no se le piden. Sin fin ({@link Instant#MAX}) si la sigue teniendo.
    */
   public Map<Long, Instant> sinCelularHasta(Instant inicioDelTurno) {

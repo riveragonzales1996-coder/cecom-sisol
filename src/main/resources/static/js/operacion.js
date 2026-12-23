@@ -207,7 +207,7 @@ const OPERACION = (function () {
     }
   }
 
-  // ==================================================================== INGRESO A MANO (D274)
+  // ==================================================================== INGRESO A MANO (D275)
   /* A quien no tiene celular le registra el ingreso una persona: la hora en que llegó y el motivo.
      A quién, a qué hora y hasta cuándo se puede lo decide el SERVIDOR. No lleva ubicación ni distancia. */
 
@@ -349,8 +349,8 @@ const OPERACION = (function () {
     COBERTURA.enSede(d, s, tablero, !turnoElegido, pintarDetalle, cargarRelevos);
     if (!s.puestos.length) { d.appendChild(N('p', { clase: 'nota', texto: 'Esta sede no tiene agentes programados en este turno.' })); }
     for (const p of s.puestos) { d.appendChild(tarjetaPuesto(s, p)); }
-    // Si el puesto cambió y su formulario a mano ya no va, no se queda «abierto»: frenaría la actualización sola.
-    if (formAbierto && FORM_A_MANO[formAbierto.tipo] && !d.querySelector('form.a-mano')) { formAbierto = null; }
+    // Si el puesto cambió y su formulario ya no va, no se queda «abierto»: frenaría la actualización sola.
+    if (formAbierto && !d.querySelector('form.formulario')) { formAbierto = null; }
   }
 
   function linea(texto, clase) { return N('p', { clase: clase || 'nota', texto: texto }); }
@@ -416,7 +416,7 @@ const OPERACION = (function () {
       caja.appendChild(linea(x.agente + ' dobló de ' + x.desde + ' a ' + x.hasta + (x.anulado ? ': la autorización se anuló.' : horasDelDoble(x)) + (reabierto ? ' El puesto volvió a quedar pendiente.' : '')));
     });
     if (p.faltaQueMarque && p.estado === 'PENDIENTE') {
-      caja.appendChild(linea(p.sinCelular ? 'Ya estaba en esta sede y no tiene celular: si se queda, ' + (registra ? 'registra tú' : 'el operador registra') + ' su ingreso.'
+      caja.appendChild(linea(p.sinCelular ? 'Ya estaba en esta sede y no tiene celular: si se queda, ' + (registra ? 'registra tú' : 'el operador registra') + ' su ingreso.' + (p.registraHasta ? ' Se puede hasta las ' + p.registraHasta + ', porque su propio turno empieza a las ' + p.suTurno + '.' : '')
         : 'Ya estaba en esta sede: el puesto queda cubierto cuando toque «Reportar mi llegada» en su celular, dentro de la sede. Si no se queda, cubre el puesto con otro.', 'nota resaltada'));
     }
     const sol = p.solicitud;
@@ -428,7 +428,7 @@ const OPERACION = (function () {
       else if (sol.tipo === 'CAMBIO_SEDE' && !sol.llegada) { t += ' Autorizado: falta confirmar su llegada (el servidor mide su ubicación).'; }
       else if (sol.tipo === 'DOBLE_TURNO' && p.estado === 'PENDIENTE') {
         // D273: autorizarlo no cubre el puesto; lo cubre el agente cuando toca el botón en la sede.
-        // D274: si no tiene celular, lo cubre el registro a mano de que se quedó.
+        // D275: si no tiene celular, lo cubre el registro a mano de que se quedó.
         const que = sol.sinCelular
           ? [(registra ? 'registres' : 'el operador registre') + ' aquí que se quedó (no tiene celular).', ' Se puede desde las ', ' Se puede hasta las ']
           : ['toque «Reportar mi llegada» en su celular, dentro de la sede.', ' El botón le sale a las ', ' El botón le sale hasta las '];
@@ -464,7 +464,7 @@ const OPERACION = (function () {
     const abierto = formAbierto && formAbierto.relevo === p.relevoId ? formAbierto.tipo : null;
     const doble = dobleSinCelular(p);
     if ((enCamino || retenEnCamino) && puede('RELEVO_VALIDAR')) { fila.appendChild(boton('Confirmar llegada', function () { accion('/api/v1/relevos/' + p.relevoId + '/llegada'); }, 'boton')); }
-    // D274: sin celular no hay ubicación que medir. Los dos botones de siempre fallarían.
+    // D275: sin celular no hay ubicación que medir. Los dos botones de siempre fallarían.
     if (seRegistraAMano(p) && puede('RELEVO_VALIDAR')) { fila.appendChild(boton('Registrar ingreso a mano…', function () { abrir(p, 'registrar'); }, enCamino || retenEnCamino ? 'boton-2' : 'boton')); }
     if (doble && !doble.desde && puede('RELEVO_VALIDAR')) { fila.appendChild(boton('Registrar que se quedó…', function () { abrir(p, 'quedo', doble.id); }, 'boton')); }
     if (!p.sinCelular && !enCamino && puede('RELEVO_VALIDAR')) { fila.appendChild(boton('Validar relevo', function () { accion('/api/v1/relevos/' + p.relevoId + '/validar'); }, retenEnCamino ? 'boton-2' : 'boton')); }
@@ -649,7 +649,7 @@ const OPERACION = (function () {
       if (s.estado === 'AUTORIZADA') { return s.sinCelular ? ' · falta registrar que se quedó' : ' · falta que marque'; }
       return autorizadaSinMarcar(s) ? ' · no marcó' : '';
     }
-    // Una marca con celular siempre lleva la distancia que midió el servidor. Sin ella, se registró a mano (D274).
+    // Una marca con celular siempre lleva la distancia que midió el servidor. Sin ella, se registró a mano (D275).
     const aMano = s.llegadaDistanciaM === null || s.llegadaDistanciaM === undefined;
     return (s.llegadaHora ? (aMano ? ' · registrado a mano ' + s.llegadaHora + ', sin ubicación comprobada' : ' · marcó ' + s.llegadaHora + ' a ' + metros(s.llegadaDistanciaM)) : '') + (s.terminoHora ? ' · terminó ' + s.terminoHora : '');
   }
@@ -739,6 +739,7 @@ const OPERACION = (function () {
           anul.appendChild(boton('Confirmar anulación', async function () {
             const x = await ctx.pedir('POST', '/api/v1/bitacora/' + b.id + '/anular', { motivo: m.value });
             ctx.avisar('bit-aviso', mensaje(x, x.bien ? 'Anulado.' : 'No se pudo anular.'), x.bien ? 'aviso-bien' : 'aviso-error');
+            porId('bit-aviso').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); // dice qué registro anular
             if (x.bien) { cargarBitacora(); }
           }, 'boton-2 boton-peligro'));
           m.focus();

@@ -23,7 +23,7 @@ public class AsistenciaRepositorio {
    *
    * @param llegoEn cuándo marcó su llegada a ese turno, o null; si ya llegó, cuenta como que
    *     confirmó (D265)
-   * @param sinCelular si no tiene celular (D274): no se le puede pedir que confirme
+   * @param sinCelular si no tiene celular (D275): no se le puede pedir que confirme
    */
   public record Programado(
       long asignacionId,

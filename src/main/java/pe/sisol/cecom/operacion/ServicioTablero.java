@@ -113,7 +113,7 @@ public class ServicioTablero {
 
   /**
    * Quien ya estaba autorizado a quedarse en doble turno en un puesto y no tiene celular, cuando
-   * después se pidió a otro: todavía se puede registrar que se quedó (D274).
+   * después se pidió a otro: todavía se puede registrar que se quedó (D275).
    *
    * @param id el número de su solicitud
    * @param desde a qué hora se puede, si el turno todavía no empieza; si no, null
@@ -132,7 +132,7 @@ public class ServicioTablero {
    *     turno; si no, null
    * @param suTurno a qué hora empieza ese turno suyo (solo con botonHasta)
    * @param otroAutorizado quien ya estaba autorizado y todavía puede marcar, si se pidió a otro
-   * @param sinCelular si quien se queda no tiene celular: lo registra el operador (D274)
+   * @param sinCelular si quien se queda no tiene celular: lo registra el operador (D275)
    * @param yaNoSeRegistra si no tiene celular y ya pasó la hora de botonHasta: va primero su turno
    * @param otroSinCelular ese «otroAutorizado», si no tiene celular; si no, null
    */
@@ -173,11 +173,14 @@ public class ServicioTablero {
    *
    * @param faltaQueMarque si es una cobertura por horas que el agente tiene que marcar tocando
    *     «Reportar mi llegada», porque ya estaba en esa sede (D273)
-   * @param sinCelular si al titular se le puede registrar a mano su ingreso a ese turno (D274)
+   * @param sinCelular si al titular se le puede registrar a mano su ingreso a ese turno (D275)
    * @param sinApp si el titular no tiene la app activa
-   * @param aMano lo que se registró a mano en este puesto, del más antiguo al más nuevo (D274)
+   * @param aMano lo que se registró a mano en este puesto, del más antiguo al más nuevo (D275)
    * @param yaNoSeRegistra por qué ya no se le registra a mano, aunque no tenga celular; null si se
    *     puede o si no le toca
+   * @param registraHasta hasta qué hora se le registra una cobertura en la sede donde acaba de
+   *     trabajar, si antes de que terminen sus horas empieza su propio turno; si no, null
+   * @param suTurno a qué hora empieza ese turno suyo (solo con registraHasta)
    */
   public record PuestoVista(
       long relevoId,
@@ -201,7 +204,9 @@ public class ServicioTablero {
       boolean sinCelular,
       boolean sinApp,
       List<IngresoAManoRepositorio.Registro> aMano,
-      String yaNoSeRegistra) {}
+      String yaNoSeRegistra,
+      String registraHasta,
+      String suTurno) {}
 
   /**
    * Una sede con sus puestos del turno.
@@ -624,6 +629,8 @@ public class ServicioTablero {
                       f.otroHoras(),
                       ahora.isBefore(inicio) ? DobleTurno.hora(inicio) : null));
     }
+    Instant registraHasta =
+        f.sinCelular() && f.faltaQueMarque() ? DobleTurno.botonHasta(f.suTurno(), f.fin()) : null;
     return new PuestoVista(
         f.relevoId(),
         f.agente(),
@@ -665,6 +672,8 @@ public class ServicioTablero {
         f.sinCelular(),
         f.sinApp(),
         aMano,
-        yaNoSeRegistra(f, ahora, fin));
+        yaNoSeRegistra(f, ahora, fin),
+        registraHasta == null ? null : DobleTurno.hora(registraHasta),
+        registraHasta == null ? null : DobleTurno.hora(f.suTurno()));
   }
 }

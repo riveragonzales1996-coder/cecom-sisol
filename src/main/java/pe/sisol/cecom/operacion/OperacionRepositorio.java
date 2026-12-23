@@ -36,7 +36,7 @@ public class OperacionRepositorio {
    *     puede marcar, si la solicitud que se muestra es más nueva
    * @param faltaQueMarque si es una cobertura por horas que el agente tiene que marcar, porque ya
    *     estaba en esa sede ({@link DobleTurno#COBERTURA_SIN_MARCAR}), y todavía puede
-   * @param sinCelular si al titular se le puede registrar a mano ese turno (D274, {@link
+   * @param sinCelular si al titular se le puede registrar a mano ese turno (D275, {@link
    *     IngresoAManoRepositorio#SIN_CELULAR})
    * @param sinApp si el titular no tiene la app activa, con la marca «No tiene celular» o sin ella
    * @param solicitudSinCelular si no tiene celular el agente de la solicitud, que es otra persona
@@ -46,8 +46,9 @@ public class OperacionRepositorio {
    * @param horasExtra si es una cobertura por horas (D121): se registra a mano solo mientras dura
    * @param inicio cuándo empieza lo que le toca en ese puesto; en una cobertura, sus horas
    * @param fin cuándo termina
-   * @param leTocaSuTurno si es una cobertura por horas que tenía que marcar y a esta hora ya va
-   *     primero su propio turno: tampoco se registra a mano (D273)
+   * @param leTocaSuTurno si es una cobertura por horas en la sede donde acaba de trabajar y a esta
+   *     hora ya va primero su propio turno: no se registra a mano (D273), ni otra vez si se anula
+   * @param suTurno cuándo empieza su propio turno, si es una de esas coberturas y falta marcarla
    */
   public record FilaPuesto(
       long relevoId,
@@ -100,7 +101,8 @@ public class OperacionRepositorio {
       boolean horasExtra,
       Instant inicio,
       Instant fin,
-      boolean leTocaSuTurno) {}
+      boolean leTocaSuTurno,
+      Instant suTurno) {}
 
   /**
    * Estado del celular registrado del agente, tal como lo informó su app (F2.2).
@@ -180,7 +182,7 @@ public class OperacionRepositorio {
    * @param fueAutorizada si alguien autorizó ese doble turno, aunque después quedara sin efecto
    * @param laCerroOtro si quedó sin efecto porque otro agente marcó su doble turno en ese puesto:
    *     la cerró el sistema, no quien figura como responsable
-   * @param sinCelular si el agente no tiene celular: su doble turno lo registra el operador (D274)
+   * @param sinCelular si el agente no tiene celular: su doble turno lo registra el operador (D275)
    */
   public record Solicitud(
       long id,
@@ -261,8 +263,8 @@ public class OperacionRepositorio {
    *
    * @param relevoId el puesto que cubrió; null si era una plaza sin asignar (D121)
    * @param anulado si terminó porque su autorización se anuló en la bitácora, o si se anuló su
-   *     ingreso a mano a una plaza sin asignar (D274): no se paga
-   * @param aManoId su ingreso a mano; null si lo marcó con su app o si se anuló (D274)
+   *     ingreso a mano a una plaza sin asignar (D275): no se paga
+   * @param aManoId su ingreso a mano; null si lo marcó con su app o si se anuló (D275)
    */
   public record DobleTerminado(
       short sedeId,
@@ -319,7 +321,7 @@ public class OperacionRepositorio {
    * @param confiable su última lectura CONFIABLE de ese turno (hallazgo 223); puede ser la misma
    * @param app lo que se sabe de su app, para decir por qué no manda su ubicación (hallazgo 300)
    * @param puestoCubierto no vino y otra persona ya cubre su puesto: no se espera su ubicación
-   * @param sinCelular está marcado «No tiene celular» (D274): no manda su ubicación
+   * @param sinCelular está marcado «No tiene celular» (D275): no manda su ubicación
    */
   public record AgenteEnTurno(
       long agenteId,
@@ -505,7 +507,7 @@ public class OperacionRepositorio {
         rs.getString(letra + "_prov"));
   }
 
-  /** Si está marcado «No tiene celular» y no tiene la app activa (D274). */
+  /** Si está marcado «No tiene celular» y no tiene la app activa (D275). */
   public boolean sinCelular(long agenteId) {
     return jdbc.sql("SELECT sin_celular(:a)").param("a", agenteId).query(Boolean.class).single();
   }
@@ -554,8 +556,12 @@ public class OperacionRepositorio {
                    EXISTS (SELECT 1 FROM cobertura c WHERE c.asignacion_id = a.id
                               AND c.horas IS NOT NULL) AS horas_extra,
                    a.inicio AS a_inicio, a.fin AS a_fin,
-                   r.estado = 'PENDIENTE' AND a.inicio <= now() AND a.fin > now() AND %s
-                     AND %s AS le_toca_su_turno
+                   r.estado IN ('PENDIENTE', 'VALIDADO') AND a.inicio <= now() AND a.fin > now()
+                     AND %s AND %s AS le_toca_su_turno,
+                   CASE WHEN r.estado = 'PENDIENTE' AND %s THEN (
+                     SELECT min(p.inicio) FROM asignacion p
+                      WHERE p.agente_id = a.agente_id AND p.estado <> 'CANCELADA'
+                        AND p.inicio > greatest(a.inicio, now())) END AS a_su_turno
               FROM relevo r
               JOIN asignacion a ON a.id = r.asignacion_id
               JOIN agente ag ON ag.id = a.agente_id
@@ -630,8 +636,9 @@ public class OperacionRepositorio {
                     DobleTurno.COBERTURA_SIN_MARCAR,
                     DobleTurno.leTocaSuTurno("a.agente_id"),
                     IngresoAManoRepositorio.SIN_CELULAR,
-                    DobleTurno.COBERTURA_SIN_MARCAR,
+                    DobleTurno.COBERTURA_EN_SU_SEDE,
                     DobleTurno.leTocaSuTurno("a.agente_id"),
+                    DobleTurno.COBERTURA_SIN_MARCAR,
                     CAMPOS_LECTURA,
                     CAMPOS_CONFIABLE,
                     ES_CONFIABLE,
@@ -692,7 +699,8 @@ public class OperacionRepositorio {
                     rs.getBoolean("horas_extra"),
                     instante(rs, "a_inicio"),
                     instante(rs, "a_fin"),
-                    rs.getBoolean("le_toca_su_turno")))
+                    rs.getBoolean("le_toca_su_turno"),
+                    instante(rs, "a_su_turno")))
         .list();
   }
 
@@ -877,7 +885,7 @@ public class OperacionRepositorio {
    * Quienes trabajaron en la sede el turno anterior y hoy no tienen puesto: pueden quedarse.
    * También quien ya se quedó unas horas y las terminó (D273). Avisa quién no tiene la app
    * registrada: el doble turno lo tiene que marcar él mismo con su celular, salvo quien está
-   * marcado «No tiene celular», que lo registra el operador (D274).
+   * marcado «No tiene celular», que lo registra el operador (D275).
    */
   public List<Opcion> salientes(
       short sedeId, LocalDate fechaAnterior, String turnoAnterior, LocalDate fecha, String turno) {
@@ -1445,7 +1453,7 @@ public class OperacionRepositorio {
                   FROM solicitud x JOIN contingencia c ON c.solicitud_id = x.id
                  WHERE x.fecha_operativa = :f AND x.turno = :t AND x.termino_en IS NOT NULL
                 UNION ALL
-                -- Terminada y otra vez pendiente: se anuló su ingreso a mano (D274).
+                -- Terminada y otra vez pendiente: se anuló su ingreso a mano (D275).
                 SELECT a.sede_id, CAST(NULL AS bigint), a.agente_id,
                        coalesce(r.validado_en, a.inicio), a.termino_en,
                        c.horas, r.estado = 'PENDIENTE', r.ingreso_a_mano_id

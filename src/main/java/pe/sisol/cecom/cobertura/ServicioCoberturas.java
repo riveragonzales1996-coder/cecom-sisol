@@ -391,7 +391,7 @@ public class ServicioCoberturas {
     if (tieneQueMarcar && leTocaSuTurno) {
       throw DobleTurno.yaNoLoPuedeMarcar("Rechaza esta solicitud y cubre el puesto con otro.");
     }
-    // D274: sus horas las registra el operador, mientras duran.
+    // D275: sus horas las registra el operador, mientras duran.
     boolean aMano = s.horas() != null && operacion.sinCelular(c.id());
     Map<String, String> det = detalle(s, motivo);
     det.put("situacion", situacionTexto(c.situacion()));
@@ -420,6 +420,7 @@ public class ServicioCoberturas {
                 ? " Como no tiene celular, "
                     + (quien.puede("RELEVO_VALIDAR") ? "registra" : "el operador registra")
                     + " su ingreso a mano en «Sedes y relevos» cuando empiecen sus horas."
+                    + (tieneQueMarcar ? DobleTurno.hastaCuandoSeRegistra(suTurno, fin) : "")
                 : "")
             + (tieneQueMarcar && !aMano
                 ? " Como ya está en esa sede, tiene que tocar «Reportar mi llegada» en su celular."

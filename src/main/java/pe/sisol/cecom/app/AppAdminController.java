@@ -47,7 +47,7 @@ public class AppAdminController {
     return Map.of("mensaje", ingreso.bloquear(quien, id, m.motivo()));
   }
 
-  /** Lo marca «No tiene celular» (D274): su ingreso lo registra a mano el operador. */
+  /** Lo marca «No tiene celular» (D275): su ingreso lo registra a mano el operador. */
   @PostMapping("/api/v1/personal/agentes/{id}/sin-celular")
   public Map<String, String> sinCelular(
       @AuthenticationPrincipal UsuarioActual quien, @PathVariable long id, @RequestBody Motivo m) {

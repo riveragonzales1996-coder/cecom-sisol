@@ -275,7 +275,7 @@ public class Puestos {
 
   /**
    * A quien no tiene celular no se le envía a cubrir otra sede, como retén o por un cambio de sede:
-   * nadie podría confirmar su llegada, porque se mide con su celular (D274).
+   * nadie podría confirmar su llegada, porque se mide con su celular (D275).
    *
    * @param queHacer cómo seguir
    */

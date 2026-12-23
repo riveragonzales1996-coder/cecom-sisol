@@ -34,7 +34,7 @@ public class ServicioParte {
    * Los números de un turno.
    *
    * @param doblesTurnos los que el agente marcó, no los que solo se autorizaron (D273)
-   * @param aMano de los validados, los que registró una persona, sin ubicación comprobada (D274)
+   * @param aMano de los validados, los que registró una persona, sin ubicación comprobada (D275)
    */
   public record Turno(
       String turno,
@@ -60,7 +60,7 @@ public class ServicioParte {
   public record Linea(String hora, String turno, String sede, String agente, String detalle) {}
 
   /**
-   * @param aMano los ingresos y dobles turnos que registró una persona y siguen valiendo (D274). La
+   * @param aMano los ingresos y dobles turnos que registró una persona y siguen valiendo (D275). La
    *     hora es la que escribió
    */
   public record Parte(
@@ -233,7 +233,7 @@ public class ServicioParte {
             .list();
     // Puestos sin relevo: solo de los turnos que ya pasaron su ventana (inicio + 21 minutos). Si
     // un doble turno lo cubrió unas horas, se dice quién y hasta cuándo (D273). Quien no tenía
-    // celular pudo haber venido sin que nadie lo registrara: se avisa (D274).
+    // celular pudo haber venido sin que nadie lo registrara: se avisa (D275).
     List<Linea> sinRelevo =
         jdbc.sql(
                 """
@@ -275,7 +275,7 @@ public class ServicioParte {
                       doblo + (doblo.isEmpty() || aviso.isEmpty() ? "" : ". ") + aviso);
                 })
             .list();
-    // D274: lo que registró una persona y sigue valiendo (ni corregido después ni anulado). La sede
+    // D275: lo que registró una persona y sigue valiendo (ni corregido después ni anulado). La sede
     // es la de ese momento, aunque después lo cambiaran por fuerza mayor (D226).
     List<Linea> aMano =
         jdbc.sql(

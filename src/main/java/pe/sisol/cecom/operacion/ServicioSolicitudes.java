@@ -41,7 +41,7 @@ public class ServicioSolicitudes {
   /** Resultado de decidir: si la solicitud quedó sin efecto, hecho = false. */
   public record Decision(boolean hecho, String mensaje) {}
 
-  /** A quien no tiene celular no se le pide ni se le autoriza un cambio de sede (D274). */
+  /** A quien no tiene celular no se le pide ni se le autoriza un cambio de sede (D275). */
   private static final String SOLO_POR_FUERZA_MAYOR =
       "Elige a otro; para moverlo, el administrador usa «Cambio de sede por fuerza mayor».";
 
@@ -357,7 +357,7 @@ public class ServicioSolicitudes {
 
   /**
    * Qué falta para que un doble turno ya autorizado cubra el puesto: que lo marque el agente con su
-   * app o, si no tiene celular, que lo registre el operador (D274). El supervisor autoriza, pero no
+   * app o, si no tiene celular, que lo registre el operador (D275). El supervisor autoriza, pero no
    * registra: no se le dice que lo haga él.
    */
   private String comoSeMarca(

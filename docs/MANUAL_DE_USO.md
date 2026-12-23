@@ -166,7 +166,7 @@ Pulsa una sede para ver sus puestos. En cada puesto:
 
 Si no hay ubicación reciente del celular, no se puede validar: usa doble turno, retén o cambio de sede.
 
-### 7.0 Agentes sin celular: registrar su ingreso a mano (D274)
+### 7.0 Agentes sin celular: registrar su ingreso a mano (D275)
 
 A quien le robaron o se le perdió el celular, y no tiene otro, **el administrador** lo marca «No tiene celular» en Programación → Personal (7.2). Desde ese momento, **el operador o el administrador** le registran el ingreso aquí. El supervisor lo ve, pero no lo registra. A quien tiene su app no se le puede registrar a mano: entra como siempre.
 
@@ -186,7 +186,7 @@ A quien le robaron o se le perdió el celular, y no tiene otro, **el administrad
 
 **Las horas extras se registran solo mientras duran.** Si se te pasó, ya no entran: la tarjeta lo dice y deja de contarlo entre los que faltan registrar.
 
-**Cambio de sede por fuerza mayor.** En la sede nueva hay que registrar otra vez su llegada. **Revisa la hora antes de cambiarlo:** después del cambio, la primera llegada ya no se corrige aquí. El administrador corrige el día en el Tareo, sin horas (7.3.1). Al guardar el cambio, el sistema responde «Debe marcar su llegada en…»: en su caso, la registras tú. En la sede nueva, «Registros anteriores» dice a qué sede había llegado.
+**Cambio de sede por fuerza mayor.** En la sede nueva hay que registrar otra vez su llegada. **Revisa la hora antes de cambiarlo:** después del cambio, la primera llegada ya no se corrige aquí. El administrador corrige el día en el Tareo, sin horas (7.3.1). Al guardar el cambio, el sistema lo recuerda: cuando llegue, el operador registra su ingreso a mano en la sede nueva. En la sede nueva, «Registros anteriores» dice a qué sede había llegado.
 
 **Qué no tiene quien está sin celular:**
 

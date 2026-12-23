@@ -55,7 +55,7 @@ public class ServicioAppIngreso {
    * @param estado ACTIVA, CODIGO (pendiente), CODIGO_VENCIDO, BLOQUEADA o SIN_ACTIVAR
    * @param codigoVence cuándo vence su código pendiente (null si no tiene uno que todavía valga)
    * @param codigoVencido cuándo venció el código que no usó (solo en CODIGO_VENCIDO)
-   * @param sinCelularDesde desde cuándo está marcado «No tiene celular» (D274); null si no lo está
+   * @param sinCelularDesde desde cuándo está marcado «No tiene celular» (D275); null si no lo está
    */
   public record EstadoApp(
       long agenteId,
@@ -161,7 +161,7 @@ public class ServicioAppIngreso {
   }
 
   /**
-   * Marca que un agente no tiene celular donde usar la app (D274): desde ahora su ingreso lo
+   * Marca que un agente no tiene celular donde usar la app (D275): desde ahora su ingreso lo
    * registra a mano el operador. Quien tiene la marca no tiene la app activa: el celular que
    * tuviera se bloquea en esta misma operación. El código va primero, igual que al activar, para
    * que no se cruce con una activación en ese instante.
@@ -323,7 +323,7 @@ public class ServicioAppIngreso {
     String m = dato(modelo, 80);
     String n = dato(android, 20);
     repo.registrarCelular(a.id(), c.id(), Secretos.huella(secreto), m, n, dato(appVersion, 20));
-    boolean estabaSinCelular = repo.quitarSinCelular(a.id(), null).isPresent(); // D274
+    boolean estabaSinCelular = repo.quitarSinCelular(a.id(), null).isPresent(); // D275
     Map<String, String> d = new LinkedHashMap<>();
     d.put("agente", nombre(a));
     d.put("celular", m + " · Android " + n);

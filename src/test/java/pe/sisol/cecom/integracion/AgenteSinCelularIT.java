@@ -72,7 +72,7 @@ import pe.sisol.cecom.operacion.ServicioIngresoAMano;
 import pe.sisol.cecom.reportes.ServicioReportes;
 
 /**
- * D274: a quien no tiene celular le registra el ingreso una persona. El administrador lo marca «No
+ * D275: a quien no tiene celular le registra el ingreso una persona. El administrador lo marca «No
  * tiene celular» y el operador escribe a qué hora llegó y por qué lo sabe; se corrige o se anula
  * con otro motivo y lo anterior queda a la vista. Nunca lleva ubicación ni distancia, y quien tiene
  * su app sigue igual. Sistema completo con un PostgreSQL REAL. Agentes ficticios propios (DNI
@@ -1783,7 +1783,7 @@ class AgenteSinCelularIT extends ConBaseDeDatos {
     }
   }
 
-  /** El día de una persona en el tareo, con sus tres señales de D274. */
+  /** El día de una persona en el tareo, con sus tres señales de D275. */
   private void comoSale(
       Cookie admin,
       long agente,
@@ -2349,15 +2349,24 @@ class AgenteSinCelularIT extends ConBaseDeDatos {
   /** A su propio turno, el que sigue a este, le falta hora y media. */
   private void leTocaEnHoraYMedia(long agente, String sede, Turnos.TurnoOperativo t)
       throws Exception {
+    leTocaEn(90, agente, sede, t);
+  }
+
+  private void leTocaEn(int minutos, long agente, String sede, Turnos.TurnoOperativo t)
+      throws Exception {
     long asignacion = programar(agente, sede, Turnos.siguiente(t));
     comoDueno(
-        "UPDATE asignacion SET inicio = now() + interval '90 minutes' WHERE id = " + asignacion);
+        "UPDATE asignacion SET inicio = now() + interval '"
+            + minutos
+            + " minutes' WHERE id = "
+            + asignacion);
   }
 
   @Test
   @DisplayName(
       "15b. Cobertura por horas en la sede donde acaba de trabajar: si ya le toca su propio turno, igual"
-          + " que con celular, no se registra ni se ofrece. En otra sede sí: ahí llegar dice que vino")
+          + " que con celular, no se registra ni se ofrece. En otra sede sí: ahí llegar dice que vino."
+          + " Se dice hasta qué hora se puede y, al anularla, que no se registra otra vez")
   void suTurnoVaPrimero() throws Exception {
     Cookie admin = sesion("ADMIN", null);
     Cookie operador = sesion("OPERADOR", null);
@@ -2400,6 +2409,55 @@ class AgenteSinCelularIT extends ConBaseDeDatos {
 
     assertThat(tarjeta(operador, deApoyo, t)).containsEntry("yaNoSeRegistra", null);
     registrar(operador, deApoyo, hora).bien();
+
+    // En otra sede se puede registrar de nuevo: al anular no se dice lo contrario.
+    assertThat(tarjeta(operador, deApoyo, t)).containsEntry("yaNoSeRegistra", null);
+    assertThat(anular(operador, vigente(deApoyo)).<String>json("$.mensaje"))
+        .contains("vuelve a quedar pendiente");
+    registrar(operador, deApoyo, hora).bien();
+
+    // Lo registraron a tiempo. Cerca de su turno, anular ya no tiene vuelta atrás: se avisa.
+    String aqui = sede(admin, "SIN CEL QUINCE B AQUI", 2);
+    long quedo = sinCelular(admin, "49350156", "Se Quedo Y Lo Anulan");
+    trabajoAntes(quedo, aqui, t);
+    long suyo = pedirCobertura(admin, operador, aqui, quedo, e.horas());
+    registrar(operador, suyo, hora).bien();
+    assertThat(tarjeta(operador, suyo, t)).containsEntry("yaNoSeRegistra", null);
+    leTocaEnHoraYMedia(quedo, aqui, t);
+    assertThat((String) tarjeta(operador, suyo, t).get("yaNoSeRegistra"))
+        .startsWith("Ya le toca su propio turno");
+    assertThat(anular(operador, vigente(suyo)).<String>json("$.mensaje"))
+        .contains(
+            "ya no suman en el tareo y no se pueden registrar otra vez, porque ya le toca su propio"
+                + " turno. Si hace falta, cubre el puesto con otro.")
+        .doesNotContain("vuelve a quedar pendiente");
+
+    // Su turno empieza en 2 horas y 10 minutos: se puede 10 minutos más, y se dice.
+    long pronto = sinCelular(admin, "49350157", "Tiene Poco Tiempo");
+    trabajoAntes(pronto, aqui, t);
+    leTocaEn(130, pronto, aqui, t);
+    String empieza =
+        texto(
+            "SELECT to_char(max(inicio) AT TIME ZONE 'America/Lima', 'HH24:MI') FROM asignacion"
+                + " WHERE agente_id = :id",
+            pronto);
+    String hasta =
+        texto(
+            "SELECT to_char(max(inicio) AT TIME ZONE 'America/Lima' - interval '2 hours',"
+                + " 'HH24:MI') FROM asignacion WHERE agente_id = :id",
+            pronto);
+    long poco =
+        pedirCobertura(
+            admin,
+            "registra",
+            operador,
+            aqui,
+            pronto,
+            e.horas(),
+            " Se puede hasta las " + hasta + ", porque su propio turno empieza a las " + empieza);
+    assertThat(tarjeta(operador, poco, t))
+        .containsEntry("registraHasta", hasta)
+        .containsEntry("suTurno", empieza);
   }
 
   /** El operador pide que cubra por horas un puesto sin asignar y el administrador lo autoriza. */
@@ -2411,6 +2469,18 @@ class AgenteSinCelularIT extends ConBaseDeDatos {
   /** Igual, y a quien la autoriza se le dice quién registra su ingreso. */
   private long pedirCobertura(
       Cookie autoriza, String registra, Cookie operador, String sede, long agente, int horas)
+      throws Exception {
+    return pedirCobertura(autoriza, registra, operador, sede, agente, horas, "");
+  }
+
+  private long pedirCobertura(
+      Cookie autoriza,
+      String registra,
+      Cookie operador,
+      String sede,
+      long agente,
+      int horas,
+      String hasta)
       throws Exception {
     consola(
         operador,
@@ -2426,7 +2496,8 @@ class AgenteSinCelularIT extends ConBaseDeDatos {
             "Doble turno autorizado",
             "Como no tiene celular, "
                 + registra
-                + " su ingreso a mano en «Sedes y relevos» cuando empiecen sus horas.")
+                + " su ingreso a mano en «Sedes y relevos» cuando empiecen sus horas."
+                + hasta)
         .doesNotContain("Reportar mi llegada");
     return Long.parseLong(
         texto(

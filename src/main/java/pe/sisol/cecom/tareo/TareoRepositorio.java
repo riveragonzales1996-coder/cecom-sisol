@@ -37,7 +37,7 @@ public class TareoRepositorio {
    * Un turno programado y vigente, con lo que pasó en su relevo.
    *
    * @param relevoLlego cuándo llegó quien lo relevó (D265); null si el sistema no sabe quién fue
-   * @param aMano si la llegada que cuenta la registró una persona (D274)
+   * @param aMano si la llegada que cuenta la registró una persona (D275)
    * @param sinRegistrar si no tenía celular en ese turno y nadie registró (ni anuló) su ingreso
    */
   public record Turno(
@@ -65,7 +65,7 @@ public class TareoRepositorio {
   public record Libre(long agenteId, LocalDate fecha, String tipo) {}
 
   /**
-   * @param aMano si una persona registró que se quedó en ese doble turno (D274)
+   * @param aMano si una persona registró que se quedó en ese doble turno (D275)
    */
   public record Extra(long agenteId, LocalDate fecha, String turno, int horas, boolean aMano) {}
 
@@ -164,7 +164,7 @@ public class TareoRepositorio {
                         AND NOT EXISTS (SELECT 1 FROM bitacora an
                                          WHERE an.anula_a = k.bitacora_id)))) END AS cobertura_horas,
                    s.nombre AS sede_nombre, sd.nombre AS sede_despacho_nombre,
-                   -- D274: si la llegada de quien lo relevó se registró a mano y se corrigió, su
+                   -- D275: si la llegada de quien lo relevó se registró a mano y se corrigió, su
                    -- salida la sigue, sin pasar de la hora en que se fue de verdad.
                    CASE WHEN re.id IS NOT NULL THEN least(re.validado_en, v.salida_en)
                         ELSE v.relevo_llego_en END AS relevo_llego_en,
@@ -186,7 +186,7 @@ public class TareoRepositorio {
               LEFT JOIN relevo re ON re.id = v.entrante_id AND re.sede_id = v.sede_id
                                  AND EXISTS (SELECT 1 FROM ingreso_a_mano m
                                               WHERE m.relevo_id = re.id AND m.solicitud_id IS NULL)
-              -- D274: lo que se registró a mano en su puesto, y si la llegada que se usa como
+              -- D275: lo que se registró a mano en su puesto, y si la llegada que se usa como
               -- ingreso es una de esas.
               LEFT JOIN LATERAL (SELECT count(*) AS registros,
                                         bool_or(m.accion <> 'ANULACION' AND m.llego_en
@@ -656,7 +656,7 @@ public class TareoRepositorio {
   }
 
   /**
-   * Algo que una persona registró a mano, para la hoja «Ingresos a mano» del Excel (D274).
+   * Algo que una persona registró a mano, para la hoja «Ingresos a mano» del Excel (D275).
    *
    * @param doble si es de quien se quedó en doble turno
    * @param accion REGISTRO, CORRECCION o ANULACION

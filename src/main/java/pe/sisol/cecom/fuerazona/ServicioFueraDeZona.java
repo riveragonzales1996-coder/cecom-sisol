@@ -293,7 +293,7 @@ public class ServicioFueraDeZona {
    *
    * <p>Quien no tiene la app activada no entra: no se le puede pedir su ubicación. A quien no tenía
    * celular y se lo devolvieron a mitad del turno, los minutos se le cuentan desde que se le quitó
-   * la marca (D274), no desde que entró en servicio.
+   * la marca (D275), no desde que entró en servicio.
    *
    * @return cuántas alertas nuevas hubo
    */

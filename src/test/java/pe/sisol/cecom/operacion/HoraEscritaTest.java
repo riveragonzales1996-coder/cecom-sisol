@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
 
 /**
- * D274: al registrar un ingreso a mano la persona escribe solo la hora (HH:MM) y el servidor le
+ * D275: al registrar un ingreso a mano la persona escribe solo la hora (HH:MM) y el servidor le
  * pone el día. Aquí se prueba qué día le pone y qué horas no acepta.
  */
 class HoraEscritaTest {

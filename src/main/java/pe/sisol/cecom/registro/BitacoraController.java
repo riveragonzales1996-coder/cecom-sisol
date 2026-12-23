@@ -186,7 +186,7 @@ public class BitacoraController {
   }
 
   /**
-   * Lo que se registró a mano (D274) no se deshace anulando su registro aquí: el puesto seguiría
+   * Lo que se registró a mano (D275) no se deshace anulando su registro aquí: el puesto seguiría
    * cubierto y las horas se seguirían pagando. En vez de aceptarlo sin que pase nada, dice dónde.
    */
   private static void seAnulaEnOtroLado(Map<String, Object> original) {

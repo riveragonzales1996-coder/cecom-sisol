@@ -36,7 +36,7 @@ public class ServicioAsistencia {
   static final String NO_ASISTIRA = "NO_ASISTIRA";
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
 
-  /** estado: CONFIRMO, NO_IRA, SIN_RESPONDER o SIN_CELULAR (no se le puede pedir, D274). */
+  /** estado: CONFIRMO, NO_IRA, SIN_RESPONDER o SIN_CELULAR (no se le puede pedir, D275). */
   public record Persona(String agente, String estado, String hora, String motivo) {}
 
   public record Grupo(String puesto, String zona, List<Persona> personas) {}
@@ -57,7 +57,7 @@ public class ServicioAsistencia {
       boolean puedoAtender) {}
 
   /**
-   * @param sinCelular los que no respondieron porque no tienen celular (D274): no están en
+   * @param sinCelular los que no respondieron porque no tienen celular (D275): no están en
    *     «sinResponder»
    */
   public record Resumen(
@@ -332,7 +332,7 @@ public class ServicioAsistencia {
   /**
    * Guarda la alerta «sin confirmar» de quien no respondió cuando faltan los minutos configurados
    * para su turno. Lo llama el revisor automático. Devuelve cuántas alertas nuevas hubo. A quien no
-   * tiene celular no se le puede pedir que confirme: no hay alerta (D274).
+   * tiene celular no se le puede pedir que confirme: no hay alerta (D275).
    */
   @Transactional
   public int revisar(Instant ahora) {

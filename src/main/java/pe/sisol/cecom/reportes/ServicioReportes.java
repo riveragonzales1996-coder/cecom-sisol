@@ -47,7 +47,7 @@ public class ServicioReportes {
   /**
    * El reporte de un agente en una ronda: CUMPLIDA, EN_CURSO, OMITIDA, TARDIO (lo hizo a tiempo sin
    * señal y llegó tarde: decide el operador, D198), NO_INICIADA, NO_TOCA o SIN_CELULAR (no tenía
-   * celular en esa ronda: no se le pide, D274).
+   * celular en esa ronda: no se le pide, D275).
    */
   public record Celda(String estado, String hora) {}
 
@@ -133,7 +133,7 @@ public class ServicioReportes {
   }
 
   /**
-   * D274: ¿en esa ronda todavía no tenía celular? Entonces no se le pide el reporte: no hay alarma
+   * D275: ¿en esa ronda todavía no tenía celular? Entonces no se le pide el reporte: no hay alarma
    * ni cuenta como omitido. Desde que se le quita la marca, las rondas que siguen sí cuentan.
    */
   private static boolean sinCelular(Map<Long, Instant> hasta, EnServicio e, Instant ronda) {
@@ -531,7 +531,7 @@ public class ServicioReportes {
    * Revisa las rondas vencidas del turno en curso y guarda una alarma por cada reporte que no
    * llegó. Lo llama el revisor automático cada medio minuto. Devuelve cuántas alarmas nuevas hubo.
    *
-   * <p>D274: a quien no tenía celular en esa ronda no se le pide el reporte y no hay alarma, aunque
+   * <p>D275: a quien no tenía celular en esa ronda no se le pide el reporte y no hay alarma, aunque
    * se le registre su ingreso tarde o se le quite la marca a mitad del turno.
    */
   @Transactional

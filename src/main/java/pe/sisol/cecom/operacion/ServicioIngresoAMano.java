@@ -18,7 +18,7 @@ import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.registro.Bitacora;
 
 /**
- * El ingreso de quien no tiene celular (D274). Solo a quien está marcado «No tiene celular», una
+ * El ingreso de quien no tiene celular (D275). Solo a quien está marcado «No tiene celular», una
  * persona le registra la hora en que llegó y el motivo; después se puede corregir o anular, siempre
  * con otro motivo, y lo anterior queda a la vista. El puesto queda validado, pero sin ubicación
  * comprobada: nunca se le pone una lectura ni una distancia.
@@ -294,8 +294,8 @@ public class ServicioIngresoAMano {
   }
 
   /**
-   * El puesto vuelve a «pendiente». El registro no se borra. Unas horas extras que ya pasaron dejan
-   * de sumar y no se registran otra vez: la respuesta no dice que el puesto quedó pendiente.
+   * El puesto vuelve a «pendiente». El registro no se borra. Unas horas extras que ya pasaron, o de
+   * quien ya va a su propio turno, dejan de sumar y no se registran otra vez: la respuesta lo dice.
    */
   @Transactional
   public String anular(UsuarioActual quien, long ingresoId, String texto) {
@@ -357,8 +357,22 @@ public class ServicioIngresoAMano {
                 .map(x -> " En esta sede no queda nadie: " + x + " salió por un cambio de sede.")
                 .orElse("")
             : "";
-    return (l.horasExtra() && !ahora.isBefore(fin)
-            ? "Ingreso anulado: esas horas de " + v.agente() + " ya no suman en el tareo."
+    boolean pasaron = l.horasExtra() && !ahora.isBefore(fin);
+    boolean suTurnoVaPrimero =
+        l.horasExtra()
+            && !pasaron
+            && repo.leTocaSuTurno(v.agenteId(), ahora)
+            && repo.relevo(v.relevoId())
+                .filter(r -> repo.tieneQueMarcar(r.asignacionId()))
+                .isPresent();
+    return (pasaron || suTurnoVaPrimero
+            ? "Ingreso anulado: esas horas de "
+                + v.agente()
+                + " ya no suman en el tareo"
+                + (suTurnoVaPrimero
+                    ? " y no se pueden registrar otra vez, porque ya le toca su propio turno. Si"
+                        + " hace falta, cubre el puesto con otro."
+                    : ".")
             : "Ingreso anulado: el puesto de "
                 + v.agente()
                 + " vuelve a quedar pendiente. Si hace falta, cúbrelo con otro.")

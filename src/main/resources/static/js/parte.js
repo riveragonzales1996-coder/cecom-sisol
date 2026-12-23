@@ -50,7 +50,7 @@ const PARTE = (function () {
       ['Reportes aceptados', 'reportesAceptados'], ['Reportes rechazados', 'reportesRechazados'], ['Alarmas por reporte omitido', 'alarmasReporte'], ['   de ellas, atendidas', 'alarmasReporteAtendidas'],
       ['Confirmaron su asistencia', 'confirmaron'], ['Avisaron que no irían', 'avisaronQueNo'], ['Alertas por no confirmar', 'sinConfirmar']
     ];
-    // D274: de los validados, los que registró una persona. Si el servidor no los manda, no salen.
+    // D275: de los validados, los que registró una persona. Si el servidor no los manda, no salen.
     if (datos.turnos.some(function (t) { return t.aMano !== undefined; })) { filas.splice(2, 0, ['   de ellos, a mano (sin ubicación comprobada)', 'aMano']); }
     c.appendChild(N('h3', { texto: 'Resumen por turno' }));
     c.appendChild(tabla([''].concat(datos.turnos.map(function (t) { return textoTurno(t.turno); })),

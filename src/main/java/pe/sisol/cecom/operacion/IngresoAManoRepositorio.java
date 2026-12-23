@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * Los ingresos que registra una persona a quien no tiene celular (D274). La tabla solo agrega: una
+ * Los ingresos que registra una persona a quien no tiene celular (D275). La tabla solo agrega: una
  * corrección o una anulación es otra fila. Nunca llevan ubicación ni distancia. Todas las consultas
  * van con parámetros y la base vuelve a comprobar cada regla (V43).
  */

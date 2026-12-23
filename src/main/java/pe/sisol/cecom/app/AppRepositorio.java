@@ -67,7 +67,7 @@ public class AppRepositorio {
    * Lo que la consola muestra de la app de cada agente.
    *
    * @param codigoVence cuándo vence su código abierto (sin usar ni anular), o cuándo venció
-   * @param sinCelularDesde desde cuándo tiene la marca «No tiene celular» (D274); null si no la
+   * @param sinCelularDesde desde cuándo tiene la marca «No tiene celular» (D275); null si no la
    *     tiene
    */
   public record Estado(
@@ -429,7 +429,7 @@ public class AppRepositorio {
         .optional();
   }
 
-  // ------------------------------------------------------------------ sin celular (D274)
+  // ------------------------------------------------------------------ sin celular (D275)
 
   /** Le pone la marca «No tiene celular» desde ahora. Devuelve 0 si ya la tenía. */
   public int ponerSinCelular(long agenteId, String motivo, long usuarioId) {

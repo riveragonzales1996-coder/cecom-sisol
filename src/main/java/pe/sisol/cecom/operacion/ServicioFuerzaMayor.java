@@ -144,7 +144,7 @@ public class ServicioFuerzaMayor {
             motivo);
     bitacora.deUsuario(quien, r.sedeId(), "CAMBIO_SEDE_FUERZA_MAYOR", det);
     bitacora.deUsuario(quien, d.id(), "CAMBIO_SEDE_FUERZA_MAYOR", det);
-    // D274: quien no tiene celular no puede marcarla; se la registra el operador.
+    // D275: quien no tiene celular no puede marcarla; se la registra el operador.
     boolean sinCelular =
         jdbc.sql("SELECT sin_celular(:a)").param("a", r.titularId()).query(Boolean.class).single();
     return r.titular()

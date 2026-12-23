@@ -102,7 +102,7 @@ public class ServicioMapaAgentes {
    *     no envían ubicación hasta que los mandan a un puesto (D188)
    * @param puestosCubiertos titulares que no vinieron y cuyo puesto ya cubre otra persona: no se
    *     espera su ubicación ni hay que llamarlos
-   * @param sinCelular agentes con turno ahora marcados «No tiene celular» (D274): no envían
+   * @param sinCelular agentes con turno ahora marcados «No tiene celular» (D275): no envían
    *     ubicación y nunca se dibujan
    */
   public record MapaAgentes(
@@ -142,7 +142,7 @@ public class ServicioMapaAgentes {
     boolean gestionaPersonal = quien.puede("PERSONAL_GESTIONAR");
     for (OperacionRepositorio.AgenteEnTurno a : repo.agentesEnTurno(ahora)) {
       if (a.sinCelular()) {
-        // D274: tampoco si se lo robaron en este turno. Dónde quedó su celular no dice dónde está
+        // D275: tampoco si se lo robaron en este turno. Dónde quedó su celular no dice dónde está
         // él.
         sinCelular++;
         continue;

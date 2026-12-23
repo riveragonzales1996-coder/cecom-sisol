@@ -1,5 +1,5 @@
 -- =====================================================================
--- V43 · Agentes sin celular: su ingreso lo registra una persona (D274).
+-- V43 · Agentes sin celular: su ingreso lo registra una persona (D275).
 --   * El administrador marca a quien no tiene celular, con su motivo, y quita la marca cuando lo
 --     repone. Se guarda desde y hasta cuándo, y quién. Con la app activa la marca no vale.
 --   * A quien tiene la marca, el operador o el administrador le registra el ingreso escribiendo la

@@ -41,7 +41,7 @@ import pe.sisol.cecom.tareo.TareoRepositorio.Turno;
  *
  * <ul>
  *   <li>Trabajado: su relevo fue validado. Ingreso = hora de la validación o, si no tiene celular,
- *       la que escribió quien lo registró a mano (D274). Salida = cuando llega su relevo, es decir,
+ *       la que escribió quien lo registró a mano (D275). Salida = cuando llega su relevo, es decir,
  *       la primera llegada validada del turno siguiente en esa sede (D115); si hizo doble turno, el
  *       fin de su turno más las horas autorizadas; si nadie lo relevó, el fin de su turno (marcada
  *       como estimada).
@@ -63,14 +63,14 @@ public class ServicioTareo {
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
   private static final String[] LETRAS = {"L", "M", "M", "J", "V", "S", "D"};
 
-  /** A quien no tiene celular y nadie le registró el ingreso, junto a su falta (D274). */
+  /** A quien no tiene celular y nadie le registró el ingreso, junto a su falta (D275). */
   public static final String SIN_REGISTRAR =
       "No tiene celular y nadie registró su ingreso: confirma si vino.";
 
   /**
    * Lo que pasó con una persona un día.
    *
-   * @param aMano si su ingreso lo registró una persona, sin ubicación comprobada (D274)
+   * @param aMano si su ingreso lo registró una persona, sin ubicación comprobada (D275)
    * @param sinRegistrar si es una falta de quien no tenía celular y nadie registró su ingreso
    * @param extraAMano si sus horas extras las registró una persona
    */
@@ -284,7 +284,7 @@ public class ServicioTareo {
 
   /**
    * La fila sin el texto de las correcciones (quién y por qué): eso es del administrador. Tampoco
-   * lleva qué se registró a mano (D274).
+   * lleva qué se registró a mano (D275).
    */
   private static Fila sinQuienNiPorQue(Fila f) {
     List<Celda> dias = new ArrayList<>();
@@ -339,7 +339,7 @@ public class ServicioTareo {
     // Doble turno para cubrir un puesto sin asignar (D121): horas extras cuando llegó al puesto.
     Map<String, Integer> horasDeCobertura = new HashMap<>();
     Map<String, String> sedeDeCobertura = new HashMap<>();
-    // D274: horas extras que registró una persona: «agente|fecha|turno».
+    // D275: horas extras que registró una persona: «agente|fecha|turno».
     Set<String> extraAMano = new HashSet<>();
     for (Turno t : repo.turnos(desde, hasta.plusDays(1), soloAgente)) {
       if (t.coberturaHoras() != null) {
@@ -1076,7 +1076,7 @@ public class ServicioTareo {
               c.motivoResolucion()));
     }
 
-    // ---- Hoja 7: todo lo que una persona registró a mano, con sus correcciones (D274).
+    // ---- Hoja 7: todo lo que una persona registró a mano, con sus correcciones (D275).
     List<List<Object>> aMano = new ArrayList<>();
     aMano.add(
         List.of(

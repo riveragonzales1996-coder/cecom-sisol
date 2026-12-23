@@ -724,7 +724,7 @@ const MAPA = (function () {
     if (agentes.puestosCubiertos > 0) {
       t += ' · ' + agentes.puestosCubiertos + (agentes.puestosCubiertos === 1 ? ' titular ausente con su puesto ya cubierto' : ' titulares ausentes con su puesto ya cubierto') + ' (todas las zonas)';
     }
-    // D274: quien no tiene celular no envía ubicación. Nunca se dibuja: se cuenta aparte.
+    // D275: quien no tiene celular no envía ubicación. Nunca se dibuja: se cuenta aparte.
     if (agentes.sinCelular > 0) {
       t += ' · ' + (agentes.sinCelular === 1 ? '1 agente sin celular (no envía ubicación; todas las zonas)' : agentes.sinCelular + ' agentes sin celular (no envían ubicación; todas las zonas)');
     }
