@@ -77,8 +77,7 @@ class NavegacionTest {
             // agente escribe o lee otra cosa no cambia nada (hallazgos 234 y 244).
             assertEquals("$v", esResultado, Navegacion.resultadoDeOtroTurno(v, ayer, claveHoy, 1_999, ocupado = false))
             assertEquals("$v", esResultado, Navegacion.resultadoDeOtroTurno(v, ayer, null, 1_999, ocupado = false))
-            // Con la hora de fin cumplida es viejo aunque la clave sea la misma: en un doble turno la app
-            // ya ve como suyo el próximo turno. Se sabe también sin señal.
+            // Con la hora de fin cumplida es viejo aunque la clave sea la misma: se sabe también sin señal.
             assertEquals("$v", esResultado, Navegacion.resultadoDeOtroTurno(v, hoy, claveHoy, 2_000, ocupado = false))
             assertEquals("$v", esResultado, Navegacion.resultadoVencido(v, hoy, 2_000, ocupado = false))
             assertFalse("$v", Navegacion.resultadoVencido(v, hoy, 1_999, ocupado = false))

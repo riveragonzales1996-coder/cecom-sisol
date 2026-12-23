@@ -40,8 +40,8 @@ class ResultadoDeOtroTurnoTest {
                 else -> null
             }
         }
-        app.enPantalla { arrancar() }
-        app.enPantalla { alVolver() }
+        // Como en el celular: abrir y mostrarse es un solo paso, antes de cualquier respuesta.
+        app.enPantalla { arrancar(); alVolver() }
         app.esperar("abrir en el inicio") { app.pantalla == Pantalla.Inicio }
     }
 

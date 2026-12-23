@@ -86,6 +86,7 @@ public class ServicioSolicitudes {
     Puestos.exigirPendiente(r);
     puestos.exigirTurnoAbierto(r);
     sinOtraPendiente(r.id());
+    String hasta = puestos.finDelDoble(r, horas);
     ServicioRelevos.Opciones o = opcionesParaDoble(r);
     OperacionRepositorio.Opcion saliente =
         o.salientes().stream()
@@ -110,8 +111,9 @@ public class ServicioSolicitudes {
             String.valueOf(horas),
             "puesto_de",
             r.titular()));
-    return "Doble turno solicitado. Debe autorizarlo el supervisor de la zona (o el"
-        + " administrador).";
+    return "Doble turno solicitado hasta las "
+        + hasta
+        + ". Debe autorizarlo el supervisor de la zona (o el administrador).";
   }
 
   private ServicioRelevos.Opciones opcionesParaDoble(OperacionRepositorio.Relevo r) {
@@ -247,6 +249,7 @@ public class ServicioSolicitudes {
           false, "El puesto ya se cubrió de otra forma: la solicitud quedó sin efecto.");
     }
     puestos.exigirTurnoAbierto(r);
+    String hasta = "DOBLE_TURNO".equals(s.tipo()) ? puestos.finDelDoble(r, s.horas()) : null;
     if (repo.resolver(s.id(), "AUTORIZADA", quien.id(), urgente, motivo) != 1) {
       throw ErrorDeNegocio.conflicto("Otra persona decidió esta solicitud un instante antes.");
     }
@@ -270,9 +273,11 @@ public class ServicioSolicitudes {
               + sufijo
               + ": "
               + s.agente()
-              + " cubre el puesto, "
+              + " cubre el puesto hasta las "
+              + hasta
+              + ", "
               + s.horas()
-              + " h extras al tareo."
+              + " h extras al tareo. Dile que abra su app para que se vea su ubicación."
               + relevos.devolverRetenEnCamino(quien, r, reten));
     }
     bitacora.deUsuario(

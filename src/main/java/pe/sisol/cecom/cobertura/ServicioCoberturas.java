@@ -16,6 +16,7 @@ import pe.sisol.cecom.cobertura.CoberturaRepositorio.Candidato;
 import pe.sisol.cecom.cobertura.CoberturaRepositorio.Solicitud;
 import pe.sisol.cecom.dominio.TextoSeguro;
 import pe.sisol.cecom.dominio.Turnos;
+import pe.sisol.cecom.operacion.DobleTurno;
 import pe.sisol.cecom.operacion.OperacionRepositorio;
 import pe.sisol.cecom.programacion.ProgramacionRepositorio;
 import pe.sisol.cecom.programacion.ServicioProgramacion;
@@ -297,6 +298,14 @@ public class ServicioCoberturas {
     Long cubreA = servicioProgramacion.titularAusente(c.id(), sede.id(), s.fecha(), s.turno());
     Turnos.TurnoOperativo to =
         new Turnos.TurnoOperativo(s.fecha(), Turnos.Turno.valueOf(s.turno()));
+    // Hallazgo 306: en un doble turno (D121) la asignación termina a las horas autorizadas. Antes
+    // duraba el turno completo: con 4 horas se le seguía la ubicación 12 (regla 8).
+    Instant inicio = turnos.inicio(to);
+    Instant fin =
+        s.horas() == null ? turnos.fin(to) : DobleTurno.fin(inicio, s.horas(), turnos.fin(to));
+    if (s.horas() != null) {
+      DobleTurno.hastaCuando(inicio, fin, reloj.instant());
+    }
     long asignacion =
         programacion.crearTurno(
             c.id(),
@@ -305,8 +314,8 @@ public class ServicioCoberturas {
             sede.zonaId(),
             s.fecha(),
             s.turno(),
-            turnos.inicio(to),
-            turnos.fin(to),
+            inicio,
+            fin,
             cubreA,
             s.motivo(),
             quien.id());

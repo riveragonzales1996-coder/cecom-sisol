@@ -51,6 +51,16 @@ public class Puestos {
     return new Turnos.TurnoOperativo(r.fechaOperativa(), Turnos.Turno.valueOf(r.turno()));
   }
 
+  /**
+   * Hasta qué hora valdría un doble turno de esas horas en ese puesto, en palabras. Falla si ya
+   * pasó.
+   */
+  public String finDelDoble(OperacionRepositorio.Relevo r, int horas) {
+    Instant inicio = turnos.inicio(turnoDe(r));
+    return DobleTurno.hastaCuando(
+        inicio, DobleTurno.fin(inicio, horas, turnos.fin(turnoDe(r))), reloj.instant());
+  }
+
   public Turnos.Fase fase(OperacionRepositorio.Relevo r) {
     return turnos.fase(turnoDe(r), reloj.instant());
   }

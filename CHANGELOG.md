@@ -6,6 +6,7 @@
 - **2026-12-21, 21:44: `main` (fea4f6d) instalado en el servidor**, con la app 0.6.12 en la página de descarga. Quedan en uso la revisión integral (V39), los puestos automáticos (D264) y la llegada desde una hora antes (D265, V40). Informe de la falla de campo de ese día: `docs/INFORME_FALLA_2026-12-21.md` (hallazgos 208 a 210).
 
 ### Corregido
+- **El doble turno, 22/12** (D272, hallazgos 301 a 306, app 0.6.17, sin migración; sección 12 de `docs/AUDITORIA_APP_GPS_2026-12-22.md`): la app lo muestra y reanuda el envío al abrirla; la ubicación se sigue solo las horas autorizadas, también si se pidió como cobertura; quien dobla sale en el Mapa; y puede marcar su siguiente llegada desde una hora antes.
 - **El ingreso primero, 22/12** (D271, hallazgos 293 a 300, app 0.6.16, sin migración; sección 11 de `docs/AUDITORIA_APP_GPS_2026-12-22.md`):
   - **Lista de quienes no mandan su ubicación (300):** nombre, sede, motivo y qué hacer, al tocar el número en el Mapa.
   - **App:** el «Llegada validada» de ayer ya no tapa el botón de hoy (293); «Sin conexión» reintenta sola (294); avisa si falta el permiso de ubicación precisa (295); busca al GPS hasta 100 segundos seguidos (299).

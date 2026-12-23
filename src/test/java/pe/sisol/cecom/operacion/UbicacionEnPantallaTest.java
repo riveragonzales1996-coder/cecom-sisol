@@ -297,7 +297,7 @@ class UbicacionEnPantallaTest {
     int consultasRegistradas;
 
     RepoDePrueba(List<AgenteEnTurno> enTurno) {
-      super(null);
+      super(null, null);
       this.enTurno = enTurno;
     }
 

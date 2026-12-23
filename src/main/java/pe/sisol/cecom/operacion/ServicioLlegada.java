@@ -363,7 +363,7 @@ public class ServicioLlegada {
       return List.of(turnos.porEmpezar(ahora));
     }
     Turnos.TurnoOperativo siguiente =
-        repo.trabajaEn(agenteId, actual.fechaOperativa(), turno)
+        repo.trabajaEn(agenteId, actual, ahora)
             ? turnos.propuesto(ahora)
             : turnos.porEmpezar(ahora);
     return siguiente.equals(actual) ? List.of(actual) : List.of(actual, siguiente);

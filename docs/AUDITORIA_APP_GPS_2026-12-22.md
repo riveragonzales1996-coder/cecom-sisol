@@ -12,7 +12,7 @@ Este informe usa la plantilla de fallas del proyecto: **Falla | Severidad | Caus
 - **Pruebas automáticas:** la app pasa de 115 a **343 pruebas** (228 nuevas) y el servidor de 115 a **142 de unidad** (27 nuevas), más **135 de integración** con una base de datos real; todas pasan. La base de datos pasa de V40 a **V41**.
 - **Servidor:** cambian el servidor y la consola (mapa, tablero, «Sedes y relevos» y Configuración). Después de instalar hay que recargar la consola con Ctrl+F5.
 - **Segunda revisión cruzada:** tres revisores y tres verificadores volvieron a leer lo corregido y confirmaron 7 puntos más (1 alto, 2 medios, 4 bajos), ya corregidos: sección 9.
-- **Versión de la app:** 0.6.16 (versionCode 29); la auditoría salió en la 0.6.14, el último filtro (§10) en la 0.6.15 y lo del ingreso (§11) en la 0.6.16. Rama `auditoria-app-gps`, que sale de la 0.6.13 (`llegada-una-hora-antes`). **Fuera de `main` y sin instalar** hasta el visto bueno del usuario.
+- **Versión de la app:** 0.6.17 (versionCode 30); la auditoría salió en la 0.6.14, el último filtro (§10) en la 0.6.15 lo del ingreso (§11) en la 0.6.16 y el doble turno (§12) en la 0.6.17. Rama `auditoria-app-gps`, que sale de la 0.6.13 (`llegada-una-hora-antes`). **Fuera de `main` y sin instalar** hasta el visto bueno del usuario.
 - **Límite importante: nada de esto se probó en un celular real.** Las pruebas automáticas cubren las decisiones (qué ubicación vale, cuándo suena, qué texto sale), no el GPS de verdad, ni Xiaomi, ni la cámara. La sección 3 dice qué probar en el campo, en orden de importancia.
 
 ## 2. Qué cambia para las tres quejas de la ubicación
@@ -756,3 +756,30 @@ El usuario fijó la prioridad: que cada agente registre su ingreso y salga dentr
 
 **Siguen esperando una decisión del usuario:** avisar a la central cuando varios agentes de una sede quedan fuera a una distancia parecida; un botón «Punto verificado en campo»; que «Tu turno sigue» vuelva a sonar (250); el doble turno en la app; y qué hacer con los turnos ya programados si cambia el horario (178).
 
+## 12. El doble turno (hallazgos 301 a 306, app 0.6.17)
+
+El usuario pidió arreglarlo el 22/12 por la noche. El doble turno se autoriza por horas (de 1 a 12), que se cuentan **desde que empezó el turno** (D115), y no crea un turno programado.
+
+| Hallazgo | Qué pasaba | Severidad | Dónde |
+|---|---|---|---|
+| 301 | La app no conocía el doble turno: si el celular la cerraba, abrirla no reanudaba el envío y la central veía al agente «sin señal» | Alta | Servidor y app |
+| 302 | Con 4 horas autorizadas se seguía la ubicación del agente hasta el fin del turno completo (regla 8) | Alta | Servidor |
+| 303 | Quien doblaba no salía en el Mapa ni en la lista de quienes no mandan su ubicación | Media | Servidor |
+| 304 | Quien dobló pocas horas no podía marcar su **siguiente llegada** desde una hora antes, solo desde 10 minutos antes | Media | Servidor |
+| 305 | Tras un reporte, a quien dobla hasta las 23:00 le decía «la próxima ronda es a las 00:00» | Baja | Servidor |
+| 306 | El doble turno pedido como **cobertura** de un puesto sin asignar (D121) también se seguía el turno completo | Alta | Servidor |
+
+**Cómo queda**
+
+- La app muestra «Doble turno» con la sede y las horas autorizadas, sin pedir la llegada ni el relevo de equipos otra vez, y al abrirla el envío se reanuda.
+- Al terminar las horas autorizadas el servidor deja de guardar ubicaciones, el celular para y el agente sale del Mapa. La regla está escrita en un solo sitio (`DobleTurno.java`) y la usan la app, la ubicación, el Mapa, las rondas y las alertas.
+- Si se autorizó por error y el administrador anula ese registro en la bitácora, deja de contar.
+- No se pueden pedir ni autorizar horas que ya pasaron, y la consola dice hasta qué hora vale.
+- Si se autoriza cuando el turno ya terminó (lo normal: el relevo no llegó), el celular avisa «Tu turno sigue» en el siguiente refresco, que es cada hora. Lo más rápido es llamarlo para que abra la app: la consola lo recuerda.
+- Las horas extra del tareo no cambian. El turno normal de los demás agentes tampoco.
+
+**Cómo probarlo (necesita el servidor nuevo):** un agente en su turno; no llega su relevo; el operador pide el doble turno por 2 horas y el supervisor lo autoriza. 1) El agente cierra la app y la abre: debe ver «Doble turno» y salir en el Mapa. 2) Pasadas las 2 horas, contadas desde el inicio del turno, debe dejar de salir.
+
+**Esperan una decisión del usuario:** al terminar las horas autorizadas, «Sedes y relevos» sigue mostrando el puesto como cubierto aunque no haya nadie, y no deja cubrirlo otra vez. **Quedan anotados:** si quien dobla se va en los últimos 10 minutos de sus horas puede saltar «salió de su puesto» (en un turno normal no salta), y el tareo no descuenta las horas de un doble turno anulado (D33).
+
+**Comprobado en la máquina de trabajo:** app 347 pruebas; servidor 142 de unidad y 144 de integración con PostgreSQL real. **No se ha probado en un celular real.** Dos revisores independientes confirmaron que el ingreso normal no cambia.

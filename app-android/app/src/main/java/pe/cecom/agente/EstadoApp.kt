@@ -685,9 +685,9 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         if (!turnoActivo()) {
             // El servidor acaba de responder sin un turno en servicio y el envío no está funcionando:
             // no hay nada que continuar. Se olvida el fin guardado para que el vigía no repita «Tu
-            // turno sigue» cada 5 minutos sin poder reanudar nada (doble turno o puesto ya entregado,
-            // hallazgo 279). Solo con datos recién leídos: con los de memoria, que pueden ser viejos,
-            // no se borra nada.
+            // turno sigue» cada 5 minutos sin poder reanudar nada (puesto ya entregado, hallazgo 279; el
+            // doble turno en curso ya viene en la respuesta, hallazgo 301). Solo con datos recién
+            // leídos: con los de memoria, que pueden ser viejos, no se borra nada.
             if (recienLeido && !ServicioTurno.activo) almacen.finTurnoMs = 0L
             // Fuera del turno el vigía ya no se repite: si la app sigue oculta hasta el próximo, ahí se
             // programa otra vez (hallazgo 280).

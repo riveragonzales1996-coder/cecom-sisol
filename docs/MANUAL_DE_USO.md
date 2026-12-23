@@ -617,7 +617,7 @@ En la PC de pruebas: el Simulador sigue enviando emergencias y ocurrencias de pr
 | El administrador olvidó su clave y no hay otro administrador | En una instalación de prueba: borra todo y reinstala (sección 2). En operación real se resolverá con un procedimiento de recuperación que se definirá antes del despliegue |
 | «No hay una lectura reciente del celular» | El agente no envió ubicación en los últimos 5 minutos. En la PC de pruebas, envíala desde el Simulador |
 | No aparece nadie para doble turno | Solo puede quedarse quien trabajó en esa sede el turno anterior y está libre ahora |
-| En un doble turno el agente aparece «sin señal» | Si su celular cerró la app durante el doble turno, abrirla todavía no reanuda el envío de su ubicación (arreglo pendiente). Llámalo para confirmar que sigue en su puesto |
+| En un doble turno el agente aparece «sin señal» | Llámalo y pídele que abra la app: ve su doble turno y el envío se reanuda solo, sin marcar la llegada otra vez. Las horas se cuentan **desde que empezó el turno**: al terminar las horas autorizadas la app deja de enviar y el agente sale del Mapa. Si el puesto queda sin nadie, hay que cubrirlo: «Sedes y relevos» lo sigue mostrando como cubierto |
 | `http://localhost:8080` no abre | Abre Docker Desktop y espera «Engine running»: desde la versión 0.4 el sistema se enciende solo. Si no, ejecuta `instalar.bat` |
 | «Confirmar llegada» dice que aún no llega una ubicación del retén | Su celular debe enviar una ubicación DESPUÉS de que lo enviaste. En la PC de pruebas, envíala desde el Simulador |
 | «Demasiados intentos desde esta conexión» | Espera 10 minutos |
