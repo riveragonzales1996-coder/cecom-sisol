@@ -38,11 +38,12 @@ public class ServicioAppInicio {
   /**
    * Turno en curso o próximo.
    *
+   * @param tipo TITULAR, RETEN o DOBLE_TURNO (autorizado y en curso, hallazgo 301)
    * @param estado EN_CURSO o PROXIMO
-   * @param relevo estado del relevo de ese puesto (null si es retén en espera)
+   * @param relevo estado del relevo de ese puesto (null si es retén en espera o doble turno)
    * @param llegada PENDIENTE (tiene un puesto al que llegar), REGISTRADA (ya llegó a su puesto o al
-   *     que cubre) o null (nada que reportar: por ejemplo, retén en espera o puesto cubierto por
-   *     otro). La app muestra «Reportar mi llegada» solo si está PENDIENTE.
+   *     que cubre) o null (nada que reportar: por ejemplo, retén en espera, puesto cubierto por
+   *     otro o doble turno). La app muestra «Reportar mi llegada» solo si está PENDIENTE.
    * @param equiposPendientes si ya llegó y todavía no registró el relevo de equipos de ese puesto
    */
   public record TurnoVista(
@@ -112,12 +113,19 @@ public class ServicioAppInicio {
         repo.turno(quien.agenteId(), ahora)
             .map(
                 t -> {
+                  // Hallazgo 301: quien se quedó en doble turno ya está en el puesto. No tiene que
+                  // llegar otra vez ni recibir los equipos. Lo que haya registrado o pendiente es
+                  // de su turno siguiente, si también lo tiene.
+                  boolean doble = AppRepositorio.DOBLE_TURNO.equals(t.tipo());
                   // Lo decide el servidor: la app solo muestra u oculta sus botones con esto.
-                  Optional<Long> puesto = llegada.puestoConLlegada(quien.agenteId(), ahora);
+                  Optional<Long> puesto =
+                      doble ? Optional.empty() : llegada.puestoConLlegada(quien.agenteId(), ahora);
                   String estadoLlegada =
                       puesto.isPresent()
                           ? "REGISTRADA"
-                          : llegada.llegadaPendiente(quien.agenteId(), ahora) ? "PENDIENTE" : null;
+                          : !doble && llegada.llegadaPendiente(quien.agenteId(), ahora)
+                              ? "PENDIENTE"
+                              : null;
                   boolean equipos =
                       puesto.isPresent()
                           && !repo.equiposRegistrados(puesto.get(), quien.agenteId());

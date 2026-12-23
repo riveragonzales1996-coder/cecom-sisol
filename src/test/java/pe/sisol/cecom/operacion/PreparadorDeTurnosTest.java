@@ -26,7 +26,7 @@ class PreparadorDeTurnosTest {
     boolean caida;
 
     RepoDePrueba() {
-      super(null);
+      super(null, null);
     }
 
     @Override

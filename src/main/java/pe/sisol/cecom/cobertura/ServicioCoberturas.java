@@ -16,6 +16,7 @@ import pe.sisol.cecom.cobertura.CoberturaRepositorio.Candidato;
 import pe.sisol.cecom.cobertura.CoberturaRepositorio.Solicitud;
 import pe.sisol.cecom.dominio.TextoSeguro;
 import pe.sisol.cecom.dominio.Turnos;
+import pe.sisol.cecom.operacion.DobleTurno;
 import pe.sisol.cecom.operacion.OperacionRepositorio;
 import pe.sisol.cecom.programacion.ProgramacionRepositorio;
 import pe.sisol.cecom.programacion.ServicioProgramacion;
@@ -169,6 +170,8 @@ public class ServicioCoberturas {
     Turnos.TurnoOperativo t = turnos.propuesto(reloj.instant());
     LocalDate f = t.fechaOperativa();
     String turno = t.turno().name();
+    // Las horas se cuentan desde que empezó el turno: si ya pasaron, se avisa al pedirla.
+    String hasta = horas == null ? "" : hasta(t, horas);
     programacion.bloquearPlaza(sede.id(), f, turno);
     int faltan = sede.pide(turno) - programacion.ocupadas(sede.id(), f, turno);
     if (faltan <= 0) {
@@ -209,7 +212,16 @@ public class ServicioCoberturas {
     bitacora.deUsuario(quien, sede.id(), "COBERTURA_SOLICITADA", det);
     return (horas == null ? "Cobertura solicitada para " : "Doble turno solicitado para ")
         + c.nombre()
+        + hasta
         + ". Debe autorizarla el supervisor de la zona (o el administrador).";
+  }
+
+  /** « hasta las 11:00», o falla si esas horas ya pasaron. */
+  private String hasta(Turnos.TurnoOperativo t, int horas) {
+    Instant inicio = turnos.inicio(t);
+    return " hasta las "
+        + DobleTurno.hastaCuando(
+            inicio, DobleTurno.fin(inicio, horas, turnos.fin(t)), reloj.instant());
   }
 
   // ------------------------------------------------------------------ decidir
@@ -297,6 +309,12 @@ public class ServicioCoberturas {
     Long cubreA = servicioProgramacion.titularAusente(c.id(), sede.id(), s.fecha(), s.turno());
     Turnos.TurnoOperativo to =
         new Turnos.TurnoOperativo(s.fecha(), Turnos.Turno.valueOf(s.turno()));
+    // Hallazgo 306: en un doble turno (D121) la asignación termina a las horas autorizadas. Antes
+    // duraba el turno completo: con 4 horas se le seguía la ubicación 12 (regla 8).
+    Instant inicio = turnos.inicio(to);
+    Instant fin =
+        s.horas() == null ? turnos.fin(to) : DobleTurno.fin(inicio, s.horas(), turnos.fin(to));
+    String hasta = s.horas() == null ? "" : hasta(to, s.horas());
     long asignacion =
         programacion.crearTurno(
             c.id(),
@@ -305,8 +323,8 @@ public class ServicioCoberturas {
             sede.zonaId(),
             s.fecha(),
             s.turno(),
-            turnos.inicio(to),
-            turnos.fin(to),
+            inicio,
+            fin,
             cubreA,
             s.motivo(),
             quien.id());
@@ -329,7 +347,9 @@ public class ServicioCoberturas {
             + sede.texto()
             + " (turno de "
             + turnoTexto(s.turno())
-            + "). Aparece como pendiente en «Sedes y relevos» hasta que llegue; "
+            + ")"
+            + hasta
+            + ". Aparece como pendiente en «Sedes y relevos» hasta que llegue; "
             + (s.horas() == null
                 ? "el día entra a su tareo"
                 : "las " + s.horas() + " h extras entran a su tareo")

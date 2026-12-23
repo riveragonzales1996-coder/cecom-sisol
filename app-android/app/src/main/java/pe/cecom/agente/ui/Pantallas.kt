@@ -577,6 +577,7 @@ private fun TarjetaTurno(turno: Turno?, respuestaAviso: String?) {
                 relevo = turno.relevo,
                 // Un retén solo tiene sede cuando el centro de control lo envía a una.
                 retenSinSede = turno.tipo == "RETEN" && turno.sede == null,
+                dobleTurno = turno.tipo == "DOBLE_TURNO",
             ).forEach { Nota(it) }
         }
     }

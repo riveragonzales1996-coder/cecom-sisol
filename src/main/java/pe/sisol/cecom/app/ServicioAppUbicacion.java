@@ -147,10 +147,10 @@ public class ServicioAppUbicacion {
     Instant empiezaHasta =
         despues.plus(objetivo.isPresent() ? Turnos.LLEGADA_DESDE : Duration.ofMinutes(10));
     int normal = repo.entero("gps.intervalo_envio_seg", 120);
-    // Hallazgo U2: quien cubre un puesto por un doble turno autorizado no tiene asignación en ese
-    // turno, así que ninguna da la hora de fin. Se le sigue hasta que termina el turno en curso
-    // (es la frontera de ServicioUbicacion.objetivo), y esa es la hora que recibe su celular: sin
-    // ella no dejaría de tomar ubicaciones si se queda sin señal al terminar (regla 8).
+    // Hallazgo 302: a quien cubre un puesto por un doble turno se le dice el fin de sus horas
+    // autorizadas, el mismo hasta el que se le sigue (ServicioUbicacion.objetivo). Hallazgo U2: si
+    // se le sigue y ningún turno da la hora de fin, recibe la del turno en curso: sin ella, su
+    // celular no dejaría de tomar ubicaciones si se queda sin señal al terminar (regla 8).
     String finTurno =
         repo.turno(quien.agenteId(), despues)
             .filter(t -> !t.inicio().isAfter(empiezaHasta))

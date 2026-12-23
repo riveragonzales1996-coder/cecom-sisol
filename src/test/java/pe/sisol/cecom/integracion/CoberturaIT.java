@@ -10,6 +10,8 @@ import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.sql.Types;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -26,6 +28,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.operacion.ServicioUbicacion;
 
 /**
@@ -47,6 +50,7 @@ class CoberturaIT extends ConBaseDeDatos {
   @Autowired PasswordEncoder codificador;
   @Autowired ServicioUbicacion ubicacion;
   @Autowired Clock reloj;
+  @Autowired Turnos turnos;
 
   String ultimoUsuario;
 
@@ -389,6 +393,10 @@ class CoberturaIT extends ConBaseDeDatos {
         .param("u", adminId)
         .param("a", saliente)
         .update();
+    // Unas horas que todavía no pasaron, a cualquier hora a la que corra la prueba.
+    Turnos.TurnoOperativo enCurso = turnos.de(reloj.instant());
+    Instant empezo = turnos.inicio(enCurso);
+    int horas = (int) Math.min(12, Duration.between(empezo, reloj.instant()).toHours() + 2);
     dotacion(admin, sede, 2);
     o = leer(operador, "/api/v1/coberturas/opciones?sedeId=" + sede);
     List<Integer> dobles = o.json("$.candidatosDoble[*].id");
@@ -401,11 +409,11 @@ class CoberturaIT extends ConBaseDeDatos {
         .isEqualTo(400);
     assertThat(enviar(operador, "/api/v1/coberturas", doble.formatted(libreHoy, 8)).estado())
         .isEqualTo(409);
-    r = enviar(operador, "/api/v1/coberturas", doble.formatted(saliente, 8));
+    r = enviar(operador, "/api/v1/coberturas", doble.formatted(saliente, horas));
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     r = enviar(supNorte, "/api/v1/coberturas/" + solicitudDe(saliente) + "/autorizar", "{}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
-    assertThat(r.cuerpo()).contains("8 h extras");
+    assertThat(r.cuerpo()).contains(horas + " h extras");
     long relevoDoble =
         jdbc.sql(
                 "SELECT r.id FROM relevo r JOIN asignacion a ON a.id = r.asignacion_id"
@@ -414,6 +422,18 @@ class CoberturaIT extends ConBaseDeDatos {
             .param("s", sede)
             .query(Long.class)
             .single();
+    // Hallazgo 306: la asignación termina a las horas autorizadas, no con el turno completo. De ahí
+    // salen hasta cuándo se sigue su ubicación, el Mapa, las rondas y las alertas (regla 8).
+    Instant finAutorizado = empezo.plus(Duration.ofHours(horas));
+    assertThat(
+            jdbc.sql(
+                    "SELECT a.fin FROM asignacion a JOIN relevo r ON r.asignacion_id = a.id"
+                        + " WHERE r.id = :r")
+                .param("r", relevoDoble)
+                .query((rs, n) -> rs.getTimestamp(1).toInstant())
+                .single())
+        .isEqualTo(
+            finAutorizado.isBefore(turnos.fin(enCurso)) ? finAutorizado : turnos.fin(enCurso));
     // Las horas entran al tareo recién cuando llega al puesto.
     String filaDoble = "$.filas[?(@.id == " + saliente + ")]";
     String celda = ".dias[" + (diaDelMes - 1) + "]";
@@ -431,7 +451,7 @@ class CoberturaIT extends ConBaseDeDatos {
     r = enviar(operador, "/api/v1/relevos/" + relevoDoble + "/validar", "{}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     tareo = leer(admin, "/api/v1/tareo?mes=" + fecha.substring(0, 7));
-    assertThat(tareo.<List<Integer>>json(filaDoble + celda + ".horasExtra")).containsExactly(8);
+    assertThat(tareo.<List<Integer>>json(filaDoble + celda + ".horasExtra")).containsExactly(horas);
     assertThat(tareo.<List<String>>json(filaDoble + celda + ".sedeExtra"))
         .containsExactly("S. C. Prueba");
     assertThat(tareo.<List<String>>json(filaDoble + celda + ".estado"))

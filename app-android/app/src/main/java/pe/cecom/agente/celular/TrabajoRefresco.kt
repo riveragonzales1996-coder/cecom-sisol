@@ -189,6 +189,7 @@ object Refresco {
                 val datos = Modelos.inicio(r.cuerpo) ?: return true
                 almacen.guardarRelojServidor(datos.ahora.toEpochMilli(), SystemClock.elapsedRealtime(), Celular.arranque(c))
                 guardar(c, datos)
+                avisarDobleTurno(c, datos)
                 // Hallazgo 258: primero la cola de ubicaciones que quedó del turno; después los
                 // reportes, que el servidor decide con esas ubicaciones (regla 1).
                 val sigueRegistrado = EnvioDeUbicaciones.enviarFueraDelTurno(c, ColaUbicaciones.de(c), base, secreto) &&
@@ -226,11 +227,34 @@ object Refresco {
     fun recordarTurno(c: Context, datos: Inicio, ahora: Instant) {
         val turno = datos.turno
         val aceptado = datos.aviso?.respuesta == RespuestaAviso.ACEPTO
-        when (val r = Horas.recordatorio(aceptado, turno?.estado, turno?.inicio, ahora)) {
+        // En un doble turno el servidor muestra ese y no el próximo: el recordatorio del próximo sigue
+        // puesto, con la hora que viene en la confirmación de asistencia (hallazgo 301).
+        val proximo = datos.asistencia?.inicio?.takeIf { turno?.tipo == Horas.DOBLE_TURNO }
+        val estado = if (proximo != null) "PROXIMO" else turno?.estado
+        when (val r = Horas.recordatorio(aceptado, estado, proximo ?: turno?.inicio, ahora)) {
             is Horas.Recordatorio.Programar -> Vigia.recordarInicio(c, r.dentroDeMs)
             Horas.Recordatorio.Quitar -> Vigia.cancelarRecordatorio(c)
             Horas.Recordatorio.Dejar -> Unit
         }
+    }
+
+    /**
+     * Hallazgo 301: si el doble turno se autoriza cuando el turno ya terminó (lo normal: el relevo no
+     * llegó), el envío ya se detuvo y nadie le decía al agente que abriera la app. Aquí solo se guarda
+     * hasta cuándo dura y se deja listo el aviso «Tu turno sigue». No se toma ninguna ubicación.
+     */
+    private fun avisarDobleTurno(c: Context, datos: Inicio) {
+        // Sin ningún turno en curso (terminó, o el doble turno se anuló), «Tu turno sigue» ya no es
+        // cierto: se olvida el fin guardado y se quita ese aviso. La misma regla de la pantalla.
+        if (Horas.nadaEnCurso(datos.turno, datos.ahora, ServicioTurno.activo)) {
+            Almacen(c).finTurnoMs = 0L
+            Vigia.cancelar(c)
+            Avisos.quitarSigue(c)
+            return
+        }
+        val fin = Horas.dobleTurnoPorAvisar(datos.turno, datos.aviso?.respuesta == RespuestaAviso.ACEPTO, ServicioTurno.activo) ?: return
+        Almacen(c).finTurnoMs = fin.toEpochMilli()
+        Vigia.programar(c)
     }
 
     /** Como en la pantalla: si el servidor ya no reconoce este celular, se borra todo en el acto. */

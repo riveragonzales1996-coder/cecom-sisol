@@ -104,6 +104,9 @@ object Avisos {
             .build(),
     )
 
+    /** Solo «Tu turno sigue». El de «Tu turno empieza pronto» puede ser de su turno siguiente. */
+    fun quitarSigue(c: Context) = NotificationManagerCompat.from(c).cancel(ID_CONTINUAR)
+
     fun quitarContinuar(c: Context) {
         val gestor = NotificationManagerCompat.from(c)
         gestor.cancel(ID_CONTINUAR)

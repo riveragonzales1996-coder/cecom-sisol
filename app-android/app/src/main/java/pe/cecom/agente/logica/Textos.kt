@@ -12,6 +12,7 @@ object Textos {
     fun tipo(codigo: String): String = when (codigo) {
         "TITULAR" -> "Titular del puesto"
         "RETEN" -> "Retén"
+        "DOBLE_TURNO" -> "Doble turno" // hallazgo 301
         else -> codigo.lowercase()
     }
 
@@ -75,6 +76,9 @@ object Textos {
      * de su puesto ([relevo]) y qué hacer ahora ([pasoLlegada]). Lo que el servidor dice de la
      * llegada del agente va por encima del estado de su puesto: quien ya la tiene registrada en la
      * sede a la que lo enviaron no debe leer «todavía no está registrada». Sin frases repetidas.
+     *
+     * @param dobleTurno si se quedó en un doble turno: ya está en el puesto y no tiene otra llegada que
+     *   marcar, así que no se dice nada de ella, tampoco a quien no aceptó el aviso (hallazgo 301)
      */
     fun notasDeLlegada(
         respuestaAviso: String?,
@@ -82,7 +86,9 @@ object Textos {
         estadoTurno: String,
         relevo: String?,
         retenSinSede: Boolean,
+        dobleTurno: Boolean = false,
     ): List<String> {
+        if (dobleTurno) return emptyList()
         val registrada = llegada == "REGISTRADA"
         val delPuesto = relevo(relevo).takeUnless { registrada && relevo == "PENDIENTE" }
         // El estado del puesto ya dice que su llegada está registrada (y si fue con una excepción).

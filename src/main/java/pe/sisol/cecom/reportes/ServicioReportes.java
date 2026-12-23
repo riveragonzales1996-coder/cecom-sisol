@@ -388,7 +388,9 @@ public class ServicioReportes {
       }
       if (!hecho.isBefore(r) && hecho.isBefore(r.plus(tolerancia))) {
         abierta = r;
-      } else if (siguiente == null && hecho.isBefore(r)) {
+      } else if (siguiente == null && hecho.isBefore(r) && leToca(e, r)) {
+        // Hallazgo 305: solo una que le toque; a quien dobla hasta las 23:00 le decía la de las
+        // 00:00.
         siguiente = r;
       }
     }

@@ -47,8 +47,8 @@ object Navegacion {
             (delResultado?.clave != turnoAhora || resultadoVencido(actual, delResultado, ahoraMs, ocupado))
 
     /**
-     * De qué turno es un resultado y hasta cuándo vale. En un doble turno la app todavía ve como suyo
-     * el PRÓXIMO turno programado: por eso no alcanza con la clave y se guarda también la hora de fin.
+     * De qué turno es un resultado y hasta cuándo vale. La hora de fin se guarda para saber también sin
+     * señal que ese turno ya terminó, cuando el servidor no puede decir cuál es el de ahora.
      *
      * @param venceMs hora de fin del turno en que salió (del servidor); null si no se conoce
      */

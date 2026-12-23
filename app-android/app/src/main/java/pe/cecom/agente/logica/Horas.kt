@@ -6,6 +6,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import pe.cecom.agente.datos.Turno
 
 /** Horas siempre en la zona de Lima, sea cual sea la zona configurada en el celular. */
 object Horas {
@@ -112,6 +113,27 @@ object Horas {
         /** No tocarlo: el turno sigue próximo, pero el momento de recordar ya pasó. */
         object Dejar : Recordatorio
     }
+
+    /** El tipo con el que el servidor manda un doble turno autorizado (hallazgo 301). */
+    const val DOBLE_TURNO = "DOBLE_TURNO"
+
+    /**
+     * Si al agente no le toca enviar su ubicación en este momento y el envío no está funcionando. Con la
+     * misma regla de la pantalla ([deServicio]): los 10 minutos antes de su turno ya cuentan, y quien
+     * marcó su llegada antes de la hora (D265) también está enviando.
+     *
+     * @param ahora la hora del servidor
+     */
+    fun nadaEnCurso(turno: Turno?, ahora: Instant, envioActivo: Boolean): Boolean =
+        !envioActivo && (turno == null || !deServicio(ahora, turno.inicio, turno.fin, turno.llegada))
+
+    /**
+     * Hasta cuándo dura el doble turno que hay que avisarle al agente desde el refresco sin pantalla;
+     * null si no toca. Solo un doble turno en curso, con el aviso aceptado y sin el envío funcionando:
+     * el turno normal no cambia.
+     */
+    fun dobleTurnoPorAvisar(turno: Turno?, avisoAceptado: Boolean, envioActivo: Boolean): Instant? =
+        turno?.takeIf { it.tipo == DOBLE_TURNO && it.estado == "EN_CURSO" && avisoAceptado && !envioActivo }?.fin
 
     /**
      * Hallazgo 252: el recordatorio sigue al turno que el servidor acaba de decir. Antes solo se

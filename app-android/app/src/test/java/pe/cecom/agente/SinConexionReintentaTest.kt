@@ -51,8 +51,8 @@ class SinConexionReintentaTest {
 
     private fun abrirSinConexion() {
         app.servidor.atender = { CAIDO }
-        app.enPantalla { arrancar() }
-        app.enPantalla { alVolver() }
+        // Como en el celular: abrir y mostrarse es un solo paso, antes de cualquier respuesta.
+        app.enPantalla { arrancar(); alVolver() }
         app.esperar("«Sin conexión»") { app.pantalla is Pantalla.SinConexion }
         assertEquals("Al abrir, una sola lectura", 1, app.pedidos("version"))
     }

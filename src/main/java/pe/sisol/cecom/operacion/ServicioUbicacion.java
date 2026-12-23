@@ -63,7 +63,7 @@ public class ServicioUbicacion {
     }
     Turnos.TurnoOperativo t = turnos.porEmpezar(hora);
     if (o.isEmpty()
-        && repo.puestoOcupado(agenteId, t.fechaOperativa(), t.turno().name()).isPresent()) {
+        && repo.puestoOcupado(agenteId, t.fechaOperativa(), t.turno().name(), hora).isPresent()) {
       o = objetivo(agenteId, hora, t, Turnos.LLEGADA_DESDE);
     }
     return o;

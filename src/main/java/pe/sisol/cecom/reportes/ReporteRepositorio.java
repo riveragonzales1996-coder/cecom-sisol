@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import pe.sisol.cecom.operacion.DobleTurno;
 
 /** Consultas del reporte periódico de los agentes y de sus alarmas (F1.7). */
 @Repository
@@ -66,8 +67,8 @@ public class ReporteRepositorio {
   /**
    * Quiénes están en servicio en un turno y desde cuándo: los titulares (y quienes cubren un puesto
    * sin asignar) con el relevo validado, los retenes cuya llegada se confirmó y los agentes con un
-   * doble turno autorizado (por sus horas). Cada agente sale una sola vez. Quien entregó el puesto
-   * a su relevo antes de la hora está en servicio hasta que se fue (D265).
+   * doble turno autorizado (por sus horas, ver {@link DobleTurno}). Cada agente sale una sola vez.
+   * Quien entregó el puesto a su relevo antes de la hora está en servicio hasta que se fue (D265).
    */
   private static final String EN_SERVICIO =
       """
@@ -86,13 +87,8 @@ public class ReporteRepositorio {
                 FROM envio_reten e JOIN asignacion a ON a.id = e.asignacion_reten_id
                WHERE a.fecha_operativa = :f AND a.turno = :t AND e.estado = 'LLEGO'
               UNION ALL
-              SELECT d.agente_id, d.sede_id,
-                     greatest(d.resuelto_en, CAST(:ini AS timestamptz)),
-                     least(CAST(:ini AS timestamptz) + d.horas * interval '1 hour',
-                           CAST(:fin AS timestamptz))
-                FROM solicitud d
-               WHERE d.tipo = 'DOBLE_TURNO' AND d.estado = 'AUTORIZADA'
-                 AND d.fecha_operativa = :f AND d.turno = :t AND d.horas IS NOT NULL
+              SELECT d.agente_id, d.sede_id, greatest(d.resuelto_en, d.inicio), d.fin
+                FROM (%s) d
              ) x
         JOIN agente ag ON ag.id = x.agente_id
         JOIN sede s ON s.id = x.sede_id
@@ -100,7 +96,8 @@ public class ReporteRepositorio {
         LEFT JOIN salida_por_relevo v ON v.agente_id = x.agente_id AND v.fecha_operativa = :f
                                      AND v.turno = :t
        ORDER BY x.agente_id, x.desde
-      """;
+      """
+          .formatted(DobleTurno.DEL_TURNO);
 
   private final JdbcClient jdbc;
 

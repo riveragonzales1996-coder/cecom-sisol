@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import pe.sisol.cecom.dominio.Turnos;
+import pe.sisol.cecom.operacion.DobleTurno;
 
 /**
  * Lecturas y escrituras de la app del agente: códigos de activación, celulares registrados, aviso
@@ -41,7 +43,15 @@ public class AppRepositorio {
   /** Última respuesta de un agente a una versión del aviso. */
   public record Respuesta(boolean aceptado, Instant hora) {}
 
-  /** El turno en curso o el próximo de un agente. */
+  /** Tipo de turno de quien se quedó en un doble turno autorizado (hallazgo 301). */
+  public static final String DOBLE_TURNO = "DOBLE_TURNO";
+
+  /**
+   * El turno en curso o el próximo de un agente.
+   *
+   * @param tipo TITULAR, RETEN o DOBLE_TURNO
+   * @param relevo estado del relevo de su puesto (null en un retén en espera y en un doble turno)
+   */
   public record Turno(
       String tipo,
       String fecha,
@@ -76,9 +86,11 @@ public class AppRepositorio {
       Instant estadoEn) {}
 
   private final JdbcClient jdbc;
+  private final Turnos turnos;
 
-  public AppRepositorio(JdbcClient jdbc) {
+  public AppRepositorio(JdbcClient jdbc, Turnos turnos) {
     this.jdbc = jdbc;
+    this.turnos = turnos;
   }
 
   private static Boolean booleano(ResultSet rs, String columna) throws SQLException {
@@ -442,8 +454,44 @@ public class AppRepositorio {
   /**
    * El turno en curso del agente o, si no tiene, el próximo que le toca. El que ya entregó a su
    * relevo terminó para él, aunque falten unos minutos para la hora (D265).
+   *
+   * <p>Hallazgo 301: el doble turno autorizado no tiene asignación. Antes, a quien estaba en uno se
+   * le decía que no tenía turno (o se le mostraba el próximo) y su app no reanudaba el envío. Va
+   * después del turno programado en curso y antes del próximo.
    */
   public Optional<Turno> turno(long agenteId, Instant ahora) {
+    Optional<Turno> programado = turnoProgramado(agenteId, ahora);
+    if (programado.isPresent() && !programado.get().inicio().isAfter(ahora)) {
+      return programado;
+    }
+    return dobleTurno(agenteId, ahora).or(() -> programado);
+  }
+
+  /** El doble turno autorizado en el que está ahora, hasta sus horas ({@link DobleTurno}). */
+  private Optional<Turno> dobleTurno(long agenteId, Instant ahora) {
+    Turnos.TurnoOperativo t = turnos.de(ahora);
+    return jdbc.sql(
+            """
+            SELECT CAST(:tipo AS text) AS tipo, d.fecha_operativa, d.turno, d.inicio, d.fin,
+                   s.nombre AS sede, s.direccion, z.codigo AS zona, CAST(NULL AS text) AS relevo
+              FROM (%s) d
+              JOIN sede s ON s.id = d.sede_id
+              JOIN zona z ON z.id = d.zona_id
+             WHERE d.agente_id = :a AND d.fin > :h
+            """
+                .formatted(DobleTurno.DEL_TURNO))
+        .param("tipo", DOBLE_TURNO)
+        .param("a", agenteId)
+        .param("h", utc(ahora))
+        .param("f", t.fechaOperativa())
+        .param("t", t.turno().name())
+        .param("ini", utc(turnos.inicio(t)))
+        .param("fin", utc(turnos.fin(t)))
+        .query(AppRepositorio::leerTurno)
+        .optional();
+  }
+
+  private Optional<Turno> turnoProgramado(long agenteId, Instant ahora) {
     return jdbc.sql(
             """
             SELECT a.tipo, a.fecha_operativa, a.turno, a.inicio, a.fin, s.nombre AS sede,
@@ -460,19 +508,21 @@ public class AppRepositorio {
             """)
         .param("a", agenteId)
         .param("h", utc(ahora))
-        .query(
-            (rs, n) ->
-                new Turno(
-                    rs.getString("tipo"),
-                    rs.getString("fecha_operativa"),
-                    rs.getString("turno"),
-                    instante(rs, "inicio"),
-                    instante(rs, "fin"),
-                    rs.getString("sede"),
-                    rs.getString("direccion"),
-                    rs.getString("zona"),
-                    rs.getString("relevo")))
+        .query(AppRepositorio::leerTurno)
         .optional();
+  }
+
+  private static Turno leerTurno(ResultSet rs, int n) throws SQLException {
+    return new Turno(
+        rs.getString("tipo"),
+        rs.getString("fecha_operativa"),
+        rs.getString("turno"),
+        instante(rs, "inicio"),
+        instante(rs, "fin"),
+        rs.getString("sede"),
+        rs.getString("direccion"),
+        rs.getString("zona"),
+        rs.getString("relevo"));
   }
 
   // ------------------------------------------------------------------ consola

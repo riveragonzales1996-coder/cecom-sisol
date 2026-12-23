@@ -358,20 +358,20 @@ class RelevosIT extends ConBaseDeDatos {
             enviar(
                     op,
                     "/api/v1/relevos/" + p.relevo() + "/doble-turno",
-                    "{\"agenteId\":" + otro + ",\"horas\":6}")
+                    "{\"agenteId\":" + otro + ",\"horas\":12}")
                 .estado())
         .isEqualTo(409);
     Respuesta r =
         enviar(
             op,
             "/api/v1/relevos/" + p.relevo() + "/doble-turno",
-            "{\"agenteId\":" + saliente + ",\"horas\":6}");
+            "{\"agenteId\":" + saliente + ",\"horas\":12}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     assertThat(
             enviar(
                     op,
                     "/api/v1/relevos/" + p.relevo() + "/doble-turno",
-                    "{\"agenteId\":" + saliente + ",\"horas\":6}")
+                    "{\"agenteId\":" + saliente + ",\"horas\":12}")
                 .estado())
         .isEqualTo(409);
     long sol = ultimaSolicitud(p.relevo());
@@ -396,7 +396,7 @@ class RelevosIT extends ConBaseDeDatos {
                 .param("a", saliente)
                 .query(Integer.class)
                 .single())
-        .isEqualTo(6);
+        .isEqualTo(12);
     assertThat(
             contar(
                 "SELECT count(*) FROM contingencia WHERE solicitud_id = :id AND bitacora_id IS NOT"
@@ -450,7 +450,7 @@ class RelevosIT extends ConBaseDeDatos {
         enviar(
             op,
             "/api/v1/relevos/" + p.relevo() + "/doble-turno",
-            "{\"agenteId\":" + saliente + ",\"horas\":4}");
+            "{\"agenteId\":" + saliente + ",\"horas\":12}");
     assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
     long sol = ultimaSolicitud(p.relevo());
     // El de una sola zona (Norte) no la decide sin urgencia.
@@ -473,7 +473,7 @@ class RelevosIT extends ConBaseDeDatos {
             enviar(
                     op,
                     "/api/v1/relevos/" + p.relevo() + "/doble-turno",
-                    "{\"agenteId\":" + saliente + ",\"horas\":4}")
+                    "{\"agenteId\":" + saliente + ",\"horas\":12}")
                 .estado())
         .isEqualTo(200);
     long sol = ultimaSolicitud(p.relevo());
@@ -953,7 +953,7 @@ class RelevosIT extends ConBaseDeDatos {
         enviar(
             op,
             "/api/v1/relevos/" + destino.relevo() + "/doble-turno",
-            "{\"agenteId\":" + saliente + ",\"horas\":4}");
+            "{\"agenteId\":" + saliente + ",\"horas\":12}");
     assertThat(r.estado()).isEqualTo(409);
     assertThat(r.cuerpo()).contains("cambio de sede autorizado");
     // Llega el titular: se valida y el agente en camino vuelve a su sede.

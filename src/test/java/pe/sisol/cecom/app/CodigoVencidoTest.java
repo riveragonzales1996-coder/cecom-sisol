@@ -35,7 +35,7 @@ class CodigoVencidoTest {
     private final Estado unico;
 
     RepoDePrueba(Instant codigoVence, Instant revocadoEn) {
-      super(null);
+      super(null, null);
       String motivo = revocadoEn == null ? null : "SALIDA";
       unico =
           new Estado(
