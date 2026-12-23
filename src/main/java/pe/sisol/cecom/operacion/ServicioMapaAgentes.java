@@ -102,6 +102,8 @@ public class ServicioMapaAgentes {
    *     no envían ubicación hasta que los mandan a un puesto (D188)
    * @param puestosCubiertos titulares que no vinieron y cuyo puesto ya cubre otra persona: no se
    *     espera su ubicación ni hay que llamarlos
+   * @param sinCelular agentes con turno ahora marcados «No tiene celular» (D275): no envían
+   *     ubicación y nunca se dibujan
    */
   public record MapaAgentes(
       String hora,
@@ -109,7 +111,8 @@ public class ServicioMapaAgentes {
       int sinUbicacion,
       List<AgenteSinUbicacion> listaSinUbicacion,
       int retenesEnEspera,
-      int puestosCubiertos) {}
+      int puestosCubiertos,
+      int sinCelular) {}
 
   private final OperacionRepositorio repo;
   private final Clock reloj;
@@ -135,8 +138,15 @@ public class ServicioMapaAgentes {
     List<AgenteSinUbicacion> sinUbicacion = new ArrayList<>();
     int retenesEnEspera = 0;
     int puestosCubiertos = 0;
+    int sinCelular = 0;
     boolean gestionaPersonal = quien.puede("PERSONAL_GESTIONAR");
     for (OperacionRepositorio.AgenteEnTurno a : repo.agentesEnTurno(ahora)) {
+      if (a.sinCelular()) {
+        // D275: tampoco si se lo robaron en este turno. Dónde quedó su celular no dice dónde está
+        // él.
+        sinCelular++;
+        continue;
+      }
       if (a.lectura() == null) {
         // Hallazgo 227: el retén en espera no envía ubicación (D188). Contarlo entre «los que
         // todavía no mandaron su ubicación» dejaba ese aviso siempre encendido y tapaba a quien de
@@ -164,7 +174,8 @@ public class ServicioMapaAgentes {
         sinUbicacion.size(),
         sinUbicacion,
         retenesEnEspera,
-        puestosCubiertos);
+        puestosCubiertos,
+        sinCelular);
   }
 
   /** Hallazgo 300: por qué no manda su ubicación alguien que tiene un puesto al que ir. */

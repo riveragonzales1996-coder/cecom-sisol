@@ -17,5 +17,5 @@ Diseño: `docs/DISENO_F2.md`. Pruebas y revisión: `docs/INFORME_PRUEBAS_F2.md`.
     del responsable (todavía no existe).
   - `debug`: solo para programar.
 - Al entrar un cambio a `main`, el filtro deja el archivo instalable en la rama `apk-pruebas` (con su
-  huella SHA-256). Las demás ramas no publican ahí (D275): su app se baja de su corrida en GitHub →
+  huella SHA-256). Las demás ramas no publican ahí (D276): su app se baja de su corrida en GitHub →
   Actions, apartado «Artifacts», archivo `app-pruebas` (se guarda 14 días).

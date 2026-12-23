@@ -219,6 +219,11 @@ public class ServicioRelevos {
                     ErrorDeNegocio.conflicto(
                         "Ese retén no está disponible: debe ser de la misma zona y del mismo turno,"
                             + " y no haber salido ya a otra sede."));
+    // Un retén no tiene puesto propio: el cambio por fuerza mayor no sirve para moverlo.
+    puestos.exigirConCelular(
+        reten.agenteId(),
+        reten.agente(),
+        "Elige a otro retén, un doble turno o un cambio de sede.");
     if (repo.marcarRetenDespachado(reten.id(), r.sedeId()) != 1) {
       throw ErrorDeNegocio.conflicto("Ese retén acaba de salir a otra sede. Elige otro.");
     }

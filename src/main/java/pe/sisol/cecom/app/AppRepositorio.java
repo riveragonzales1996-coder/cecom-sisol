@@ -67,6 +67,8 @@ public class AppRepositorio {
    * Lo que la consola muestra de la app de cada agente.
    *
    * @param codigoVence cuándo vence su código abierto (sin usar ni anular), o cuándo venció
+   * @param sinCelularDesde desde cuándo tiene la marca «No tiene celular» (D275); null si no la
+   *     tiene
    */
   public record Estado(
       long agenteId,
@@ -83,7 +85,47 @@ public class AppRepositorio {
       Boolean gpsActivo,
       String permiso,
       Boolean ahorroBateria,
-      Instant estadoEn) {}
+      Instant estadoEn,
+      Instant sinCelularDesde,
+      String sinCelularMotivo) {
+
+    /** De un agente sin la marca «No tiene celular». */
+    public Estado(
+        long agenteId,
+        Instant codigoVence,
+        String modelo,
+        String android,
+        String appVersion,
+        Instant registradoEn,
+        Instant ultimoContacto,
+        Instant revocadoEn,
+        String revocadoMotivo,
+        Boolean aviso,
+        Instant avisoHora,
+        Boolean gpsActivo,
+        String permiso,
+        Boolean ahorroBateria,
+        Instant estadoEn) {
+      this(
+          agenteId,
+          codigoVence,
+          modelo,
+          android,
+          appVersion,
+          registradoEn,
+          ultimoContacto,
+          revocadoEn,
+          revocadoMotivo,
+          aviso,
+          avisoHora,
+          gpsActivo,
+          permiso,
+          ahorroBateria,
+          estadoEn,
+          null,
+          null);
+    }
+  }
 
   private final JdbcClient jdbc;
   private final Turnos turnos;
@@ -387,6 +429,39 @@ public class AppRepositorio {
         .optional();
   }
 
+  // ------------------------------------------------------------------ sin celular (D275)
+
+  /** Le pone la marca «No tiene celular» desde ahora. Devuelve 0 si ya la tenía. */
+  public int ponerSinCelular(long agenteId, String motivo, long usuarioId) {
+    return jdbc.sql(
+            """
+            INSERT INTO agente_sin_celular (agente_id, motivo, puesta_por) VALUES (:a, :m, :u)
+            ON CONFLICT DO NOTHING
+            """)
+        .param("a", agenteId)
+        .param("m", motivo)
+        .param("u", usuarioId)
+        .update();
+  }
+
+  /**
+   * Le quita la marca «No tiene celular». La fila queda: dice desde y hasta cuándo la tuvo.
+   *
+   * @param usuarioId quién la quita; null = el sistema, porque el agente acaba de activar su app
+   * @return desde cuándo la tenía; vacío si no la tenía
+   */
+  public Optional<Instant> quitarSinCelular(long agenteId, Long usuarioId) {
+    return jdbc.sql(
+            """
+            UPDATE agente_sin_celular SET hasta = now(), quitada_por = :u
+             WHERE agente_id = :a AND hasta IS NULL RETURNING desde
+            """)
+        .param("u", usuarioId, Types.BIGINT)
+        .param("a", agenteId)
+        .query((rs, n) -> instante(rs, "desde"))
+        .optional();
+  }
+
   // ------------------------------------------------------------------ intentos
 
   public void intento(String ip, Long agenteId, String resultado) {
@@ -560,7 +635,8 @@ public class AppRepositorio {
             SELECT a.id, c.vence_en AS codigo_vence, d.modelo, d.android, d.app_version,
                    d.registrado_en, d.ultimo_contacto, u.revocado_en, u.revocado_motivo,
                    k.aceptado AS aviso, k.hora AS aviso_hora, d.gps_activo, d.permiso_ubicacion,
-                   d.ahorro_bateria, d.estado_en
+                   d.ahorro_bateria, d.estado_en, sc.desde AS sin_celular_desde,
+                   sc.motivo AS sin_celular_motivo
               FROM agente a
               LEFT JOIN app_activacion c ON c.agente_id = a.id AND c.usado_en IS NULL
                                         AND c.anulado_en IS NULL
@@ -571,6 +647,7 @@ public class AppRepositorio {
               LEFT JOIN LATERAL (SELECT y.aceptado, y.hora FROM consentimiento y
                                   WHERE y.agente_id = a.id AND y.version = :v
                                   ORDER BY y.id DESC LIMIT 1) k ON true
+              LEFT JOIN agente_sin_celular sc ON sc.agente_id = a.id AND sc.hasta IS NULL
              WHERE a.activo
              ORDER BY a.id
             """)
@@ -594,7 +671,9 @@ public class AppRepositorio {
                   booleano(rs, "gps_activo"),
                   rs.getString("permiso_ubicacion"),
                   booleano(rs, "ahorro_bateria"),
-                  instante(rs, "estado_en"));
+                  instante(rs, "estado_en"),
+                  instante(rs, "sin_celular_desde"),
+                  rs.getString("sin_celular_motivo"));
             })
         .list();
   }

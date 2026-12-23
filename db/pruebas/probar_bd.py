@@ -1947,6 +1947,255 @@ PRUEBAS += [
    "'doble_turno_terminado(bigint)','asignacion_termino_reglas()']) f", ("valor", "false/false")),
 ]
 
+# --- Agentes sin celular: su ingreso lo registra una persona (V43, D275) ---
+# El turno diurno de AYER en S17 ya terminó (se registra hasta 2 días después). 01 y 02 no tienen
+# celular; 03 tiene la app. Lo que tiene que estar en curso (horas extras y fuerza mayor) usa un turno
+# «de hoy» cuyas horas se cuentan desde ahora. 04 salió del nocturno y dobla en el puesto de 05.
+import datetime as _dt
+AHORA43 = _dt.datetime.now(_dt.timezone.utc)
+HOY43 = (AHORA43 - _dt.timedelta(hours=5)).date()          # fecha de Lima
+AYER43, ANTES43, MANANA43 = (HOY43 + _dt.timedelta(days=n) for n in (-1, -2, 1))
+def en43(horas): return (AHORA43 + _dt.timedelta(hours=horas)).strftime('%Y-%m-%d %H:%M:%SZ')
+def ayer43(hora_utc): return f"{AYER43} {hora_utc}Z"
+DIA43 = (AYER43, 'DIURNO', ayer43('12:00'), f'{HOY43} 00:00Z')
+NOCHE43 = (AYER43, 'NOCTURNO', f'{HOY43} 00:00Z', f'{HOY43} 12:00Z')
+def hoy43(desde, hasta): return (HOY43, 'DIURNO', en43(desde), en43(hasta))
+OP43 = usr('op.prueba')
+def relevos43(): return ("INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) SELECT x.id,x.sede_id,x.fecha_operativa,x.turno "
+    "FROM asignacion x JOIN agente g ON g.id=x.agente_id WHERE g.dni LIKE '4934%' ON CONFLICT (asignacion_id) DO NOTHING; ")
+def gente43(*n): return ("INSERT INTO agente (dni,nombres,apellidos,zona_id) VALUES " +
+    ",".join(f"('493400{x:02d}','N{x:02d}','Sincel',2)" for x in n) + "; ")
+def cobertura43(dni, horas, desde, hasta):
+    """Una cobertura por horas (D121) ya autorizada, en la sede donde acaba de trabajar."""
+    return (f"INSERT INTO cobertura (sede_id,zona_id,fecha_operativa,turno,agente_id,motivo,horas,solicitado_por) "
+            f"VALUES ({sede('S17')},2,'{HOY43}','DIURNO',{ag(dni)},'Falta un agente ese día',{horas},{OP43}); " +
+            tit(dni, 'S17', 2, *hoy43(desde, hasta)) + relevos43() +
+            f"UPDATE cobertura SET estado='AUTORIZADA', resuelto_por={U}, asignacion_id={asig43(dni)} WHERE agente_id={ag(dni)}; ")
+def fuerza43(dni, a='S10'):
+    r = puesto43(dni)
+    return ("INSERT INTO cambio_fuerza_mayor (relevo_id,asignacion_id,agente_id,fecha_operativa,turno,sede_origen_id,sede_destino_id,estado_antes,"
+            "validado_en_antes,validado_por_antes,validado_por_sistema_antes,motivo,autorizado_por) "
+            f"SELECT r.id,r.asignacion_id,{ag(dni)},r.fecha_operativa,r.turno,r.sede_id,{sede(a)},r.estado,r.validado_en,r.validado_por,false,'Falta gente en esa sede',{U} FROM relevo r WHERE r.id={r}; "
+            f"UPDATE asignacion SET sede_id={sede(a)}, version=version+1 WHERE id={asig43(dni)}; "
+            f"UPDATE relevo SET sede_id={sede(a)}, estado='PENDIENTE', lectura_id=NULL, distancia_m=NULL, fase_al_validar=NULL, validado_por=NULL, validado_en=NULL, version=version+1 WHERE id={r}; ")
+def asig43(dni, turno='DIURNO'):
+    return f"(SELECT max(id) FROM asignacion WHERE agente_id={ag(dni)} AND turno='{turno}')"
+def puesto43(dni, turno='DIURNO'): return f"(SELECT id FROM relevo WHERE asignacion_id={asig43(dni, turno)})"
+def marca43(dni, quien=U, motivo="'Se lo robaron el lunes'"):
+    return f"INSERT INTO agente_sin_celular (agente_id,motivo,puesta_por) VALUES ({ag(dni)},{motivo},{quien})"
+def quita43(dni, quien=U):
+    return f"UPDATE agente_sin_celular SET hasta=now(), quitada_por={quien} WHERE agente_id={ag(dni)} AND hasta IS NULL"
+def mano43(dni, hora, quien=OP43, accion='REGISTRO', corrige='NULL', motivo="'Lo vi llegar a la puerta'", rel=None, sol_='NULL'):
+    h = 'NULL' if hora is None else f"'{hora}'"
+    return (f"INSERT INTO ingreso_a_mano (relevo_id,agente_id,solicitud_id,accion,corrige_a,llego_en,motivo,registrado_por) "
+            f"VALUES ({rel or puesto43(dni)},{ag(dni)},{sol_},'{accion}',{corrige},{h},{motivo},{quien})")
+def vigente43(dni): return f"(SELECT ingreso_a_mano_id FROM relevo WHERE id={puesto43(dni)})"
+ULTIMO43 = "(SELECT max(id) FROM ingreso_a_mano)"
+def valida43(dni, extra=""):
+    """El puesto pasa a decir lo mismo que el último ingreso a mano."""
+    return (f"UPDATE relevo SET estado='VALIDADO', ingreso_a_mano_id=m.id, validado_en=m.llego_en, validado_por=m.registrado_por, "
+            f"version=relevo.version+1{extra} FROM ingreso_a_mano m WHERE relevo.id={puesto43(dni)} AND m.id={ULTIMO43}")
+def pendiente43(dni):
+    return (f"UPDATE relevo SET estado='PENDIENTE', validado_en=NULL, validado_por=NULL, fase_al_validar=NULL, "
+            f"version=version+1 WHERE id={puesto43(dni)}")
+def como43(dni, y="''"):
+    return (f"SELECT estado||'/'||coalesce(to_char(validado_en AT TIME ZONE 'America/Lima','HH24:MI'),'-')||'/'||"
+            f"(ingreso_a_mano_id IS NOT NULL)||{y} FROM relevo WHERE id={puesto43(dni)}")
+P1, P2, P3, P5 = puesto43('49340001'), puesto43('49340002'), puesto43('49340003'), puesto43('49340005')
+D43 = f"(SELECT max(id) FROM solicitud WHERE relevo_id={P5} AND agente_id={ag('49340004')} AND tipo='DOBLE_TURNO')"
+CS43 = f"(SELECT max(id) FROM solicitud WHERE relevo_id={P2} AND tipo='CAMBIO_SEDE')"
+def suelta43(extra=""): return f"UPDATE solicitud SET estado='SIN_EFECTO', version=version+1{extra} WHERE id={CS43}"
+def llega43(ingreso, extra=""):
+    return f"UPDATE solicitud SET llegada_en=now(), ingreso_a_mano_id={ingreso}, version=version+1{extra} WHERE id={D43}"
+PRUEBAS += [
+  ("sin celular: (preparación) agentes y puestos", "cecom_app",
+   gente43(1, 2, 3, 4, 5) + tit('49340004', 'S17', 2, *NOCHE43) + tit('49340005', 'S17', 2, *hoy43(-1, 11)) +
+   "".join(tit(d, 'S17', 2, *DIA43) for d in ('49340001', '49340002', '49340003')) + relevos43() +
+   app27('49340003', "decode(repeat('a5',32),'hex')"), ("ok", None)),
+  # La marca.
+  ("sin celular: el operador no pone la marca", "cecom_app", marca43('49340001', OP43), ("error", "SIN_CELULAR_SIN_PERMISO")),
+  ("sin celular: la marca lleva motivo", "cecom_app", marca43('49340001', motivo="'robo'"), ("error", "agente_sin_celular_motivo_check")),
+  ("sin celular: sin la marca no se registra el ingreso a mano", "cecom_app",
+   mano43('49340001', ayer43('11:58')), ("error", "INGRESO_A_MANO_CON_CELULAR")),
+  ("sin celular: el administrador la pone, con la hora de la base", "cecom_app",
+   f"INSERT INTO agente_sin_celular (agente_id,motivo,puesta_por,desde) VALUES ({ag('49340001')},'Se lo robaron el lunes',{U},'2020-01-01'); "
+   f"SELECT (desde > now() - interval '1 minute')::text||'/'||sin_celular({ag('49340001')}) FROM agente_sin_celular WHERE agente_id={ag('49340001')}",
+   ("valor", "true/true")),
+  ("sin celular: no se pone dos veces", "cecom_app", marca43('49340001'), ("error", "duplicate key")),
+  ("sin celular: el motivo ya escrito no se cambia", "cecom_app",
+   f"UPDATE agente_sin_celular SET motivo='Otro motivo distinto' WHERE agente_id={ag('49340001')}", ("error", "permission denied")),
+  ("sin celular: la marca no se borra", "cecom_app", "DELETE FROM agente_sin_celular", ("error", "permission denied")),
+  ("sin celular: ni el dueño de la base cambia su motivo", "cecom_owner",
+   f"UPDATE agente_sin_celular SET motivo='Otro motivo distinto', hasta=now(), quitada_por={U} WHERE agente_id={ag('49340001')}", ("error", "SIN_CELULAR_INVALIDO")),
+  ("sin celular: ni el dueño de la base la borra", "cecom_owner", "DELETE FROM agente_sin_celular", ("error", "SOLO_AGREGAR")),
+  ("sin celular: el operador no la quita", "cecom_app", quita43('49340001', OP43), ("error", "SIN_CELULAR_SIN_PERMISO")),
+  ("sin celular: no se quita sola si el agente no activó su app", "cecom_app", quita43('49340001', 'NULL'), ("error", "SIN_CELULAR_SIN_PERMISO")),
+  ("sin celular: con la app activa la marca no vale para registrarlo a mano", "cecom_app",
+   marca43('49340003') + "; " + mano43('49340003', ayer43('11:58')), ("error", "INGRESO_A_MANO_CON_CELULAR")),
+  ("sin celular: al activar su app se quita sola", "cecom_app",
+   marca43('49340003') + "; " + quita43('49340003', 'NULL') + "; "
+   f"SELECT (hasta IS NOT NULL)::text||'/'||(quitada_por IS NULL) FROM agente_sin_celular WHERE agente_id={ag('49340003')}", ("valor", "true/true")),
+  ("sin celular: una marca quitada no se vuelve a tocar", "cecom_app",
+   f"UPDATE agente_sin_celular SET hasta=NULL, quitada_por=NULL WHERE agente_id={ag('49340003')}", ("error", "SIN_CELULAR_INVALIDO")),
+  # Registrar.
+  ("a mano: el supervisor no registra ingresos", "cecom_app",
+   mano43('49340001', ayer43('11:58'), usr('sup.sur')), ("error", "INGRESO_A_MANO_SIN_PERMISO")),
+  ("a mano: sin motivo no", "cecom_app", mano43('49340001', ayer43('11:58'), motivo="'llegó'"), ("error", "ingreso_a_mano_motivo_check")),
+  ("a mano: hora futura no", "cecom_app", mano43('49340001', '2099-09-10 11:58Z'), ("error", "INGRESO_A_MANO_HORA")),
+  ("a mano: más de una hora antes del turno no (05:59)", "cecom_app", mano43('49340001', ayer43('10:59')), ("error", "INGRESO_A_MANO_HORA")),
+  ("a mano: después del fin del turno no (19:00)", "cecom_app", mano43('49340001', f'{HOY43} 00:00Z'), ("error", "INGRESO_A_MANO_HORA")),
+  ("a mano: el puesto de otro no", "cecom_app", mano43('49340001', ayer43('11:58'), rel=P2), ("error", "no es de ese agente")),
+  ("a mano: el puesto no se valida con una hora distinta de la escrita", "cecom_app",
+   mano43('49340001', ayer43('11:58')) + "; " + valida43('49340001').replace("validado_en=m.llego_en", "validado_en=now()"), ("error", "RELEVO_A_MANO")),
+  ("a mano: no se le pone una distancia", "cecom_app",
+   mano43('49340001', ayer43('11:58')) + "; " + valida43('49340001', ", distancia_m=0"), ("error", "relevo_a_mano_sin_ubicacion")),
+  ("a mano: una hora antes exacta (06:00) sí; queda validado con la hora escrita y la del registro", "cecom_app",
+   mano43('49340001', ayer43('11:00')) + "; " + valida43('49340001') + "; " + como43('49340001',
+   f"'/'||(SELECT registrado_en > now() - interval '1 minute' FROM ingreso_a_mano WHERE id={vigente43('49340001')})"), ("valor", "VALIDADO/06:00/true/true")),
+  ("a mano: después no se le agrega una ubicación", "cecom_app", f"UPDATE relevo SET distancia_m=3 WHERE id={P1}", ("error", "relevo_a_mano_sin_ubicacion")),
+  ("a mano: la señal «a mano» no se le quita", "cecom_app", f"UPDATE relevo SET ingreso_a_mano_id=NULL WHERE id={P1}", ("error", "RELEVO_A_MANO")),
+  ("a mano: cuenta como agente que se queda en la sede", "cecom_app",
+   f"SELECT agentes_que_quedan({sede('S17')}, '{AYER43}', 'DIURNO', 0) - agentes_que_quedan({sede('S17')}, '{AYER43}', 'DIURNO', {P1})", ("valor", "1")),
+  ("a mano: no se registra dos veces", "cecom_app", mano43('49340001', ayer43('12:05')), ("error", "ya está validado o cubierto")),
+  # Corregir y anular.
+  ("a mano: la hora no se cambia sin un registro de corrección", "cecom_app",
+   f"UPDATE relevo SET validado_en='{ayer43('12:20')}' WHERE id={P1}", ("error", "RELEVO_A_MANO")),
+  ("a mano: no se anula sin su registro", "cecom_app", pendiente43('49340001'), ("error", "RELEVO_NO_RETROCEDE")),
+  ("a mano: se corrige la hora y el registro anterior queda", "cecom_app",
+   mano43('49340001', ayer43('12:20'), accion='CORRECCION', corrige=vigente43('49340001'), motivo="'Me equivoqué: llegó 07:20'") + "; " +
+   valida43('49340001') + "; " + como43('49340001', f"'/'||(SELECT count(*) FROM ingreso_a_mano WHERE relevo_id={P1})"), ("valor", "VALIDADO/07:20/true/2")),
+  ("a mano: no se corrige un registro que ya se corrigió", "cecom_app",
+   mano43('49340001', ayer43('12:30'), accion='CORRECCION', corrige=f"(SELECT min(id) FROM ingreso_a_mano WHERE relevo_id={P1})"), ("error", "solo se corrige el ingreso a mano vigente")),
+  ("a mano: un registro no se modifica ni con el dueño de la base", "cecom_owner",
+   "UPDATE ingreso_a_mano SET motivo='Otro motivo distinto'", ("error", "SOLO_AGREGAR")),
+  ("a mano: un registro no se borra", "cecom_app", "DELETE FROM ingreso_a_mano", ("error", "permission denied")),
+  ("a mano: se puede corregir aunque ya se le haya quitado la marca", "cecom_app",
+   quita43('49340001') + "; " + mano43('49340001', ayer43('12:10'), accion='CORRECCION', corrige=vigente43('49340001')) + "; " +
+   valida43('49340001') + "; " + como43('49340001'), ("valor", "VALIDADO/07:10/true")),
+  ("a mano: se anula con su registro y el puesto vuelve a pendiente", "cecom_app",
+   mano43('49340001', None, accion='ANULACION', corrige=vigente43('49340001'), motivo="'Era otra persona, no él'") + "; " +
+   pendiente43('49340001') + "; " + como43('49340001', f"'/'||(SELECT count(*) FROM ingreso_a_mano WHERE relevo_id={P1})"), ("valor", "PENDIENTE/-/false/4")),
+  ("a mano: anulado y sin la marca, ya no se registra a mano", "cecom_app",
+   mano43('49340001', ayer43('12:15')), ("error", "INGRESO_A_MANO_CON_CELULAR")),
+  ("a mano: anulado y con la marca otra vez, sí", "cecom_app",
+   marca43('49340001') + "; " + mano43('49340001', ayer43('12:15')) + "; " + valida43('49340001') + "; " + como43('49340001'), ("valor", "VALIDADO/07:15/true")),
+  ("a mano: un registro viejo sin usar no valida el puesto después", "cecom_app",
+   marca43('49340002') + "; " + mano43('49340002', ayer43('12:01')), ("ok", None)),
+  ("a mano: ...en otra operación se rechaza", "cecom_app", valida43('49340002'), ("error", "RELEVO_A_MANO")),
+  ("a mano: el ingreso normal de otro no se vuelve «a mano»", "cecom_app",
+   f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en=now() WHERE id={P3}; "
+   f"UPDATE relevo SET ingreso_a_mano_id={ULTIMO43} WHERE id={P3}", ("error", "RELEVO_A_MANO")),
+  ("a mano: un ingreso normal validado sigue sin volver a pendiente (D31)", "cecom_app",
+   f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en=now() WHERE id={P3}; " + pendiente43('49340003'), ("error", "RELEVO_NO_RETROCEDE")),
+  ("a mano: no se anula si salió por un cambio de sede", "cecom_app",
+   mano43('49340002', ayer43('12:01')) + "; " + valida43('49340002') + "; " + gente43(6) + tit('49340006', 'S10', 2, *DIA43) + relevos43() +
+   sol('CAMBIO_SEDE', puesto43('49340006'), '49340002', ",sede_origen_id,relevo_origen_id,motivo", f",{sede('S17')},{P2},'Falta gente en esa sede'") + "; " +
+   mano43('49340002', None, accion='ANULACION', corrige=vigente43('49340002')), ("error", "INGRESO_A_MANO_CON_CAMBIO")),
+  # Alguien venía a cubrir ese puesto por un cambio de sede y al titular se lo registró a mano.
+  ("a mano: (preparación) el 20 viene por un cambio de sede ya autorizado y al 02 se le registra el ingreso", "cecom_app",
+   gente43(20, 21) + tit('49340020', 'S10', 2, *DIA43) + tit('49340021', 'S10', 2, *DIA43) + relevos43() +
+   "".join(f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en='{ayer43('12:00')}' WHERE id={puesto43(d)}; " for d in ('49340020', '49340021')) +
+   sol('CAMBIO_SEDE', P2, '49340020', ",sede_origen_id,relevo_origen_id,motivo", f",{sede('S10')},{puesto43('49340020')},'Falta gente en esa sede'") + "; " +
+   f"UPDATE solicitud SET estado='AUTORIZADA', resuelto_por={U} WHERE id={CS43}; " +
+   mano43('49340002', ayer43('12:01')) + "; " + valida43('49340002'), ("ok", None)),
+  ("a mano: ese cambio ya autorizado no queda sin efecto mientras no se anule el ingreso", "cecom_app", suelta43(), ("error", "SOLICITUD_RESUELTA")),
+  ("a mano: al anularlo solo cambia que queda sin efecto, no quién lo autorizó", "cecom_app",
+   mano43('49340002', None, accion='ANULACION', corrige=vigente43('49340002')) + "; " + suelta43(f", resuelto_por={OP43}"), ("error", "SOLICITUD_RESUELTA")),
+  ("a mano: anulado el ingreso, el cambio queda sin efecto, no vuelve a valer y el puesto queda libre para otro", "cecom_app",
+   mano43('49340002', None, accion='ANULACION', corrige=vigente43('49340002')) + "; " + suelta43() + "; " + pendiente43('49340002') + "; "
+   f"SELECT r.estado||'/'||s.estado||'/'||cambio_vigente(s)||'/'||(s.resuelto_por={U})||'/'||agentes_que_quedan({sede('S10')}, '{AYER43}', 'DIURNO', {puesto43('49340021')}) "
+   f"FROM relevo r JOIN solicitud s ON s.id={CS43} WHERE r.id={P2}", ("valor", "PENDIENTE/SIN_EFECTO/false/true/1")),
+  # Fuerza mayor (D226): vuelve a pendiente y se registra otra vez en la sede nueva.
+  ("a mano: fuerza mayor lo acepta, lo deja pendiente en la sede nueva y guarda su primera llegada", "cecom_app",
+   gente43(10, 11) + tit('49340010', 'S17', 2, *hoy43(-2, 10)) + tit('49340011', 'S17', 2, *hoy43(-2, 10)) + relevos43() +
+   marca43('49340010') + "; " + marca43('49340011') + "; " + mano43('49340010', en43(-1.9)) + "; " + valida43('49340010') + "; " + fuerza43('49340010') +
+   f"SELECT s.codigo||'/'||r.estado||'/'||(r.ingreso_a_mano_id IS NULL)||'/'||(c.validado_en_antes='{en43(-1.9)}') FROM relevo r JOIN sede s ON s.id=r.sede_id "
+   f"JOIN cambio_fuerza_mayor c ON c.relevo_id=r.id WHERE r.id={puesto43('49340010')}", ("valor", "S10/PENDIENTE/true/true")),
+  ("a mano: a la sede nueva no pudo llegar antes de que lo cambiaran", "cecom_app", mano43('49340010', en43(-1)), ("error", "INGRESO_A_MANO_HORA")),
+  ("a mano: el ingreso de antes del cambio por fuerza mayor ya no se corrige", "cecom_app",
+   mano43('49340010', en43(-1.8), accion='CORRECCION', corrige=f"(SELECT max(id) FROM ingreso_a_mano WHERE relevo_id={puesto43('49340010')})"), ("error", "solo se corrige el ingreso a mano vigente")),
+  ("a mano: en la sede nueva se registra con su hora", "cecom_app",
+   mano43('49340010', None).replace("NULL,'Lo", "date_trunc('minute',now()),'Lo") + "; " + valida43('49340010') + f"; SELECT estado FROM relevo WHERE id={puesto43('49340010')}", ("valor", "VALIDADO")),
+  ("a mano: si lo cambiaron ANTES de llegar, vale la hora real aunque el cambio se haya anotado después", "cecom_app",
+   fuerza43('49340011') + mano43('49340011', en43(-1.5)) + "; " + valida43('49340011') + f"; SELECT estado FROM relevo WHERE id={puesto43('49340011')}", ("valor", "VALIDADO")),
+  # Con el turno ya terminado: el operador hasta 2 días después; el administrador, siempre.
+  ("a mano: (preparación) un turno de hace meses", "cecom_app",
+   gente43(12) + tit('49340012', 'S17', 2, '2025-09-10', 'DIURNO', '2025-09-10 12:00Z', '2025-09-11 00:00Z') + relevos43() + marca43('49340012'), ("ok", None)),
+  ("a mano: pasados 2 días el operador ya no registra", "cecom_app", mano43('49340012', '2025-09-10 11:58Z'), ("error", "INGRESO_A_MANO_TARDE")),
+  ("a mano: ...el administrador sí", "cecom_app",
+   mano43('49340012', '2025-09-10 11:58Z', U) + "; " + valida43('49340012') + "; " + como43('49340012'), ("valor", "VALIDADO/06:58/true")),
+  ("a mano: ...ni lo corrige el operador", "cecom_app",
+   mano43('49340012', '2025-09-10 12:10Z', accion='CORRECCION', corrige=vigente43('49340012')), ("error", "INGRESO_A_MANO_TARDE")),
+  ("a mano: ...y el administrador lo anula", "cecom_app",
+   mano43('49340012', None, U, accion='ANULACION', corrige=vigente43('49340012')) + "; " + pendiente43('49340012') + "; " + como43('49340012'), ("valor", "PENDIENTE/-/false")),
+  ("sin celular: (preparación) el 13 tuvo la marca ayer y hoy ya tiene su app", "cecom_app",
+   gente43(13) + tit('49340013', 'S17', 2, *DIA43) + relevos43() + app27('49340013', "decode(repeat('a6',32),'hex')"), ("ok", None)),
+  ("sin celular: ...(preparación) su marca", "postgres",
+   f"SET session_replication_role = replica; INSERT INTO agente_sin_celular (agente_id,motivo,puesta_por,desde,hasta) "
+   f"VALUES ({ag('49340013')},'Se lo robaron el lunes',{U},'{ANTES43} 12:00Z',now() - interval '1 minute')", ("ok", None)),
+  ("a mano: el turno terminado en que no tenía celular se registra aunque hoy ya tenga su app", "cecom_app",
+   mano43('49340013', ayer43('12:03')) + "; " + valida43('49340013') + "; " + como43('49340013'), ("valor", "VALIDADO/07:03/true")),
+  ("a mano: ...el turno en curso no", "cecom_app",
+   tit('49340013', 'S17', 2, *hoy43(-1, 11)) + relevos43() + mano43('49340013', en43(-0.5)), ("error", "INGRESO_A_MANO_CON_CELULAR")),
+  # Cobertura por horas (D121): son horas extras, se registran solo mientras duran.
+  ("horas a mano: (preparación) tres coberturas de 4 h: una por empezar, una que pasó y una en curso", "cecom_app",
+   gente43(7, 8, 9) + "".join(tit(d, 'S17', 2, *NOCHE43) for d in ('49340007', '49340008', '49340009')) + relevos43() +
+   "".join(f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en='{HOY43} 00:01Z' WHERE id={puesto43(d, 'NOCTURNO')}; " for d in ('49340007', '49340008', '49340009')) +
+   cobertura43('49340007', 4, 0.8, 4.8) + cobertura43('49340008', 4, -5, -1) + cobertura43('49340009', 4, -1, 3) +
+   "; ".join(marca43(d) for d in ('49340007', '49340008', '49340009')), ("ok", None)),
+  ("horas a mano: antes de que empiecen no (estar ahí no dice que se queda)", "cecom_app", mano43('49340007', en43(-0.1)), ("error", "INGRESO_A_MANO_HORAS")),
+  ("horas a mano: cuando ya pasaron tampoco", "cecom_app", mano43('49340008', en43(-5)), ("error", "INGRESO_A_MANO_HORAS")),
+  ("horas a mano: mientras duran sí", "cecom_app",
+   mano43('49340009', en43(-1)) + "; " + valida43('49340009') + f"; SELECT estado FROM relevo WHERE id={puesto43('49340009')}", ("valor", "VALIDADO")),
+  ("horas a mano: (preparación) pasan sus horas", "postgres",
+   f"SET session_replication_role = replica; UPDATE asignacion SET inicio='{en43(-5)}', fin='{en43(-1)}' WHERE id={asig43('49340009')}", ("ok", None)),
+  ("horas a mano: el sistema la da por terminada", "cecom_app", f"UPDATE asignacion SET termino_en=fin WHERE id={asig43('49340009')}", ("ok", None)),
+  ("horas a mano: terminada todavía se anula, y deja de estar cubierta (el tareo ya no suma esas horas)", "cecom_app",
+   mano43('49340009', None, accion='ANULACION', corrige=vigente43('49340009'), motivo="'No se quedó: se fue a las 07:00'") + "; " +
+   pendiente43('49340009') + "; " + como43('49340009'), ("valor", "PENDIENTE/-/false")),
+  ("horas a mano: anulada y terminada, ya no se registra otra vez", "cecom_app", mano43('49340009', en43(-4)), ("error", "ya no está en la programación")),
+  # El doble turno autorizado de quien no tiene celular.
+  ("doble a mano: (preparación) el 04 queda autorizado y todavía no tiene la marca", "cecom_app",
+   doble_autorizado(P5, ag('49340004'), 4) + registro42(D43), ("ok", None)),
+  ("doble a mano: sin la marca no", "cecom_app", mano43('49340004', None, rel=P5, sol_=D43).replace("NULL,'Lo", "now(),'Lo"), ("error", "INGRESO_A_MANO_CON_CELULAR")),
+  ("doble a mano: (preparación) la marca", "cecom_app", marca43('49340004'), ("ok", None)),
+  ("doble a mano: no se registra como si el puesto fuera suyo", "cecom_app", mano43('49340004', en43(-0.1), rel=P5), ("error", "no es de ese agente")),
+  ("doble a mano: si anularon la autorización, no", "cecom_app",
+   bit("{}", ",anula_a,motivo_anulacion", f",(SELECT bitacora_id FROM solicitud WHERE id={D43}),'Se autorizó por error'") + "; " +
+   mano43('49340004', en43(-0.1), rel=P5, sol_=D43), ("error", "no tiene un doble turno autorizado y sin marcar")),
+  ("doble a mano: el de mañana no se registra hoy", "cecom_app",
+   gente43(14, 15) + tit('49340014', 'S17', 2, HOY43, 'NOCTURNO', f'{MANANA43} 00:00Z', f'{MANANA43} 12:00Z') +
+   tit('49340015', 'S17', 2, MANANA43, 'DIURNO', f'{MANANA43} 12:00Z', f'{MANANA43 + _dt.timedelta(days=1)} 00:00Z') + relevos43() + marca43('49340014') + "; " +
+   doble_autorizado(puesto43('49340015'), ag('49340014'), 12) +
+   mano43('49340014', en43(0), rel=puesto43('49340015'), sol_=f"(SELECT max(id) FROM solicitud WHERE agente_id={ag('49340014')})"), ("error", "INGRESO_A_MANO_HORAS")),
+  ("doble a mano: uno cuyas horas ya pasaron tampoco", "cecom_app",
+   gente43(16, 17) + tit('49340016', 'S17', 2, *NOCHE43) + tit('49340017', 'S17', 2, *hoy43(-5, 7)) + relevos43() + marca43('49340016') + "; " +
+   doble_autorizado(puesto43('49340017'), ag('49340016'), 4) +
+   mano43('49340016', en43(0), rel=puesto43('49340017'), sol_=f"(SELECT max(id) FROM solicitud WHERE agente_id={ag('49340016')})"), ("error", "INGRESO_A_MANO_HORAS")),
+  ("doble a mano: sin su registro sigue haciendo falta la ubicación", "cecom_app", marca42(D43, None), ("error", "DOBLE_TURNO_SIN_MARCA")),
+  ("doble a mano: con el registro de otra persona no", "cecom_app", llega43(ULTIMO43), ("error", "DOBLE_TURNO_SIN_MARCA")),
+  ("doble a mano: no se le inventa una distancia", "cecom_app",
+   mano43('49340004', en43(-0.1), rel=P5, sol_=D43) + "; " + llega43(ULTIMO43, ", llegada_distancia_m=0"), ("error", "solicitud_llegada_coherente")),
+  ("doble a mano: se registra, cubre el puesto y entran sus horas", "cecom_app",
+   mano43('49340004', en43(-0.1), rel=P5, sol_=D43) + "; " + llega43(ULTIMO43) + "; " +
+   contingencia42(P5, '49340004').replace(doble42(P5, '49340004'), D43) + "; " + horas42(P5, '49340004') + "; "
+   f"UPDATE relevo SET estado='CUBIERTO_DOBLE_TURNO', validado_por={OP43}, validado_en=now(), version=version+1 WHERE id={P5}; "
+   f"SELECT r.estado||'/'||(s.llegada_distancia_m IS NULL)||'/'||(SELECT sum(horas) FROM hora_extra WHERE agente_id={ag('49340004')})||'/'||(m.llego_en=m.registrado_en) "
+   f"FROM relevo r JOIN solicitud s ON s.id={D43} JOIN ingreso_a_mano m ON m.id=s.ingreso_a_mano_id WHERE r.id={P5}", ("valor", "CUBIERTO_DOBLE_TURNO/true/4/true")),
+  ("doble a mano: se registra una sola vez", "cecom_app", llega43("NULL"), ("error", "LLEGADA_INVALIDA")),
+  ("doble a mano: al terminar sus horas el puesto vuelve a pendiente, como siempre", "cecom_app",
+   f"UPDATE solicitud SET termino_en=now(), version=version+1 WHERE id={D43}; " + reabre42(P5) + f"; SELECT estado FROM relevo WHERE id={P5}", ("valor", "PENDIENTE")),
+  # Cambio de sede y retén siguen exigiendo la ubicación.
+  ("sin celular: un cambio de sede no se marca a mano", "postgres",
+   f"UPDATE solicitud SET ingreso_a_mano_id=(SELECT min(id) FROM ingreso_a_mano) WHERE id=(SELECT max(id) FROM solicitud WHERE tipo='CAMBIO_SEDE' AND estado='AUTORIZADA')", ("error", "LLEGADA_INVALIDA")),
+  ("sin celular: el respaldo lee las dos tablas", "cecom_backup",
+   "SELECT (SELECT count(*) > 0 FROM agente_sin_celular)::text||'/'||(SELECT count(*) > 0 FROM ingreso_a_mano)", ("valor", "true/true")),
+  ("sin celular: las funciones nuevas son solo de la aplicación", "cecom_app",
+   "SELECT string_agg(has_function_privilege('cecom_backup', f, 'EXECUTE')::text, '/') FROM unnest(ARRAY["
+   "'sin_celular(bigint)','estuvo_sin_celular(bigint,timestamptz,timestamptz)','agente_sin_celular_reglas()','ingreso_a_mano_reglas()',"
+   "'relevo_a_mano()']) f", ("valor", "false/false/false/false/false")),
+]
+
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---
 for ts, esperado, nombre in [
     ("2026-12-03 06:59:59-05", "2026-12-02 NOCTURNO", "06:59:59 pertenece al nocturno del día anterior"),

@@ -55,6 +55,7 @@ public class ServicioAppIngreso {
    * @param estado ACTIVA, CODIGO (pendiente), CODIGO_VENCIDO, BLOQUEADA o SIN_ACTIVAR
    * @param codigoVence cuándo vence su código pendiente (null si no tiene uno que todavía valga)
    * @param codigoVencido cuándo venció el código que no usó (solo en CODIGO_VENCIDO)
+   * @param sinCelularDesde desde cuándo está marcado «No tiene celular» (D275); null si no lo está
    */
   public record EstadoApp(
       long agenteId,
@@ -68,7 +69,9 @@ public class ServicioAppIngreso {
       String bloqueo,
       String aviso,
       String estadoCelular,
-      boolean celularConProblema) {}
+      boolean celularConProblema,
+      String sinCelularDesde,
+      String sinCelularMotivo) {}
 
   /** Resultado de un intento de activar. Si no hay éxito, no se dice por qué. */
   public record Activacion(
@@ -157,6 +160,61 @@ public class ServicioAppIngreso {
         + " quedó bloqueada. Para que vuelva a entrar, genera un código nuevo.";
   }
 
+  /**
+   * Marca que un agente no tiene celular donde usar la app (D275): desde ahora su ingreso lo
+   * registra a mano el operador. Quien tiene la marca no tiene la app activa: el celular que
+   * tuviera se bloquea en esta misma operación. El código va primero, igual que al activar, para
+   * que no se cruce con una activación en ese instante.
+   */
+  @Transactional
+  public String marcarSinCelular(UsuarioActual quien, long agenteId, String texto) {
+    exigir(quien);
+    AppRepositorio.Agente a = agente(agenteId);
+    String motivo = TextoSeguro.limpiar(texto == null ? "" : texto, 500);
+    if (motivo.codePointCount(0, motivo.length()) < 10) {
+      throw ErrorDeNegocio.invalido("Escribe por qué no tiene celular (mínimo 10 letras).");
+    }
+    repo.anularCodigoAbierto(agenteId, "BLOQUEO");
+    boolean teniaApp = repo.revocarVigente(agenteId, "BLOQUEO", quien.id()) > 0;
+    if (repo.ponerSinCelular(agenteId, motivo, quien.id()) != 1) {
+      throw ErrorDeNegocio.conflicto(
+          nombre(a) + " ya está marcado «No tiene celular». Actualiza la pantalla.");
+    }
+    Map<String, String> d = new LinkedHashMap<>();
+    d.put("agente", nombre(a));
+    d.put("motivo", motivo);
+    d.put("celular", teniaApp ? "bloqueado" : "no tenía");
+    bitacora.deUsuario(quien, a.sedeId(), "AGENTE_SIN_CELULAR", d);
+    return nombre(a)
+        + " quedó marcado «No tiene celular»."
+        + (teniaApp ? " Su app se desconectó." : "")
+        + " Su ingreso lo registra a mano el operador en «Sedes y relevos».";
+  }
+
+  /**
+   * Quita la marca «No tiene celular» que se puso por error. Cuando el agente activa su app no hace
+   * falta: se quita sola.
+   */
+  @Transactional
+  public String quitarSinCelular(UsuarioActual quien, long agenteId) {
+    exigir(quien);
+    AppRepositorio.Agente a = agente(agenteId);
+    Instant desde =
+        repo.quitarSinCelular(agenteId, quien.id())
+            .orElseThrow(
+                () ->
+                    ErrorDeNegocio.conflicto(
+                        nombre(a)
+                            + " no está marcado «No tiene celular»: no hay nada que quitar."));
+    Map<String, String> d = new LinkedHashMap<>();
+    d.put("agente", nombre(a));
+    d.put("desde", HORA.format(desde));
+    bitacora.deUsuario(quien, a.sedeId(), "AGENTE_CON_CELULAR", d);
+    return nombre(a)
+        + " ya no está marcado «No tiene celular». Genera su código para que active la app: hasta"
+        + " entonces nadie podrá registrar su ingreso.";
+  }
+
   /** Estado de la app de todos los agentes vigentes. */
   @Transactional(readOnly = true)
   public List<EstadoApp> estados(UsuarioActual quien) {
@@ -194,7 +252,9 @@ public class ServicioAppIngreso {
                           ? null
                           : (int) Duration.between(e.estadoEn(), ahora).toMinutes())
                   : null,
-              activa && EstadoCelular.conProblema(e.gpsActivo(), e.permiso(), e.ahorroBateria())));
+              activa && EstadoCelular.conProblema(e.gpsActivo(), e.permiso(), e.ahorroBateria()),
+              e.sinCelularDesde() == null ? null : HORA.format(e.sinCelularDesde()),
+              e.sinCelularMotivo()));
     }
     return lista;
   }
@@ -263,11 +323,15 @@ public class ServicioAppIngreso {
     String m = dato(modelo, 80);
     String n = dato(android, 20);
     repo.registrarCelular(a.id(), c.id(), Secretos.huella(secreto), m, n, dato(appVersion, 20));
+    boolean estabaSinCelular = repo.quitarSinCelular(a.id(), null).isPresent(); // D275
     Map<String, String> d = new LinkedHashMap<>();
     d.put("agente", nombre(a));
     d.put("celular", m + " · Android " + n);
     if (teniaOtro) {
       d.put("celular_anterior", "bloqueado");
+    }
+    if (estabaSinCelular) {
+      d.put("marca_sin_celular", "quitada");
     }
     bitacora.delSistema(a.sedeId(), "APP_ACTIVADA", d);
     repo.intento(ip, agenteId, "EXITO");

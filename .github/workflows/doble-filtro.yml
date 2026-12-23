@@ -722,7 +722,7 @@ jobs:
   # Deja el archivo instalable en la rama apk-pruebas para poder entregárselo al usuario (desde el
   # entorno de Claude no se pueden descargar los archivos de GitHub Actions). Este trabajo NO
   # ejecuta código del proyecto: solo copia el archivo que dejó el filtro anterior.
-  # SOLO desde main (D275, hallazgo 169): de apk-pruebas sale la app que reciben los agentes. La app
+  # SOLO desde main (D276, hallazgo 169): de apk-pruebas sale la app que reciben los agentes. La app
   # de otra rama se baja de los archivos de su corrida en GitHub Actions («app-pruebas»).
   entregar-app:
     name: Entrega de la app de pruebas (rama apk-pruebas)

@@ -6,7 +6,9 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -223,6 +225,31 @@ public class ReporteRepositorio {
         rs.getString("zona"),
         instante(rs.getTimestamp("desde")),
         instante(rs.getTimestamp("hasta")));
+  }
+
+  /**
+   * D275: hasta cuándo le vale la marca «No tiene celular» a cada agente que la tuvo en ese turno.
+   * Las rondas de antes no se le piden. Sin fin ({@link Instant#MAX}) si la sigue teniendo.
+   */
+  public Map<Long, Instant> sinCelularHasta(Instant inicioDelTurno) {
+    Map<Long, Instant> r = new HashMap<>();
+    jdbc.sql(
+            """
+            SELECT agente_id, bool_or(hasta IS NULL) AS sigue, max(hasta) AS hasta
+              FROM agente_sin_celular
+             WHERE hasta > :i OR (hasta IS NULL AND sin_celular(agente_id))
+             GROUP BY agente_id
+            """)
+        .param("i", utc(inicioDelTurno))
+        .query(
+            (rs, n) -> {
+              r.put(
+                  rs.getLong("agente_id"),
+                  rs.getBoolean("sigue") ? Instant.MAX : instante(rs.getTimestamp("hasta")));
+              return 0;
+            })
+        .list();
+    return r;
   }
 
   /** Los reportes hechos a tiempo sin señal que llegaron tarde en ese turno (D198). */
