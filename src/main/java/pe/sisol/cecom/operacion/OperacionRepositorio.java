@@ -28,6 +28,14 @@ public class OperacionRepositorio {
    *
    * @param lectura la última lectura del agente en ese turno, de cualquier calidad
    * @param confiable su última lectura CONFIABLE de ese turno (hallazgo 223); puede ser la misma
+   * @param solicitudCuentaDesde desde cuándo se cuentan las horas de un doble turno; null = desde
+   *     que empezó el turno (D273)
+   * @param solicitudSuTurno cuándo empieza el siguiente turno propio de quien se queda en doble
+   *     turno, o null
+   * @param otroAutorizado quien tiene otro doble turno autorizado para este puesto y todavía lo
+   *     puede marcar, si la solicitud que se muestra es más nueva
+   * @param faltaQueMarque si es una cobertura por horas que el agente tiene que marcar, porque ya
+   *     estaba en esa sede ({@link DobleTurno#COBERTURA_SIN_MARCAR}), y todavía puede
    */
   public record FilaPuesto(
       long relevoId,
@@ -57,6 +65,11 @@ public class OperacionRepositorio {
       String solicitudPor,
       Integer solicitudMinutos,
       boolean solicitudLlegada,
+      Instant solicitudCuentaDesde,
+      Long solicitudPorId,
+      Instant solicitudSuTurno,
+      String otroAutorizado,
+      boolean faltaQueMarque,
       String coberturaTipo,
       String coberturaAgente,
       String enApoyoA,
@@ -136,6 +149,17 @@ public class OperacionRepositorio {
     }
   }
 
+  /**
+   * Una solicitud de doble turno o de cambio de sede.
+   *
+   * @param cuentaDesde desde cuándo se cuentan las horas de un doble turno; null = desde que empezó
+   *     el turno (D273)
+   * @param terminoHora a qué hora terminó un doble turno y el puesto volvió a pendiente, o null
+   * @param cubrio si el doble turno llegó a cubrir el puesto: el agente lo marcó
+   * @param fueAutorizada si alguien autorizó ese doble turno, aunque después quedara sin efecto
+   * @param laCerroOtro si quedó sin efecto porque otro agente marcó su doble turno en ese puesto:
+   *     la cerró el sistema, no quien figura como responsable
+   */
   public record Solicitud(
       long id,
       String tipo,
@@ -163,7 +187,12 @@ public class OperacionRepositorio {
       boolean urgente,
       String motivoResolucion,
       String llegadaHora,
-      Double llegadaDistanciaM) {}
+      Double llegadaDistanciaM,
+      Instant cuentaDesde,
+      String terminoHora,
+      boolean cubrio,
+      boolean fueAutorizada,
+      boolean laCerroOtro) {}
 
   /** Agente que puede cubrir un puesto (doble turno, retén o cambio de sede). */
   public record Opcion(long id, long agenteId, String agente, String detalle) {}
@@ -173,10 +202,94 @@ public class OperacionRepositorio {
       short sedeId, String sedeNombre, double latitud, double longitud, int radioM) {}
 
   /**
+   * Un doble turno autorizado que el agente todavía no marca (D273). Mientras tanto no cubre el
+   * puesto.
+   *
+   * @param autorizoId quién lo autorizó
+   * @param bitacoraId el registro de esa autorización
+   * @param autorizadoEn cuándo: solo vale una ubicación recibida después
+   * @param fin a qué hora terminan sus horas
+   * @param sede la geocerca donde tiene que tocar «Reportar mi llegada»
+   */
+  public record DoblePorMarcar(
+      long solicitudId,
+      long relevoId,
+      int horas,
+      long autorizoId,
+      long bitacoraId,
+      Instant autorizadoEn,
+      Instant fin,
+      Objetivo sede) {}
+
+  /**
+   * Una cobertura por horas (D121) en la misma sede donde el agente acaba de trabajar y que todavía
+   * no marca ({@link DobleTurno#COBERTURA_SIN_MARCAR}).
+   *
+   * @param fin a qué hora terminan sus horas
+   * @param sede la geocerca donde tiene que tocar «Reportar mi llegada»
+   */
+  public record CoberturaPorMarcar(long relevoId, Instant fin, Objetivo sede) {}
+
+  /** Un doble turno autorizado que nadie marcó y quedó sin efecto (D273). */
+  public record SinMarcar(long solicitudId, String agente) {}
+
+  /**
+   * Un doble turno del turno que ya terminó, para contar quién cubrió y hasta cuándo.
+   *
+   * @param relevoId el puesto que cubrió; null si era una plaza sin asignar (D121)
+   * @param anulado si terminó porque su autorización se anuló en la bitácora: no se paga
+   */
+  public record DobleTerminado(
+      short sedeId,
+      Long relevoId,
+      String agente,
+      String desde,
+      String hasta,
+      int horas,
+      boolean anulado) {}
+
+  /**
+   * Un doble turno autorizado que el sistema tiene que cerrar: nadie lo marcó y ya no se puede, o
+   * se marcó y sus horas terminaron (D273).
+   *
+   * @param puestoDe el titular del puesto
+   * @param marcadoEn cuándo lo marcó el agente; null si no lo marcó
+   * @param termina a qué hora terminan sus horas
+   * @param anulado si el registro de la autorización se anuló en la bitácora
+   * @param puestoCubierto si el puesto ya no está pendiente
+   */
+  public record DoblePorCerrar(
+      long solicitudId,
+      long relevoId,
+      short sedeId,
+      String agente,
+      String puestoDe,
+      int horas,
+      Instant marcadoEn,
+      Instant termina,
+      boolean anulado,
+      boolean puestoCubierto) {}
+
+  /**
+   * Una cobertura por horas (D121) cuyo agente llegó y cuyas horas terminaron antes que el turno.
+   *
+   * @param desde cuándo llegó
+   * @param hasta a qué hora terminaron sus horas
+   */
+  public record CoberturaPorCerrar(
+      long asignacionId,
+      long relevoId,
+      short sedeId,
+      String agente,
+      int horas,
+      Instant desde,
+      Instant hasta) {}
+
+  /**
    * Un agente con turno en este momento, la sede contra la que se mide (null para el retén en
    * espera) y su última lectura tomada dentro de ese turno (null si todavía no hay ninguna).
    *
-   * @param tipo TITULAR, RETEN o DOBLE_TURNO (autorizado, sin asignación; hallazgo 303)
+   * @param tipo TITULAR, RETEN o DOBLE_TURNO (ya marcado, sin asignación; hallazgo 303)
    * @param confiable su última lectura CONFIABLE de ese turno (hallazgo 223); puede ser la misma
    * @param app lo que se sabe de su app, para decir por qué no manda su ubicación (hallazgo 300)
    * @param puestoCubierto no vino y otra persona ya cubre su puesto: no se espera su ubicación
@@ -346,6 +459,15 @@ public class OperacionRepositorio {
                    sor.nombre AS so_origen, sus.usuario AS so_por,
                    floor(extract(epoch FROM now() - so.solicitado_en) / 60)::int AS so_minutos,
                    (so.llegada_en IS NOT NULL) AS so_llegada,
+                   so.cuenta_desde AS so_cuenta_desde, so.solicitado_por AS so_por_id,
+                   CASE WHEN so.tipo = 'DOBLE_TURNO' THEN (
+                     SELECT min(p.inicio) FROM asignacion p
+                      WHERE p.agente_id = so.agente_id AND p.estado <> 'CANCELADA'
+                        AND p.inicio > greatest(a.inicio, now())) END AS so_su_turno,
+                   otro.agente AS otro_autorizado,
+                   -- Solo mientras le sale el botón: ni pasadas sus horas ni cerca de su turno.
+                   r.estado = 'PENDIENTE' AND a.fin > now() AND %s
+                     AND (a.inicio > now() OR NOT %s) AS falta_que_marque,
                    co.tipo AS co_tipo, cag.apellidos || ', ' || cag.nombres AS co_agente,
                    ap.nombre AS en_apoyo_a, ex.motivo AS excepcion,
                    er.id AS er_id, erg.apellidos || ', ' || erg.nombres AS er_agente,
@@ -386,12 +508,26 @@ public class OperacionRepositorio {
                  ORDER BY coalesce(l.hora_toma, l.hora_celular) DESC LIMIT 1) lc ON true
               LEFT JOIN LATERAL (
                 SELECT * FROM solicitud x WHERE x.relevo_id = r.id
-                   AND x.estado IN ('PENDIENTE','AUTORIZADA')
+                   AND x.estado IN ('PENDIENTE','AUTORIZADA') AND x.termino_en IS NULL
                  ORDER BY x.id DESC LIMIT 1) so ON true
               LEFT JOIN agente sag ON sag.id = so.agente_id
+              -- D273: el autorizado que todavía no marcó, cuando ya se pidió a otro.
+              LEFT JOIN LATERAL (
+                SELECT g.apellidos || ', ' || g.nombres AS agente
+                  FROM solicitud y JOIN agente g ON g.id = y.agente_id
+                 WHERE y.relevo_id = r.id AND r.estado = 'PENDIENTE' AND y.id <> so.id
+                   AND y.tipo = 'DOBLE_TURNO' AND y.estado = 'AUTORIZADA' AND y.termino_en IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM contingencia k WHERE k.solicitud_id = y.id)
+                   AND (a.inicio > now() OR NOT %s)
+                 LIMIT 1) otro ON true
               LEFT JOIN sede sor ON sor.id = so.sede_origen_id
               LEFT JOIN usuario sus ON sus.id = so.solicitado_por
-              LEFT JOIN contingencia co ON co.relevo_id = r.id
+              -- Solo la que cubre el puesto AHORA: si ya terminó un doble turno puede haber otra
+              -- anterior (D273), y el puesto saldría dos veces.
+              LEFT JOIN LATERAL (
+                SELECT k.tipo, k.agente_que_cubre_id FROM contingencia k
+                 WHERE k.relevo_id = r.id AND r.estado IN ('CUBIERTO_DOBLE_TURNO', 'CUBIERTO_RETEN')
+                 ORDER BY k.id DESC LIMIT 1) co ON true
               LEFT JOIN agente cag ON cag.id = co.agente_que_cubre_id
               LEFT JOIN LATERAL (
                 SELECT sd.nombre FROM solicitud y JOIN sede sd ON sd.id = y.sede_id
@@ -408,10 +544,18 @@ public class OperacionRepositorio {
                  ORDER BY q.id DESC LIMIT 1) eq ON true
               LEFT JOIN agente eqa ON eqa.id = eq.agente_id
              WHERE r.fecha_operativa = :f AND r.turno = :t AND a.estado <> 'CANCELADA'
+               -- Una cobertura por horas (D121) que ya terminó no ocupa la plaza (D273).
+               AND a.termino_en IS NULL
                AND (CAST(:z AS smallint) IS NULL OR s.zona_id = CAST(:z AS smallint))
              ORDER BY s.codigo, ag.apellidos, ag.nombres
             """
-                .formatted(CAMPOS_LECTURA, CAMPOS_CONFIABLE, ES_CONFIABLE))
+                .formatted(
+                    DobleTurno.COBERTURA_SIN_MARCAR,
+                    DobleTurno.leTocaSuTurno("a.agente_id"),
+                    CAMPOS_LECTURA,
+                    CAMPOS_CONFIABLE,
+                    ES_CONFIABLE,
+                    DobleTurno.leTocaSuTurno("y.agente_id")))
         .param("f", fecha)
         .param("t", turno)
         .param("z", zona, Types.SMALLINT)
@@ -445,6 +589,11 @@ public class OperacionRepositorio {
                     rs.getString("so_por"),
                     entero(rs, "so_minutos"),
                     rs.getBoolean("so_llegada"),
+                    instante(rs, "so_cuenta_desde"),
+                    largo(rs, "so_por_id"),
+                    instante(rs, "so_su_turno"),
+                    rs.getString("otro_autorizado"),
+                    rs.getBoolean("falta_que_marque"),
                     rs.getString("co_tipo"),
                     rs.getString("co_agente"),
                     rs.getString("en_apoyo_a"),
@@ -553,7 +702,7 @@ public class OperacionRepositorio {
                    ag.id AS agente_id, ag.apellidos || ', ' || ag.nombres AS agente
               FROM relevo r JOIN asignacion a ON a.id = r.asignacion_id
               JOIN agente ag ON ag.id = a.agente_id JOIN sede s ON s.id = r.sede_id
-             WHERE r.id = :id AND a.estado <> 'CANCELADA'
+             WHERE r.id = :id AND a.estado <> 'CANCELADA' AND a.termino_en IS NULL
             """)
         .param("id", id)
         .query(
@@ -635,21 +784,28 @@ public class OperacionRepositorio {
 
   // ------------------------------------------------------------------ opciones para cubrir
 
-  /** Quienes trabajaron en la sede el turno anterior y hoy no tienen puesto: pueden quedarse. */
+  /**
+   * Quienes trabajaron en la sede el turno anterior y hoy no tienen puesto: pueden quedarse.
+   * También quien ya se quedó unas horas y las terminó (D273). Avisa quién no tiene la app
+   * registrada: el doble turno lo tiene que marcar él mismo con su celular.
+   */
   public List<Opcion> salientes(
       short sedeId, LocalDate fechaAnterior, String turnoAnterior, LocalDate fecha, String turno) {
     return jdbc.sql(
             """
-            SELECT a.id, ag.id AS agente_id, ag.apellidos || ', ' || ag.nombres AS agente
+            SELECT a.id, ag.id AS agente_id, ag.apellidos || ', ' || ag.nombres AS agente,
+                   EXISTS (SELECT 1 FROM app_dispositivo d WHERE d.agente_id = ag.id
+                              AND d.revocado_en IS NULL) AS con_app
               FROM asignacion a JOIN agente ag ON ag.id = a.agente_id
              WHERE a.tipo = 'TITULAR' AND a.estado <> 'CANCELADA' AND ag.activo
                AND a.sede_id = :s AND a.fecha_operativa = :fa AND a.turno = :ta
                AND NOT EXISTS (SELECT 1 FROM asignacion b WHERE b.agente_id = ag.id
-                                  AND b.estado <> 'CANCELADA'
+                                  AND b.estado <> 'CANCELADA' AND b.termino_en IS NULL
                                   AND b.fecha_operativa = :f AND b.turno = :t)
                AND NOT EXISTS (SELECT 1 FROM solicitud x WHERE x.agente_id = ag.id
                                   AND x.fecha_operativa = :f AND x.turno = :t
-                                  AND x.estado IN ('PENDIENTE','AUTORIZADA'))
+                                  AND x.estado IN ('PENDIENTE','AUTORIZADA')
+                                  AND x.termino_en IS NULL)
              ORDER BY ag.apellidos, ag.nombres
             """)
         .param("s", sedeId)
@@ -663,7 +819,8 @@ public class OperacionRepositorio {
                     rs.getLong("id"),
                     rs.getLong("agente_id"),
                     rs.getString("agente"),
-                    "Salió de esta sede el turno anterior"))
+                    "Salió de esta sede el turno anterior"
+                        + (rs.getBoolean("con_app") ? "" : " · SIN APP: no podrá marcar")))
         .list();
   }
 
@@ -786,7 +943,15 @@ public class OperacionRepositorio {
              to_char(x.resuelto_en AT TIME ZONE 'America/Lima', 'DD/MM HH24:MI') AS resuelto_hora,
              x.urgente, x.motivo_resolucion,
              to_char(x.llegada_en AT TIME ZONE 'America/Lima', 'HH24:MI') AS llegada_hora,
-             x.llegada_distancia_m
+             x.llegada_distancia_m, x.cuenta_desde,
+             to_char(x.termino_en AT TIME ZONE 'America/Lima', 'HH24:MI') AS termino_hora,
+             EXISTS (SELECT 1 FROM contingencia c WHERE c.solicitud_id = x.id) AS cubrio,
+             x.bitacora_id IS NOT NULL AS fue_autorizada,
+             -- Las dos horas son la de la misma operación: la del agente que marcó.
+             x.estado = 'SIN_EFECTO' AND EXISTS (
+               SELECT 1 FROM contingencia c JOIN solicitud o ON o.id = c.solicitud_id
+                WHERE c.relevo_id = x.relevo_id AND c.tipo = 'DOBLE_TURNO'
+                  AND c.hora = x.resuelto_en AND o.llegada_en = c.hora) AS la_cerro_otro
         FROM solicitud x JOIN sede s ON s.id = x.sede_id JOIN zona z ON z.id = x.zona_id
         JOIN agente ag ON ag.id = x.agente_id JOIN usuario us ON us.id = x.solicitado_por
         LEFT JOIN sede so ON so.id = x.sede_origen_id
@@ -823,7 +988,12 @@ public class OperacionRepositorio {
         rs.getBoolean("urgente"),
         rs.getString("motivo_resolucion"),
         rs.getString("llegada_hora"),
-        decimal(rs, "llegada_distancia_m"));
+        decimal(rs, "llegada_distancia_m"),
+        instante(rs, "cuenta_desde"),
+        rs.getString("termino_hora"),
+        rs.getBoolean("cubrio"),
+        rs.getBoolean("fue_autorizada"),
+        rs.getBoolean("la_cerro_otro"));
   }
 
   public Optional<Solicitud> solicitud(long id) {
@@ -920,6 +1090,440 @@ public class OperacionRepositorio {
         .param("d", distanciaM)
         .param("l", lecturaId)
         .param("id", solicitudId)
+        .update();
+  }
+
+  // ------------------------------------------------------------------ doble turno (D273)
+
+  /**
+   * El doble turno autorizado que el agente puede marcar a esa hora, si tiene uno: nadie lo marcó,
+   * no se anuló, el puesto sigue pendiente y sus horas no terminaron ({@link
+   * DobleTurno#POR_MARCAR}).
+   */
+  public Optional<DoblePorMarcar> doblePorMarcar(
+      long agenteId, Turnos.TurnoOperativo t, Instant hora) {
+    return jdbc.sql(
+            """
+            SELECT d.id AS solicitud_id, d.relevo_id, d.horas, d.resuelto_por, d.bitacora_id,
+                   d.resuelto_en, d.fin, s.id, s.nombre, s.latitud, s.longitud, s.radio_m
+              FROM (%s) d JOIN sede s ON s.id = d.sede_id
+             WHERE d.agente_id = :a AND d.fin > CAST(:h AS timestamptz)
+             ORDER BY d.id DESC LIMIT 1
+            """
+                .formatted(DobleTurno.POR_MARCAR))
+        .param("a", agenteId)
+        .param("f", t.fechaOperativa())
+        .param("t", t.turno().name())
+        .param("ini", utc(turnos.inicio(t)))
+        .param("fin", utc(turnos.fin(t)))
+        .param("h", utc(hora))
+        .query(
+            (rs, n) ->
+                new DoblePorMarcar(
+                    rs.getLong("solicitud_id"),
+                    rs.getLong("relevo_id"),
+                    rs.getInt("horas"),
+                    rs.getLong("resuelto_por"),
+                    rs.getLong("bitacora_id"),
+                    instante(rs, "resuelto_en"),
+                    instante(rs, "fin"),
+                    leerObjetivo(rs, n)))
+        .optional();
+  }
+
+  /** Guarda en la solicitud cuál es el registro de su autorización en la bitácora. */
+  public int anotarAutorizacion(long solicitudId, long bitacoraId) {
+    return jdbc.sql(
+            """
+            UPDATE solicitud SET bitacora_id = :b, version = version + 1
+             WHERE id = :id AND estado = 'AUTORIZADA' AND bitacora_id IS NULL
+            """)
+        .param("b", bitacoraId)
+        .param("id", solicitudId)
+        .update();
+  }
+
+  /**
+   * El agente marcó su doble turno. Devuelve 0 si ya lo había marcado o si la autorización dejó de
+   * valer. El candado de la base (V42) vuelve a comprobar la ubicación.
+   */
+  public int marcarDoble(long solicitudId, double distanciaM, long lecturaId) {
+    return jdbc.sql(
+            """
+            UPDATE solicitud SET llegada_en = now(), llegada_distancia_m = :d,
+                   llegada_lectura_id = :l, version = version + 1
+             WHERE id = :id AND tipo = 'DOBLE_TURNO' AND estado = 'AUTORIZADA'
+               AND llegada_en IS NULL AND termino_en IS NULL
+            """)
+        .param("d", distanciaM)
+        .param("l", lecturaId)
+        .param("id", solicitudId)
+        .update();
+  }
+
+  /** Si del agente se guardó alguna ubicación recibida en ese momento o después. */
+  public boolean hayLecturaDesde(long agenteId, Instant desde) {
+    return jdbc.sql(
+            """
+            SELECT EXISTS (SELECT 1 FROM lectura_ubicacion
+                            WHERE agente_id = :a AND hora_recepcion >= CAST(:d AS timestamptz))
+            """)
+        .param("a", agenteId)
+        .param("d", utc(desde))
+        .query(Boolean.class)
+        .single();
+  }
+
+  /** ¿La lectura llegó al servidor en ese momento o después? */
+  public boolean lecturaRecibidaDesde(long lecturaId, Instant desde) {
+    return jdbc.sql(
+            """
+            SELECT EXISTS (SELECT 1 FROM lectura_ubicacion
+                            WHERE id = :l AND hora_recepcion >= CAST(:d AS timestamptz))
+            """)
+        .param("l", lecturaId)
+        .param("d", utc(desde))
+        .query(Boolean.class)
+        .single();
+  }
+
+  /**
+   * Deja sin efecto el doble turno autorizado de ese puesto que nadie marcó, si hay uno (como mucho
+   * uno, lo cuida la base). Se conserva quién y cuándo lo autorizó. Llamar con el puesto ya
+   * bloqueado.
+   */
+  public Optional<SinMarcar> retirarSinMarcar(long relevoId) {
+    return retirarSinMarcar(relevoId, null);
+  }
+
+  /** Igual, y con solicitud, solo si es esa: si mientras tanto autorizaron a otro, no se toca. */
+  public Optional<SinMarcar> retirarSinMarcar(long relevoId, Long solicitudId) {
+    return jdbc.sql(
+            """
+            UPDATE solicitud x SET estado = 'SIN_EFECTO', version = x.version + 1
+              FROM agente g
+             WHERE g.id = x.agente_id AND x.relevo_id = :r AND x.tipo = 'DOBLE_TURNO'
+               AND x.estado = 'AUTORIZADA' AND x.termino_en IS NULL
+               AND (CAST(:s AS bigint) IS NULL OR x.id = CAST(:s AS bigint))
+               AND NOT EXISTS (SELECT 1 FROM contingencia c WHERE c.solicitud_id = x.id)
+            RETURNING x.id, g.apellidos || ', ' || g.nombres AS agente
+            """)
+        .param("r", relevoId)
+        .param("s", solicitudId, Types.BIGINT)
+        .query((rs, n) -> new SinMarcar(rs.getLong("id"), rs.getString("agente")))
+        .optional();
+  }
+
+  /**
+   * Si ese puesto ya lo cubrió un doble turno que terminó: entonces las horas de otro se cuentan
+   * desde que se pide, porque las de en medio no las trabajó nadie. Uno anulado no cuenta (lo mismo
+   * decide la base al guardar la solicitud).
+   */
+  public boolean reabiertoTrasDoble(long relevoId) {
+    return jdbc.sql(
+            """
+            SELECT EXISTS (SELECT 1 FROM solicitud x JOIN contingencia c ON c.solicitud_id = x.id
+                            WHERE x.relevo_id = :r AND x.termino_en IS NOT NULL
+                              AND NOT EXISTS (SELECT 1 FROM bitacora an
+                                               WHERE an.anula_a = c.bitacora_id))
+            """)
+        .param("r", relevoId)
+        .query(Boolean.class)
+        .single();
+  }
+
+  /**
+   * Si ese agente ya terminó a esa hora un doble turno de ese turno, en cualquier puesto o por una
+   * cobertura por horas (D121): entonces las horas de otro se cuentan desde que se pide, o se le
+   * pagarían dos veces las mismas. Uno anulado no cuenta (lo mismo decide la base).
+   */
+  public boolean yaDoblo(long agenteId, LocalDate fecha, String turno, Instant hora) {
+    return jdbc.sql(
+            """
+            SELECT EXISTS (SELECT 1 FROM solicitud x JOIN contingencia c ON c.solicitud_id = x.id
+                            WHERE x.agente_id = :a AND x.fecha_operativa = :f AND x.turno = :t
+                              AND x.termino_en <= CAST(:h AS timestamptz)
+                              AND NOT EXISTS (SELECT 1 FROM bitacora an
+                                               WHERE an.anula_a = c.bitacora_id))
+                OR EXISTS (SELECT 1 FROM asignacion
+                            WHERE agente_id = :a AND fecha_operativa = :f AND turno = :t
+                              AND termino_en <= CAST(:h AS timestamptz))
+            """)
+        .param("a", agenteId)
+        .param("f", fecha)
+        .param("t", turno)
+        .param("h", utc(hora))
+        .query(Boolean.class)
+        .single();
+  }
+
+  /**
+   * Si esa asignación es una cobertura por horas (D121) que el agente tiene que marcar tocando
+   * «Reportar mi llegada» ({@link DobleTurno#COBERTURA_SIN_MARCAR}).
+   */
+  public boolean tieneQueMarcar(long asignacionId) {
+    return jdbc.sql(
+            "SELECT EXISTS (SELECT 1 FROM asignacion a WHERE a.id = :a AND "
+                + DobleTurno.COBERTURA_SIN_MARCAR
+                + ")")
+        .param("a", asignacionId)
+        .query(Boolean.class)
+        .single();
+  }
+
+  /**
+   * La cobertura por horas (D121) de este momento que el agente todavía no marca, si la tiene y su
+   * puesto sigue pendiente.
+   */
+  public Optional<CoberturaPorMarcar> coberturaPorMarcar(long agenteId, Instant hora) {
+    return jdbc.sql(
+            """
+            SELECT r.id AS relevo_id, a.fin, s.id, s.nombre, s.latitud, s.longitud, s.radio_m
+              FROM asignacion a JOIN relevo r ON r.asignacion_id = a.id
+              JOIN sede s ON s.id = a.sede_id
+             WHERE a.agente_id = :a AND a.estado <> 'CANCELADA'
+               AND a.inicio <= CAST(:h AS timestamptz) AND a.fin > CAST(:h AS timestamptz)
+               AND r.estado = 'PENDIENTE' AND %s
+             ORDER BY a.id DESC LIMIT 1
+            """
+                .formatted(DobleTurno.COBERTURA_SIN_MARCAR))
+        .param("a", agenteId)
+        .param("h", utc(hora))
+        .query(
+            (rs, n) ->
+                new CoberturaPorMarcar(
+                    rs.getLong("relevo_id"), instante(rs, "fin"), leerObjetivo(rs, n)))
+        .optional();
+  }
+
+  /** Cuándo empieza el siguiente turno propio del agente después de esa hora, si tiene uno. */
+  public Optional<Instant> proximoTurno(long agenteId, Instant hora) {
+    return jdbc.sql(
+            """
+            SELECT inicio FROM asignacion
+             WHERE agente_id = :a AND estado <> 'CANCELADA' AND inicio > CAST(:h AS timestamptz)
+             ORDER BY inicio LIMIT 1
+            """)
+        .param("a", agenteId)
+        .param("h", utc(hora))
+        .query((rs, n) -> instante(rs, "inicio"))
+        .optional();
+  }
+
+  /**
+   * Si a su propio turno le falta tan poco que ya no se le ofrece marcar un doble turno ({@link
+   * DobleTurno#SU_TURNO_VA_PRIMERO}).
+   */
+  public boolean leTocaSuTurno(long agenteId, Instant hora) {
+    return proximoTurno(agenteId, hora)
+        .filter(i -> i.isBefore(hora.plus(DobleTurno.SU_TURNO_VA_PRIMERO)))
+        .isPresent();
+  }
+
+  /**
+   * Los dobles turnos de ese turno que ya terminaron, de «Sedes y relevos» y de una plaza sin
+   * asignar (D121): quién cubrió, desde y hasta cuándo. También los anulados en la bitácora, para
+   * que se entienda por qué el puesto volvió a pendiente.
+   */
+  public List<DobleTerminado> doblesTerminados(LocalDate fecha, String turno) {
+    return jdbc.sql(
+            """
+            SELECT q.sede_id, q.relevo_id, g.apellidos || ', ' || g.nombres AS agente,
+                   to_char(q.desde AT TIME ZONE 'America/Lima', 'HH24:MI') AS desde,
+                   to_char(q.hasta AT TIME ZONE 'America/Lima', 'HH24:MI') AS hasta, q.horas,
+                   q.anulado
+              FROM (
+                SELECT x.sede_id, x.relevo_id, x.agente_id, c.hora AS desde, x.termino_en AS hasta,
+                       x.horas, EXISTS (SELECT 1 FROM bitacora an
+                                         WHERE an.anula_a = c.bitacora_id) AS anulado
+                  FROM solicitud x JOIN contingencia c ON c.solicitud_id = x.id
+                 WHERE x.fecha_operativa = :f AND x.turno = :t AND x.termino_en IS NOT NULL
+                UNION ALL
+                SELECT a.sede_id, CAST(NULL AS bigint), a.agente_id, r.validado_en, a.termino_en,
+                       c.horas, false
+                  FROM asignacion a JOIN cobertura c ON c.asignacion_id = a.id
+                  JOIN relevo r ON r.asignacion_id = a.id
+                 WHERE a.fecha_operativa = :f AND a.turno = :t AND a.termino_en IS NOT NULL) q
+              JOIN agente g ON g.id = q.agente_id
+             ORDER BY q.hasta, q.desde
+            """)
+        .param("f", fecha)
+        .param("t", turno)
+        .query(
+            (rs, n) ->
+                new DobleTerminado(
+                    rs.getShort("sede_id"),
+                    largo(rs, "relevo_id"),
+                    rs.getString("agente"),
+                    rs.getString("desde"),
+                    rs.getString("hasta"),
+                    rs.getInt("horas"),
+                    rs.getBoolean("anulado")))
+        .list();
+  }
+
+  /**
+   * Los dobles turnos autorizados de ese turno que nadie marcó y que ya no se pueden marcar: el
+   * puesto se cubrió con otro, se anuló su registro o pasaron sus horas.
+   */
+  public List<DoblePorCerrar> sinMarcarQueYaNoSirven(Turnos.TurnoOperativo t, Instant ahora) {
+    return doblesPorCerrar(
+        DobleTurno.SIN_MARCAR,
+        "r.estado <> 'PENDIENTE' OR d.anulado OR d.fin <= CAST(:h AS timestamptz)",
+        t,
+        ahora);
+  }
+
+  /**
+   * Los dobles turnos marcados de ese turno que ya no cubren su puesto aunque el turno siga: sus
+   * horas terminaron o se anuló su registro. No está el que llega hasta el fin del turno ni el que
+   * ya entregó el puesto a su relevo (D265): esos puestos no se vuelven a abrir.
+   */
+  public List<DoblePorCerrar> doblesQueTerminaron(Turnos.TurnoOperativo t, Instant ahora) {
+    return doblesPorCerrar(
+        DobleTurno.MARCADOS,
+        """
+        r.estado = 'CUBIERTO_DOBLE_TURNO' AND d.termino_en IS NULL
+        AND (d.anulado OR (d.termina <= CAST(:h AS timestamptz)
+                           AND d.termina < CAST(:fin AS timestamptz)))
+        AND NOT EXISTS (SELECT 1 FROM salida_por_relevo v WHERE v.saliente_id = r.id)
+        """,
+        t,
+        ahora);
+  }
+
+  private List<DoblePorCerrar> doblesPorCerrar(
+      String cuales, String cuando, Turnos.TurnoOperativo t, Instant ahora) {
+    return jdbc.sql(
+            """
+            SELECT d.id, d.relevo_id, d.sede_id, g.apellidos || ', ' || g.nombres AS agente,
+                   ti.apellidos || ', ' || ti.nombres AS puesto_de, d.horas, d.marcado_en,
+                   d.termina, d.anulado, r.estado <> 'PENDIENTE' AS puesto_cubierto
+              FROM (%s) d
+              JOIN relevo r ON r.id = d.relevo_id
+              JOIN asignacion a ON a.id = r.asignacion_id
+              JOIN agente ti ON ti.id = a.agente_id
+              JOIN agente g ON g.id = d.agente_id
+             WHERE %s
+             ORDER BY d.id
+            """
+                .formatted(cuales, cuando))
+        .param("f", t.fechaOperativa())
+        .param("t", t.turno().name())
+        .param("ini", utc(turnos.inicio(t)))
+        .param("fin", utc(turnos.fin(t)))
+        .param("h", utc(ahora))
+        .query(
+            (rs, n) ->
+                new DoblePorCerrar(
+                    rs.getLong("id"),
+                    rs.getLong("relevo_id"),
+                    rs.getShort("sede_id"),
+                    rs.getString("agente"),
+                    rs.getString("puesto_de"),
+                    rs.getInt("horas"),
+                    instante(rs, "marcado_en"),
+                    instante(rs, "termina"),
+                    rs.getBoolean("anulado"),
+                    rs.getBoolean("puesto_cubierto")))
+        .list();
+  }
+
+  /**
+   * Las coberturas por horas (D121) de ese turno cuyo agente llegó y cuyas horas terminaron antes
+   * que el turno. Si nadie llegó, el puesto sigue pendiente y se cubre como cualquier otro.
+   */
+  public List<CoberturaPorCerrar> coberturasQueTerminaron(Turnos.TurnoOperativo t, Instant ahora) {
+    return jdbc.sql(
+            """
+            SELECT a.id, r.id AS relevo_id, a.sede_id, g.apellidos || ', ' || g.nombres AS agente,
+                   c.horas, r.validado_en, a.fin
+              FROM asignacion a
+              JOIN cobertura c ON c.asignacion_id = a.id AND c.horas IS NOT NULL
+              JOIN relevo r ON r.asignacion_id = a.id
+              JOIN agente g ON g.id = a.agente_id
+             WHERE a.fecha_operativa = :f AND a.turno = :t AND a.estado <> 'CANCELADA'
+               AND a.termino_en IS NULL
+               AND a.fin <= CAST(:h AS timestamptz) AND a.fin < CAST(:fin AS timestamptz)
+               AND r.estado IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION')
+               AND NOT EXISTS (SELECT 1 FROM salida_por_relevo v WHERE v.saliente_id = r.id)
+             ORDER BY a.id
+            """)
+        .param("f", t.fechaOperativa())
+        .param("t", t.turno().name())
+        .param("h", utc(ahora))
+        .param("fin", utc(turnos.fin(t)))
+        .query(
+            (rs, n) ->
+                new CoberturaPorCerrar(
+                    rs.getLong("id"),
+                    rs.getLong("relevo_id"),
+                    rs.getShort("sede_id"),
+                    rs.getString("agente"),
+                    rs.getInt("horas"),
+                    instante(rs, "validado_en"),
+                    instante(rs, "fin")))
+        .list();
+  }
+
+  /**
+   * Bloquea el puesto hasta el final de la operación y devuelve su estado. Si alguien lo está
+   * usando en este instante no espera: devuelve vacío y el sistema lo mira en la siguiente vuelta.
+   */
+  public Optional<String> bloquearSinEsperar(long relevoId) {
+    return jdbc.sql("SELECT estado FROM relevo WHERE id = :id FOR UPDATE SKIP LOCKED")
+        .param("id", relevoId)
+        .query(String.class)
+        .optional();
+  }
+
+  /**
+   * Anota cuándo terminó un doble turno marcado (una sola vez y nunca en el futuro). Devuelve 0 si
+   * ya estaba anotado o si el agente acaba de entregar el puesto a su relevo. Llamar con el puesto
+   * ya bloqueado.
+   */
+  public int terminarDoble(long solicitudId, Instant cuando) {
+    return jdbc.sql(
+            """
+            UPDATE solicitud x SET termino_en = least(CAST(:c AS timestamptz), clock_timestamp()),
+                   version = x.version + 1
+             WHERE x.id = :id AND x.tipo = 'DOBLE_TURNO' AND x.estado = 'AUTORIZADA'
+               AND x.termino_en IS NULL
+               AND NOT EXISTS (SELECT 1 FROM salida_por_relevo v WHERE v.saliente_id = x.relevo_id)
+            """)
+        .param("c", utc(cuando))
+        .param("id", solicitudId)
+        .update();
+  }
+
+  /**
+   * El puesto que cubría un doble turno que terminó vuelve a «pendiente», como si nadie lo hubiera
+   * cubierto. Quién lo cubrió, desde y hasta cuándo queda en la solicitud, la contingencia y las
+   * horas extras. El candado de la base (V42) exige que el fin ya esté anotado.
+   */
+  public int reabrirPuesto(long relevoId) {
+    return jdbc.sql(
+            """
+            UPDATE relevo SET estado = 'PENDIENTE', lectura_id = NULL, distancia_m = NULL,
+                   fase_al_validar = NULL, validado_por = NULL, validado_en = NULL,
+                   validado_por_sistema = false, version = version + 1
+             WHERE id = :id AND estado = 'CUBIERTO_DOBLE_TURNO'
+            """)
+        .param("id", relevoId)
+        .update();
+  }
+
+  /**
+   * Anota que una cobertura por horas (D121) terminó a su hora: la plaza vuelve a quedar sin
+   * asignar. Su relevo sigue validado (cuenta en el tareo y en el parte).
+   */
+  public int terminarCobertura(long asignacionId) {
+    return jdbc.sql(
+            """
+            UPDATE asignacion SET termino_en = fin, version = version + 1
+             WHERE id = :id AND termino_en IS NULL AND estado <> 'CANCELADA'
+            """)
+        .param("id", asignacionId)
         .update();
   }
 
@@ -1125,8 +1729,9 @@ public class OperacionRepositorio {
 
   /**
    * Geocerca a la que debe estar el agente en ese instante: la del puesto que cubre por un doble
-   * turno o un cambio de sede autorizados en ese turno; si no, la de su retén despachado o la de su
-   * propio puesto. Ninguna si ya entregó el puesto a su relevo y se fue (D265).
+   * turno ya marcado (D273) o un cambio de sede autorizado en ese turno; si no, la de su retén
+   * despachado o la de su propio puesto. Ninguna si ya entregó el puesto a su relevo y se fue
+   * (D265), ni la de una cobertura por horas en su misma sede mientras no la marque (D273).
    *
    * <p>Hallazgo 302: el puesto del doble turno vale solo hasta sus horas autorizadas ({@link
    * DobleTurno}), no hasta el final del turno completo: después no se le sigue (regla 8).
@@ -1177,8 +1782,10 @@ public class OperacionRepositorio {
                                 WHERE v.agente_id = a.agente_id AND v.turno = a.turno
                                   AND v.fecha_operativa = a.fecha_operativa
                                   AND v.salida_en <= CAST(:h AS timestamptz))
+               AND NOT %s
              ORDER BY a.inicio DESC LIMIT 1
-            """)
+            """
+                .formatted(DobleTurno.COBERTURA_SIN_MARCAR))
         .param("a", agenteId)
         .param("h", h)
         .param("m", minutosAntes)
@@ -1204,21 +1811,22 @@ public class OperacionRepositorio {
    * Si a esa hora el agente todavía trabaja ese turno: está programado, o cubre un puesto con una
    * autorización. Hallazgo 304: quien dobló pocas horas y ya las terminó no lo está trabajando.
    * Antes se le contaba el turno completo y no podía marcar su siguiente llegada desde una hora
-   * antes.
+   * antes. Tampoco quien no marcó su cobertura en la sede donde ya estaba (D273).
    */
   public boolean trabajaEn(long agenteId, Turnos.TurnoOperativo t, Instant hora) {
     return jdbc.sql(
             """
-            SELECT EXISTS (SELECT 1 FROM asignacion
-                            WHERE agente_id = :a AND fecha_operativa = :f AND turno = :t
-                              AND estado <> 'CANCELADA' AND fin > CAST(:h AS timestamptz))
+            SELECT EXISTS (SELECT 1 FROM asignacion a
+                            WHERE a.agente_id = :a AND a.fecha_operativa = :f AND a.turno = :t
+                              AND a.estado <> 'CANCELADA' AND a.fin > CAST(:h AS timestamptz)
+                              AND NOT %s)
                 OR EXISTS (SELECT 1 FROM solicitud
                             WHERE agente_id = :a AND fecha_operativa = :f AND turno = :t
                               AND estado = 'AUTORIZADA' AND tipo <> 'DOBLE_TURNO')
                 OR EXISTS (SELECT 1 FROM (%s) d
                             WHERE d.agente_id = :a AND d.fin > CAST(:h AS timestamptz))
             """
-                .formatted(DobleTurno.DEL_TURNO))
+                .formatted(DobleTurno.COBERTURA_SIN_MARCAR, DobleTurno.DEL_TURNO))
         .param("a", agenteId)
         .param("f", t.fechaOperativa())
         .param("t", t.turno().name())
@@ -1245,7 +1853,7 @@ public class OperacionRepositorio {
    * doble turno o un cambio de sede autorizado, la del despacho del retén o la propia; el retén en
    * espera no tiene. Si alguien tiene dos turnos que se tocan (doble turno), vale el más nuevo.
    *
-   * <p>Hallazgo 303: también quien está en un doble turno autorizado, que no tiene asignación: con
+   * <p>Hallazgo 303: también quien está en un doble turno ya marcado, que no tiene asignación: con
    * la sede que cubre, hasta sus horas autorizadas ({@link DobleTurno}) y solo con las ubicaciones
    * tomadas desde que empezó ese turno.
    *
@@ -1349,13 +1957,20 @@ public class OperacionRepositorio {
                    BETWEEN a.inicio - make_interval(mins => CAST(:m AS integer)) AND a.fin
                AND (CAST(:h AS timestamptz) >= a.inicio - interval '10 minutes'
                     OR desde.llegada IS NOT NULL)
+               -- Quien falta que marque su doble turno todavía no está de turno (D273).
+               AND NOT %s
                AND NOT EXISTS (SELECT 1 FROM salida_por_relevo v
                                 WHERE v.agente_id = a.agente_id AND v.turno = a.turno
                                   AND v.fecha_operativa = a.fecha_operativa
                                   AND v.salida_en <= CAST(:h AS timestamptz))
              ORDER BY a.agente_id, a.inicio DESC, a.id NULLS FIRST
             """
-                .formatted(DobleTurno.DEL_TURNO, CAMPOS_LECTURA, CAMPOS_CONFIABLE, ES_CONFIABLE))
+                .formatted(
+                    DobleTurno.DEL_TURNO,
+                    CAMPOS_LECTURA,
+                    CAMPOS_CONFIABLE,
+                    ES_CONFIABLE,
+                    DobleTurno.COBERTURA_SIN_MARCAR))
         .param("h", utc(ahora))
         .param("m", Turnos.LLEGADA_DESDE.toMinutes())
         .param("f", t.fechaOperativa())
@@ -1516,7 +2131,10 @@ public class OperacionRepositorio {
         .optional();
   }
 
-  /** Si el agente ya llegó como retén o por cambio de sede en ese turno. */
+  /**
+   * Si el agente ya llegó como retén o por cambio de sede en ese turno, o ya marcó su doble turno y
+   * no lo terminó (D273).
+   */
   public boolean llegoComoCobertura(long agenteId, LocalDate fecha, String turno) {
     return jdbc.sql(
             """
@@ -1526,6 +2144,10 @@ public class OperacionRepositorio {
                 OR EXISTS (SELECT 1 FROM solicitud x
                             WHERE x.agente_id = :a AND x.tipo = 'CAMBIO_SEDE'
                               AND x.estado = 'AUTORIZADA' AND x.llegada_en IS NOT NULL
+                              AND x.fecha_operativa = :f AND x.turno = :t)
+                OR EXISTS (SELECT 1 FROM solicitud x JOIN contingencia c ON c.solicitud_id = x.id
+                            WHERE x.agente_id = :a AND x.tipo = 'DOBLE_TURNO'
+                              AND x.estado = 'AUTORIZADA' AND x.termino_en IS NULL
                               AND x.fecha_operativa = :f AND x.turno = :t)
             """)
         .param("a", agenteId)
@@ -1616,7 +2238,8 @@ public class OperacionRepositorio {
 
   /**
    * Puesto de titular de un agente en un turno, si lo tiene y a esa hora no terminó (una cobertura
-   * en doble turno termina a las horas autorizadas, hallazgo 306).
+   * en doble turno termina a las horas autorizadas, hallazgo 306). No es el de una cobertura por
+   * horas en su misma sede que todavía no marca (D273): esa va por {@link #coberturaPorMarcar}.
    */
   public Optional<Long> puestoDelTitular(
       long agenteId, LocalDate fecha, String turno, Instant hora) {
@@ -1626,8 +2249,10 @@ public class OperacionRepositorio {
              WHERE a.agente_id = :a AND a.tipo = 'TITULAR' AND a.estado <> 'CANCELADA'
                AND r.fecha_operativa = :f AND r.turno = :t
                AND a.fin > CAST(:h AS timestamptz)
+               AND NOT %s
              ORDER BY r.id LIMIT 1
-            """)
+            """
+                .formatted(DobleTurno.COBERTURA_SIN_MARCAR))
         .param("h", utc(hora))
         .param("a", agenteId)
         .param("f", fecha)
@@ -1700,8 +2325,9 @@ public class OperacionRepositorio {
 
   /**
    * El sistema cierra un puesto pendiente con la llegada que probó la app: del titular (VALIDADO),
-   * del retén (CUBIERTO_RETEN) o del cambio de sede (CUBIERTO_CAMBIO_SEDE). El candado de la base
-   * (V26, V27) vuelve a comprobar la lectura.
+   * del retén (CUBIERTO_RETEN), del cambio de sede (CUBIERTO_CAMBIO_SEDE) o de quien se queda en
+   * doble turno (CUBIERTO_DOBLE_TURNO, D273). El candado de la base (V26, V27, V42) vuelve a
+   * comprobar la lectura.
    */
   public int cerrarPorSistema(
       long relevoId, String estado, long lecturaId, double distanciaM, Integer fase) {

@@ -37,11 +37,12 @@ const OPERACION = (function () {
     PROGRAMACION_CAMBIADA: 'Programación de un día cambiada', PROGRAMACION_SEMANA_ARMADA: 'Semana programada automáticamente',
     FERIADO_AGREGADO: 'Feriado agregado', FERIADO_EDITADO: 'Feriado renombrado', FERIADO_QUITADO: 'Feriado quitado',
     DOBLE_TURNO_SOLICITADO: 'Doble turno solicitado', DOBLE_TURNO_AUTORIZADO: 'Doble turno autorizado', DOBLE_TURNO_RECHAZADO: 'Doble turno rechazado',
+    DOBLE_TURNO_LLEGADA_APP: 'Doble turno: el agente marcó su llegada', DOBLE_TURNO_SIN_MARCAR: 'Doble turno sin marcar: queda sin efecto', DOBLE_TURNO_TERMINADO: 'Doble turno terminado: el puesto vuelve a pendiente',
     CAMBIO_SEDE_SOLICITADO: 'Cambio de sede solicitado', CAMBIO_SEDE_AUTORIZADO: 'Cambio de sede autorizado', CAMBIO_SEDE_RECHAZADO: 'Cambio de sede rechazado',
     CAMBIO_SEDE_SALIDA: 'Agente salió por cambio de sede', CAMBIO_SEDE_LLEGADA: 'Llegada por cambio de sede', SOLICITUD_RETIRADA: 'Solicitud retirada',
     SOLICITUD_SIN_EFECTO: 'Solicitud sin efecto',
     COBERTURA_SOLICITADA: 'Cobertura de puesto solicitada', COBERTURA_AUTORIZADA: 'Cobertura de puesto autorizada', COBERTURA_RECHAZADA: 'Cobertura de puesto rechazada',
-    COBERTURA_RETIRADA: 'Cobertura de puesto retirada', COBERTURA_SIN_EFECTO: 'Cobertura de puesto sin efecto', NOTA_MANUAL: 'Nota', REGISTRO_ANULADO: 'Anulación', SIMULADOR_TURNO: 'Turno de prueba (simulador)',
+    COBERTURA_RETIRADA: 'Cobertura de puesto retirada', COBERTURA_SIN_EFECTO: 'Cobertura de puesto sin efecto', COBERTURA_TERMINADA: 'Cobertura en doble turno terminada: el puesto vuelve a sin asignar', NOTA_MANUAL: 'Nota', REGISTRO_ANULADO: 'Anulación', SIMULADOR_TURNO: 'Turno de prueba (simulador)',
     USUARIO_CREADO: 'Usuario creado', USUARIO_BLOQUEADO: 'Usuario bloqueado', USUARIO_DESBLOQUEADO: 'Usuario desbloqueado', USUARIO_BAJA: 'Usuario dado de baja',
     CLAVE_RESTABLECIDA: 'Clave temporal creada', USUARIO_ROL_CAMBIADO: 'Rol cambiado', ADMIN_INICIAL_CREADO: 'Primer administrador creado'
   };
@@ -200,7 +201,9 @@ const OPERACION = (function () {
     if (p.estado === 'PENDIENTE' && p.solicitud) {
       if (p.solicitud.estado === 'PENDIENTE') { return p.solicitud.tipo === 'DOBLE_TURNO' ? 'Doble turno por autorizar' : 'Cambio de sede por autorizar'; }
       if (p.solicitud.tipo === 'CAMBIO_SEDE' && p.solicitud.estado === 'AUTORIZADA') { return 'Cambio de sede en camino'; }
+      if (p.solicitud.tipo === 'DOBLE_TURNO' && p.solicitud.estado === 'AUTORIZADA') { return 'Doble turno autorizado: falta que marque'; }
     }
+    if (p.estado === 'PENDIENTE' && p.faltaQueMarque) { return 'Doble turno autorizado: falta que marque'; }
     return ESTADO_PUESTO[p.estado] || p.estado;
   }
 
@@ -225,12 +228,18 @@ const OPERACION = (function () {
     if (s.sinAsignar) {
       d.appendChild(N('p', { clase: 'aviso-error', texto: 'Esta sede pide ' + (s.pide === 1 ? '1 agente' : s.pide + ' agentes') + ' en este turno y tiene ' + s.total + ' programados: ' + (s.sinAsignar === 1 ? 'falta asignar 1 puesto' : 'faltan asignar ' + s.sinAsignar + ' puestos') + '. Para cubrirlo, el operador pide la cobertura y la autoriza el supervisor de la zona o el administrador (el administrador también puede asignarlo en Programación → Descanseros).' }));
     }
+    for (const x of s.dobles || []) {
+      if (!x.relevoId) { d.appendChild(linea(x.agente + ' cubrió un puesto en doble turno de ' + x.desde + ' a ' + x.hasta + ' (' + x.horas + ' h).' + (s.sinAsignar ? ' Ese puesto volvió a quedar sin asignar.' : ''))); }
+    }
     COBERTURA.enSede(d, s, tablero, !turnoElegido, pintarDetalle, cargarRelevos);
     if (!s.puestos.length) { d.appendChild(N('p', { clase: 'nota', texto: 'Esta sede no tiene agentes programados en este turno.' })); }
     for (const p of s.puestos) { d.appendChild(tarjetaPuesto(s, p)); }
   }
 
   function linea(texto, clase) { return N('p', { clase: clase || 'nota', texto: texto }); }
+
+  /* D273: los dobles turnos de este puesto que ya terminaron (el servidor puede no enviarlos). */
+  function doblesDelPuesto(s, p) { return (s.dobles || []).filter(function (x) { return x.relevoId === p.relevoId; }); }
 
   function tarjetaPuesto(s, p) {
     const caja = N('div', { clase: 'puesto' });
@@ -273,6 +282,12 @@ const OPERACION = (function () {
       caja.appendChild(linea('Retén en camino: ' + p.reten.agente + ', enviado por ' + (p.reten.por || '—') + ' hace ' + p.reten.minutos +
         ' min. Cubre el puesto cuando se confirme su llegada (el servidor mide la ubicación de su celular).', 'nota resaltada'));
     }
+    const terminados = doblesDelPuesto(s, p);
+    terminados.forEach(function (x, i) {
+      const reabierto = p.estado === 'PENDIENTE' && i === terminados.length - 1;
+      caja.appendChild(linea(x.agente + ' dobló de ' + x.desde + ' a ' + x.hasta + (x.anulado ? ': la autorización se anuló.' : ' (' + x.horas + ' h).') + (reabierto ? ' El puesto volvió a quedar pendiente.' : '')));
+    });
+    if (p.faltaQueMarque && p.estado === 'PENDIENTE') { caja.appendChild(linea('Ya estaba en esta sede: el puesto queda cubierto cuando toque «Reportar mi llegada» en su celular, dentro de la sede. Si no se queda, cubre el puesto con otro.', 'nota resaltada')); }
     const sol = p.solicitud;
     if (sol) {
       let t;
@@ -280,10 +295,15 @@ const OPERACION = (function () {
       else { t = 'Cambio de sede: ' + sol.agente + ' desde ' + sol.origen + ', pedido por ' + sol.por + '.'; }
       if (sol.estado === 'PENDIENTE') { t += sol.puedoDecidir ? ' Te toca decidir.' : (sol.tipo === 'DOBLE_TURNO' ? ' Espera la autorización del supervisor de la zona.' : ' Espera la autorización del administrador o del supervisor de la zona.'); }
       else if (sol.tipo === 'CAMBIO_SEDE' && !sol.llegada) { t += ' Autorizado: falta confirmar su llegada (el servidor mide su ubicación).'; }
+      else if (sol.tipo === 'DOBLE_TURNO' && p.estado === 'PENDIENTE') {
+        // D273: autorizarlo no cubre el puesto; lo cubre el agente cuando toca el botón en la sede.
+        t += ' Autorizado' + (sol.hasta ? ' hasta las ' + sol.hasta : '') + '. El puesto sigue pendiente hasta que toque «Reportar mi llegada» en su celular, dentro de la sede.' + (sol.botonDesde ? ' El botón le sale a las ' + sol.botonDesde + ', cuando empieza el turno.' : '') + (sol.botonHasta ? ' El botón le sale hasta las ' + sol.botonHasta + ', porque su propio turno empieza a las ' + sol.suTurno + '.' : '') + ' Si no se queda, cubre el puesto con otro.';
+      } else if (sol.tipo === 'DOBLE_TURNO' && p.estado === 'CUBIERTO_DOBLE_TURNO' && sol.hasta) { t += ' Cubre hasta las ' + sol.hasta + '.'; }
       caja.appendChild(linea(t, 'nota resaltada'));
+      if (sol.otroAutorizado && p.estado === 'PENDIENTE') { caja.appendChild(linea(sol.otroAutorizado + ' ya está autorizado para quedarse en doble turno y todavía puede marcar. Si autorizas a otro, lo suyo queda sin efecto.', 'nota resaltada')); }
     }
     if (p.estado === 'PENDIENTE' && !p.enApoyoA) { caja.appendChild(acciones(s, p)); }
-    if (puedeFuerzaMayor(p)) { caja.appendChild(accionFuerzaMayor(p)); }
+    if (puedeFuerzaMayor(s, p)) { caja.appendChild(accionFuerzaMayor(p)); }
     return caja;
   }
 
@@ -307,16 +327,18 @@ const OPERACION = (function () {
       fila.appendChild(boton('Autorizar', function () { decidir(sol.id, 'autorizar', null, 'rel-aviso', cargarRelevos); }, 'boton'));
       fila.appendChild(boton('Rechazar', function () { decidir(sol.id, 'rechazar', null, 'rel-aviso', cargarRelevos); }, 'boton-2 boton-peligro'));
     }
+    if (sol && sol.tipo === 'DOBLE_TURNO' && sol.puedoRetirar) { fila.appendChild(boton('Retirar doble turno', function () { decidir(sol.id, 'retirar', null, 'rel-aviso', cargarRelevos); }, 'boton-2 boton-peligro')); }
     if (abierto) { zona.appendChild(formulario(p, abierto)); }
     return zona;
   }
 
   // Cambio de sede por fuerza mayor con el turno empezado (D226): solo el administrador, con el
   // agente pendiente o ya llegado y sin nada en curso en el puesto. Debe volver a marcar su llegada.
-  function puedeFuerzaMayor(p) {
+  // Tampoco si el puesto ya tuvo un doble turno (D273): el servidor lo rechaza.
+  function puedeFuerzaMayor(s, p) {
     const yo = ctx.yo();
     return !!yo && yo.rol === 'ADMIN' && puede('SEDES_GESTIONAR') && !p.enApoyoA && !p.solicitud && !p.reten &&
-      !p.coberturaAgente && (p.estado === 'PENDIENTE' || p.estado === 'VALIDADO');
+      !p.coberturaAgente && !doblesDelPuesto(s, p).length && (p.estado === 'PENDIENTE' || p.estado === 'VALIDADO');
   }
 
   function accionFuerzaMayor(p) {
@@ -389,9 +411,11 @@ const OPERACION = (function () {
     const sel = N('select', { 'aria-label': 'Agente' });
     for (const x of lista) { sel.appendChild(N('option', { value: String(x.id), texto: x.agente + ' · ' + x.detalle })); }
     if (tipo === 'doble') {
-      const horas = N('input', { type: 'number', min: '1', max: '12', step: '1', value: '12', 'aria-label': 'Horas extras' });
+      const tope = o.horasMax || 12; // las que quedan del turno, si el puesto ya tuvo otro doble turno
+      const horas = N('input', { type: 'number', min: '1', max: String(tope), step: '1', value: String(tope), 'aria-label': 'Horas extras' });
       f.appendChild(N('label', { clase: 'campo' }, ['Agente que se queda', sel]));
-      f.appendChild(N('label', { clase: 'campo campo-corto' }, ['Horas extras (1 a 12)', horas]));
+      f.appendChild(N('label', { clase: 'campo campo-corto' }, ['Horas extras (1 a ' + tope + ')', horas]));
+      f.appendChild(linea('Autorizado el doble turno, el puesto sigue pendiente hasta que el agente toque «Reportar mi llegada» en su celular, dentro de la sede.' + (o.desdeAhora ? ' Las horas se cuentan desde ahora.' : '')));
       f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Pedir autorización' }), cancelar]));
       f.addEventListener('submit', function (e) {
         e.preventDefault();
@@ -462,8 +486,19 @@ const OPERACION = (function () {
   }
 
   // ==================================================================== SOLICITUDES
+  /* D273: si el agente ya marcó su doble turno y si ya terminó. Lo dice el servidor («cubrio»). */
+  function marcaDelDoble(s) {
+    if (s.cubrio === undefined) { return ''; }
+    if (!s.cubrio) {
+      if (s.estado === 'AUTORIZADA') { return ' · falta que marque'; }
+      return autorizadaSinMarcar(s) ? ' · no marcó' : '';
+    }
+    return (s.llegadaHora ? ' · marcó ' + s.llegadaHora + ' a ' + metros(s.llegadaDistanciaM) : '') + (s.terminoHora ? ' · terminó ' + s.terminoHora : '');
+  }
+  function autorizadaSinMarcar(s) { return s.tipo === 'DOBLE_TURNO' && s.estado === 'SIN_EFECTO' && !!s.fueAutorizada && !s.cubrio; }
+
   function detalleSolicitud(s) {
-    if (s.tipo === 'DOBLE_TURNO') { return s.horas + ' h extras'; }
+    if (s.tipo === 'DOBLE_TURNO') { return s.horas + ' h extras' + marcaDelDoble(s); }
     let t = 'Desde ' + s.sedeOrigen + '. Motivo: ' + s.motivo;
     if (s.llegadaHora) { t += ' · Llegó ' + s.llegadaHora + ' a ' + metros(s.llegadaDistanciaM); }
     return t;
@@ -481,7 +516,9 @@ const OPERACION = (function () {
     }
     if (item.puedoRetirar) { acc.appendChild(boton('Retirar', function () { decidir(s.id, 'retirar', null, 'sol-aviso', cargarSolicitudes); })); }
     let estado = ESTADO_SOL[s.estado] || s.estado;
-    if (s.resueltoPor) { estado += ' por ' + s.resueltoPor + ' (' + s.resueltoHora + ')'; }
+    // La cerró el sistema cuando otro marcó: quien figura como responsable no la tocó.
+    if (s.laCerroOtro) { estado += ' · el puesto se cubrió con otro (' + s.resueltoHora + ')'; }
+    else if (s.resueltoPor) { estado += (autorizadaSinMarcar(s) ? ' · la había autorizado ' : ' por ') + s.resueltoPor + ' (' + s.resueltoHora + ')'; }
     if (s.urgente) { estado += ' · URGENTE: ' + (s.motivoResolucion || ''); }
     else if (s.motivoResolucion) { estado += ' · ' + s.motivoResolucion; }
     const clase = s.estado === 'PENDIENTE' ? 'chip-pendiente' : s.estado === 'AUTORIZADA' ? 'chip-activo' : 'chip-baja';

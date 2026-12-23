@@ -15,6 +15,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import pe.cecom.agente.MainActivity
 import pe.cecom.agente.R
+import pe.cecom.agente.datos.Almacen
+import pe.cecom.agente.datos.Turno
 import pe.cecom.agente.logica.Textos
 
 /** Notificaciones de la app: la del turno en curso y los avisos al agente (las alarmas, en Alarmas.kt). */
@@ -35,6 +37,8 @@ object Avisos {
 
     // (1006 a 1008 y 1013 son de las alarmas, en Alarmas.kt: con el mismo número un aviso borraría al otro.)
     private const val ID_REPORTE_DESCARTADO = 1014
+    private const val ID_DOBLE_TURNO = 1015
+    private const val NO_SE_SABE_CUAL = "?"
 
     /**
      * Solo para las pruebas automáticas, que corren sin un celular: si se pone, los avisos sencillos
@@ -111,6 +115,33 @@ object Avisos {
         val gestor = NotificationManagerCompat.from(c)
         gestor.cancel(ID_CONTINUAR)
         gestor.cancel(ID_PRONTO)
+    }
+
+    /**
+     * D273: le autorizaron un doble turno y falta que lo marque. Suena una sola vez por cada uno, aunque
+     * el agente borre el aviso o lo toque: si no, el refresco lo repetiría cada hora a quien ya se fue a
+     * dormir.
+     *
+     * @param turno ese doble turno; null desde el envío del turno que termina, que no sabe cuál es
+     */
+    fun marcarDobleTurno(c: Context, turno: Turno? = null) {
+        val almacen = Almacen(c)
+        val avisado = almacen.dobleTurnoAvisado
+        val este = turno?.let { "${it.inicio}|${it.fin}|${it.sede}" } ?: avisado ?: NO_SE_SABE_CUAL
+        almacen.dobleTurnoAvisado = este
+        if (avisado == este || avisado == NO_SE_SABE_CUAL) return
+        sencillo(
+            c,
+            ID_DOBLE_TURNO,
+            "Te autorizaron un doble turno",
+            "Si te quedas, abre la app dentro de la sede y toca «Reportar mi llegada».",
+        )
+    }
+
+    /** Ya lo marcó, se lo retiraron o terminaron sus horas. Si le autorizan otro, vuelve a avisar. */
+    fun quitarDobleTurno(c: Context) {
+        NotificationManagerCompat.from(c).cancel(ID_DOBLE_TURNO)
+        Almacen(c).dobleTurnoAvisado = null
     }
 
     /** 10 minutos antes del turno: abrir la app para empezar el envío. */

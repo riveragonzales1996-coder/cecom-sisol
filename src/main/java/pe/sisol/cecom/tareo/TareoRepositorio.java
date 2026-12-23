@@ -147,7 +147,15 @@ public class TareoRepositorio {
                         ELSE r.estado END AS relevo_estado,
                    coalesce(fm.llegada, r.validado_en) AS validado_en, a.inicio, a.fin,
                    sd.codigo AS sede_despacho, a.sede_despacho_id, e.llegada_en,
-                   c.id IS NOT NULL AS cobertura, c.horas AS cobertura_horas,
+                   c.id IS NOT NULL AS cobertura,
+                   -- D273: si antes de que llegara, otro cubrió ese puesto en doble turno y terminó,
+                   -- esas horas ya se pagaron: a él se le cuentan las que quedaban.
+                   CASE WHEN c.horas IS NOT NULL THEN greatest(0, least(c.horas, (
+                     SELECT ceil(extract(epoch FROM a.fin - max(x.termino_en)) / 3600)::integer
+                       FROM solicitud x JOIN contingencia k ON k.solicitud_id = x.id
+                      WHERE x.relevo_id = r.id AND x.termino_en IS NOT NULL
+                        AND NOT EXISTS (SELECT 1 FROM bitacora an
+                                         WHERE an.anula_a = k.bitacora_id)))) END AS cobertura_horas,
                    s.nombre AS sede_nombre, sd.nombre AS sede_despacho_nombre, v.relevo_llego_en
               FROM asignacion a
               LEFT JOIN sede s ON s.id = a.sede_id
@@ -216,7 +224,10 @@ public class TareoRepositorio {
         .list();
   }
 
-  /** Dobles turnos (horas extras autorizadas) entre dos fechas operativas. */
+  /**
+   * Dobles turnos (horas extras autorizadas) entre dos fechas operativas. No están los que se
+   * anularon en la bitácora (D33): si se anulan 4 horas y luego se autorizan 6, suman 6.
+   */
   public List<Extra> extras(LocalDate desde, LocalDate hasta) {
     return extras(desde, hasta, null);
   }
@@ -225,9 +236,11 @@ public class TareoRepositorio {
   public List<Extra> extras(LocalDate desde, LocalDate hasta, Long agente) {
     return jdbc.sql(
             """
-            SELECT agente_id, fecha_operativa, turno, horas FROM hora_extra
-             WHERE fecha_operativa BETWEEN :d AND :h
-               AND (CAST(:ag AS bigint) IS NULL OR agente_id = CAST(:ag AS bigint))
+            SELECT e.agente_id, e.fecha_operativa, e.turno, e.horas FROM hora_extra e
+             WHERE e.fecha_operativa BETWEEN :d AND :h
+               AND (CAST(:ag AS bigint) IS NULL OR e.agente_id = CAST(:ag AS bigint))
+               AND NOT EXISTS (SELECT 1 FROM contingencia c JOIN bitacora an ON an.anula_a = c.bitacora_id
+                                WHERE c.id = e.contingencia_id)
             """)
         .param("d", desde)
         .param("h", hasta)
@@ -261,14 +274,32 @@ public class TareoRepositorio {
    * Primera llegada validada de cada sede en cada turno: «sede|fecha|turno» → hora. Sirve para la
    * hora de salida de quien sale (D115: sale cuando llega su relevo). La llegada que ya liberó a
    * otro de los que salían no cuenta (D265).
+   *
+   * <p>D273: tampoco la de quien llega a un puesto que volvió a quedar libre porque terminó un
+   * doble turno o una cobertura por horas. Ese puesto ya lo había recibido otro: si el titular
+   * llega a las 13:00, los que salieron a las 07:00 siguen saliendo a las 07:00.
    */
   public Map<String, Instant> primerasLlegadas(LocalDate desde, LocalDate hasta) {
     Map<String, Instant> r = new HashMap<>();
     jdbc.sql(
             """
             SELECT sede_id, fecha_operativa, turno, min(llegada) AS primera
-              FROM (SELECT id, sede_id, fecha_operativa, turno, validado_en AS llegada FROM relevo
-                     WHERE estado IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION')
+              FROM (SELECT r.id, r.sede_id, r.fecha_operativa, r.turno, r.validado_en AS llegada
+                      FROM relevo r
+                     WHERE r.estado IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION')
+                       -- Lo cubría un doble turno (los anulados no cuentan).
+                       AND NOT EXISTS (
+                             SELECT 1 FROM contingencia c
+                              WHERE c.relevo_id = r.id AND c.tipo = 'DOBLE_TURNO'
+                                AND NOT EXISTS (SELECT 1 FROM bitacora an
+                                                 WHERE an.anula_a = c.bitacora_id))
+                       -- Es una cobertura pedida después de que otra por horas terminó en la sede.
+                       AND NOT EXISTS (
+                             SELECT 1 FROM cobertura k
+                               JOIN asignacion x ON x.sede_id = k.sede_id AND x.turno = k.turno
+                                                AND x.fecha_operativa = k.fecha_operativa
+                                                AND x.termino_en <= k.solicitado_en
+                              WHERE k.asignacion_id = r.asignacion_id)
                     UNION ALL
                     -- Quien llegó y luego se fue por fuerza mayor igual relevó al que salía (D226).
                     SELECT relevo_id, sede_origen_id, fecha_operativa, turno, validado_en_antes

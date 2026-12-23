@@ -138,6 +138,7 @@ data class Inicio(
  *
  * @param seguir si hay que seguir enviando (el agente está en su turno y tiene a dónde ir)
  * @param finTurno cuándo termina su turno, según el servidor; null si no tiene turno ahora
+ * @param faltaMarcar si solo tiene un doble turno autorizado que todavía no marcó (D273): no se le sigue
  */
 data class Recibido(
     val aceptadas: Int,
@@ -146,6 +147,7 @@ data class Recibido(
     val seguir: Boolean,
     val intervaloSeg: Int,
     val finTurno: Instant?,
+    val faltaMarcar: Boolean = false,
 )
 
 /** Respuesta de «Reportar mi llegada» (o de un envío que validó la llegada). */
@@ -247,14 +249,18 @@ object Modelos {
 
     fun respuestaEnvio(o: JSONObject): RespuestaEnvio? = try {
         val r = o.getJSONObject("recibido")
+        // D273: el servidor dice «seguir» también aquí, por las apps anteriores: ellas marcan con el envío
+        // funcionando. Esta toma una sola ubicación al tocar el botón, así que el envío se termina.
+        val faltaMarcar = r.optBoolean("porMarcar", false)
         RespuestaEnvio(
             recibido = Recibido(
                 aceptadas = r.optInt("aceptadas", 0),
                 repetidas = r.optInt("repetidas", 0),
                 descartadas = r.optInt("descartadas", 0),
-                seguir = r.getBoolean("seguir"),
+                seguir = r.getBoolean("seguir") && !faltaMarcar,
                 intervaloSeg = r.optInt("intervaloSeg", Cola.INTERVALO_POR_DEFECTO_SEG),
-                finTurno = r.texto("finTurno")?.let { Instant.parse(it) },
+                finTurno = r.texto("finTurno")?.let { Instant.parse(it) }.takeUnless { faltaMarcar },
+                faltaMarcar = faltaMarcar,
             ),
             llegada = if (o.isNull("llegada")) null else o.optJSONObject("llegada")?.let { leerLlegada(it) },
             reportes = opcional { o.optJSONObject("reportes")?.let { leerReportes(it) } },

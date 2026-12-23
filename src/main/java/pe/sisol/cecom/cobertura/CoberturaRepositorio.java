@@ -6,6 +6,8 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -196,7 +198,8 @@ public class CoberturaRepositorio {
    * Agentes que pueden cubrir el puesto en DOBLE TURNO (D121): trabajaron el turno anterior con su
    * relevo validado (en cualquier sede), no tienen puesto en el turno que se cubre, no están de
    * permiso, descanso médico ni vacaciones ese día, y no tienen otra solicitud en curso para ese
-   * turno. Primero los que salen de la misma sede y luego los de la zona.
+   * turno. Primero los que salen de la misma sede y luego los de la zona. Quien ya se quedó unas
+   * horas de ese turno y las terminó puede volver a quedarse (D273).
    */
   public List<Candidato> candidatosDoble(
       LocalDate fecha,
@@ -225,6 +228,7 @@ public class CoberturaRepositorio {
                AND NOT EXISTS (
                      SELECT 1 FROM asignacion x
                       WHERE x.agente_id = a.id AND x.estado <> 'CANCELADA'
+                        AND x.termino_en IS NULL
                         AND x.fecha_operativa = :f AND x.turno = :t)
                AND NOT EXISTS (
                      SELECT 1 FROM dia_libre d
@@ -238,7 +242,7 @@ public class CoberturaRepositorio {
                AND NOT EXISTS (
                      SELECT 1 FROM solicitud s
                       WHERE s.agente_id = a.id AND s.fecha_operativa = :f AND s.turno = :t
-                        AND s.estado IN ('PENDIENTE', 'AUTORIZADA'))
+                        AND s.estado IN ('PENDIENTE', 'AUTORIZADA') AND s.termino_en IS NULL)
              ORDER BY (p.sede_id = :s) DESC, (a.zona_id = :z) DESC, a.apellidos, a.nombres, a.id
              LIMIT 300
             """)
@@ -263,6 +267,26 @@ public class CoberturaRepositorio {
                     rs.getString("sede_anterior"),
                     rs.getBoolean("turno_despues")))
         .list();
+  }
+
+  /**
+   * Si a esa hora ya había terminado una cobertura por horas de esa sede en ese turno: entonces las
+   * horas de la siguiente se cuentan desde que se pide, porque las de en medio no las trabajó nadie
+   * (D273).
+   */
+  public boolean terminoUna(short sedeId, LocalDate fecha, String turno, Instant antesDe) {
+    return jdbc.sql(
+            """
+            SELECT EXISTS (SELECT 1 FROM asignacion
+                            WHERE sede_id = :s AND fecha_operativa = :f AND turno = :t
+                              AND termino_en <= CAST(:h AS timestamptz))
+            """)
+        .param("s", sedeId)
+        .param("f", fecha)
+        .param("t", turno)
+        .param("h", OffsetDateTime.ofInstant(antesDe, ZoneOffset.UTC))
+        .query(Boolean.class)
+        .single();
   }
 
   public long crear(

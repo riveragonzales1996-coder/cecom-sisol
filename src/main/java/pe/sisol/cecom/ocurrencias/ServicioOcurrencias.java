@@ -159,6 +159,7 @@ public class ServicioOcurrencias {
     Short sedeId =
         ubicacion
             .objetivo(a.id(), ahora)
+            .or(() -> ubicacion.doblePorMarcar(a.id(), ahora)) // D273: igual que la emergencia
             .map(OperacionRepositorio.Objetivo::sedeId)
             .orElse(a.sedeId());
     Long id = repo.guardar(uuid, a.id(), sedeId, t, horaCelular, ahora).orElse(null);

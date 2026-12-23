@@ -1,5 +1,7 @@
 package pe.sisol.cecom.operacion;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -13,7 +15,9 @@ import pe.sisol.cecom.registro.Bitacora;
  *
  * <ul>
  *   <li>Doble turno (D35): lo pide el operador y lo autoriza el supervisor de la zona (o el
- *       administrador). Recién autorizado, el puesto queda cubierto y las horas pasan al tareo.
+ *       administrador). El puesto sigue pendiente hasta que el agente toca «Reportar mi llegada»
+ *       dentro de la sede; recién ahí queda cubierto y las horas pasan al tareo (D273). Si no lo
+ *       marca, la autorización se puede retirar, o queda sin efecto al cubrirse con otro.
  *   <li>Cambio de sede (D41, D84): lo pide el supervisor o el operador, con motivo, y lo autoriza
  *       el administrador o el supervisor de la zona (puede ser la misma persona que lo pidió: queda
  *       en la bitácora quién pidió y quién autorizó). El puesto queda cubierto cuando el servidor
@@ -40,14 +44,11 @@ public class ServicioSolicitudes {
   private final OperacionRepositorio repo;
   private final Puestos puestos;
   private final Bitacora bitacora;
-  private final ServicioRelevos relevos;
 
-  public ServicioSolicitudes(
-      OperacionRepositorio repo, Puestos puestos, Bitacora bitacora, ServicioRelevos relevos) {
+  public ServicioSolicitudes(OperacionRepositorio repo, Puestos puestos, Bitacora bitacora) {
     this.repo = repo;
     this.puestos = puestos;
     this.bitacora = bitacora;
-    this.relevos = relevos;
   }
 
   private static String nombreZona(String codigo) {
@@ -79,14 +80,28 @@ public class ServicioSolicitudes {
 
   @Transactional
   public String pedirDobleTurno(UsuarioActual quien, long relevoId, long agenteId, int horas) {
-    if (horas < 1 || horas > 12) {
+    if (horas < 1 || horas > Puestos.HORAS_MAX) {
       throw ErrorDeNegocio.invalido("Las horas extras deben ser un número entero entre 1 y 12.");
     }
     OperacionRepositorio.Relevo r = puestos.cargar(quien, relevoId);
     Puestos.exigirPendiente(r);
     puestos.exigirTurnoAbierto(r);
     sinOtraPendiente(r.id());
-    String hasta = puestos.finDelDoble(r, horas);
+    if (puestos.leTocaSuTurno(r, agenteId)) {
+      throw DobleTurno.yaNoLoPuedeMarcar("Cubre el puesto con otro.");
+    }
+    // D273: si ya terminó otro doble turno de ese puesto o de ese agente, las horas se cuentan
+    // desde ahora (al minuto, como las guarda la base) y no pasan de las que le quedan al turno.
+    Instant cuentaDesde = null;
+    if (yaTerminoOtro(r, agenteId)) {
+      int quedan = puestos.horasQueQuedan(r);
+      if (horas > quedan) {
+        throw ErrorDeNegocio.conflicto(
+            "Al turno le quedan " + quedan + " h: pide como máximo " + quedan + ".");
+      }
+      cuentaDesde = puestos.ahora().truncatedTo(ChronoUnit.MINUTES);
+    }
+    String hasta = puestos.finDelDoble(r, cuentaDesde, horas);
     ServicioRelevos.Opciones o = opcionesParaDoble(r);
     OperacionRepositorio.Opcion saliente =
         o.salientes().stream()
@@ -116,6 +131,16 @@ public class ServicioSolicitudes {
         + ". Debe autorizarlo el supervisor de la zona (o el administrador).";
   }
 
+  /**
+   * Si en ese turno ya terminó otro doble turno de ese puesto, o de ese agente en cualquier puesto:
+   * entonces las horas del nuevo se cuentan desde que se pide, para no pagar dos veces las mismas
+   * (D273). Lo mismo decide la base al guardar la solicitud.
+   */
+  private boolean yaTerminoOtro(OperacionRepositorio.Relevo r, long agenteId) {
+    return repo.reabiertoTrasDoble(r.id())
+        || repo.yaDoblo(agenteId, r.fechaOperativa(), r.turno(), puestos.ahora());
+  }
+
   private ServicioRelevos.Opciones opcionesParaDoble(OperacionRepositorio.Relevo r) {
     var antes = pe.sisol.cecom.dominio.Turnos.anterior(Puestos.turnoDe(r));
     return new ServicioRelevos.Opciones(
@@ -126,7 +151,9 @@ public class ServicioSolicitudes {
             r.fechaOperativa(),
             r.turno()),
         List.of(),
-        List.of());
+        List.of(),
+        Puestos.HORAS_MAX,
+        false);
   }
 
   @Transactional
@@ -238,47 +265,67 @@ public class ServicioSolicitudes {
     OperacionRepositorio.Relevo r =
         repo.relevo(s.relevoId())
             .orElseThrow(() -> ErrorDeNegocio.noExiste("El puesto no existe."));
-    if (!"PENDIENTE".equals(r.estado())) {
-      repo.dejarSinEfecto(r.id(), quien.id());
-      bitacora.deUsuario(
-          quien,
-          r.sedeId(),
-          "SOLICITUD_SIN_EFECTO",
-          ServicioRelevos.detalle("solicitud", String.valueOf(s.id())));
+    // El puesto se reserva antes de tocar la solicitud: alguien puede estar marcando o cubriéndolo
+    // en este instante (D273). Gana el primero y nadie se queda trabado.
+    if (!repo.bloquearSiPendiente(r.id())) {
+      // Si el agente acaba de marcar, el sistema ya la dejó sin efecto y ya lo anotó.
+      if (!repo.dejarSinEfecto(r.id(), quien.id()).isEmpty()) {
+        bitacora.deUsuario(
+            quien,
+            r.sedeId(),
+            "SOLICITUD_SIN_EFECTO",
+            ServicioRelevos.detalle("solicitud", String.valueOf(s.id())));
+      }
       return new Decision(
           false, "El puesto ya se cubrió de otra forma: la solicitud quedó sin efecto.");
     }
     puestos.exigirTurnoAbierto(r);
-    String hasta = "DOBLE_TURNO".equals(s.tipo()) ? puestos.finDelDoble(r, s.horas()) : null;
+    boolean doble = "DOBLE_TURNO".equals(s.tipo());
+    if (doble && s.cuentaDesde() == null && yaTerminoOtro(r, s.agenteId())) {
+      // Se pidió justo cuando otro marcaba el suyo: contaría desde que empezó el turno unas horas
+      // que ya se pagaron. Pedida de nuevo, cuenta desde ese momento.
+      throw ErrorDeNegocio.conflicto(
+          "Después de esta solicitud terminó otro doble turno de ese puesto o de ese agente, y sus"
+              + " horas ya se contaron. Recházala y pídela otra vez: contará desde que se pide.");
+    }
+    if (doble && puestos.leTocaSuTurno(r, s.agenteId())) {
+      throw DobleTurno.yaNoLoPuedeMarcar("Rechaza esta solicitud y cubre el puesto con otro.");
+    }
+    String hasta = doble ? puestos.finDelDoble(r, s.cuentaDesde(), s.horas()) : null;
+    // D273: el puesto espera a una sola persona. Si había otro doble turno autorizado que nadie
+    // marcó, queda sin efecto.
+    OperacionRepositorio.SinMarcar anterior = repo.retirarSinMarcar(r.id()).orElse(null);
     if (repo.resolver(s.id(), "AUTORIZADA", quien.id(), urgente, motivo) != 1) {
       throw ErrorDeNegocio.conflicto("Otra persona decidió esta solicitud un instante antes.");
     }
     String sufijo = urgente ? " (autorización urgente)" : "";
-    if ("DOBLE_TURNO".equals(s.tipo())) {
+    String retirado = anotarSinMarcar(quien, r, anterior);
+    if (doble) {
       long registro =
           bitacora.deUsuario(
               quien,
               r.sedeId(),
               "DOBLE_TURNO_AUTORIZADO",
               detalleDecision(s, urgente, motivo, "horas", String.valueOf(s.horas())));
-      long contingencia =
-          repo.registrarContingencia(
-              "DOBLE_TURNO", r, s.agenteId(), null, s.id(), registro, null, quien.id());
-      repo.registrarHorasExtra(s.agenteId(), r, s.horas(), contingencia, quien.id());
-      OperacionRepositorio.EnvioReten reten = repo.retenEnCamino(r.id()).orElse(null);
-      puestos.cerrar(r, "CUBIERTO_DOBLE_TURNO", null, null, puestos.fase(r), quien);
+      repo.anotarAutorizacion(s.id(), registro);
       return new Decision(
           true,
           "Doble turno autorizado"
               + sufijo
               + ": "
               + s.agente()
-              + " cubre el puesto hasta las "
+              + " puede quedarse hasta las "
               + hasta
-              + ", "
+              + ". El puesto sigue PENDIENTE: dile que abra su app y toque «Reportar mi llegada»"
+              + " dentro de la sede; recién ahí cubre el puesto y entran sus "
               + s.horas()
-              + " h extras al tareo. Dile que abra su app para que se vea su ubicación."
-              + relevos.devolverRetenEnCamino(quien, r, reten));
+              + " h extras."
+              + puestos.cuandoSaleElBoton(r, s)
+              + " Si no se queda, cúbrelo con otro."
+              + (repo.retenEnCamino(r.id()).isPresent()
+                  ? " También hay un retén en camino: cubre el puesto el primero que llegue."
+                  : "")
+              + retirado);
     }
     bitacora.deUsuario(
         quien,
@@ -299,7 +346,30 @@ public class ServicioSolicitudes {
             + s.agente()
             + " sale de "
             + s.sedeOrigen()
-            + ". El puesto queda cubierto cuando su app confirme la llegada.");
+            + ". El puesto queda cubierto cuando su app confirme la llegada."
+            + retirado);
+  }
+
+  /** Anota que un doble turno autorizado quedó sin efecto porque se autorizó a otra persona. */
+  private String anotarSinMarcar(
+      UsuarioActual quien, OperacionRepositorio.Relevo r, OperacionRepositorio.SinMarcar anterior) {
+    if (anterior == null) {
+      return "";
+    }
+    bitacora.deUsuario(
+        quien,
+        r.sedeId(),
+        "DOBLE_TURNO_SIN_MARCAR",
+        ServicioRelevos.detalle(
+            "solicitud",
+            String.valueOf(anterior.solicitudId()),
+            "agente",
+            anterior.agente(),
+            "puesto_de",
+            r.titular(),
+            "motivo",
+            "Se autorizó a otra persona para ese puesto"));
+    return " El doble turno autorizado de " + anterior.agente() + " quedó sin efecto.";
   }
 
   private static java.util.Map<String, String> detalleDecision(
@@ -346,8 +416,28 @@ public class ServicioSolicitudes {
     return "Solicitud rechazada. El puesto sigue pendiente.";
   }
 
+  /** Un doble turno ya autorizado que el agente todavía no marcó (D273). */
+  private static boolean faltaQueMarque(OperacionRepositorio.Solicitud s) {
+    return "DOBLE_TURNO".equals(s.tipo()) && "AUTORIZADA".equals(s.estado()) && !s.cubrio();
+  }
+
+  /**
+   * ¿Puede retirarla? Mientras está pendiente, quien la pidió. Si es un doble turno autorizado que
+   * nadie marcó, también quien puede autorizarlo en esa zona (D273).
+   */
+  static boolean puedeRetirar(UsuarioActual quien, OperacionRepositorio.Solicitud s) {
+    if (faltaQueMarque(s)) {
+      return s.solicitadoPorId() == quien.id() || decideNormal(quien, s);
+    }
+    return "PENDIENTE".equals(s.estado()) && s.solicitadoPorId() == quien.id();
+  }
+
   @Transactional
   public String retirar(UsuarioActual quien, long id) {
+    OperacionRepositorio.Solicitud a = repo.solicitud(id).orElse(null);
+    if (a != null && faltaQueMarque(a)) {
+      return retirarAutorizado(quien, a);
+    }
     OperacionRepositorio.Solicitud s = pendiente(id);
     if (s.solicitadoPorId() != quien.id()) {
       throw new ErrorDeNegocio(403, "Solo quien hizo la solicitud puede retirarla.");
@@ -363,6 +453,30 @@ public class ServicioSolicitudes {
     return "Solicitud retirada.";
   }
 
+  /** Retira un doble turno autorizado que nadie marcó: el agente ya no puede marcarlo (D273). */
+  private String retirarAutorizado(UsuarioActual quien, OperacionRepositorio.Solicitud s) {
+    if (!puedeRetirar(quien, s)) {
+      throw new ErrorDeNegocio(
+          403,
+          "Un doble turno autorizado solo lo retira quien lo pidió o quien puede autorizarlo en esa"
+              + " zona.");
+    }
+    if (!repo.bloquearSiPendiente(s.relevoId())
+        || repo.retirarSinMarcar(s.relevoId()).filter(x -> x.solicitudId() == s.id()).isEmpty()) {
+      throw ErrorDeNegocio.conflicto(
+          "Esa autorización ya no se puede retirar: el agente ya marcó o alguien la resolvió."
+              + " Actualiza la pantalla.");
+    }
+    bitacora.deUsuario(
+        quien,
+        s.sedeId(),
+        "SOLICITUD_RETIRADA",
+        ServicioRelevos.detalle("solicitud", String.valueOf(s.id()), "agente", s.agente()));
+    return "Doble turno retirado. El puesto sigue pendiente y "
+        + s.agente()
+        + " ya no puede marcarlo.";
+  }
+
   // ------------------------------------------------------------------ ver
 
   @Transactional(readOnly = true)
@@ -370,12 +484,7 @@ public class ServicioSolicitudes {
     List<Item> lista = new ArrayList<>();
     for (OperacionRepositorio.Solicitud s : repo.solicitudesRecientes(null)) {
       boolean pendiente = "PENDIENTE".equals(s.estado());
-      lista.add(
-          new Item(
-              s,
-              pendiente && decideNormal(quien, s),
-              pendiente && s.solicitadoPorId() == quien.id(),
-              false));
+      lista.add(new Item(s, pendiente && decideNormal(quien, s), puedeRetirar(quien, s), false));
     }
     int espera = repo.configEntero("autorizacion.urgente_min", 10);
     List<Item> urgentes = new ArrayList<>();

@@ -242,17 +242,27 @@ object Refresco {
      * Hallazgo 301: si el doble turno se autoriza cuando el turno ya terminó (lo normal: el relevo no
      * llegó), el envío ya se detuvo y nadie le decía al agente que abriera la app. Aquí solo se guarda
      * hasta cuándo dura y se deja listo el aviso «Tu turno sigue». No se toma ninguna ubicación.
+     *
+     * D273: si todavía no lo marcó, primero se le avisa que lo marque si se queda. Solo con el aviso de
+     * ubicación aceptado: sin él no tiene el botón.
      */
     private fun avisarDobleTurno(c: Context, datos: Inicio) {
-        // Sin ningún turno en curso (terminó, o el doble turno se anuló), «Tu turno sigue» ya no es
-        // cierto: se olvida el fin guardado y se quita ese aviso. La misma regla de la pantalla.
+        val aceptado = datos.aviso?.respuesta == RespuestaAviso.ACEPTO
+        if (aceptado && Horas.doblePorMarcar(datos.turno)) {
+            Avisos.crearCanales(c)
+            Avisos.marcarDobleTurno(c, datos.turno)
+        } else {
+            Avisos.quitarDobleTurno(c)
+        }
+        // Sin ningún turno en curso (terminó, el doble turno se anuló o falta marcarlo), «Tu turno sigue»
+        // no es cierto: se olvida el fin guardado y se quita ese aviso. La misma regla de la pantalla.
         if (Horas.nadaEnCurso(datos.turno, datos.ahora, ServicioTurno.activo)) {
             Almacen(c).finTurnoMs = 0L
             Vigia.cancelar(c)
             Avisos.quitarSigue(c)
             return
         }
-        val fin = Horas.dobleTurnoPorAvisar(datos.turno, datos.aviso?.respuesta == RespuestaAviso.ACEPTO, ServicioTurno.activo) ?: return
+        val fin = Horas.dobleTurnoPorAvisar(datos.turno, aceptado, ServicioTurno.activo) ?: return
         Almacen(c).finTurnoMs = fin.toEpochMilli()
         Vigia.programar(c)
     }

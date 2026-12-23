@@ -16,6 +16,9 @@ import pe.sisol.cecom.dominio.Turnos;
 @Component
 public class Puestos {
 
+  /** Las horas extras que se pueden autorizar como máximo en un doble turno (D35). */
+  public static final int HORAS_MAX = 12;
+
   private final OperacionRepositorio repo;
   private final Turnos turnos;
   private final Clock reloj;
@@ -42,8 +45,23 @@ public class Puestos {
 
   public static void exigirPendiente(OperacionRepositorio.Relevo r) {
     if (!"PENDIENTE".equals(r.estado())) {
-      throw ErrorDeNegocio.conflicto(
-          "Este puesto ya está validado o cubierto. Si hubo un error, anótalo en la bitácora.");
+      throw yaResuelto();
+    }
+  }
+
+  private static ErrorDeNegocio yaResuelto() {
+    return ErrorDeNegocio.conflicto(
+        "Este puesto ya está validado o cubierto. Si hubo un error, anótalo en la bitácora.");
+  }
+
+  /**
+   * Lo mismo, y además reserva el puesto hasta el final de la operación: nadie más lo resuelve
+   * mientras tanto. Va SIEMPRE antes de cambiar una solicitud o de escribir en la bitácora (relevo,
+   * solicitud, bitácora): en otro orden, dos operaciones a la vez se trabarían entre ellas.
+   */
+  public void bloquearPendiente(OperacionRepositorio.Relevo r) {
+    if (!repo.bloquearSiPendiente(r.id())) {
+      throw yaResuelto();
     }
   }
 
@@ -54,11 +72,48 @@ public class Puestos {
   /**
    * Hasta qué hora valdría un doble turno de esas horas en ese puesto, en palabras. Falla si ya
    * pasó.
+   *
+   * @param cuentaDesde desde cuándo se cuentan las horas; null = desde que empezó el turno (D115)
    */
-  public String finDelDoble(OperacionRepositorio.Relevo r, int horas) {
-    Instant inicio = turnos.inicio(turnoDe(r));
+  public String finDelDoble(OperacionRepositorio.Relevo r, Instant cuentaDesde, int horas) {
+    Instant inicio = cuentaDesde == null ? inicio(r) : cuentaDesde;
     return DobleTurno.hastaCuando(
         inicio, DobleTurno.fin(inicio, horas, turnos.fin(turnoDe(r))), reloj.instant());
+  }
+
+  /** A qué hora empieza el turno de ese puesto. */
+  public Instant inicio(OperacionRepositorio.Relevo r) {
+    return turnos.inicio(turnoDe(r));
+  }
+
+  /**
+   * Si, cuando ese agente pudiera marcar un doble turno en ese puesto, le toca tan pronto su propio
+   * turno que ya no se le ofrece. Se cuenta desde que empieza el turno del puesto: quien trabaja
+   * esta noche sí puede quedarse mañana de día.
+   */
+  boolean leTocaSuTurno(OperacionRepositorio.Relevo r, long agenteId) {
+    Instant ahora = reloj.instant();
+    Instant inicio = inicio(r);
+    return repo.leTocaSuTurno(agenteId, inicio.isAfter(ahora) ? inicio : ahora);
+  }
+
+  /**
+   * Cuándo le sale a ese agente el botón para marcar su doble turno, si no es ahora mismo y hasta
+   * que terminen sus horas (D273).
+   */
+  String cuandoSaleElBoton(OperacionRepositorio.Relevo r, OperacionRepositorio.Solicitud s) {
+    Instant ahora = reloj.instant();
+    Instant inicio = inicio(r);
+    Instant desde = s.cuentaDesde() == null ? inicio : s.cuentaDesde();
+    return DobleTurno.desdeCuandoSaleElBoton(inicio, ahora)
+        + DobleTurno.hastaCuandoSaleElBoton(
+            repo.proximoTurno(s.agenteId(), inicio.isAfter(ahora) ? inicio : ahora).orElse(null),
+            DobleTurno.fin(desde, s.horas(), turnos.fin(turnoDe(r))));
+  }
+
+  /** Cuántas horas le quedan al turno de ese puesto ({@link DobleTurno#horasQueQuedan}). */
+  public int horasQueQuedan(OperacionRepositorio.Relevo r) {
+    return DobleTurno.horasQueQuedan(reloj.instant(), turnos.fin(turnoDe(r)));
   }
 
   public Turnos.Fase fase(OperacionRepositorio.Relevo r) {

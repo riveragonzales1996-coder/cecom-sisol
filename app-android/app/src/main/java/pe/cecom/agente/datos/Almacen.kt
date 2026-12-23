@@ -124,7 +124,7 @@ class Almacen(contexto: Context, private val cifrado: CifradoDelSecreto = Cifrad
     fun borrarSesion(): Boolean {
         copia = null
         val hecho = preferencias.edit().remove(SECRETO).remove(NOMBRES).remove(APELLIDOS)
-            .remove(FIN_TURNO).remove(EQUIPOS)
+            .remove(FIN_TURNO).remove(DOBLE_TURNO_AVISADO).remove(EQUIPOS)
             .remove(AGENDA_RONDAS).remove(AGENDA_ASISTENCIA).remove(REPORTES_PENDIENTES)
             .remove(OCURRENCIAS_PENDIENTES).remove(EMERGENCIA_PENDIENTE).remove(BORRADOR_OCURRENCIA)
             .remove(APERTURAS_SIN_LEER)
@@ -140,6 +140,13 @@ class Almacen(contexto: Context, private val cifrado: CifradoDelSecreto = Cifrad
         get() = preferencias.getLong(FIN_TURNO, 0L)
         set(valor) {
             preferencias.edit().putLong(FIN_TURNO, valor).apply()
+        }
+
+    /** De qué doble turno por marcar ya se avisó (D273), para no repetirlo en cada refresco; null si de ninguno. */
+    var dobleTurnoAvisado: String?
+        get() = preferencias.getString(DOBLE_TURNO_AVISADO, null)
+        set(valor) {
+            preferencias.edit().putString(DOBLE_TURNO_AVISADO, valor).apply()
         }
 
     /** Cada cuántos segundos enviar la ubicación (lo dice el servidor). */
@@ -282,6 +289,7 @@ class Almacen(contexto: Context, private val cifrado: CifradoDelSecreto = Cifrad
         const val REVISION_VISTA = "revision_vista"
         const val PEDIDO = "pedido_"
         const val FIN_TURNO = "fin_turno_ms"
+        const val DOBLE_TURNO_AVISADO = "doble_turno_avisado"
         const val INTERVALO = "intervalo_seg"
         const val SECUENCIA = "secuencia"
         const val RELOJ_SERVIDOR = "reloj_servidor_ms"

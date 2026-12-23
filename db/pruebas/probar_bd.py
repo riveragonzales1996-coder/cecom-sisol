@@ -67,6 +67,12 @@ def doble_autorizado(rel, agente, horas):
             f"FROM relevo r JOIN sede s ON s.id=r.sede_id WHERE r.id={rel}; "
             f"UPDATE solicitud SET estado='AUTORIZADA', resuelto_por={U} WHERE relevo_id={rel} AND estado='PENDIENTE'; ")
 
+def marcado(rel):
+    """La marca del agente: como postgres y sin candados, porque aquí no hay un celular con la app."""
+    return ("(preparación) el agente marcó su doble turno", "postgres",
+            "SET session_replication_role = replica; UPDATE solicitud SET llegada_en=now(), llegada_distancia_m=5.0 "
+            f"WHERE relevo_id={rel} AND tipo='DOBLE_TURNO' AND estado='AUTORIZADA' AND llegada_en IS NULL", ("ok", None))
+
 def autorizada(rel):
     return f"(SELECT id FROM solicitud WHERE relevo_id={rel} AND estado='AUTORIZADA')"
 
@@ -276,8 +282,12 @@ PRUEBAS += [
   ("contingencia: doble turno SIN autorización rechazado", "cecom_app",
    f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por) VALUES ('DOBLE_TURNO',{REL},{S01},'2026-12-03','NOCTURNO',{AG2},{U})",
    ("error", "DOBLE_TURNO_SIN_AUTORIZACION")),
-  ("contingencia: doble turno autorizado (12 h) registrado", "cecom_app",
-   doble_autorizado(REL, AG2, 12) +
+  ("doble turno: autorizado (12 h), sin marcar", "cecom_app", doble_autorizado(REL, AG2, 12), ("ok", None)),
+  ("contingencia: doble turno autorizado pero sin marcar, rechazada", "cecom_app",
+   f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por,solicitud_id) VALUES ('DOBLE_TURNO',{REL},{S01},'2026-12-03','NOCTURNO',{AG2},{U},{autorizada(REL)})",
+   ("error", "DOBLE_TURNO_SIN_LLEGADA")),
+  marcado(REL),
+  ("contingencia: doble turno marcado (12 h) registrado", "cecom_app",
    f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por,solicitud_id) VALUES ('DOBLE_TURNO',{REL},{S01},'2026-12-03','NOCTURNO',{AG2},{U},{autorizada(REL)})",
    ("ok", None)),
   ("contingencia: segunda contingencia del mismo puesto rechazada", "cecom_app",
@@ -298,11 +308,13 @@ PRUEBAS += [
   ("horas extras: distintas de las autorizadas (5 en vez de 12) rechazado", "cecom_app",
    f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) VALUES ({AG2},'2026-12-03','NOCTURNO',5,(SELECT max(id) FROM contingencia),{U})",
    ("error", "HORA_EXTRA_INCOHERENTE")),
-  ("horas extras: 1 hora aceptado (otro turno)", "cecom_app",
+  ("doble turno: otro turno, autorizado (1 h)", "cecom_app",
    # El agente 2 trabajó el nocturno del 03 en S01: puede quedarse en doble turno el diurno del 04.
    f"INSERT INTO asignacion (agente_id,tipo,sede_id,zona_id,fecha_operativa,turno,inicio,fin) "
    f"VALUES ({AG2},'TITULAR',{S01},3,'2026-12-03','NOCTURNO','2026-12-04 00:00Z','2026-12-04 12:00Z'); " +
-   doble_autorizado(REL2, AG2, 1) +
+   doble_autorizado(REL2, AG2, 1), ("ok", None)),
+  marcado(REL2),
+  ("horas extras: 1 hora aceptado (otro turno)", "cecom_app",
    f"WITH c AS (INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por,solicitud_id) "
    f"VALUES ('DOBLE_TURNO',{REL2},{S01},'2026-12-04','DIURNO',{AG2},{U},{autorizada(REL2)}) RETURNING id) "
    f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) "
@@ -469,10 +481,12 @@ PRUEBAS += [
    f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por) "
    f"SELECT 'DOBLE_TURNO', r.id, (SELECT id FROM sede WHERE codigo='S09'), r.fecha_operativa, r.turno, {AG2}, {U} "
    f"FROM relevo r WHERE r.fecha_operativa='2026-12-10' AND r.sede_id={S01}", ("error", "CONTINGENCIA_INCOHERENTE")),
-  ("horas extras: a un agente distinto del que cubrió, rechazado", "cecom_app",
+  ("doble turno: autorizado (4 h) en R10", "cecom_app",
    f"INSERT INTO asignacion (agente_id,tipo,sede_id,zona_id,fecha_operativa,turno,inicio,fin) "
    f"VALUES ({AG2},'TITULAR',{S01},3,'2026-12-09','NOCTURNO','2026-12-10 00:00Z','2026-12-10 12:00Z'); " +
-   doble_autorizado(R10, AG2, 4) +
+   doble_autorizado(R10, AG2, 4), ("ok", None)),
+  marcado(R10),
+  ("horas extras: a un agente distinto del que cubrió, rechazado", "cecom_app",
    f"WITH c AS (INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por,solicitud_id) "
    f"SELECT 'DOBLE_TURNO', r.id, r.sede_id, r.fecha_operativa, r.turno, {AG2}, {U}, {autorizada(R10)} "
    f"FROM relevo r WHERE r.id={R10} RETURNING id) "
@@ -591,7 +605,8 @@ PRUEBAS += [
    f"UPDATE relevo SET estado='CUBIERTO_DOBLE_TURNO', validado_por={U}, validado_en=now() WHERE id={P05}", ("error", "COBERTURA_REQUERIDA")),
   ("cobertura: 'cubierto por retén' sin despacho rechazado", "cecom_app",
    f"UPDATE relevo SET estado='CUBIERTO_RETEN', validado_por={U}, validado_en=now() WHERE id={P05}", ("error", "COBERTURA_REQUERIDA")),
-  ("doble turno autorizado: contingencia, 6 h extras y puesto cubierto", "cecom_app",
+  marcado(P05),
+  ("doble turno marcado: contingencia, 6 h extras y puesto cubierto", "cecom_app",
    f"WITH c AS (INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por,solicitud_id) "
    f"SELECT 'DOBLE_TURNO', id, sede_id, fecha_operativa, turno, {ag('40000013')}, {U}, {SD} FROM relevo WHERE id={P05} RETURNING id) "
    f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) "
@@ -1739,6 +1754,197 @@ PRUEBAS += [
   ("fuera seguidas: el respaldo lee esa hora", "cecom_backup",
    f"SELECT lecturas_fuera_consecutivas||'/'||(fuera_ultima_en = '2031-08-04 23:00Z') "
    f"FROM estado_agente_actual WHERE agente_id={AG1}", ("valor", "1/true")),
+]
+
+# --- El doble turno se marca (V42, D273) ---
+# Turno diurno del 04/08/2025 en S17, que ya pasó: faltan los titulares 11, 12 y 13. Del nocturno
+# anterior salen 01, 02 y 03. El 03, además, cubre unas horas un puesto sin asignar (D121).
+NOCHE42 = ('2025-08-03', 'NOCTURNO', '2025-08-04 00:00Z', '2025-08-04 12:00Z')
+DIA42 = ('2025-08-04', 'DIURNO', '2025-08-04 12:00Z', '2025-08-05 00:00Z')
+def asig42(dni, turno='DIURNO'):
+    return f"(SELECT max(id) FROM asignacion WHERE agente_id={ag(dni)} AND fecha_operativa IN ('2025-08-03','2025-08-04') AND turno='{turno}')"
+def puesto42(dni, turno='DIURNO'):
+    return f"(SELECT id FROM relevo WHERE asignacion_id={asig42(dni, turno)})"
+def doble42(rel, dni):
+    return f"(SELECT max(id) FROM solicitud WHERE relevo_id={rel} AND agente_id={ag(dni)} AND tipo='DOBLE_TURNO')"
+def u42(n): return f"d4200000-0000-0000-0000-{n:012d}"
+def marca42(sol_, uuid):
+    lectura = lect(uuid) if uuid else "NULL"
+    return f"UPDATE solicitud SET llegada_en=now(), llegada_distancia_m=3, llegada_lectura_id={lectura} WHERE id={sol_}"
+def contingencia42(rel, dni):
+    return (f"INSERT INTO contingencia (tipo,relevo_id,sede_id,fecha_operativa,turno,agente_que_cubre_id,creado_por,solicitud_id,bitacora_id) "
+            f"SELECT 'DOBLE_TURNO', r.id, r.sede_id, r.fecha_operativa, r.turno, {ag(dni)}, {U}, s.id, s.bitacora_id "
+            f"FROM relevo r, solicitud s WHERE r.id={rel} AND s.id={doble42(rel, dni)}")
+def horas42(rel, dni):
+    return (f"INSERT INTO hora_extra (agente_id,fecha_operativa,turno,horas,contingencia_id,creado_por) "
+            f"SELECT s.agente_id, s.fecha_operativa, s.turno, s.horas, c.id, {U} FROM solicitud s JOIN contingencia c ON c.solicitud_id=s.id "
+            f"WHERE s.id={doble42(rel, dni)}")
+def cierra42(rel, uuid):
+    return (f"UPDATE relevo SET estado='CUBIERTO_DOBLE_TURNO', validado_por_sistema=true, lectura_id={lect(uuid)}, distancia_m=3, "
+            f"validado_en=now() WHERE id={rel}")
+def reabre42(rel):
+    return (f"UPDATE relevo SET estado='PENDIENTE', lectura_id=NULL, distancia_m=NULL, fase_al_validar=NULL, validado_por=NULL, "
+            f"validado_en=NULL, validado_por_sistema=false, version=version+1 WHERE id={rel}")
+def registro42(sol_):
+    """La bitácora de la autorización y su número en la solicitud."""
+    return (bit("{}") + f"; UPDATE solicitud SET bitacora_id=(SELECT max(id) FROM bitacora) WHERE id={sol_}")
+def cobertura42(dni, horas, quien=U):
+    return (f"INSERT INTO cobertura (sede_id,zona_id,fecha_operativa,turno,agente_id,motivo,horas,solicitado_por) "
+            f"VALUES ({sede('S17')},2,'2025-08-04','DIURNO',{ag(dni)},'Falta un agente ese día',{horas},{quien})")
+PA42, PB42, PC42 = puesto42('49330011'), puesto42('49330012'), puesto42('49330013')
+D1 = doble42(PA42, '49330001')
+TERMINA42 = f"UPDATE asignacion SET termino_en=fin, version=version+1 WHERE id={asig42('49330003')}"
+QUEDAN42 = f"agentes_que_quedan({sede('S17')}, '2025-08-04', 'DIURNO', 0)"
+PRUEBAS += [
+  ("doble marcado: (preparación) quién sale, quién falta y sus celulares", "cecom_app",
+   "INSERT INTO agente (dni,nombres,apellidos,zona_id) VALUES ('49330001','Uno','Dobla',2),('49330002','Dos','Dobla',2),"
+   "('49330003','Tres','Dobla',2),('49330011','Uno','Falta',2),('49330012','Dos','Falta',2); " +
+   tit('49330001', 'S17', 2, *NOCHE42) + tit('49330002', 'S17', 2, *NOCHE42) + tit('49330003', 'S17', 2, *NOCHE42) +
+   tit('49330011', 'S17', 2, *DIA42) + tit('49330012', 'S17', 2, *DIA42) +
+   "INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) "
+   "SELECT id,sede_id,fecha_operativa,turno FROM asignacion WHERE fecha_operativa IN ('2025-08-03','2025-08-04'); " +
+   f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en=now() WHERE id={puesto42('49330003', 'NOCTURNO')}; " +
+   app27('49330001', "decode(repeat('a1',32),'hex')") + app27('49330002', "decode(repeat('a2',32),'hex')"), ("ok", None)),
+  ("doble marcado: (preparación) una ubicación de antes de que lo autoricen", "cecom_app",
+   lect27(u42(1), '49330001', 'S17'), ("ok", None)),
+  ("doble marcado: se autoriza y el puesto sigue pendiente", "cecom_app",
+   doble_autorizado(PA42, ag('49330001'), 4) + f"SELECT estado FROM relevo WHERE id={PA42}", ("valor", "PENDIENTE")),
+  ("doble marcado: las horas cuentan desde que empezó el turno (D115)", "cecom_app",
+   f"SELECT coalesce(cuenta_desde::text, 'inicio del turno') FROM solicitud WHERE id={D1}", ("valor", "inicio del turno")),
+  ("doble marcado: se anota el registro de la autorización", "cecom_app", registro42(D1), ("ok", None)),
+  ("doble marcado: ese registro no se cambia por otro", "cecom_app", registro42(D1), ("error", "SOLICITUD_INMUTABLE")),
+  ("doble marcado: (preparación) ubicaciones fuera, simulada, de otro y buena", "cecom_app",
+   lect27(u42(2), '49330001', 'S17', estado="FUERA_RANGO") + "; " +
+   lect27(u42(3), '49330001', 'S17', extra_c=",simulada", extra_v=",true") + "; " +
+   lect27(u42(4), '49330002', 'S17') + "; " + lect27(u42(5), '49330001', 'S17') + "; " +
+   lect27(u42(6), '49330001', 'S17'), ("ok", None)),
+  ("doble marcado: sin ubicación no se marca", "cecom_app", marca42(D1, None), ("error", "DOBLE_TURNO_SIN_MARCA")),
+  ("doble marcado: desde fuera de la sede no se marca", "cecom_app", marca42(D1, u42(2)), ("error", "DOBLE_TURNO_SIN_MARCA")),
+  ("doble marcado: con una ubicación simulada no se marca", "cecom_app", marca42(D1, u42(3)), ("error", "DOBLE_TURNO_SIN_MARCA")),
+  ("doble marcado: nadie marca por él", "cecom_app", marca42(D1, u42(4)), ("error", "DOBLE_TURNO_SIN_MARCA")),
+  ("doble marcado: con una ubicación de antes de la autorización no se marca", "cecom_app",
+   marca42(D1, u42(1)), ("error", "DOBLE_TURNO_SIN_MARCA")),
+  ("doble marcado: sin marcar no hay contingencia", "cecom_app",
+   contingencia42(PA42, '49330001'), ("error", "DOBLE_TURNO_SIN_LLEGADA")),
+  ("doble marcado: sin marcar no se anota ningún fin", "cecom_app",
+   f"UPDATE solicitud SET termino_en=now() WHERE id={D1}", ("error", "DOBLE_TURNO_INVALIDO")),
+  ("doble marcado: dentro de la sede, con su celular, se marca", "cecom_app", marca42(D1, u42(5)), ("ok", None)),
+  ("doble marcado: se marca una sola vez", "cecom_app", marca42(D1, u42(6)), ("error", "LLEGADA_INVALIDA")),
+  ("doble marcado: recién ahí nacen la contingencia y las horas extras", "cecom_app",
+   contingencia42(PA42, '49330001') + "; " + horas42(PA42, '49330001'), ("ok", None)),
+  ("doble marcado: una autorización no da dos contingencias", "cecom_app",
+   contingencia42(PA42, '49330001'), ("error", "duplicate key")),
+  ("doble marcado: ni se paga dos veces", "cecom_app", horas42(PA42, '49330001'), ("error", "duplicate key")),
+  ("doble marcado: el sistema no cierra el puesto con otra ubicación", "cecom_app",
+   cierra42(PA42, u42(6)), ("error", "VALIDACION_SISTEMA")),
+  ("doble marcado: el sistema cierra el puesto con la ubicación que lo probó", "cecom_app", cierra42(PA42, u42(5)), ("ok", None)),
+  ("doble marcado: ya marcado no queda sin efecto", "cecom_app",
+   f"UPDATE solicitud SET estado='SIN_EFECTO' WHERE id={D1}", ("error", "SOLICITUD_RESUELTA")),
+  ("doble marcado: el puesto no se reabre sin anotar que terminó", "cecom_app", reabre42(PA42), ("error", "RELEVO_NO_RETROCEDE")),
+  ("doble marcado: el fin no se anota en el futuro", "cecom_app",
+   f"UPDATE solicitud SET termino_en=now()+interval '1 minute' WHERE id={D1}", ("error", "DOBLE_TURNO_INVALIDO")),
+  ("doble marcado: (preparación) la ubicación con la que marcó cumple 100 días", "postgres",
+   "BEGIN; SET LOCAL session_replication_role = replica; "
+   "UPDATE lectura_ubicacion SET hora_celular=now()-interval '100 days 1 minute', "
+   "hora_toma=now()-interval '100 days 1 minute', hora_recepcion=now()-interval '100 days' "
+   f"WHERE uuid='{u42(5)}'; COMMIT;", ("ok", None)),
+  ("doble marcado: el borrado de 90 días no se traba y todo lo demás se conserva", "cecom_app",
+   "DELETE FROM lectura_ubicacion WHERE id IN (SELECT id FROM lectura_ubicacion "
+   "WHERE hora_recepcion < now() - interval '90 days 1 hour' ORDER BY id LIMIT 5000); "
+   f"SELECT r.estado||'/'||coalesce(r.lectura_id::text,'sin')||'|'||(s.llegada_en IS NOT NULL)||'/'||coalesce(s.llegada_lectura_id::text,'sin') "
+   f"FROM relevo r, solicitud s WHERE r.id={PA42} AND s.id={D1}", ("valor", "CUBIERTO_DOBLE_TURNO/sin|true/sin")),
+  ("doble marcado: al terminar sus horas se anota el fin y el puesto vuelve a pendiente", "cecom_app",
+   f"UPDATE solicitud SET termino_en=now() WHERE id={D1}; " + reabre42(PA42), ("ok", None)),
+  ("doble marcado: el fin se anota una sola vez", "cecom_app",
+   f"UPDATE solicitud SET termino_en=now() WHERE id={D1}", ("error", "DOBLE_TURNO_INVALIDO")),
+  ("doble marcado: no vuelve a cubierto con la contingencia que ya terminó", "cecom_app",
+   f"UPDATE relevo SET estado='CUBIERTO_DOBLE_TURNO', validado_por={U}, validado_en=now() WHERE id={PA42}", ("error", "COBERTURA_REQUERIDA")),
+  ("doble marcado: lo cubre otra vez la misma persona, y sus horas cuentan desde que se pide", "cecom_app",
+   doble_autorizado(PA42, ag('49330001'), 3) +
+   f"SELECT (cuenta_desde >= date_trunc('minute', solicitado_en))::text FROM solicitud WHERE id={D1}", ("valor", "true")),
+  ("doble marcado: (preparación) marca otra vez", "cecom_app",
+   lect27(u42(7), '49330001', 'S17') + "; " + marca42(D1, u42(7)) + "; " + contingencia42(PA42, '49330001') + "; " +
+   horas42(PA42, '49330001') + "; " + cierra42(PA42, u42(7)), ("ok", None)),
+  ("doble marcado: suma las horas de los dos tramos", "cecom_app",
+   f"SELECT sum(horas)||'/'||count(*) FROM hora_extra WHERE agente_id={ag('49330001')}", ("valor", "7/2")),
+  # Quien ya dobló en ese turno no cobra dos veces las mismas horas en otro puesto.
+  ("doble en otro puesto: (preparación) falta otro titular y el 01 termina su segundo tramo", "cecom_app",
+   "INSERT INTO agente (dni,nombres,apellidos,zona_id) VALUES ('49330013','Tres','Falta',2); " + tit('49330013', 'S17', 2, *DIA42) +
+   f"INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) SELECT id,sede_id,fecha_operativa,turno FROM asignacion WHERE id={asig42('49330013')}; "
+   f"UPDATE solicitud SET termino_en=now() WHERE id={D1}; " + reabre42(PA42), ("ok", None)),
+  ("doble en otro puesto: sus horas cuentan desde que se pide, aunque nadie lo hubiera cubierto", "cecom_app",
+   doble_autorizado(PC42, ag('49330001'), 3) +
+   f"SELECT (cuenta_desde >= date_trunc('minute', solicitado_en))::text FROM solicitud WHERE id={doble42(PC42, '49330001')}", ("valor", "true")),
+  ("doble en otro puesto: para quien no dobló antes cuentan desde que empezó el turno", "cecom_app",
+   f"UPDATE solicitud SET estado='SIN_EFECTO', version=version+1 WHERE id={doble42(PC42, '49330001')}; " +
+   doble_autorizado(PC42, ag('49330003'), 3) +
+   f"SELECT coalesce(cuenta_desde::text, 'inicio del turno') FROM solicitud WHERE id={doble42(PC42, '49330003')}; "
+   f"UPDATE solicitud SET estado='SIN_EFECTO', version=version+1 WHERE id={doble42(PC42, '49330003')}", ("valor", "inicio del turno")),
+  # Autorizado y sin marcar: el puesto se cubre con otro.
+  ("doble sin marcar: (preparación) el 02 queda autorizado en otro puesto", "cecom_app",
+   doble_autorizado(PB42, ag('49330002'), 12) + registro42(doble42(PB42, '49330002')), ("ok", None)),
+  ("doble sin marcar: un puesto no tiene dos autorizaciones en curso", "cecom_app",
+   doble_autorizado(PB42, ag('49330003'), 12), ("error", "duplicate key")),
+  ("doble sin marcar: nadie cambia quién lo autorizó al dejarlo sin efecto", "cecom_app",
+   f"UPDATE solicitud SET estado='SIN_EFECTO', resuelto_por=NULL WHERE id={doble42(PB42, '49330002')}", ("error", "SOLICITUD_RESUELTA")),
+  ("doble sin marcar: queda sin efecto y conserva quién y cuándo lo autorizó", "cecom_app",
+   f"UPDATE solicitud SET estado='SIN_EFECTO', version=version+1 WHERE id={doble42(PB42, '49330002')}; "
+   f"SELECT estado||'/'||(resuelto_por={U})||'/'||(resuelto_en IS NOT NULL) FROM solicitud WHERE id={doble42(PB42, '49330002')}",
+   ("valor", "SIN_EFECTO/true/true")),
+  ("doble sin marcar: sin efecto ya no se marca", "cecom_app",
+   lect27(u42(8), '49330002', 'S17') + "; " + marca42(doble42(PB42, '49330002'), u42(8)), ("error", "LLEGADA_INVALIDA")),
+  ("doble sin marcar: el puesto acepta otra autorización", "cecom_app", doble_autorizado(PB42, ag('49330002'), 6), ("ok", None)),
+  ("doble sin marcar: no se marca un puesto que ya se cubrió", "cecom_app",
+   f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en=now() WHERE id={PB42}; " +
+   lect27(u42(9), '49330002', 'S17') + "; " + marca42(doble42(PB42, '49330002'), u42(9)), ("error", "DOBLE_TURNO_SIN_MARCA")),
+  # La cobertura en doble turno (D121) también termina a su hora.
+  ("cobertura por horas: (preparación) el 03 cubre 4 horas y nadie marcó todavía", "cecom_app",
+   cobertura42('49330003', 4) + "; " +
+   tit('49330003', 'S17', 2, '2025-08-04', 'DIURNO', '2025-08-04 12:00Z', '2025-08-04 16:00Z') +
+   f"UPDATE cobertura SET estado='AUTORIZADA', resuelto_por={U}, asignacion_id={asig42('49330003')} WHERE agente_id={ag('49330003')}; "
+   f"INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) SELECT id,sede_id,fecha_operativa,turno FROM asignacion WHERE id={asig42('49330003')}",
+   ("ok", None)),
+  ("cobertura por horas: sin marcar no termina", "cecom_app", TERMINA42, ("error", "TERMINO_INVALIDO")),
+  ("cobertura por horas: solo termina a su hora", "cecom_app",
+   f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en=now() WHERE id={puesto42('49330003')}; " +
+   TERMINA42.replace("termino_en=fin", "termino_en=now()"), ("error", "TERMINO_INVALIDO")),
+  ("cobertura por horas: mientras no termina, no cubre otro puesto", "cecom_app",
+   f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en=now() WHERE id={puesto42('49330003')}; " +
+   cobertura42('49330003', 3), ("error", "COBERTURA_INVALIDA")),
+  ("cobertura por horas: marcada y pasada su hora, termina; ya no cuenta como agente que se queda", "cecom_app",
+   f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en=now() WHERE id={puesto42('49330003')}; "
+   f"WITH antes AS (SELECT {QUEDAN42} AS n) SELECT n FROM antes; {TERMINA42}; SELECT {QUEDAN42}", ("valor", "1\n0")),
+  ("cobertura por horas: su puesto sigue validado (no se pierde historia)", "cecom_app",
+   f"SELECT estado FROM relevo WHERE id={puesto42('49330003')}", ("valor", "VALIDADO")),
+  ("cobertura por horas: termina una sola vez", "cecom_app",
+   f"UPDATE asignacion SET termino_en=NULL WHERE id={asig42('49330003')}", ("error", "TERMINO_INVALIDO")),
+  ("cobertura por horas: la misma persona puede cubrir otra vez en ese turno", "cecom_app", cobertura42('49330003', 3), ("ok", None)),
+  ("cobertura por horas: si después dobla en su sede, esas horas también cuentan desde que se pide", "cecom_app",
+   doble_autorizado(PC42, ag('49330003'), 3) +
+   f"SELECT (cuenta_desde >= date_trunc('minute', solicitado_en))::text FROM solicitud WHERE id={doble42(PC42, '49330003')}", ("valor", "true")),
+  # Quien no la marcó no viene de trabajar: su ingreso de esa noche se mira desde una hora antes.
+  ("cobertura por horas: (preparación) el 04 cubre las 12 horas, no las marca y esa noche trabaja", "cecom_app",
+   "INSERT INTO agente (dni,nombres,apellidos,zona_id) VALUES ('49330004','Cuatro','Dobla',2); " + tit('49330004', 'S17', 2, *NOCHE42) +
+   f"INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) SELECT id,sede_id,fecha_operativa,turno FROM asignacion WHERE id={asig42('49330004', 'NOCTURNO')}; "
+   f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en=now() WHERE id={puesto42('49330004', 'NOCTURNO')}; " +
+   cobertura42('49330004', 12) + "; " + tit('49330004', 'S17', 2, *DIA42) +
+   f"UPDATE cobertura SET estado='AUTORIZADA', resuelto_por={U}, asignacion_id={asig42('49330004')} WHERE agente_id={ag('49330004')}; "
+   f"INSERT INTO relevo (asignacion_id,sede_id,fecha_operativa,turno) SELECT id,sede_id,fecha_operativa,turno FROM asignacion WHERE id={asig42('49330004')}; " +
+   tit('49330004', 'S17', 2, '2025-08-04', 'NOCTURNO', '2025-08-05 00:00Z', '2025-08-05 12:00Z'), ("ok", None)),
+  ("cobertura por horas: sin marcar, las ubicaciones de su propio turno cuentan desde una hora antes", "cecom_app",
+   f"SELECT (ubicaciones_desde({asig42('49330004', 'NOCTURNO')}) = '2025-08-04 23:00Z')::text", ("valor", "true")),
+  ("cobertura por horas: ya marcada, desde 10 minutos antes, porque viene de trabajar", "cecom_app",
+   f"UPDATE relevo SET estado='VALIDADO', validado_por={U}, validado_en=now() WHERE id={puesto42('49330004')}; "
+   f"SELECT (ubicaciones_desde({asig42('49330004', 'NOCTURNO')}) = '2025-08-04 23:50Z')::text", ("valor", "true")),
+  ("cobertura por horas: un turno normal no termina antes", "cecom_app",
+   f"UPDATE asignacion SET termino_en=fin WHERE id={asig42('49330003', 'NOCTURNO')}", ("error", "TERMINO_INVALIDO")),
+  ("cobertura por horas: un turno no nace terminado", "cecom_app",
+   "INSERT INTO asignacion (agente_id,tipo,sede_id,zona_id,fecha_operativa,turno,inicio,fin,termino_en) "
+   f"VALUES ({ag('49330001')},'TITULAR',{sede('S17')},2,'2025-08-04','DIURNO','2025-08-04 12:00Z','2025-08-05 00:00Z','2025-08-04 16:00Z')",
+   ("error", "TERMINO_INVALIDO")),
+  ("doble marcado: las funciones nuevas son solo de la aplicación", "cecom_app",
+   "SELECT string_agg(has_function_privilege('cecom_backup', f, 'EXECUTE')::text, '/') FROM unnest(ARRAY["
+   "'doble_turno_terminado(bigint)','asignacion_termino_reglas()']) f", ("valor", "false/false")),
 ]
 
 # --- Turnos y fecha operativa (hora de Lima, UTC-5) ---

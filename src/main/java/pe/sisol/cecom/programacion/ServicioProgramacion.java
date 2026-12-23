@@ -8,12 +8,15 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
@@ -61,8 +64,8 @@ public class ServicioProgramacion {
   /**
    * Lo que una persona tiene programado un día.
    *
-   * @param ademas D251: su otro turno de ese mismo día, si tiene dos (por ejemplo «N · S05»); la
-   *     casilla muestra los dos, primero el que empieza antes
+   * @param ademas D251: su otro turno de ese mismo día, si tiene dos (por ejemplo «N · S05»), o los
+   *     demás, si tiene más; la casilla los muestra todos, primero el que empieza antes
    * @param ademasTitulo lo mismo, en palabras («Turno de noche en S05 · COMAS»)
    */
   public record Celda(
@@ -193,22 +196,13 @@ public class ServicioProgramacion {
     }
     // D251: una persona puede tener dos turnos el mismo día (uno de día y otro de noche, por
     // ejemplo al cubrir un puesto sin asignar). La casilla muestra los dos: primero el que empieza
-    // antes (como «Mi semana» de la app) y, además, el otro.
-    Map<String, Turno> turnoDe = new HashMap<>();
-    Map<String, Turno> otroDe = new HashMap<>();
+    // antes (como «Mi semana» de la app) y, además, el otro. D273: si cubrió por horas dos veces,
+    // puede tener más de dos; se ven todos.
+    Map<String, List<Turno>> turnosDe = new HashMap<>();
     Map<String, Integer> ocupadas = new HashMap<>();
     for (Turno t : repo.turnos(lunes, domingo)) {
-      String clave = t.agenteId() + "|" + t.fecha();
-      Turno previo = turnoDe.get(clave);
-      if (previo == null) {
-        turnoDe.put(clave, t);
-      } else if (t.inicio().isBefore(previo.inicio())) {
-        turnoDe.put(clave, t);
-        otroDe.put(clave, previo);
-      } else {
-        otroDe.put(clave, t);
-      }
-      if ("TITULAR".equals(t.tipo())) {
+      turnosDe.computeIfAbsent(t.agenteId() + "|" + t.fecha(), k -> new ArrayList<>()).add(t);
+      if ("TITULAR".equals(t.tipo()) && !t.terminado()) {
         ocupadas.merge(t.sedeId() + "|" + t.fecha() + "|" + t.turno(), 1, Integer::sum);
       }
     }
@@ -227,14 +221,18 @@ public class ServicioProgramacion {
       List<Celda> celdas = new ArrayList<>();
       for (int i = 0; i < 7; i++) {
         LocalDate f = lunes.plusDays(i);
-        Turno t = turnoDe.get(p.id() + "|" + f);
+        List<Turno> suyos =
+            turnosDe.getOrDefault(p.id() + "|" + f, List.of()).stream()
+                .sorted(Comparator.comparing(Turno::inicio))
+                .toList();
+        Turno t = suyos.isEmpty() ? null : suyos.get(0);
         Libre l = libreDe.get(p.id() + "|" + f);
         // Un día sin turno se puede programar mientras quede algún turno suyo sin terminar.
         boolean libreEditable = !terminado(f, "NOCTURNO", ahora);
         if (t != null) {
           boolean reten = "RETEN".equals(t.tipo());
           Persona cubierto = t.cubreA() == null ? null : porId.get(t.cubreA());
-          Turno otro = otroDe.get(p.id() + "|" + f);
+          List<Turno> otros = suyos.subList(1, suyos.size());
           celdas.add(
               new Celda(
                   reten ? "RETEN_" + t.turno() : t.turno(),
@@ -246,8 +244,8 @@ public class ServicioProgramacion {
                   edita ? t.motivo() : null,
                   feriados.containsKey(f),
                   edita && !abierto(f, t.turno(), ahora),
-                  otro == null ? null : corto(otro),
-                  otro == null ? null : describir(otro, null, p)));
+                  juntos(otros, ServicioProgramacion::corto),
+                  juntos(otros, x -> describir(x, null, p))));
         } else if (l != null) {
           celdas.add(
               new Celda(
@@ -534,7 +532,7 @@ public class ServicioProgramacion {
             trabajaAhi = true;
           }
         }
-        if (Objects.equals(x.cubreA(), t.id())) {
+        if (Objects.equals(x.cubreA(), t.id()) && !x.terminado()) {
           cubierto = true;
         }
       }
@@ -596,7 +594,7 @@ public class ServicioProgramacion {
     Set<String> yaProgramado = new java.util.HashSet<>();
     for (Turno t : repo.turnos(lunes, domingo)) {
       yaProgramado.add(t.agenteId() + "|" + t.fecha());
-      if ("TITULAR".equals(t.tipo())) {
+      if ("TITULAR".equals(t.tipo()) && !t.terminado()) {
         ocupadas.merge(t.sedeId() + "|" + t.fecha() + "|" + t.turno(), 1, Integer::sum);
       }
     }
@@ -752,7 +750,7 @@ public class ServicioProgramacion {
     Map<Long, Turno> cubreA = new HashMap<>();
     for (Turno t : delDia) {
       turnoDe.putIfAbsent(t.agenteId(), t);
-      if (t.cubreA() != null) {
+      if (t.cubreA() != null && !volvioAFaltar(t, ahora)) {
         cubreA.put(t.cubreA(), t);
       }
     }
@@ -773,7 +771,8 @@ public class ServicioProgramacion {
         for (Turno t : delDia) {
           if (!"TITULAR".equals(t.tipo())
               || !Objects.equals(t.sedeId(), s.id())
-              || !t.turno().equals(turno)) {
+              || !t.turno().equals(turno)
+              || volvioAFaltar(t, ahora)) {
             continue;
           }
           trabajando++;
@@ -1115,6 +1114,14 @@ public class ServicioProgramacion {
     return !ahora.isBefore(fin);
   }
 
+  /**
+   * D273: la cubrió alguien por horas, ya las terminó y el turno sigue: hay que cubrirla otra vez.
+   * Terminado el turno, queda quién la cubrió.
+   */
+  private boolean volvioAFaltar(Turno t, Instant ahora) {
+    return t.terminado() && !terminado(t.fecha(), t.turno(), ahora);
+  }
+
   private static LocalDate fecha(String texto) {
     try {
       return LocalDate.parse(texto == null ? "" : texto.strip());
@@ -1147,6 +1154,11 @@ public class ServicioProgramacion {
       throw ErrorDeNegocio.invalido("Solo se programa hasta " + DIAS_ADELANTE + " días adelante.");
     }
     return f;
+  }
+
+  /** Esos turnos en palabras, unidos con «+»; null si no hay ninguno. */
+  private static String juntos(List<Turno> ts, Function<Turno, String> enPalabras) {
+    return ts.isEmpty() ? null : ts.stream().map(enPalabras).collect(Collectors.joining(" + "));
   }
 
   /** Un turno en corto, para la casilla: «N · S05», «D» (sin sede) o «RN» (retén de noche). */

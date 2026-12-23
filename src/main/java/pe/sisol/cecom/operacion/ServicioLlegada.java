@@ -17,6 +17,9 @@ import pe.sisol.cecom.registro.Bitacora;
  * puesto y, desde la segunda parte, la del retén enviado y la del agente con cambio de sede
  * autorizado (D179).
  *
+ * <p>D273: también la de quien se queda en doble turno, pero esa NO se valida sola: al terminar su
+ * turno todavía está en la sede, y estar ahí no dice que se queda. Cuenta cuando él toca el botón.
+ *
  * <p>Solo se valida sola si TODO se cumple: el puesto sigue pendiente, el turno no terminó, no hay
  * otra cobertura en camino para el mismo puesto, y la última lectura de la app es de su celular
  * registrado, confiable, no simulada, llegó a tiempo, es reciente según la hora del servidor y está
@@ -47,14 +50,19 @@ public class ServicioLlegada {
   private enum Tipo {
     TITULAR,
     RETEN,
-    CAMBIO
+    CAMBIO,
+    DOBLE
   }
 
   private record Mision(
       Tipo tipo,
       OperacionRepositorio.Relevo relevo,
       OperacionRepositorio.EnvioReten envio,
-      OperacionRepositorio.Solicitud cambio) {}
+      OperacionRepositorio.Solicitud cambio,
+      OperacionRepositorio.DoblePorMarcar doble) {}
+
+  /** El doble turno que el agente tiene que marcar tocando el botón, y hasta cuándo vale (D273). */
+  private record PorMarcar(Mision mision, Instant fin) {}
 
   private final OperacionRepositorio repo;
   private final Puestos puestos;
@@ -74,11 +82,17 @@ public class ServicioLlegada {
    * por una regla del negocio: devuelve qué pasó.
    *
    * @param celularId su celular registrado (solo valen las lecturas de ese celular)
+   * @param toco si el agente tocó el botón; false si solo llegó una ubicación. Quien se queda en la
+   *     sede donde acaba de trabajar tiene que tocarlo (D273)
    */
   @Transactional
-  public Resultado reportar(long agenteId, long celularId, String agente, Instant ahora) {
+  public Resultado reportar(
+      long agenteId, long celularId, String agente, Instant ahora, boolean toco) {
     List<Turnos.TurnoOperativo> candidatos = candidatos(agenteId, ahora);
     Mision m = misionQueToca(agenteId, candidatos, ahora).orElse(null);
+    if (m == null && toco) {
+      m = porMarcar(agenteId, ahora).map(PorMarcar::mision).orElse(null);
+    }
     if (m == null) {
       for (Turnos.TurnoOperativo t : candidatos) {
         if (repo.llegoComoCobertura(agenteId, t.fechaOperativa(), t.turno().name())) {
@@ -92,7 +106,7 @@ public class ServicioLlegada {
     }
     OperacionRepositorio.Relevo r = m.relevo();
     if (!"PENDIENTE".equals(r.estado())) {
-      return Resultado.de(YA_VALIDADO, YA_VALIDADO_TEXTO);
+      return yaResuelto(m, agenteId);
     }
     Turnos.TurnoOperativo t = Puestos.turnoDe(r);
     if (!ahora.isBefore(turnos.fin(t))) {
@@ -151,6 +165,12 @@ public class ServicioLlegada {
           "Todavía no llega una ubicación tuya de después de que te enviaron. Espera un momento y"
               + " vuelve a tocar.");
     }
+    if (m.tipo() == Tipo.DOBLE && !repo.lecturaRecibidaDesde(l.id(), m.doble().autorizadoEn())) {
+      return Resultado.de(
+          "SIN_LECTURA",
+          "Todavía no llega una ubicación tuya de después de que te autorizaron. Espera un momento"
+              + " y vuelve a tocar.");
+    }
     OperacionRepositorio.Relevo foco = puestos.enfocar(r, l);
     double d = Puestos.distancia(foco, l);
     if (d > foco.radioM()) {
@@ -169,7 +189,7 @@ public class ServicioLlegada {
     }
     // Nadie más lo valida mientras tanto: si otra persona lo resolvió un instante antes, ya está.
     if (!repo.bloquearSiPendiente(r.id())) {
-      return Resultado.de(YA_VALIDADO, YA_VALIDADO_TEXTO);
+      return yaResuelto(m, agenteId);
     }
     // Hallazgo 297: está dentro de la geocerca ya corregida, pero su última ubicación se midió con
     // la anterior y el candado de la base (V27, V39) no la acepta. La regla es la misma: no se
@@ -186,6 +206,7 @@ public class ServicioLlegada {
         case TITULAR -> cerrarTitular(r, foco, l, d, fase, agente);
         case RETEN -> cerrarReten(r, m.envio(), foco, l, d, fase, agente);
         case CAMBIO -> cerrarCambio(r, m.cambio(), foco, l, d, fase, agente);
+        case DOBLE -> cerrarDoble(m, agenteId, foco, l, d, fase, agente);
       };
     } catch (DataAccessException e) {
       // El candado de la base no lo aceptó (por ejemplo, la lectura dejó de ser reciente justo en
@@ -193,6 +214,23 @@ public class ServicioLlegada {
       LOG.warn("La base no aceptó validar la llegada: {}", ManejoDeErrores.notaParaElRegistro(e));
       throw e;
     }
+  }
+
+  /**
+   * El puesto ya no está pendiente. Quien venía a marcar un doble turno puede haberlo marcado él
+   * mismo un instante antes (tocó dos veces) o haber perdido la autorización: son mensajes
+   * distintos (D273).
+   */
+  private Resultado yaResuelto(Mision m, long agenteId) {
+    OperacionRepositorio.Relevo r = m.relevo();
+    if (m.tipo() != Tipo.DOBLE
+        || repo.llegoComoCobertura(agenteId, r.fechaOperativa(), r.turno())) {
+      return Resultado.de(YA_VALIDADO, YA_VALIDADO_TEXTO);
+    }
+    return Resultado.de(
+        "SIN_PUESTO", // lo conocen todas las apps instaladas
+        "Ese doble turno ya no está vigente: el puesto lo cubrió otra persona o se retiró la"
+            + " autorización. Si crees que es un error, avisa al operador.");
   }
 
   /**
@@ -313,6 +351,138 @@ public class ServicioLlegada {
   }
 
   /**
+   * D273: el agente marcó su doble turno. Recién aquí el puesto queda cubierto y nacen la
+   * contingencia y las horas extras, a nombre de quien lo autorizó. El puesto ya está bloqueado.
+   */
+  private Resultado cerrarDoble(
+      Mision m,
+      long agenteId,
+      OperacionRepositorio.Relevo foco,
+      OperacionRepositorio.Lectura l,
+      double d,
+      Turnos.Fase fase,
+      String agente) {
+    OperacionRepositorio.Relevo r = m.relevo();
+    OperacionRepositorio.DoblePorMarcar doble = m.doble();
+    OperacionRepositorio.EnvioReten reten = repo.retenEnCamino(r.id()).orElse(null);
+    if (repo.marcarDoble(doble.solicitudId(), d, l.id()) != 1) {
+      return yaResuelto(m, agenteId);
+    }
+    long contingencia =
+        repo.registrarContingencia(
+            "DOBLE_TURNO",
+            r,
+            agenteId,
+            null,
+            doble.solicitudId(),
+            doble.bitacoraId(),
+            null,
+            doble.autorizoId());
+    repo.registrarHorasExtra(agenteId, r, doble.horas(), contingencia, doble.autorizoId());
+    repo.cerrarPorSistema(r.id(), "CUBIERTO_DOBLE_TURNO", l.id(), d, Puestos.numero(fase));
+    // Cubre el primero que llega: el retén que venía en camino queda libre en su zona.
+    boolean retenLibre =
+        reten != null
+            && repo.cerrarEnvioReten(reten.id(), "SIN_EFECTO", doble.autorizoId(), null) == 1;
+    // Si mientras tanto pidieron a otro para este puesto, eso ya no vale: al terminar estas horas
+    // se podría autorizar y se pagarían otra vez las mismas.
+    List<Long> otras = repo.dejarSinEfecto(r.id(), doble.autorizoId());
+    // La bitácora va al final: quien cancela un envío o decide una solicitud primero toca eso y
+    // después la bitácora. En otro orden, los dos a la vez se trabarían.
+    String horas = String.valueOf(doble.horas());
+    String hasta = DobleTurno.hora(doble.fin());
+    bitacora.delSistema(
+        r.sedeId(),
+        "DOBLE_TURNO_LLEGADA_APP",
+        ServicioRelevos.detalleConPin(
+            puestos.pinUsado(r, foco),
+            "agente",
+            agente,
+            "puesto_de",
+            r.titular(),
+            "distancia",
+            Puestos.metros(d),
+            "precision",
+            "±" + Puestos.metros(l.precisionM()),
+            "horas",
+            horas,
+            "hasta",
+            hasta,
+            "solicitud",
+            String.valueOf(doble.solicitudId())));
+    if (retenLibre) {
+      bitacora.delSistema(
+          r.sedeId(),
+          "RETEN_SIN_LLEGADA",
+          ServicioRelevos.detalle(
+              "reten",
+              reten.agente(),
+              "puesto_de",
+              r.titular(),
+              "motivo",
+              "El puesto se cubrió antes de que llegara: el retén queda libre en su zona"));
+    }
+    for (long otra : otras) {
+      bitacora.delSistema(
+          r.sedeId(),
+          "SOLICITUD_SIN_EFECTO",
+          ServicioRelevos.detalle(
+              "solicitud",
+              String.valueOf(otra),
+              "motivo",
+              "El puesto se cubrió con el doble turno de " + agente));
+    }
+    return new Resultado(
+        "DENTRO",
+        "Llegada validada: estás a "
+            + Puestos.metros(d)
+            + " del punto. Te quedas en doble turno en "
+            + r.sedeNombre()
+            + " hasta las "
+            + hasta
+            + " y tus "
+            + horas
+            + " h extras ya quedaron registradas.",
+        d);
+  }
+
+  /**
+   * Hasta cuándo valen las horas del doble turno que el agente todavía no marca, si lo puede marcar
+   * ahora (D273): uno autorizado en «Sedes y relevos», o una cobertura por horas (D121) en la misma
+   * sede donde acaba de trabajar.
+   */
+  @Transactional(readOnly = true)
+  public Optional<Instant> faltaMarcarHasta(long agenteId, Instant ahora) {
+    return porMarcar(agenteId, ahora).map(PorMarcar::fin);
+  }
+
+  /**
+   * Su propio ingreso va siempre primero: si tiene un puesto al que llegar, o su turno empieza en
+   * menos de dos horas, no se le ofrece.
+   */
+  private Optional<PorMarcar> porMarcar(long agenteId, Instant ahora) {
+    Optional<PorMarcar> p =
+        repo.doblePorMarcar(agenteId, turnos.de(ahora), ahora)
+            .flatMap(d -> porMarcar(Tipo.DOBLE, d.relevoId(), d, d.fin()))
+            .or(
+                () ->
+                    repo.coberturaPorMarcar(agenteId, ahora)
+                        .flatMap(c -> porMarcar(Tipo.TITULAR, c.relevoId(), null, c.fin())));
+    if (p.isEmpty()
+        || repo.leTocaSuTurno(agenteId, ahora)
+        || misionQueToca(agenteId, candidatos(agenteId, ahora), ahora).isPresent()) {
+      return Optional.empty();
+    }
+    return p;
+  }
+
+  private Optional<PorMarcar> porMarcar(
+      Tipo tipo, long relevoId, OperacionRepositorio.DoblePorMarcar doble, Instant fin) {
+    return repo.relevo(relevoId)
+        .map(r -> new PorMarcar(new Mision(tipo, r, null, null, doble), fin));
+  }
+
+  /**
    * Si el agente tiene ahora un puesto al que llegar: su puesto de titular pendiente, o el que va a
    * cubrir (retén enviado o cambio de sede autorizado). Solo lee: con esto la app muestra o esconde
    * «Reportar mi llegada» (la app nunca lo decide).
@@ -347,6 +517,7 @@ public class ServicioLlegada {
       case TITULAR -> repo.retenEnCamino(id).isPresent() || repo.cambioEnCamino(id).isPresent();
       case RETEN -> repo.cambioEnCamino(id).isPresent();
       case CAMBIO -> repo.retenEnCamino(id).isPresent();
+      case DOBLE -> false; // ya está en la sede: cubre el primero que llega (D273)
     };
   }
 
@@ -382,7 +553,7 @@ public class ServicioLlegada {
         Optional<OperacionRepositorio.Relevo> r = repo.relevo(reten.get());
         Optional<OperacionRepositorio.EnvioReten> e = repo.retenEnCamino(reten.get());
         if (r.isPresent() && e.isPresent() && e.get().agenteId() == agenteId) {
-          return Optional.of(new Mision(Tipo.RETEN, r.get(), e.get(), null));
+          return Optional.of(new Mision(Tipo.RETEN, r.get(), e.get(), null, null));
         }
       }
       Optional<Long> cambio = repo.puestoDelCambioEnCamino(agenteId, t.fechaOperativa(), turno);
@@ -390,7 +561,7 @@ public class ServicioLlegada {
         Optional<OperacionRepositorio.Relevo> r = repo.relevo(cambio.get());
         Optional<OperacionRepositorio.Solicitud> c = repo.cambioEnCamino(cambio.get());
         if (r.isPresent() && c.isPresent() && c.get().agenteId() == agenteId) {
-          return Optional.of(new Mision(Tipo.CAMBIO, r.get(), null, c.get()));
+          return Optional.of(new Mision(Tipo.CAMBIO, r.get(), null, c.get(), null));
         }
       }
     }
@@ -401,13 +572,13 @@ public class ServicioLlegada {
               .flatMap(repo::relevo);
       if (r.isPresent()) {
         if ("PENDIENTE".equals(r.get().estado())) {
-          return Optional.of(new Mision(Tipo.TITULAR, r.get(), null, null));
+          return Optional.of(new Mision(Tipo.TITULAR, r.get(), null, null, null));
         }
         if (primero == null) {
           primero = r.get();
         }
       }
     }
-    return Optional.ofNullable(primero).map(r -> new Mision(Tipo.TITULAR, r, null, null));
+    return Optional.ofNullable(primero).map(r -> new Mision(Tipo.TITULAR, r, null, null, null));
   }
 }

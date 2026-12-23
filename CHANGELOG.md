@@ -5,6 +5,9 @@
 ### Servidor
 - **2026-12-21, 21:44: `main` (fea4f6d) instalado en el servidor**, con la app 0.6.12 en la página de descarga. Quedan en uso la revisión integral (V39), los puestos automáticos (D264) y la llegada desde una hora antes (D265, V40). Informe de la falla de campo de ese día: `docs/INFORME_FALLA_2026-12-21.md` (hallazgos 208 a 210).
 
+### Cambiado
+- **El doble turno se marca, 23/12** (D273, migración V42, app 0.6.18): autorizar un doble turno ya no cubre el puesto. Lo cubre el agente cuando toca «Reportar mi llegada» dentro de la sede, y recién ahí entran sus horas extras. Si no lo marca, el puesto sigue pendiente y se cubre con otro. Al terminar sus horas, si el turno sigue, el puesto vuelve a pendiente y se puede cubrir otra vez, sin pagar dos veces las mismas horas. Lo mismo con la cobertura por horas en la misma sede donde el agente acaba de trabajar. El ingreso normal no cambia.
+
 ### Corregido
 - **El doble turno, 22/12** (D272, hallazgos 301 a 306, app 0.6.17, sin migración; sección 12 de `docs/AUDITORIA_APP_GPS_2026-12-22.md`): la app lo muestra y reanuda el envío al abrirla; la ubicación se sigue solo las horas autorizadas, también si se pidió como cobertura; quien dobla sale en el Mapa; y puede marcar su siguiente llegada desde una hora antes.
 - **El ingreso primero, 22/12** (D271, hallazgos 293 a 300, app 0.6.16, sin migración; sección 11 de `docs/AUDITORIA_APP_GPS_2026-12-22.md`):

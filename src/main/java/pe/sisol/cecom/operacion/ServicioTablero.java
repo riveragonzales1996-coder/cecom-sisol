@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.acceso.UsuarioActual;
@@ -110,6 +111,19 @@ public class ServicioTablero {
     return Math.max(0, l.edadSegundos() / 60);
   }
 
+  /**
+   * La solicitud en curso de un puesto.
+   *
+   * @param hasta a qué hora terminan las horas de un doble turno, o null si es un cambio de sede
+   * @param puedoRetirar si puede retirar un doble turno ya autorizado que el agente todavía no
+   *     marcó (D273). Una solicitud pendiente se retira en «Solicitudes», como siempre
+   * @param botonDesde a qué hora le sale al agente el botón para marcar su doble turno autorizado,
+   *     si el turno todavía no empieza; si no, null
+   * @param botonHasta hasta qué hora le sale, si antes de que terminen sus horas empieza su propio
+   *     turno; si no, null
+   * @param suTurno a qué hora empieza ese turno suyo (solo con botonHasta)
+   * @param otroAutorizado quien ya estaba autorizado y todavía puede marcar, si se pidió a otro
+   */
   public record SolicitudVista(
       long id,
       String tipo,
@@ -120,7 +134,13 @@ public class ServicioTablero {
       String por,
       Integer minutos,
       boolean llegada,
-      boolean puedoDecidir) {}
+      boolean puedoDecidir,
+      String hasta,
+      boolean puedoRetirar,
+      String botonDesde,
+      String botonHasta,
+      String suTurno,
+      String otroAutorizado) {}
 
   /** Retén enviado que aún no llega. */
   public record RetenVista(String agente, String por, Integer minutos) {}
@@ -133,11 +153,18 @@ public class ServicioTablero {
   public record EquiposVista(
       String faltantes, boolean arma, String comentario, String agente, String hora) {}
 
+  /**
+   * Un puesto del turno.
+   *
+   * @param faltaQueMarque si es una cobertura por horas que el agente tiene que marcar tocando
+   *     «Reportar mi llegada», porque ya estaba en esa sede (D273)
+   */
   public record PuestoVista(
       long relevoId,
       String agente,
       boolean conArma,
       String estado,
+      boolean faltaQueMarque,
       Double distanciaM,
       String validadoHora,
       String validadoPor,
@@ -152,6 +179,11 @@ public class ServicioTablero {
       boolean celularAviso,
       EquiposVista equipos) {}
 
+  /**
+   * Una sede con sus puestos del turno.
+   *
+   * @param dobles los dobles turnos de este turno que ya terminaron en ella (D273)
+   */
   public record SedeVista(
       short id,
       String codigo,
@@ -163,7 +195,8 @@ public class ServicioTablero {
       int total,
       int pide,
       int sinAsignar,
-      List<PuestoVista> puestos) {}
+      List<PuestoVista> puestos,
+      List<OperacionRepositorio.DobleTerminado> dobles) {}
 
   public record Resumen(
       int cubiertas,
@@ -233,12 +266,27 @@ public class ServicioTablero {
     double factor = parametros.factorTransito();
     Map<Short, List<Geo.Punto>> pines = conUbicacion ? repo.pinesAdicionalesPorSede() : Map.of();
 
+    Instant inicio = turnos.inicio(t);
+    Instant fin = turnos.fin(t);
     Map<Short, List<PuestoVista>> porSede = new LinkedHashMap<>();
     for (OperacionRepositorio.FilaPuesto f : repo.puestos(t.fechaOperativa(), turno, null)) {
       porSede
           .computeIfAbsent(f.sedeId(), k -> new ArrayList<>())
-          .add(vista(quien, f, conUbicacion, reglas, factor, ahora, pines.get(f.sedeId())));
+          .add(
+              vista(
+                  quien,
+                  f,
+                  conUbicacion,
+                  reglas,
+                  factor,
+                  ahora,
+                  pines.get(f.sedeId()),
+                  inicio,
+                  fin));
     }
+    Map<Short, List<OperacionRepositorio.DobleTerminado>> dobles =
+        repo.doblesTerminados(t.fechaOperativa(), turno).stream()
+            .collect(Collectors.groupingBy(OperacionRepositorio.DobleTerminado::sedeId));
 
     List<SedeVista> sedes = new ArrayList<>();
     int cubiertas = 0;
@@ -288,7 +336,8 @@ public class ServicioTablero {
               ps.size(),
               pide,
               sinAsignar,
-              ps));
+              ps,
+              dobles.getOrDefault(s.id(), List.of())));
     }
     Servicios servicios =
         new Servicios(
@@ -456,7 +505,9 @@ public class ServicioTablero {
       ReglasGps reglas,
       double factor,
       Instant ahora,
-      List<Geo.Punto> pinesDeLaSede) {
+      List<Geo.Punto> pinesDeLaSede,
+      Instant inicio,
+      Instant fin) {
     // Hallazgo 284: a quien salió por un cambio de sede autorizado no se le mide contra su sede de
     // origen: salía «fuera de rango» aquí y «en puesto» en el mapa, que usa la sede de destino.
     Gps gps =
@@ -474,13 +525,17 @@ public class ServicioTablero {
             : null;
     SolicitudVista sv = null;
     if (f.solicitudId() != null) {
-      boolean puedo =
-          "PENDIENTE".equals(f.solicitudEstado())
-              && quien.puede(
-                  "DOBLE_TURNO".equals(f.solicitudTipo())
-                      ? "DOBLE_TURNO_AUTORIZAR"
-                      : "CAMBIO_SEDE_AUTORIZAR")
+      boolean doble = "DOBLE_TURNO".equals(f.solicitudTipo());
+      boolean decide =
+          quien.puede(doble ? "DOBLE_TURNO_AUTORIZAR" : "CAMBIO_SEDE_AUTORIZAR")
               && quien.esDeSuZona(f.zonaId());
+      // Autorizado y con el puesto todavía pendiente: nadie lo marcó (D273).
+      boolean faltaQueMarque =
+          doble && "AUTORIZADA".equals(f.solicitudEstado()) && "PENDIENTE".equals(f.estado());
+      Instant desde = f.solicitudCuentaDesde() == null ? inicio : f.solicitudCuentaDesde();
+      Instant termina = doble ? DobleTurno.fin(desde, f.solicitudHoras(), fin) : null;
+      Instant botonHasta =
+          faltaQueMarque ? DobleTurno.botonHasta(f.solicitudSuTurno(), termina) : null;
       sv =
           new SolicitudVista(
               f.solicitudId(),
@@ -492,13 +547,20 @@ public class ServicioTablero {
               f.solicitudPor(),
               f.solicitudMinutos(),
               f.solicitudLlegada(),
-              puedo);
+              "PENDIENTE".equals(f.solicitudEstado()) && decide,
+              doble ? DobleTurno.hora(termina) : null,
+              faltaQueMarque && (decide || f.solicitudPorId() == quien.id()),
+              faltaQueMarque && ahora.isBefore(inicio) ? DobleTurno.hora(inicio) : null,
+              botonHasta == null ? null : DobleTurno.hora(botonHasta),
+              botonHasta == null ? null : DobleTurno.hora(f.solicitudSuTurno()),
+              f.otroAutorizado());
     }
     return new PuestoVista(
         f.relevoId(),
         f.agente(),
         f.conArma(),
         f.estado(),
+        f.faltaQueMarque(),
         conUbicacion ? f.distanciaM() : null,
         f.validadoHora(),
         f.validadoPor(),

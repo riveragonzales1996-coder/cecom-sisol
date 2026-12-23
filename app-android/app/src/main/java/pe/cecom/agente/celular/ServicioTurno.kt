@@ -161,6 +161,7 @@ class ServicioTurno : Service() {
             Vigia.cancelar(c)
             Vigia.cancelarRecordatorio(c)
             Avisos.quitarContinuar(c)
+            Avisos.quitarDobleTurno(c)
             c.stopService(Intent(c, ServicioTurno::class.java))
         }
 
@@ -581,6 +582,8 @@ class ServicioTurno : Service() {
                 Salida.SinSenal -> sinSenal = true
                 is Salida.Bien -> {
                     val r = salida.respuesta.recibido
+                    // D273: el envío termina más abajo, como con cualquier «sin turno».
+                    if (r.faltaMarcar) Avisos.marcarDobleTurno(this)
                     intervaloSeg = Cola.intervaloSeg(r.intervaloSeg)
                     almacen.intervaloSeg = intervaloSeg
                     almacen.finTurnoMs = r.finTurno?.toEpochMilli() ?: 0L

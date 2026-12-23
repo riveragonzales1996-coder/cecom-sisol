@@ -118,22 +118,34 @@ object Horas {
     const val DOBLE_TURNO = "DOBLE_TURNO"
 
     /**
+     * D273: si le autorizaron un doble turno y todavía no tocó «Reportar mi llegada». Lo dice el
+     * servidor: manda ese turno con la llegada PENDIENTE y, ya marcado, con null (un servidor anterior,
+     * siempre null). Mientras falte, la app no envía nada por su cuenta: quizá el agente ya se fue a su
+     * casa (regla 8).
+     */
+    fun doblePorMarcar(turno: Turno?): Boolean = turno?.tipo == DOBLE_TURNO && turno.llegada == "PENDIENTE"
+
+    /**
      * Si al agente no le toca enviar su ubicación en este momento y el envío no está funcionando. Con la
      * misma regla de la pantalla ([deServicio]): los 10 minutos antes de su turno ya cuentan, y quien
-     * marcó su llegada antes de la hora (D265) también está enviando.
+     * marcó su llegada antes de la hora (D265) también está enviando. En un doble turno sin marcar no
+     * hay nada en curso (D273, [doblePorMarcar]).
      *
      * @param ahora la hora del servidor
      */
     fun nadaEnCurso(turno: Turno?, ahora: Instant, envioActivo: Boolean): Boolean =
-        !envioActivo && (turno == null || !deServicio(ahora, turno.inicio, turno.fin, turno.llegada))
+        !envioActivo &&
+            (turno == null || doblePorMarcar(turno) || !deServicio(ahora, turno.inicio, turno.fin, turno.llegada))
 
     /**
      * Hasta cuándo dura el doble turno que hay que avisarle al agente desde el refresco sin pantalla;
-     * null si no toca. Solo un doble turno en curso, con el aviso aceptado y sin el envío funcionando:
-     * el turno normal no cambia.
+     * null si no toca. Solo un doble turno en curso y ya marcado (D273), con el aviso aceptado y sin el
+     * envío funcionando: el turno normal no cambia.
      */
     fun dobleTurnoPorAvisar(turno: Turno?, avisoAceptado: Boolean, envioActivo: Boolean): Instant? =
-        turno?.takeIf { it.tipo == DOBLE_TURNO && it.estado == "EN_CURSO" && avisoAceptado && !envioActivo }?.fin
+        turno?.takeIf {
+            it.tipo == DOBLE_TURNO && !doblePorMarcar(it) && it.estado == "EN_CURSO" && avisoAceptado && !envioActivo
+        }?.fin
 
     /**
      * Hallazgo 252: el recordatorio sigue al turno que el servidor acaba de decir. Antes solo se

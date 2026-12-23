@@ -200,7 +200,7 @@ public class AppController {
             reloj.instant());
     ServicioLlegada.Resultado l = null;
     if (r.aceptadas() > 0) {
-      l = intentarLlegada(quien);
+      l = intentarLlegada(quien, false);
       if (l != null && !l.validada()) {
         l = null; // solo se avisa a la app cuando se validó; si no, sigue esperando sin molestar
       }
@@ -213,7 +213,7 @@ public class AppController {
   @PostMapping("/llegada")
   public ServicioLlegada.Resultado llegada(@AuthenticationPrincipal AgenteActual quien) {
     ubicacion.exigirAviso(quien, reloj.instant());
-    ServicioLlegada.Resultado l = intentarLlegada(quien);
+    ServicioLlegada.Resultado l = intentarLlegada(quien, true);
     return l != null
         ? l
         : new ServicioLlegada.Resultado(
@@ -222,9 +222,13 @@ public class AppController {
             null);
   }
 
-  private ServicioLlegada.Resultado intentarLlegada(AgenteActual quien) {
+  /**
+   * @param toco si el agente tocó el botón (un doble turno no se marca solo, D273)
+   */
+  private ServicioLlegada.Resultado intentarLlegada(AgenteActual quien, boolean toco) {
     try {
-      return llegada.reportar(quien.agenteId(), quien.celularId(), quien.nombre(), reloj.instant());
+      return llegada.reportar(
+          quien.agenteId(), quien.celularId(), quien.nombre(), reloj.instant(), toco);
     } catch (DataAccessException e) {
       return null; // el candado de la base no lo aceptó: lo decide el operador (ya quedó anotado)
     }

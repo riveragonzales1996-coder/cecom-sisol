@@ -56,7 +56,7 @@ class DobleTurnoEnLaAppTest {
     }
 
     @Test(timeout = 60_000)
-    fun alAbrirLaAppSigueElTurnoYNoPideLaLlegadaOtraVez() {
+    fun conElDobleTurnoYaMarcadoSigueElEnvioYNoPideLaLlegadaOtraVez() {
         abrirCon(dobleTurno("13:00"))
         assertTrue("Toca enviar la ubicación", app.enPantalla { turnoActivo() })
         assertFalse("«Reportar mi llegada»", app.enPantalla { llegadaPendiente(false) || llegadaTemprana() })

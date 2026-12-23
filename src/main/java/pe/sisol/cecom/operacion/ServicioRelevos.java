@@ -20,11 +20,19 @@ import pe.sisol.cecom.registro.Bitacora;
 @Service
 public class ServicioRelevos {
 
-  /** Qué agentes pueden cubrir un puesto, según lo que la persona tiene permitido hacer. */
+  /**
+   * Qué agentes pueden cubrir un puesto, según lo que la persona tiene permitido hacer.
+   *
+   * @param horasMax cuántas horas extras se pueden pedir como máximo en un doble turno
+   * @param desdeAhora si esas horas se cuentan desde ahora y no desde que empezó el turno, porque
+   *     el puesto ya lo cubrió otro doble turno que terminó (D273)
+   */
   public record Opciones(
       List<OperacionRepositorio.Opcion> salientes,
       List<OperacionRepositorio.Opcion> retenes,
-      List<OperacionRepositorio.Opcion> cambios) {}
+      List<OperacionRepositorio.Opcion> cambios,
+      int horasMax,
+      boolean desdeAhora) {}
 
   private final OperacionRepositorio repo;
   private final Puestos puestos;
@@ -268,7 +276,7 @@ public class ServicioRelevos {
   @Transactional
   public String confirmarLlegada(UsuarioActual quien, long relevoId) {
     OperacionRepositorio.Relevo r = puestos.cargar(quien, relevoId);
-    Puestos.exigirPendiente(r);
+    puestos.bloquearPendiente(r); // D273: quien dobla puede estar marcando en este instante
     puestos.exigirTurnoAbierto(r);
     OperacionRepositorio.EnvioReten reten = repo.retenEnCamino(r.id()).orElse(null);
     OperacionRepositorio.Solicitud cambio = repo.cambioEnCamino(r.id()).orElse(null);
@@ -415,7 +423,13 @@ public class ServicioRelevos {
             ? repo.candidatosCambio(
                 r.id(), r.fechaOperativa(), r.turno(), r.sedeId(), zonaDeCandidatos(quien, r))
             : List.of();
-    return new Opciones(salientes, retenes, cambios);
+    boolean desdeAhora = repo.reabiertoTrasDoble(r.id());
+    return new Opciones(
+        salientes,
+        retenes,
+        cambios,
+        desdeAhora ? puestos.horasQueQuedan(r) : Puestos.HORAS_MAX,
+        desdeAhora);
   }
 
   /** De qué zona pueden venir los agentes en cambio de sede (D41: por defecto, la misma). */

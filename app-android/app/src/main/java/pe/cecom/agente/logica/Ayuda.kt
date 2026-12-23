@@ -93,6 +93,7 @@ object Ayuda {
                 "Lee lo que dice el servidor.",
                 "Si aparece «Intentar de nuevo», acércate a tu puesto, espera unos segundos y tócalo.",
                 "Si no aparece y tu llegada no quedó validada, avisa al operador: él decide.",
+                "Si te autorizaron un doble turno y te quedas, toca «Reportar mi llegada» dentro de la sede: recién ahí cubres el puesto y cuentan tus horas extras.",
                 "Toca «Volver al inicio».",
             ),
         ),
@@ -159,7 +160,7 @@ object Ayuda {
         HORAS to Texto(
             "Ver lo que llevas trabajado este mes, semana por semana.",
             listOf(
-                "Cada día trabajado cuenta 12 horas normales; las horas extras son las de tus dobles turnos autorizados.",
+                "Cada día trabajado cuenta 12 horas normales; las horas extras son las de los dobles turnos autorizados en los que quedó registrada tu llegada.",
                 "Ves tu hora de ingreso y de salida, tus faltas y tus días libres, igual que en el tareo.",
                 "Si ves un error, consúltalo con tu supervisor: el centro de control puede corregirlo.",
                 "Toca «Actualizar» para ver lo último.",
