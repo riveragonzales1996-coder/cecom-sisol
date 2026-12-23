@@ -377,8 +377,18 @@ jobs:
           persist-credentials: false
       - name: Revisión de los scripts del servidor (shellcheck)
         run: shellcheck -S warning despliegue/*.sh
+      # Algunas máquinas de GitHub traen un programa suyo («outbound-proxy») escuchando en 127.0.0.2:443
+      # y el sistema no puede tomar el 443 de toda la máquina (22/12, cinco veces). Solo ahí, y solo en
+      # esta prueba, se publica en 127.0.0.1, que es la dirección por donde se prueba. No cambia nada de
+      # lo que se instala en el servidor real.
       - name: Puertos 80 y 443 antes de instalar
-        run: sudo ss -Hantup '( sport = :80 or sport = :443 )' || true
+        run: |
+          sudo ss -Hantup '( sport = :80 or sport = :443 )' | tee /tmp/puertos.txt
+          if grep -q '127\.0\.0\.2:443 .*outbound-proxy' /tmp/puertos.txt; then
+            echo "::notice::El 443 lo usa un programa de GitHub: la prueba publica en 127.0.0.1."
+            sed -i -E 's/^( *- ")(80:80|443:443)/\1127.0.0.1:\2/' despliegue/docker-compose.servidor.yml
+            grep -n '127.0.0.1:' despliegue/docker-compose.servidor.yml
+          fi
       # Hace lo mismo que en el servidor de Google Cloud (despliegue/instalar-servidor.sh), con un
       # certificado interno porque aquí no hay un dominio real.
       - name: Instalar como en el servidor
