@@ -78,7 +78,7 @@ public class ServicioLlegada {
   @Transactional
   public Resultado reportar(long agenteId, long celularId, String agente, Instant ahora) {
     List<Turnos.TurnoOperativo> candidatos = candidatos(agenteId, ahora);
-    Mision m = misionQueToca(agenteId, candidatos).orElse(null);
+    Mision m = misionQueToca(agenteId, candidatos, ahora).orElse(null);
     if (m == null) {
       for (Turnos.TurnoOperativo t : candidatos) {
         if (repo.llegoComoCobertura(agenteId, t.fechaOperativa(), t.turno().name())) {
@@ -319,7 +319,7 @@ public class ServicioLlegada {
    */
   @Transactional(readOnly = true)
   public boolean llegadaPendiente(long agenteId, Instant ahora) {
-    return misionQueToca(agenteId, candidatos(agenteId, ahora))
+    return misionQueToca(agenteId, candidatos(agenteId, ahora), ahora)
         .map(m -> "PENDIENTE".equals(m.relevo().estado()))
         .orElse(false);
   }
@@ -332,7 +332,7 @@ public class ServicioLlegada {
   @Transactional(readOnly = true)
   public Optional<Long> puestoConLlegada(long agenteId, Instant ahora) {
     for (Turnos.TurnoOperativo t : candidatos(agenteId, ahora)) {
-      Optional<Long> id = repo.puestoOcupado(agenteId, t.fechaOperativa(), t.turno().name());
+      Optional<Long> id = repo.puestoOcupado(agenteId, t.fechaOperativa(), t.turno().name(), ahora);
       if (id.isPresent()) {
         return id;
       }
@@ -373,7 +373,8 @@ public class ServicioLlegada {
    * A qué puesto va el agente ahora: primero el que va a cubrir (retén enviado o cambio de sede
    * autorizado), después el suyo de titular, prefiriendo uno pendiente.
    */
-  private Optional<Mision> misionQueToca(long agenteId, List<Turnos.TurnoOperativo> candidatos) {
+  private Optional<Mision> misionQueToca(
+      long agenteId, List<Turnos.TurnoOperativo> candidatos, Instant ahora) {
     for (Turnos.TurnoOperativo t : candidatos) {
       String turno = t.turno().name();
       Optional<Long> reten = repo.puestoDelRetenEnCamino(agenteId, t.fechaOperativa(), turno);
@@ -396,7 +397,7 @@ public class ServicioLlegada {
     OperacionRepositorio.Relevo primero = null;
     for (Turnos.TurnoOperativo t : candidatos) {
       Optional<OperacionRepositorio.Relevo> r =
-          repo.puestoDelTitular(agenteId, t.fechaOperativa(), t.turno().name())
+          repo.puestoDelTitular(agenteId, t.fechaOperativa(), t.turno().name(), ahora)
               .flatMap(repo::relevo);
       if (r.isPresent()) {
         if ("PENDIENTE".equals(r.get().estado())) {

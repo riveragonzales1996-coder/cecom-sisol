@@ -108,8 +108,12 @@ class DobleTurnoEnLaAppTest {
         // El recordatorio de su turno siguiente sigue puesto, con la hora de la confirmación.
         val recordar = CodigoDeLaApp.enUnaLinea(CodigoDeLaApp.funcion(refresco, "fun recordarTurno("))
         assertTrue(recordar.contains("datos.asistencia?.inicio?.takeIf { turno?.tipo == Horas.DOBLE_TURNO }"))
-        // Y al terminar, «Tu turno sigue» no se queda en la barra.
-        val revisar = CodigoDeLaApp.enUnaLinea(CodigoDeLaApp.funcion(CodigoDeLaApp.archivo("celular/Vigia.kt"), "fun revisar("))
-        assertTrue(revisar, revisar.contains("if (!turnoVigente(c)) { Avisos.quitarSigue(c) return }"))
+        // Sin turno en curso (terminó o se anuló), «Tu turno sigue» no se queda en la barra ni se repite.
+        assertTrue(Horas.nadaEnCurso(null, envioActivo = false))
+        assertTrue(Horas.nadaEnCurso(doble.copy(estado = "PROXIMO"), envioActivo = false))
+        assertFalse("Dos turnos seguidos: sigue trabajando", Horas.nadaEnCurso(doble.copy(tipo = "TITULAR"), envioActivo = false))
+        assertFalse("Marcó su llegada antes de la hora", Horas.nadaEnCurso(doble.copy(estado = "PROXIMO", llegada = "REGISTRADA"), envioActivo = false))
+        assertFalse(Horas.nadaEnCurso(null, envioActivo = true))
+        assertTrue(avisar.contains("Almacen(c).finTurnoMs = 0L Vigia.cancelar(c) Avisos.quitarSigue(c) return"))
     }
 }

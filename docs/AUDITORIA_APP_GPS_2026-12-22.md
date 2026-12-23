@@ -774,7 +774,9 @@ El usuario pidió arreglarlo el 22/12 por la noche. El doble turno se autoriza p
 - La app muestra «Doble turno» con la sede y las horas autorizadas, sin pedir la llegada ni el relevo de equipos otra vez, y al abrirla el envío se reanuda.
 - Al terminar las horas autorizadas el servidor deja de guardar ubicaciones, el celular para y el agente sale del Mapa. La regla está escrita en un solo sitio (`DobleTurno.java`) y la usan la app, la ubicación, el Mapa, las rondas y las alertas.
 - Si se autorizó por error y el administrador anula ese registro en la bitácora, deja de contar.
-- No se pueden pedir ni autorizar horas que ya pasaron, y la consola dice hasta qué hora vale.
+- No se pueden pedir ni autorizar horas que ya pasaron, tampoco en una cobertura, y la consola dice hasta qué hora vale.
+- Terminada una cobertura de pocas horas, ya no cuenta para la llegada: ni la registrada ni la que quedó pendiente estorban el ingreso al turno propio. Y cuando esa persona vuelve y marca su llegada, su compañero queda relevado sin alerta falsa.
+- A quien está en una cobertura por horas no se le ofrece un cambio de sede, porque ese cambio no tiene hora de fin.
 - Si se autoriza cuando el turno ya terminó (lo normal: el relevo no llegó), el celular avisa «Tu turno sigue» en el siguiente refresco, que es cada hora. Lo más rápido es llamarlo para que abra la app: la consola lo recuerda.
 - Las horas extra del tareo no cambian. El turno normal de los demás agentes tampoco.
 
@@ -782,4 +784,4 @@ El usuario pidió arreglarlo el 22/12 por la noche. El doble turno se autoriza p
 
 **Esperan una decisión del usuario:** al terminar las horas autorizadas, «Sedes y relevos» sigue mostrando el puesto como cubierto aunque no haya nadie, y no deja cubrirlo otra vez. **Quedan anotados:** si quien dobla se va en los últimos 10 minutos de sus horas puede saltar «salió de su puesto» (en un turno normal no salta), y el tareo no descuenta las horas de un doble turno anulado (D33).
 
-**Comprobado en la máquina de trabajo:** app 347 pruebas; servidor 142 de unidad y 144 de integración con PostgreSQL real. **No se ha probado en un celular real.** Dos revisores independientes confirmaron que el ingreso normal no cambia.
+**Comprobado en la máquina de trabajo:** app 347 pruebas; servidor 142 de unidad y 146 de integración con PostgreSQL real. **No se ha probado en un celular real.** Tres revisiones independientes confirmaron que el ingreso normal no cambia; la tercera encontró una falla alta en la primera versión del 306 (a quien cubrió pocas horas se le daba por registrada la llegada a su turno siguiente), corregida antes de unir.

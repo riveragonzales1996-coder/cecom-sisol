@@ -107,11 +107,7 @@ object Vigia {
             ServicioTurno.despertar()
             return
         }
-        if (!turnoVigente(c)) {
-            // Terminó sin que el agente lo tocara: «Tu turno sigue» ya no es cierto (hallazgo 301).
-            Avisos.quitarSigue(c)
-            return
-        }
+        if (!turnoVigente(c)) return
         Avisos.crearCanales(c)
         Avisos.continuarTurno(c)
         programar(c)

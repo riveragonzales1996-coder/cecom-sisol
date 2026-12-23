@@ -87,6 +87,8 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
   @Autowired ReporteRepositorio reportes;
   @Autowired ServicioFueraDeZona fueraDeZona;
   @Autowired OperacionRepositorio operacion;
+  @Autowired pe.sisol.cecom.operacion.ServicioLlegada llegada;
+  @Autowired pe.sisol.cecom.fuerazona.FueraDeZonaRepositorio alertas;
   @Autowired PlatformTransactionManager transacciones;
 
   /** El horario de los turnos vuelve a ser el de la base apenas termina la prueba. */
@@ -903,5 +905,71 @@ class DobleTurnoFinDeTurnoIT extends ConBaseDeDatos {
             "/api/v1/relevos/" + puesto + "/doble-turno",
             "{\"agenteId\":" + seQueda.id() + ",\"horas\":" + e.horas() + "}");
     assertThat(r.cuerpo()).contains("hasta las " + hasta);
+  }
+
+  /** Deja validado un puesto en este momento, como si la persona hubiera marcado su llegada. */
+  private void validar(long relevo) {
+    jdbc.sql(
+            "UPDATE relevo SET estado = 'VALIDADO', validado_por = (SELECT min(id) FROM usuario),"
+                + " validado_en = :h, fase_al_validar = 1 WHERE id = :r")
+        .param("h", OffsetDateTime.ofInstant(reloj.instant(), ZoneOffset.UTC))
+        .param("r", relevo)
+        .update();
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 306: terminada una cobertura de pocas horas, ni su llegada registrada ni la que quedó"
+          + " pendiente estorban la llegada al turno propio; al turno completo no le cambia nada")
+  void laCoberturaTerminadaNoEstorbaElSiguienteIngreso() {
+    Escena e = enMedioDelTurno();
+    Instant ahora = reloj.instant();
+    long cubrio = agente("49320101", "Cubrio Pocas Horas");
+    long noFue = agente("49320102", "Cubria Y No Fue");
+    long completo = agente("49320103", "Turno Completo");
+    long suyo = programar(cubrio, e.turno());
+    long pendiente = programar(noFue, e.turno());
+    for (long asignacion : List.of(suyo, pendiente)) {
+      jdbc.sql("UPDATE asignacion SET fin = :fin WHERE id = :a")
+          .param("fin", OffsetDateTime.ofInstant(e.fin(), ZoneOffset.UTC))
+          .param("a", asignacion)
+          .update();
+    }
+    validar(puesto(suyo));
+    puesto(pendiente);
+    validar(puesto(programar(completo, e.turno())));
+
+    assertThat(llegada.puestoConLlegada(cubrio, ahora)).isPresent();
+    assertThat(llegada.puestoConLlegada(cubrio, e.fin())).isEmpty();
+    assertThat(llegada.llegadaPendiente(noFue, ahora)).isTrue();
+    assertThat(llegada.llegadaPendiente(noFue, e.fin())).isFalse();
+    assertThat(llegada.puestoConLlegada(completo, e.fin())).isPresent();
+    assertThat(operacion.trabajaEn(completo, e.turno(), e.fin())).isTrue();
+  }
+
+  @Test
+  @DisplayName(
+      "Hallazgo 304: la llegada de quien dobló pocas horas y volvió a su turno libera a su compañero;"
+          + " mientras dobla, no")
+  void suLlegadaLiberaAlCompanero() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    Persona doblo = persona(admin, "49320111", "Doblo Y Volvio");
+    long ausente = agente("49320112", "No Vino Once");
+    long companero = agente("49320113", "Companero De Turno");
+    Escena e = enMedioDelTurno();
+    programar(doblo.id(), Turnos.anterior(e.turno()));
+    autorizarDoble(admin, puesto(programar(ausente, e.turno())), doblo, e.horas());
+    validar(puesto(programar(companero, e.turno())));
+    validar(puesto(programar(doblo.id(), Turnos.siguiente(e.turno()))));
+    short sede =
+        jdbc.sql("SELECT id FROM sede WHERE codigo = :s")
+            .param("s", SEDE)
+            .query(Short.class)
+            .single();
+    Instant inicio = turnos.inicio(e.turno());
+    Instant fin = turnos.fin(e.turno());
+    assertThat(alertas.relevoLibre(companero, sede, e.turno(), inicio, fin, reloj.instant()))
+        .isEmpty();
+    assertThat(alertas.relevoLibre(companero, sede, e.turno(), inicio, fin, e.fin())).isPresent();
   }
 }

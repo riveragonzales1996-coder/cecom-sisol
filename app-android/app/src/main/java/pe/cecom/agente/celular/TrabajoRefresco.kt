@@ -244,6 +244,14 @@ object Refresco {
      * hasta cuándo dura y se deja listo el aviso «Tu turno sigue». No se toma ninguna ubicación.
      */
     private fun avisarDobleTurno(c: Context, datos: Inicio) {
+        // Sin ningún turno en curso (terminó, o el doble turno se anuló), «Tu turno sigue» ya no es
+        // cierto: se olvida el fin guardado y se quita ese aviso. La misma regla de la pantalla.
+        if (Horas.nadaEnCurso(datos.turno, ServicioTurno.activo)) {
+            Almacen(c).finTurnoMs = 0L
+            Vigia.cancelar(c)
+            Avisos.quitarSigue(c)
+            return
+        }
         val fin = Horas.dobleTurnoPorAvisar(datos.turno, datos.aviso?.respuesta == RespuestaAviso.ACEPTO, ServicioTurno.activo) ?: return
         Almacen(c).finTurnoMs = fin.toEpochMilli()
         Vigia.programar(c)

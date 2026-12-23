@@ -226,7 +226,7 @@ public class ServicioFueraDeZona {
         return true; // una lectura atrasada, de antes de irse
       }
       Optional<FueraDeZonaRepositorio.RelevoLibre> relevo =
-          repo.relevoLibre(agenteId, sedeId, t, hora);
+          repo.relevoLibre(agenteId, sedeId, t, turnos.inicio(t), turnos.fin(t), hora);
       if (relevo.isEmpty()) {
         return false;
       }
@@ -332,7 +332,9 @@ public class ServicioFueraDeZona {
       Instant ultima = nunca ? e.desde() : s.ultima();
       if (ultima.isAfter(limite)
           || (!ahora.isBefore(fin.minus(Turnos.LLEGADA_DESDE))
-              && repo.relevoLibre(e.agenteId(), e.sedeId(), t, ahora).isPresent())) {
+              && repo.relevoLibre(
+                      e.agenteId(), e.sedeId(), t, turnos.inicio(t), turnos.fin(t), ahora)
+                  .isPresent())) {
         continue;
       }
       Optional<Long> id =

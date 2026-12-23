@@ -170,6 +170,8 @@ public class ServicioCoberturas {
     Turnos.TurnoOperativo t = turnos.propuesto(reloj.instant());
     LocalDate f = t.fechaOperativa();
     String turno = t.turno().name();
+    // Las horas se cuentan desde que empezó el turno: si ya pasaron, se avisa al pedirla.
+    String hasta = horas == null ? "" : hasta(t, horas);
     programacion.bloquearPlaza(sede.id(), f, turno);
     int faltan = sede.pide(turno) - programacion.ocupadas(sede.id(), f, turno);
     if (faltan <= 0) {
@@ -210,7 +212,16 @@ public class ServicioCoberturas {
     bitacora.deUsuario(quien, sede.id(), "COBERTURA_SOLICITADA", det);
     return (horas == null ? "Cobertura solicitada para " : "Doble turno solicitado para ")
         + c.nombre()
+        + hasta
         + ". Debe autorizarla el supervisor de la zona (o el administrador).";
+  }
+
+  /** « hasta las 11:00», o falla si esas horas ya pasaron. */
+  private String hasta(Turnos.TurnoOperativo t, int horas) {
+    Instant inicio = turnos.inicio(t);
+    return " hasta las "
+        + DobleTurno.hastaCuando(
+            inicio, DobleTurno.fin(inicio, horas, turnos.fin(t)), reloj.instant());
   }
 
   // ------------------------------------------------------------------ decidir
@@ -303,9 +314,7 @@ public class ServicioCoberturas {
     Instant inicio = turnos.inicio(to);
     Instant fin =
         s.horas() == null ? turnos.fin(to) : DobleTurno.fin(inicio, s.horas(), turnos.fin(to));
-    if (s.horas() != null) {
-      DobleTurno.hastaCuando(inicio, fin, reloj.instant());
-    }
+    String hasta = s.horas() == null ? "" : hasta(to, s.horas());
     long asignacion =
         programacion.crearTurno(
             c.id(),
@@ -338,7 +347,9 @@ public class ServicioCoberturas {
             + sede.texto()
             + " (turno de "
             + turnoTexto(s.turno())
-            + "). Aparece como pendiente en «Sedes y relevos» hasta que llegue; "
+            + ")"
+            + hasta
+            + ". Aparece como pendiente en «Sedes y relevos» hasta que llegue; "
             + (s.horas() == null
                 ? "el día entra a su tareo"
                 : "las " + s.horas() + " h extras entran a su tareo")

@@ -692,7 +692,9 @@ public class OperacionRepositorio {
 
   /**
    * Agentes ya validados en OTRA sede que pueden salir en apoyo: su sede se queda con al menos otro
-   * agente y no están en otro cambio de sede. Si zona no es null, solo de esa zona.
+   * agente y no están en otro cambio de sede. Si zona no es null, solo de esa zona. Tampoco quien
+   * está en una cobertura por horas: el cambio de sede no tiene hora de fin y se le seguiría el
+   * turno completo (hallazgo 306).
    */
   public List<Opcion> candidatosCambio(
       long relevoDestino, LocalDate fecha, String turno, short sedeDestino, Short zona) {
@@ -707,6 +709,8 @@ public class OperacionRepositorio {
                AND r.estado IN ('VALIDADO','VALIDADO_CON_EXCEPCION')
                AND (CAST(:z AS smallint) IS NULL OR s.zona_id = CAST(:z AS smallint))
                AND agentes_que_quedan(r.sede_id, r.fecha_operativa, r.turno, r.id) >= 1
+               AND NOT EXISTS (SELECT 1 FROM cobertura c
+                                WHERE c.asignacion_id = a.id AND c.horas IS NOT NULL)
                AND NOT EXISTS (SELECT 1 FROM solicitud x WHERE x.agente_id = ag.id
                                   AND x.fecha_operativa = :f AND x.turno = :t
                                   AND x.estado IN ('PENDIENTE','AUTORIZADA'))
@@ -1534,13 +1538,18 @@ public class OperacionRepositorio {
   /**
    * Puesto que ocupa el agente en ese turno, para el relevo de equipos: el que cubre como retén o
    * por cambio de sede (primero), o el suyo de titular ya validado.
+   *
+   * <p>Hallazgo 306: a esa hora. Una cobertura en doble turno termina a las horas autorizadas:
+   * después ya no lo ocupa. Si no, a quien cubrió de 07:00 a 11:00 se le daba por registrada la
+   * llegada a su turno de las 19:00.
    */
-  public Optional<Long> puestoOcupado(long agenteId, LocalDate fecha, String turno) {
+  public Optional<Long> puestoOcupado(long agenteId, LocalDate fecha, String turno, Instant hora) {
     return jdbc.sql(
             """
             SELECT r.id FROM relevo r JOIN asignacion a ON a.id = r.asignacion_id
              WHERE r.fecha_operativa = :f AND r.turno = :t AND (
-                   (r.estado IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION') AND a.agente_id = :a)
+                   (r.estado IN ('VALIDADO', 'VALIDADO_CON_EXCEPCION') AND a.agente_id = :a
+                    AND a.fin > CAST(:h AS timestamptz))
                 OR (r.estado = 'CUBIERTO_RETEN' AND EXISTS (
                       SELECT 1 FROM envio_reten e WHERE e.relevo_id = r.id AND e.estado = 'LLEGO'
                          AND e.agente_id = :a))
@@ -1550,6 +1559,7 @@ public class OperacionRepositorio {
                          AND x.llegada_en IS NOT NULL AND x.agente_id = :a)))
              ORDER BY (r.estado LIKE 'CUBIERTO%') DESC, r.id DESC LIMIT 1
             """)
+        .param("h", utc(hora))
         .param("a", agenteId)
         .param("f", fecha)
         .param("t", turno)
@@ -1604,15 +1614,21 @@ public class OperacionRepositorio {
         .single();
   }
 
-  /** Puesto de titular de un agente en un turno, si lo tiene. */
-  public Optional<Long> puestoDelTitular(long agenteId, LocalDate fecha, String turno) {
+  /**
+   * Puesto de titular de un agente en un turno, si lo tiene y a esa hora no terminó (una cobertura
+   * en doble turno termina a las horas autorizadas, hallazgo 306).
+   */
+  public Optional<Long> puestoDelTitular(
+      long agenteId, LocalDate fecha, String turno, Instant hora) {
     return jdbc.sql(
             """
             SELECT r.id FROM relevo r JOIN asignacion a ON a.id = r.asignacion_id
              WHERE a.agente_id = :a AND a.tipo = 'TITULAR' AND a.estado <> 'CANCELADA'
                AND r.fecha_operativa = :f AND r.turno = :t
+               AND a.fin > CAST(:h AS timestamptz)
              ORDER BY r.id LIMIT 1
             """)
+        .param("h", utc(hora))
         .param("a", agenteId)
         .param("f", fecha)
         .param("t", turno)

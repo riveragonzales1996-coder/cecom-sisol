@@ -13,6 +13,7 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import pe.sisol.cecom.dominio.Turnos;
+import pe.sisol.cecom.operacion.DobleTurno;
 
 /**
  * Alertas «salió de su puesto» (D227, tipo FUERA_GEOCERCA de la tabla alerta), «ubicación simulada»
@@ -156,9 +157,21 @@ public class FueraDeZonaRepositorio {
    * ocupa un puesto en ese turno: registrada a esa hora o antes y sin usar por otro que salió. No
    * cuenta la de alguien que también entrega un puesto en esa sede. Vacío si no hay ninguna, o si
    * el agente sigue en la misma sede en el turno siguiente (no entrega nada).
+   *
+   * <p>Hallazgo 304: quien dobló pocas horas en esa sede y ya las terminó no entrega nada a esa
+   * hora: cuando vuelve a su turno, su llegada sí libera a un compañero. Antes saltaba «salió de su
+   * puesto» contra él.
+   *
+   * @param inicio cuándo empieza el turno «t», según el horario vigente
+   * @param fin cuándo termina
    */
   public Optional<RelevoLibre> relevoLibre(
-      long agenteId, short sedeId, Turnos.TurnoOperativo t, Instant hora) {
+      long agenteId,
+      short sedeId,
+      Turnos.TurnoOperativo t,
+      Instant inicio,
+      Instant fin,
+      Instant hora) {
     Turnos.TurnoOperativo siguiente = Turnos.siguiente(t);
     return jdbc.sql(
             """
@@ -177,7 +190,15 @@ public class FueraDeZonaRepositorio {
                AND NOT EXISTS (SELECT 1 FROM relevo o
                                 WHERE o.sede_id = sal.sede_id AND o.turno = sal.turno
                                   AND o.fecha_operativa = sal.fecha_operativa
-                                  AND ocupante_del_puesto(o.id) = ocupante_del_puesto(ent.id))
+                                  AND ocupante_del_puesto(o.id) = ocupante_del_puesto(ent.id)
+                                  AND (o.estado <> 'CUBIERTO_DOBLE_TURNO' OR EXISTS (
+                                        SELECT 1 FROM (%s) d
+                                         WHERE d.agente_id = ocupante_del_puesto(o.id)
+                                           AND d.fin > :h))
+                                  AND NOT EXISTS (
+                                        SELECT 1 FROM asignacion p
+                                         WHERE p.id = o.asignacion_id AND p.fin <= :h
+                                           AND p.agente_id = ocupante_del_puesto(o.id)))
                AND NOT EXISTS (SELECT 1 FROM asignacion n
                                 WHERE n.agente_id = :a AND n.estado <> 'CANCELADA'
                                   AND n.fecha_operativa = :fs AND n.turno = :ts
@@ -187,7 +208,10 @@ public class FueraDeZonaRepositorio {
                                   AND n.fecha_operativa = :fs AND n.turno = :ts
                                   AND n.tipo = 'DOBLE_TURNO' AND n.sede_id = sal.sede_id)
              ORDER BY ent.validado_en, ent.id, sal.id LIMIT 1
-            """)
+            """
+                .formatted(DobleTurno.DEL_TURNO))
+        .param("ini", utc(inicio))
+        .param("fin", utc(fin))
         .param("a", agenteId)
         .param("s", sedeId)
         .param("f", t.fechaOperativa())
