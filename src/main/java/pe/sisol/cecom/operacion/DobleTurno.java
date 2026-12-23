@@ -97,6 +97,18 @@ public final class DobleTurno {
                          ORDER BY ks.id DESC LIMIT 1), kp.sede_id))
       """;
 
+  /**
+   * Para otra consulta: si al agente de esa columna le empieza otro turno suyo tan pronto que ya no
+   * se le ofrece marcar un doble turno (SU_TURNO_VA_PRIMERO).
+   */
+  static String leTocaSuTurno(String agente) {
+    return "EXISTS (SELECT 1 FROM asignacion st WHERE st.agente_id = "
+        + agente
+        + " AND st.estado <> 'CANCELADA' AND st.inicio > now() AND st.inicio < now() + interval '"
+        + SU_TURNO_VA_PRIMERO.toHours()
+        + " hours')";
+  }
+
   /** La hora de un instante, como se le dice a una persona. */
   static String hora(Instant i) {
     return HORA.format(i);
@@ -151,12 +163,17 @@ public final class DobleTurno {
         : "";
   }
 
-  /** Lo que se dice al pedirlo o autorizarlo si ya no lo podría marcar (SU_TURNO_VA_PRIMERO). */
-  public static ErrorDeNegocio yaNoLoPuedeMarcar() {
+  /**
+   * Lo que se dice al pedirlo o autorizarlo si ya no lo podría marcar (SU_TURNO_VA_PRIMERO).
+   *
+   * @param queHacer cómo seguir
+   */
+  public static ErrorDeNegocio yaNoLoPuedeMarcar(String queHacer) {
     return ErrorDeNegocio.conflicto(
         "A ese agente le toca su propio turno en menos de "
             + SU_TURNO_VA_PRIMERO.toHours()
-            + " horas: ya no puede marcar un doble turno. Cubre el puesto con otro.");
+            + " horas: ya no puede marcar un doble turno. "
+            + queHacer);
   }
 
   /**

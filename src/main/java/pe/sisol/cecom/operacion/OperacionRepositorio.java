@@ -35,7 +35,7 @@ public class OperacionRepositorio {
    * @param otroAutorizado quien tiene otro doble turno autorizado para este puesto y todavía lo
    *     puede marcar, si la solicitud que se muestra es más nueva
    * @param faltaQueMarque si es una cobertura por horas que el agente tiene que marcar, porque ya
-   *     estaba en esa sede ({@link DobleTurno#COBERTURA_SIN_MARCAR})
+   *     estaba en esa sede ({@link DobleTurno#COBERTURA_SIN_MARCAR}), y todavía puede
    */
   public record FilaPuesto(
       long relevoId,
@@ -463,9 +463,11 @@ public class OperacionRepositorio {
                    CASE WHEN so.tipo = 'DOBLE_TURNO' THEN (
                      SELECT min(p.inicio) FROM asignacion p
                       WHERE p.agente_id = so.agente_id AND p.estado <> 'CANCELADA'
-                        AND p.inicio > a.inicio) END AS so_su_turno,
+                        AND p.inicio > greatest(a.inicio, now())) END AS so_su_turno,
                    otro.agente AS otro_autorizado,
-                   r.estado = 'PENDIENTE' AND %s AS falta_que_marque,
+                   -- Solo mientras le sale el botón: ni pasadas sus horas ni cerca de su turno.
+                   r.estado = 'PENDIENTE' AND a.fin > now() AND %s
+                     AND (a.inicio > now() OR NOT %s) AS falta_que_marque,
                    co.tipo AS co_tipo, cag.apellidos || ', ' || cag.nombres AS co_agente,
                    ap.nombre AS en_apoyo_a, ex.motivo AS excepcion,
                    er.id AS er_id, erg.apellidos || ', ' || erg.nombres AS er_agente,
@@ -516,6 +518,7 @@ public class OperacionRepositorio {
                  WHERE y.relevo_id = r.id AND r.estado = 'PENDIENTE' AND y.id <> so.id
                    AND y.tipo = 'DOBLE_TURNO' AND y.estado = 'AUTORIZADA' AND y.termino_en IS NULL
                    AND NOT EXISTS (SELECT 1 FROM contingencia k WHERE k.solicitud_id = y.id)
+                   AND (a.inicio > now() OR NOT %s)
                  LIMIT 1) otro ON true
               LEFT JOIN sede sor ON sor.id = so.sede_origen_id
               LEFT JOIN usuario sus ON sus.id = so.solicitado_por
@@ -548,9 +551,11 @@ public class OperacionRepositorio {
             """
                 .formatted(
                     DobleTurno.COBERTURA_SIN_MARCAR,
+                    DobleTurno.leTocaSuTurno("a.agente_id"),
                     CAMPOS_LECTURA,
                     CAMPOS_CONFIABLE,
-                    ES_CONFIABLE))
+                    ES_CONFIABLE,
+                    DobleTurno.leTocaSuTurno("y.agente_id")))
         .param("f", fecha)
         .param("t", turno)
         .param("z", zona, Types.SMALLINT)

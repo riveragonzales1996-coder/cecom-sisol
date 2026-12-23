@@ -87,6 +87,17 @@ public class Puestos {
   }
 
   /**
+   * Si, cuando ese agente pudiera marcar un doble turno en ese puesto, le toca tan pronto su propio
+   * turno que ya no se le ofrece. Se cuenta desde que empieza el turno del puesto: quien trabaja
+   * esta noche sí puede quedarse mañana de día.
+   */
+  boolean leTocaSuTurno(OperacionRepositorio.Relevo r, long agenteId) {
+    Instant ahora = reloj.instant();
+    Instant inicio = inicio(r);
+    return repo.leTocaSuTurno(agenteId, inicio.isAfter(ahora) ? inicio : ahora);
+  }
+
+  /**
    * Cuándo le sale a ese agente el botón para marcar su doble turno, si no es ahora mismo y hasta
    * que terminen sus horas (D273).
    */

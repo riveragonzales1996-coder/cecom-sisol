@@ -2288,14 +2288,26 @@ class DobleTurnoSeMarcaIT extends ConBaseDeDatos {
     }
 
     // Ya no se puede pedir ni autorizar: el agente no tendría cómo marcarlo.
-    String no = "ya no puede marcar un doble turno. Cubre el puesto con otro.";
+    String no = "ya no puede marcar un doble turno.";
+    // Quien ya no puede marcar tampoco sale en la consola como si pudiera.
+    Persona otro = saliente(admin, "49330488", "Piden A Otro", t);
+    pedirDoble(operador, puesto2, otro, 12);
+    tablero = leer(admin, "/api/v1/tablero?fecha=" + t.fechaOperativa() + "&turno=" + t.turno());
+    assertThat(
+            tablero.<List<Object>>json(
+                "$.sedes[*].puestos[?(@.relevoId == " + puesto2 + ")].solicitud.otroAutorizado"))
+        .containsExactly((Object) null);
+    assertThat(
+            tablero.<List<Boolean>>json(
+                "$.sedes[*].puestos[?(@.relevoId == " + puesto3 + ")].faltaQueMarque"))
+        .containsExactly(false);
     Persona u = saliente(admin, "49330484", "Se Lo Piden Tarde", t);
     long puesto4 = puestoDeUnAusente("49330485", "Marca No Vino Cuarenta", t);
     long pedido = pedirDoble(operador, puesto4, u, 12);
     programar(u.id(), SEDE, Turnos.siguiente(t));
     Respuesta x = intentar(admin, "/api/v1/solicitudes/" + pedido + "/autorizar", null);
     assertThat(x.estado()).as(x.cuerpo()).isEqualTo(409);
-    assertThat(x.cuerpo()).contains(no);
+    assertThat(x.cuerpo()).contains(no, "Rechaza esta solicitud y cubre el puesto con otro.");
     assertThat(estadoDeLaSolicitud(pedido)).isEqualTo("PENDIENTE");
     consola(admin, "/api/v1/solicitudes/" + pedido + "/rechazar", null);
     x =
@@ -2324,6 +2336,43 @@ class DobleTurnoSeMarcaIT extends ConBaseDeDatos {
     Persona w = saliente(admin, "49330487", "Cubre En Otra Sede", t);
     programar(w.id(), SEDE, Turnos.siguiente(t));
     pedirCobertura(admin, operador, idDeSede(sedeNueva), w, 12, "cubre un puesto");
+  }
+
+  @Test
+  @DisplayName(
+      "Un doble turno para mañana se puede pedir y autorizar aunque al agente le empiece pronto el"
+          + " turno que trabaja antes; y un apoyo suyo que ya terminó no cuenta como su próximo turno")
+  void elTurnoDeAntesNoImpideDoblarDespues() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    Cookie operador = sesion("OPERADOR", null);
+    Turnos.TurnoOperativo t = turnoQueTerminaEn(Duration.ofMinutes(90));
+    Turnos.TurnoOperativo noche = Turnos.siguiente(t);
+    Turnos.TurnoOperativo manana = Turnos.siguiente(noche);
+    Persona p = persona(admin, "49330541", "Trabaja Hoy Y Dobla Manana");
+    puesto(programar(p.id(), SEDE, noche));
+    long puesto = puestoDeUnAusente("49330542", "Avisa Que No Vendra", manana);
+    assertThat(autorizar(admin, pedirDoble(operador, puesto, p, 4)).<String>json("$.mensaje"))
+        .contains("El botón le sale a las " + HORA.format(turnos.inicio(manana)));
+
+    // Apoyó un rato en otra sede, con el turno ya empezado, y terminó: ahora dobla en la suya.
+    t = enMedioDelTurno();
+    Persona q = saliente(admin, "49330543", "Apoyo Un Rato Y Dobla", t);
+    long apoyo = cobertura(q, OTRA_SEDE, t, 5);
+    validar(apoyo);
+    comoDueno(
+        "UPDATE asignacion SET inicio = now() - interval '60 minutes', fin = now() - interval '5"
+            + " minutes', termino_en = now() - interval '5 minutes' WHERE id = (SELECT"
+            + " asignacion_id FROM relevo WHERE id = "
+            + apoyo
+            + ")");
+    long suyo = puestoDeUnAusente("49330544", "Marca No Vino Cuarenta Y Dos", t);
+    autorizarDoble(admin, suyo, q, 5);
+    veElBoton(q);
+    String tarjeta = "$.sedes[*].puestos[?(@.relevoId == " + suyo + ")].solicitud.botonHasta";
+    assertThat(
+            leer(admin, "/api/v1/tablero?fecha=" + t.fechaOperativa() + "&turno=" + t.turno())
+                .<List<Object>>json(tarjeta))
+        .containsExactly((Object) null);
   }
 
   @Test
@@ -2403,6 +2452,16 @@ class DobleTurnoSeMarcaIT extends ConBaseDeDatos {
     assertThat(r.<Boolean>json("$.recibido.porMarcar")).isFalse();
     assertThat(r.<Boolean>json("$.recibido.seguir")).isTrue();
     assertThat(enElMapa(admin, apellidos)).isEqualTo(1);
+
+    // A quien no la marcó y ya se le pasaron las horas tampoco le falta marcar nada.
+    Persona tarde = saliente(admin, "49330423", "Se Le Pasaron Las Horas", t);
+    long pasada = cobertura(tarde, SEDE, t, 1);
+    assertThat(inicio(tarde).<Object>json("$.turno")).isNull();
+    assertThat(
+            leer(admin, tablero)
+                .<List<Boolean>>json(
+                    "$.sedes[*].puestos[?(@.relevoId == " + pasada + ")].faltaQueMarque"))
+        .containsExactly(false);
 
     // Otro que no la marcó, y su puesto lo cubrió otra persona: ya no tiene nada que hacer ahí.
     Persona q = saliente(admin, "49330422", "Le Cubrieron La Cobertura", t);

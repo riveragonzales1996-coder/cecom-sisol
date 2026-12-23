@@ -367,9 +367,9 @@ public class ServicioCoberturas {
         s.horas() == null ? turnos.fin(to) : DobleTurno.fin(inicio, s.horas(), turnos.fin(to));
     String hasta = s.horas() == null ? "" : hasta(to, inicio, s.horas());
     // Se mira antes de crear esta cobertura: después, ella misma sería «su próximo turno».
-    boolean leTocaSuTurno = operacion.leTocaSuTurno(c.id(), ahora);
-    Instant suTurno =
-        operacion.proximoTurno(c.id(), inicio.isAfter(ahora) ? inicio : ahora).orElse(null);
+    Instant puedeMarcar = inicio.isAfter(ahora) ? inicio : ahora;
+    boolean leTocaSuTurno = operacion.leTocaSuTurno(c.id(), puedeMarcar);
+    Instant suTurno = operacion.proximoTurno(c.id(), puedeMarcar).orElse(null);
     long asignacion =
         programacion.crearTurno(
             c.id(),
@@ -389,7 +389,7 @@ public class ServicioCoberturas {
     }
     boolean tieneQueMarcar = operacion.tieneQueMarcar(asignacion);
     if (tieneQueMarcar && leTocaSuTurno) {
-      throw DobleTurno.yaNoLoPuedeMarcar();
+      throw DobleTurno.yaNoLoPuedeMarcar("Rechaza esta solicitud y cubre el puesto con otro.");
     }
     Map<String, String> det = detalle(s, motivo);
     det.put("situacion", situacionTexto(c.situacion()));
