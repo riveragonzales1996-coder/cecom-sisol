@@ -150,8 +150,8 @@ jobs:
         run: |
           V=8.24.3
           URL=https://github.com/gitleaks/gitleaks/releases/download/v$V
-          curl -sSfL -o /tmp/gitleaks.tgz "$URL/gitleaks_${V}_linux_x64.tar.gz"
-          curl -sSfL -o /tmp/gitleaks_sums.txt "$URL/gitleaks_${V}_checksums.txt"
+          curl -sSfL --retry 5 --retry-all-errors -o /tmp/gitleaks.tgz "$URL/gitleaks_${V}_linux_x64.tar.gz"
+          curl -sSfL --retry 5 --retry-all-errors -o /tmp/gitleaks_sums.txt "$URL/gitleaks_${V}_checksums.txt"
           # El programa descargado debe coincidir con la huella publicada (no fue alterado).
           echo "$(grep " gitleaks_${V}_linux_x64.tar.gz$" /tmp/gitleaks_sums.txt | cut -d' ' -f1)  /tmp/gitleaks.tgz" | sha256sum -c -
           tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks

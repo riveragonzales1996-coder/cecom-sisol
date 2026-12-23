@@ -99,6 +99,39 @@ class ResultadoDeOtroTurnoTest {
         app.enPantalla { pantalla.invoke(this, deAyer.copy(turno = deAyer.turno.copy(venceMs = 1L))) }
         app.enPantalla { alVolver() }
         app.esperar("pasar a Sin conexión") { app.pantalla is Pantalla.SinConexion }
+        // Con señal floja la versión responde y el inicio no: el motivo va en esa pantalla, no como
+        // un mensaje rojo que se quedaba sobre el inicio cuando la app ya había conectado sola.
+        elInicio = AppEnLaPc.CAIDO
+        app.servidor.atender = { if (it.ruta.endsWith("/version")) VERSION else elInicio }
+        app.enPantalla { arrancar() }
+        app.esperar("quedar en Sin conexión") { app.pantalla is Pantalla.SinConexion && app.pedidos("inicio") > 1 }
+        assertNull(app.enPantalla { mensaje })
+        elInicio = inicio("2026-12-23", "11:20", llegada = "PENDIENTE")
+        app.esperar("conectar sola") { app.enPantalla { reintentarSola() }; app.pantalla == Pantalla.Inicio }
+        assertNull("Sin el rojo de antes", app.enPantalla { mensaje })
+    }
+
+    @Test(timeout = 60_000)
+    fun conTurnosSeguidosSoloSeQuitaLaTarjetaDelAnterior() {
+        // El envío no se detiene entre un turno y el otro: la tarjeta «Llegada validada» del primero
+        // quedaba sobre el botón del segundo. La del segundo, si ya llegó, se queda.
+        val interno = ServicioTurno::class.java.getDeclaredField("estadoInterno").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val estado = interno.get(null) as MutableStateFlow<ServicioTurno.EstadoEnvio>
+        val antes = estado.value
+        try {
+            abrir()
+            val tarjeta = ResultadoLlegada("DENTRO", "Llegada validada. Buen turno.", null)
+            estado.value = estado.value.copy(llegada = tarjeta)
+            volverALaApp(inicio("2026-12-23", "11:20", llegada = "PENDIENTE"))
+            app.esperar("quitar la del turno anterior") { ServicioTurno.estado.value.llegada == null }
+            estado.value = estado.value.copy(llegada = tarjeta)
+            volverALaApp(inicio("2026-12-24", "12:30", llegada = "REGISTRADA"))
+            app.unMomento()
+            assertEquals("la del turno nuevo se queda", tarjeta, ServicioTurno.estado.value.llegada)
+        } finally {
+            estado.value = antes
+        }
     }
 
     @Test(timeout = 60_000)

@@ -263,7 +263,13 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                 }
                 // Si tocó «Reintentar» durante un intento de la app y no se logró leer el inicio, no se
                 // queda en «Cargando» (ahí no hay ningún botón).
-                if (pantalla == Pantalla.Cargando) pantalla = Pantalla.SinConexion(textoSinConexion(base))
+                if (pantalla == Pantalla.Cargando) {
+                    // El motivo se dice una vez, en esa pantalla: como mensaje aparte seguía en rojo
+                    // sobre el inicio aunque la app ya hubiera conectado sola (hallazgo 293).
+                    val motivo = mensaje?.takeIf { it.esError }?.texto
+                    if (motivo != null) mensaje = null
+                    pantalla = Pantalla.SinConexion(motivo ?: textoSinConexion(base))
+                }
             } finally {
                 conectando = false
             }
@@ -466,7 +472,9 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
                 inicio = datos
                 // Hallazgo 293: con dos turnos seguidos el envío no se detiene entre uno y otro, y la
                 // tarjeta «Llegada validada» del primero quedaba encima del botón del segundo.
-                if (turnoAnterior != null && turnoAnterior != claveTurno()) ServicioTurno.olvidarLlegada()
+                // Si la del turno nuevo ya está registrada, esa tarjeta es la suya: se queda.
+                val esDelAnterior = turnoAnterior != null && turnoAnterior != claveTurno() && datos.turno?.llegada != "REGISTRADA"
+                if (esDelAnterior) ServicioTurno.olvidarLlegada()
                 // El turno en memoria vuelve a ser el que el servidor dice ahora: si antes él había
                 // terminado el envío, esa marca ya no vale (segunda revisión, sobre el hallazgo 233).
                 ServicioTurno.olvidarCorte()

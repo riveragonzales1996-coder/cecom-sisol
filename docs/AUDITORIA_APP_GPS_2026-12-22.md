@@ -9,7 +9,7 @@ Este informe usa la plantilla de fallas del proyecto: **Falla | Severidad | Caus
 - **Cómo se hizo:** seis revisiones independientes del código, una por zona (ubicación en la app, envíos y guardado, estado y pantallas, alarmas y segundo plano, servidor y consola, seguridad), y después cuatro verificadores que intentaron refutar cada punto leyendo el código.
 - **Resultado:** 50 puntos revisados → **40 fallas reales**, 8 mejoras válidas y 2 mejoras que no convienen.
 - **Corregido:** las 40 fallas reales (una de ellas en parte, porque le falta una decisión del usuario) y 5 de las 8 mejoras, las que el usuario pidió para la ubicación. Las otras 3 mejoras y las 2 descartadas están en la sección 6.
-- **Pruebas automáticas:** la app pasa de 115 a **342 pruebas** (227 nuevas) y el servidor de 115 a **142 de unidad** (27 nuevas), más **135 de integración** con una base de datos real; todas pasan. La base de datos pasa de V40 a **V41**.
+- **Pruebas automáticas:** la app pasa de 115 a **343 pruebas** (228 nuevas) y el servidor de 115 a **142 de unidad** (27 nuevas), más **135 de integración** con una base de datos real; todas pasan. La base de datos pasa de V40 a **V41**.
 - **Servidor:** cambian el servidor y la consola (mapa, tablero, «Sedes y relevos» y Configuración). Después de instalar hay que recargar la consola con Ctrl+F5.
 - **Segunda revisión cruzada:** tres revisores y tres verificadores volvieron a leer lo corregido y confirmaron 7 puntos más (1 alto, 2 medios, 4 bajos), ya corregidos: sección 9.
 - **Versión de la app:** 0.6.16 (versionCode 29); la auditoría salió en la 0.6.14, el último filtro (§10) en la 0.6.15 y lo del ingreso (§11) en la 0.6.16. Rama `auditoria-app-gps`, que sale de la 0.6.13 (`llegada-una-hora-antes`). **Fuera de `main` y sin instalar** hasta el visto bueno del usuario.
@@ -748,9 +748,9 @@ El usuario fijó la prioridad: que cada agente registre su ingreso y salga dentr
 
 **El punto corrido del usuario:** a las 16:53, en el mismo celular, Google Maps lo ubicaba en el mismo sitio equivocado que la app (unos 60 m) y con círculo de error. No es la app: a ese celular no le entraba GPS ahí. Falta probar en la calle, lejos de paredes, hasta que ese círculo casi desaparezca.
 
-**Revisión cruzada:** tres revisores independientes. Encontraron una falla **alta** en la primera versión del 299 (en Android 8, 9 y 10 el GPS podía quedar encendido todo el turno), 5 medias y 9 bajas. Se corrigieron todas menos las que esperan una decisión.
+**Revisión cruzada:** tres revisores independientes y, después de corregir, una última lectura de la búsqueda del GPS (2 detalles de pantalla, corregidos). Encontraron una falla **alta** en la primera versión del 299 (en Android 8, 9 y 10 el GPS podía quedar encendido todo el turno), 5 medias y 9 bajas. Se corrigieron todas menos las que esperan una decisión.
 
-**Comprobado en la máquina de trabajo:** app 342 pruebas, 0 fallas; servidor 142 de unidad y 135 de integración con PostgreSQL real; la lista, en un navegador real en escritorio y en tamaño de celular. **No se ha probado en un celular real.**
+**Comprobado en la máquina de trabajo:** app 343 pruebas, 0 fallas; servidor 142 de unidad y 135 de integración con PostgreSQL real; la lista, en un navegador real en escritorio y en tamaño de celular. **No se ha probado en un celular real.**
 
 **Geocercas (datos, no código):** el 11/12 se cargaron 19 sedes con el punto tomado de Google Maps y radio de 80 m (Mirones, 110 m), y no consta que alguna se haya verificado en la puerta. La llegada exige estar dentro del radio con 50 m de error o menos. Si dos o más agentes de una sede salen «a X m» con una distancia parecida, el punto está mal puesto: se corrige en Mapa, con motivo. Sugerencia: 100 m, o 120 m donde se trabaja bajo techo.
 
