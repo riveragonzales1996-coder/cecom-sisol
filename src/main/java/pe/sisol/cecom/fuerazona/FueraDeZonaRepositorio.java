@@ -38,8 +38,15 @@ public class FueraDeZonaRepositorio {
    * @param contacto la última vez que su celular habló con el servidor
    * @param gpsActivo lo último que informó su app (null si no informó)
    * @param permiso PRECISA, APROXIMADA o NINGUNO (null si no informó)
+   * @param conCelularDesde cuándo se le quitó su última marca «No tiene celular» (D274); null si
+   *     nunca la tuvo
    */
-  public record Senal(Instant ultima, Instant contacto, Boolean gpsActivo, String permiso) {}
+  public record Senal(
+      Instant ultima,
+      Instant contacto,
+      Boolean gpsActivo,
+      String permiso,
+      Instant conCelularDesde) {}
 
   /** Una alerta tal como la muestra la consola. */
   public record AlertaFila(
@@ -371,7 +378,9 @@ public class FueraDeZonaRepositorio {
     jdbc.sql(
             """
             SELECT d.agente_id, greatest(ea.hora_ultima_lectura, ea.actualizado_en) AS ultima,
-                   d.ultimo_contacto, d.gps_activo, d.permiso_ubicacion
+                   d.ultimo_contacto, d.gps_activo, d.permiso_ubicacion,
+                   (SELECT max(m.hasta) FROM agente_sin_celular m
+                     WHERE m.agente_id = d.agente_id) AS con_celular_desde
               FROM app_dispositivo d
               LEFT JOIN estado_agente_actual ea ON ea.agente_id = d.agente_id
              WHERE d.revocado_en IS NULL
@@ -394,7 +403,8 @@ public class FueraDeZonaRepositorio {
                       instante(rs.getTimestamp("ultima")),
                       instante(rs.getTimestamp("ultimo_contacto")),
                       gpsActivo,
-                      rs.getString("permiso_ubicacion")));
+                      rs.getString("permiso_ubicacion"),
+                      instante(rs.getTimestamp("con_celular_desde"))));
               return 0;
             })
         .list();

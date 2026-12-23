@@ -37,6 +37,8 @@ public class TareoRepositorio {
    * Un turno programado y vigente, con lo que pasó en su relevo.
    *
    * @param relevoLlego cuándo llegó quien lo relevó (D265); null si el sistema no sabe quién fue
+   * @param aMano si la llegada que cuenta la registró una persona (D274)
+   * @param sinRegistrar si no tenía celular en ese turno y nadie registró (ni anuló) su ingreso
    */
   public record Turno(
       long agenteId,
@@ -56,11 +58,16 @@ public class TareoRepositorio {
       Integer coberturaHoras,
       String sedeNombre,
       String sedeDespachoNombre,
-      Instant relevoLlego) {}
+      Instant relevoLlego,
+      boolean aMano,
+      boolean sinRegistrar) {}
 
   public record Libre(long agenteId, LocalDate fecha, String tipo) {}
 
-  public record Extra(long agenteId, LocalDate fecha, String turno, int horas) {}
+  /**
+   * @param aMano si una persona registró que se quedó en ese doble turno (D274)
+   */
+  public record Extra(long agenteId, LocalDate fecha, String turno, int horas, boolean aMano) {}
 
   public record SedeOpcion(short id, String codigo, String nombre, String zona) {}
 
@@ -156,7 +163,14 @@ public class TareoRepositorio {
                       WHERE x.relevo_id = r.id AND x.termino_en IS NOT NULL
                         AND NOT EXISTS (SELECT 1 FROM bitacora an
                                          WHERE an.anula_a = k.bitacora_id)))) END AS cobertura_horas,
-                   s.nombre AS sede_nombre, sd.nombre AS sede_despacho_nombre, v.relevo_llego_en
+                   s.nombre AS sede_nombre, sd.nombre AS sede_despacho_nombre,
+                   -- D274: si la llegada de quien lo relevó se registró a mano y se corrigió, su
+                   -- salida la sigue, sin pasar de la hora en que se fue de verdad.
+                   CASE WHEN re.id IS NOT NULL THEN least(re.validado_en, v.salida_en)
+                        ELSE v.relevo_llego_en END AS relevo_llego_en,
+                   am.la_que_cuenta AS a_mano,
+                   r.estado = 'PENDIENTE' AND am.registros = 0
+                     AND estuvo_sin_celular(a.agente_id, a.inicio, a.fin) AS sin_registrar
               FROM asignacion a
               LEFT JOIN sede s ON s.id = a.sede_id
               LEFT JOIN relevo r ON r.asignacion_id = a.id
@@ -169,6 +183,17 @@ public class TareoRepositorio {
               LEFT JOIN cobertura c ON c.asignacion_id = a.id
               LEFT JOIN salida_por_relevo v ON v.agente_id = a.agente_id AND v.turno = a.turno
                                            AND v.fecha_operativa = a.fecha_operativa
+              LEFT JOIN relevo re ON re.id = v.entrante_id AND re.sede_id = v.sede_id
+                                 AND EXISTS (SELECT 1 FROM ingreso_a_mano m
+                                              WHERE m.relevo_id = re.id AND m.solicitud_id IS NULL)
+              -- D274: lo que se registró a mano en su puesto, y si la llegada que se usa como
+              -- ingreso es una de esas.
+              LEFT JOIN LATERAL (SELECT count(*) AS registros,
+                                        bool_or(m.accion <> 'ANULACION' AND m.llego_en
+                                                = coalesce(fm.llegada, r.validado_en))
+                                          AS la_que_cuenta
+                                   FROM ingreso_a_mano m
+                                  WHERE m.relevo_id = r.id AND m.solicitud_id IS NULL) am ON true
              WHERE a.estado <> 'CANCELADA' AND a.fecha_operativa BETWEEN :d AND :h
                AND (CAST(:ag AS bigint) IS NULL OR a.agente_id = CAST(:ag AS bigint))
              ORDER BY a.id
@@ -196,7 +221,9 @@ public class TareoRepositorio {
                     rs.getObject("cobertura_horas", Integer.class),
                     rs.getString("sede_nombre"),
                     rs.getString("sede_despacho_nombre"),
-                    instante(rs, "relevo_llego_en")))
+                    instante(rs, "relevo_llego_en"),
+                    rs.getBoolean("a_mano"),
+                    rs.getBoolean("sin_registrar")))
         .list();
   }
 
@@ -236,7 +263,11 @@ public class TareoRepositorio {
   public List<Extra> extras(LocalDate desde, LocalDate hasta, Long agente) {
     return jdbc.sql(
             """
-            SELECT e.agente_id, e.fecha_operativa, e.turno, e.horas FROM hora_extra e
+            SELECT e.agente_id, e.fecha_operativa, e.turno, e.horas,
+                   EXISTS (SELECT 1 FROM contingencia k
+                             JOIN ingreso_a_mano m ON m.solicitud_id = k.solicitud_id
+                            WHERE k.id = e.contingencia_id) AS a_mano
+              FROM hora_extra e
              WHERE e.fecha_operativa BETWEEN :d AND :h
                AND (CAST(:ag AS bigint) IS NULL OR e.agente_id = CAST(:ag AS bigint))
                AND NOT EXISTS (SELECT 1 FROM contingencia c JOIN bitacora an ON an.anula_a = c.bitacora_id
@@ -251,7 +282,8 @@ public class TareoRepositorio {
                     rs.getLong("agente_id"),
                     rs.getObject("fecha_operativa", LocalDate.class),
                     rs.getString("turno"),
-                    rs.getInt("horas")))
+                    rs.getInt("horas"),
+                    rs.getBoolean("a_mano")))
         .list();
   }
 
@@ -620,6 +652,66 @@ public class TareoRepositorio {
                     rs.getString("resolvio"),
                     instante(rs, "resuelto_en"),
                     rs.getString("motivo_resolucion")))
+        .list();
+  }
+
+  /**
+   * Algo que una persona registró a mano, para la hoja «Ingresos a mano» del Excel (D274).
+   *
+   * @param doble si es de quien se quedó en doble turno
+   * @param accion REGISTRO, CORRECCION o ANULACION
+   * @param llego la hora que se escribió (null en una anulación)
+   */
+  public record IngresoDelMes(
+      LocalDate fecha,
+      String turno,
+      String sede,
+      String agente,
+      String dni,
+      boolean doble,
+      String accion,
+      Instant llego,
+      Instant registrado,
+      String por,
+      String motivo) {}
+
+  /**
+   * Todo lo registrado a mano en los turnos de un mes, con sus correcciones y anulaciones. La sede
+   * es la de ese momento, aunque después lo cambiaran por fuerza mayor (D226).
+   */
+  public List<IngresoDelMes> ingresosAMano(LocalDate desde, LocalDate hasta) {
+    return jdbc.sql(
+            """
+            SELECT r.fecha_operativa, r.turno, s.nombre AS sede,
+                   a.apellidos || ', ' || a.nombres AS agente, a.dni,
+                   m.solicitud_id IS NOT NULL AS doble, m.accion, m.llego_en, m.registrado_en,
+                   u.nombre AS por, m.motivo
+              FROM ingreso_a_mano m
+              JOIN relevo r ON r.id = m.relevo_id
+              JOIN sede s ON s.id = coalesce((SELECT c.sede_origen_id FROM cambio_fuerza_mayor c
+                                               WHERE c.relevo_id = r.id AND c.hora > m.registrado_en
+                                               ORDER BY c.hora LIMIT 1), r.sede_id)
+              JOIN agente a ON a.id = m.agente_id
+              JOIN usuario u ON u.id = m.registrado_por
+             WHERE r.fecha_operativa BETWEEN :d AND :h
+             ORDER BY r.fecha_operativa, m.id
+            """)
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) ->
+                new IngresoDelMes(
+                    rs.getObject("fecha_operativa", LocalDate.class),
+                    rs.getString("turno"),
+                    rs.getString("sede"),
+                    rs.getString("agente"),
+                    rs.getString("dni"),
+                    rs.getBoolean("doble"),
+                    rs.getString("accion"),
+                    instante(rs, "llego_en"),
+                    instante(rs, "registrado_en"),
+                    rs.getString("por"),
+                    rs.getString("motivo")))
         .list();
   }
 }

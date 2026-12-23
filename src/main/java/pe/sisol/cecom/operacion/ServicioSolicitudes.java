@@ -41,6 +41,10 @@ public class ServicioSolicitudes {
   /** Resultado de decidir: si la solicitud quedó sin efecto, hecho = false. */
   public record Decision(boolean hecho, String mensaje) {}
 
+  /** A quien no tiene celular no se le pide ni se le autoriza un cambio de sede (D274). */
+  private static final String SOLO_POR_FUERZA_MAYOR =
+      "Elige a otro; para moverlo, el administrador usa «Cambio de sede por fuerza mayor».";
+
   private final OperacionRepositorio repo;
   private final Puestos puestos;
   private final Bitacora bitacora;
@@ -180,6 +184,7 @@ public class ServicioSolicitudes {
     OperacionRepositorio.Relevo origen =
         repo.relevo(relevoOrigenId)
             .orElseThrow(() -> ErrorDeNegocio.noExiste("El puesto de origen no existe."));
+    puestos.exigirConCelular(origen.titularId(), origen.titular(), SOLO_POR_FUERZA_MAYOR);
     long id = repo.crearCambioSede(destino, origen, motivo, quien.id());
     bitacora.deUsuario(
         quien,
@@ -281,6 +286,9 @@ public class ServicioSolicitudes {
     }
     puestos.exigirTurnoAbierto(r);
     boolean doble = "DOBLE_TURNO".equals(s.tipo());
+    if (!doble) {
+      puestos.exigirConCelular(s.agenteId(), s.agente(), SOLO_POR_FUERZA_MAYOR);
+    }
     if (doble && s.cuentaDesde() == null && yaTerminoOtro(r, s.agenteId())) {
       // Se pidió justo cuando otro marcaba el suyo: contaría desde que empezó el turno unas horas
       // que ya se pagaron. Pedida de nuevo, cuenta desde ese momento.
@@ -316,11 +324,8 @@ public class ServicioSolicitudes {
               + s.agente()
               + " puede quedarse hasta las "
               + hasta
-              + ". El puesto sigue PENDIENTE: dile que abra su app y toque «Reportar mi llegada»"
-              + " dentro de la sede; recién ahí cubre el puesto y entran sus "
-              + s.horas()
-              + " h extras."
-              + puestos.cuandoSaleElBoton(r, s)
+              + ". El puesto sigue PENDIENTE: "
+              + comoSeMarca(quien, r, s)
               + " Si no se queda, cúbrelo con otro."
               + (repo.retenEnCamino(r.id()).isPresent()
                   ? " También hay un retén en camino: cubre el puesto el primero que llegue."
@@ -348,6 +353,28 @@ public class ServicioSolicitudes {
             + s.sedeOrigen()
             + ". El puesto queda cubierto cuando su app confirme la llegada."
             + retirado);
+  }
+
+  /**
+   * Qué falta para que un doble turno ya autorizado cubra el puesto: que lo marque el agente con su
+   * app o, si no tiene celular, que lo registre el operador (D274). El supervisor autoriza, pero no
+   * registra: no se le dice que lo haga él.
+   */
+  private String comoSeMarca(
+      UsuarioActual quien, OperacionRepositorio.Relevo r, OperacionRepositorio.Solicitud s) {
+    if (repo.sinCelular(s.agenteId())) {
+      return "no tiene celular; "
+          + (puestos.ahora().isBefore(puestos.inicio(r)) ? "cuando empiece el turno, " : "")
+          + (quien.puede("RELEVO_VALIDAR") ? "registra" : "el operador registra")
+          + " en «Sedes y relevos» que se quedó. Recién ahí cubre el puesto y entran sus "
+          + s.horas()
+          + " h extras.";
+    }
+    return "dile que abra su app y toque «Reportar mi llegada» dentro de la sede; recién ahí cubre"
+        + " el puesto y entran sus "
+        + s.horas()
+        + " h extras."
+        + puestos.cuandoSaleElBoton(r, s);
   }
 
   /** Anota que un doble turno autorizado quedó sin efecto porque se autorizó a otra persona. */

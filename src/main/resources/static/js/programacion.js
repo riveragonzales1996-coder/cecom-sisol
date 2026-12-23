@@ -19,7 +19,7 @@ const PROGRAMACION = (function () {
   let ocupado = false;         // hay un envío en curso (evita el doble clic)
   let app = {};                // estado de la app de cada agente (por id), fase F2.1
   let codigoApp = null;        // código recién generado: { agenteId, codigo, vence }. Se muestra una sola vez.
-  const filtro = { texto: '', zona: '', tipo: '', bajas: false, zonaSedes: '' };
+  const filtro = { texto: '', zona: '', tipo: '', bajas: false, sinCelular: false, zonaSedes: '' };
 
   function porId(id) { return document.getElementById(id); }
   /* El resultado se muestra arriba Y se trae a la vista, para que nadie se quede sin saber qué pasó. */
@@ -159,7 +159,15 @@ const PROGRAMACION = (function () {
   /* ---- App del agente (fase F2.1): estado, código de activación y bloqueo ---- */
   const AVISOS_APP = { ACEPTO: 'aceptó el aviso de ubicación', NO_ACEPTO: 'NO aceptó el aviso de ubicación', PENDIENTE: 'aún no responde el aviso de ubicación' };
   function estadoApp(a) { return app[a.id] || { estado: 'SIN_ACTIVAR' }; }
+  /* D274: la marca «No tiene celular» y la app activa nunca van juntas (lo cuida el servidor). */
+  function sinCelular(e) { return !!e.sinCelularDesde && e.estado !== 'ACTIVA'; }
+  function desdeCuando(e) { return 'Desde el ' + String(e.sinCelularDesde).replace(' a las ', ' ') + (e.sinCelularMotivo ? ' · ' + e.sinCelularMotivo : ''); }
+  /* ¿El servidor manda ese dato? Si no se pudo leer el estado de la app, no se ofrece marcar a ciegas. */
+  function sabeSinCelular() { return Object.keys(app).some(function (id) { return app[id].sinCelularDesde !== undefined; }); }
+  /* El código que se le dio para el celular nuevo: la marca sigue hasta que lo use. */
+  function codigoDelNuevo(e) { return e.codigoVence ? 'Código pendiente: vence el ' + e.codigoVence + '.' : e.codigoVencido ? 'Código vencido el ' + e.codigoVencido + ': genera otro.' : ''; }
   function textoEstadoApp(e) {
+    if (sinCelular(e)) { return ['No tiene celular', desdeCuando(e), codigoDelNuevo(e)].filter(Boolean).join(' · '); }
     if (e.estado === 'ACTIVA') {
       return 'Activa en ' + e.celular + ' (último contacto ' + e.ultimoContacto + '). El agente ' + (AVISOS_APP[e.aviso] || AVISOS_APP.PENDIENTE) + '.'
         + (e.estadoCelular ? ' Estado del celular: ' + e.estadoCelular + '.' : '')
@@ -168,7 +176,7 @@ const PROGRAMACION = (function () {
     if (e.estado === 'CODIGO') { return 'Código pendiente: el agente todavía no lo usa. Vence el ' + e.codigoVence + '.'; }
     // Hallazgo 296: un código vencido no es lo mismo que «nunca tuvo código»: hay que darle otro.
     if (e.estado === 'CODIGO_VENCIDO') { return 'Código vencido el ' + e.codigoVencido + ': genera otro.'; }
-    if (e.estado === 'BLOQUEADA') { return 'Sin celular registrado. ' + (e.bloqueo || ''); }
+    if (e.estado === 'BLOQUEADA') { return 'App bloqueada. ' + (e.bloqueo || ''); }
     return 'Sin activar: todavía no tiene un código.';
   }
   async function abrirApp(id) {
@@ -193,6 +201,10 @@ const PROGRAMACION = (function () {
   function celdaApp(a) {
     if (!a.activo) { return N('td', { texto: '—' }); }
     const e = estadoApp(a);
+    if (sinCelular(e)) {
+      return N('td', {}, [N('span', { clase: 'chip chip-parcial', texto: 'No tiene celular' }), N('div', { clase: 'nota', texto: desdeCuando(e) }),
+        codigoDelNuevo(e) ? N('div', { clase: 'nota', texto: codigoDelNuevo(e) }) : null]);
+    }
     if (e.estado === 'ACTIVA') {
       return N('td', {}, [N('span', { clase: 'chip chip-activo', texto: 'Activa' }),
         N('div', { clase: 'nota', texto: e.celular + ' · último contacto ' + e.ultimoContacto }),
@@ -201,7 +213,7 @@ const PROGRAMACION = (function () {
     }
     if (e.estado === 'CODIGO') { return N('td', {}, [N('span', { clase: 'chip chip-pendiente', texto: 'Código pendiente' }), N('div', { clase: 'nota', texto: 'Vence el ' + e.codigoVence })]); }
     if (e.estado === 'CODIGO_VENCIDO') { return N('td', {}, [N('span', { clase: 'chip chip-bloqueado', texto: 'Código vencido' }), N('div', { clase: 'nota', texto: 'Venció el ' + e.codigoVencido + ': genera otro.' })]); }
-    if (e.estado === 'BLOQUEADA') { return N('td', {}, [N('span', { clase: 'chip chip-bloqueado', texto: 'Sin celular registrado' }), N('div', { clase: 'nota', texto: e.bloqueo || '' })]); }
+    if (e.estado === 'BLOQUEADA') { return N('td', {}, [N('span', { clase: 'chip chip-bloqueado', texto: 'App bloqueada' }), N('div', { clase: 'nota', texto: e.bloqueo || '' }), sabeSinCelular() ? N('div', { clase: 'nota', texto: 'Si no tiene otro celular, pulsa «No tiene celular…».' }) : null]); }
     return N('td', {}, [N('span', { clase: 'nota', texto: 'Sin activar' })]);
   }
 
@@ -224,6 +236,12 @@ const PROGRAMACION = (function () {
     } finally { ocupado = false; }
   }
 
+  function quitarMarca(a, parrafo) {
+    if (window.confirm('¿Quitar la marca de ' + persona(a) + '? Su app quedó bloqueada: hasta que active una nueva, nadie podrá registrar su ingreso.')) {
+      enviar('/api/v1/personal/agentes/' + a.id + '/sin-celular/quitar', undefined, 'No se pudo quitar la marca.', parrafo);
+    }
+  }
+
   function panelApp(a) {
     const e = estadoApp(a);
     const c = N('div', { clase: 'formulario' });
@@ -236,6 +254,7 @@ const PROGRAMACION = (function () {
         N('span', { texto: 'Vale hasta el ' + codigoApp.vence + ' y sirve una sola vez. Díctaselo o envíaselo solo a ' + persona(a) + ': lo escribe en la app junto con su ' + docDe(a) + '. Si se pierde, genera otro.' })
       ]));
     }
+    if (sinCelular(e)) { c.appendChild(linea('Genera su código. La marca «No tiene celular» se quita sola cuando active la app; mientras tanto se le sigue registrando a mano.', 'nota resaltada')); }
     const error = parrafoError();
     c.appendChild(error);
     c.appendChild(N('div', { clase: 'acciones' }, [
@@ -244,7 +263,8 @@ const PROGRAMACION = (function () {
       boton('Actualizar estado', function () { actualizarApp(error); }),
       boton('Cerrar', cerrarFormulario)
     ]));
-    c.appendChild(linea('El agente no tiene contraseña: entra a la app con su ' + docDe(a) + ' y este código, una sola vez, y su celular queda registrado a su nombre. Para usar otro celular necesita un código nuevo. Si pierde el celular, bloquea la app aquí. Cuando el agente termine en su celular, pulsa «Actualizar estado» para verlo como «Activa».'));
+    if (sinCelular(e)) { c.appendChild(N('div', { clase: 'acciones' }, [boton('Quitar la marca (se puso por error)', function () { quitarMarca(a, error); }, 'boton-2 boton-peligro')])); }
+    c.appendChild(linea('El agente no tiene contraseña: entra a la app con su ' + docDe(a) + ' y este código, una sola vez, y su celular queda registrado a su nombre. Para usar otro celular necesita un código nuevo. Si pierde el celular y no tiene otro, pulsa «No tiene celular…» en su fila: bloquea la app y deja que el operador registre su ingreso. Cuando el agente termine en su celular, pulsa «Actualizar estado» para verlo como «Activa».'));
     return c;
   }
 
@@ -253,6 +273,8 @@ const PROGRAMACION = (function () {
     if (a.activo) {
       acciones.appendChild(boton('Editar', function () { abrir('agente', a.id); }));
       acciones.appendChild(boton('App…', function () { abrirApp(a.id); }));
+      if (sinCelular(estadoApp(a))) { acciones.appendChild(boton('Ya tiene celular…', function () { abrirApp(a.id); })); }
+      else if (sabeSinCelular()) { acciones.appendChild(boton('No tiene celular…', function () { abrir('sinCelular', a.id); })); }
       acciones.appendChild(boton('Dar de baja…', function () { abrir('bajaAgente', a.id); }, 'boton-2 boton-peligro'));
     } else {
       acciones.appendChild(boton('Reactivar', function () {
@@ -280,6 +302,7 @@ const PROGRAMACION = (function () {
     const t = filtro.texto.trim().toLowerCase();
     const lista = datos.agentes.filter(function (a) {
       if (a.activo === filtro.bajas) { return false; }
+      if (filtro.sinCelular && !sinCelular(estadoApp(a))) { return false; }
       if (filtro.zona && a.zona !== filtro.zona) { return false; }
       if (filtro.tipo && a.tipo !== filtro.tipo) { return false; }
       if (!t) { return true; }
@@ -295,12 +318,15 @@ const PROGRAMACION = (function () {
   function pintarPersonal(c) {
     const vigentes = datos.agentes.filter(function (a) { return a.activo; });
     const cuenta = function (f) { return vigentes.filter(f).length; };
+    const conMarca = sabeSinCelular();
+    if (!conMarca) { filtro.sinCelular = false; }
     c.appendChild(N('div', { clase: 'resumen' }, [
       N('span', { clase: 'cuenta', texto: 'Vigentes: ' + vigentes.length }),
       N('span', { clase: 'cuenta', texto: 'Titulares de día: ' + cuenta(function (a) { return a.tipo === 'TITULAR' && a.turno === 'DIURNO'; }) }),
       N('span', { clase: 'cuenta', texto: 'Titulares de noche: ' + cuenta(function (a) { return a.tipo === 'TITULAR' && a.turno === 'NOCTURNO'; }) }),
       N('span', { clase: 'cuenta', texto: 'Descanseros: ' + cuenta(function (a) { return a.tipo === 'DESCANSERO'; }) }),
-      N('span', { clase: 'cuenta', texto: 'De baja: ' + (datos.agentes.length - vigentes.length) })
+      N('span', { clase: 'cuenta', texto: 'De baja: ' + (datos.agentes.length - vigentes.length) }),
+      conMarca ? N('span', { clase: 'cuenta', texto: 'Sin celular: ' + cuenta(function (a) { return sinCelular(estadoApp(a)); }) }) : null
     ]));
     const buscar = N('input', { type: 'search', maxlength: '60', placeholder: 'Apellido, nombre, documento o sede', value: filtro.texto });
     buscar.addEventListener('input', function () { filtro.texto = buscar.value; pintarTablaAgentes(); });
@@ -310,7 +336,9 @@ const PROGRAMACION = (function () {
     tipo.addEventListener('change', function () { filtro.tipo = tipo.value; pintarTablaAgentes(); });
     const bajas = casilla('Ver los de baja', filtro.bajas);
     bajas.control.addEventListener('change', function () { filtro.bajas = bajas.control.checked; pintarTablaAgentes(); });
-    c.appendChild(N('div', { clase: 'fila' }, [campo('Buscar', buscar), campo('Zona', zona, 'campo-corto'), campo('Tipo', tipo, 'campo-corto'), bajas.nodo,
+    const soloSinCelular = casilla('Ver solo sin celular', filtro.sinCelular);
+    soloSinCelular.control.addEventListener('change', function () { filtro.sinCelular = soloSinCelular.control.checked; pintarTablaAgentes(); });
+    c.appendChild(N('div', { clase: 'fila' }, [campo('Buscar', buscar), campo('Zona', zona, 'campo-corto'), campo('Tipo', tipo, 'campo-corto'), bajas.nodo, conMarca ? soloSinCelular.nodo : null,
       boton('Nuevo agente…', function () { abrir('agente', null); }, 'boton')]));
     const zonaForm = N('div', { id: 'prog-form' });
     if (abierto && abierto.tipo === 'agente') {
@@ -325,6 +353,9 @@ const PROGRAMACION = (function () {
     } else if (abierto && abierto.tipo === 'bloquearApp') {
       const a = datos.agentes.find(function (x) { return x.id === abierto.id; });
       if (a) { zonaForm.appendChild(formularioMotivo('Vas a bloquear la app de ' + persona(a) + '. Su celular dejará de estar registrado en este momento y, si tenía un código pendiente, se anula. Para volver a entrar necesitará un código nuevo.', 'Bloquear la app', '/api/v1/personal/agentes/' + a.id + '/app/bloquear')); }
+    } else if (abierto && abierto.tipo === 'sinCelular') {
+      const a = datos.agentes.find(function (x) { return x.id === abierto.id; });
+      if (a) { zonaForm.appendChild(formularioMotivo('Vas a marcar que ' + persona(a) + ' no tiene celular. Su ingreso lo registrará a mano el operador. Si tenía la app activa, ese celular se desconecta ahora. No escribas datos de salud.', 'Marcar sin celular', '/api/v1/personal/agentes/' + a.id + '/sin-celular')); }
     }
     c.appendChild(zonaForm);
     c.appendChild(N('p', { clase: 'nota', id: 'prog-cuenta' }));
@@ -332,6 +363,7 @@ const PROGRAMACION = (function () {
       N('thead', {}, [N('tr', {}, ['Apellidos y nombres', 'DNI / CE', 'Celular', 'Tipo', 'Sede y turno', 'Zona', 'Arma', 'App', 'Acciones'].map(function (t) { return N('th', { texto: t }); }))]),
       N('tbody', { id: 'prog-agentes' })
     ])]));
+    if (conMarca) { c.appendChild(linea('«Celular» es el número para llamarlo. «No tiene celular» quiere decir que no tiene uno donde usar la app; si tiene un número, déjalo.')); }
   }
 
   // ==================================================================== AGENTES POR SEDE

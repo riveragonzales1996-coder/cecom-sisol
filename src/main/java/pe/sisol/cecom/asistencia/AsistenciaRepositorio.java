@@ -23,6 +23,7 @@ public class AsistenciaRepositorio {
    *
    * @param llegoEn cuándo marcó su llegada a ese turno, o null; si ya llegó, cuenta como que
    *     confirmó (D265)
+   * @param sinCelular si no tiene celular (D274): no se le puede pedir que confirme
    */
   public record Programado(
       long asignacionId,
@@ -35,7 +36,8 @@ public class AsistenciaRepositorio {
       Boolean asistira,
       String motivo,
       Instant respondioEn,
-      Instant llegoEn) {}
+      Instant llegoEn,
+      boolean sinCelular) {}
 
   /** El próximo turno de un agente (el que tendrá que confirmar), con su última respuesta. */
   public record Proximo(
@@ -92,7 +94,7 @@ public class AsistenciaRepositorio {
                    CASE WHEN s.id IS NULL THEN 'Retén' ELSE s.codigo || ' · ' || s.nombre END
                      AS puesto,
                    a.zona_id, z.codigo AS zona, c.asistira, c.motivo, c.hora_recepcion,
-                   llegada_a_su_turno(a.id) AS llego_en
+                   llegada_a_su_turno(a.id) AS llego_en, sin_celular(a.agente_id) AS sin_celular
               FROM asignacion a
               JOIN agente ag ON ag.id = a.agente_id
               JOIN zona z ON z.id = a.zona_id
@@ -124,7 +126,8 @@ public class AsistenciaRepositorio {
                   llegoSinResponder ? Boolean.TRUE : respuesta,
                   llegoSinResponder ? null : rs.getString("motivo"),
                   llegoSinResponder ? llego : instante(rs.getTimestamp("hora_recepcion")),
-                  llego);
+                  llego,
+                  rs.getBoolean("sin_celular"));
             })
         .list();
   }

@@ -84,6 +84,8 @@ h3 { font-size: 1rem; }
 .detalle-cabeza .boton-2 { margin-left: auto; }
 .puesto { border: 1px solid #d5dbe5; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; background: #fbfcfe; }
 .puesto-cabeza { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+/* D274: una etiqueta larga («…falta registrar que se quedó») baja de línea en el celular, no se sale. */
+.puesto-cabeza .chip { white-space: normal; }
 .puesto-acciones { display: flex; flex-direction: column; gap: 8px; }
 .formulario { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; background: #ffffff; border: 1px solid #d5dbe5; border-radius: 8px; padding: 10px; }
 .resaltada { color: #12305f; font-weight: 600; }

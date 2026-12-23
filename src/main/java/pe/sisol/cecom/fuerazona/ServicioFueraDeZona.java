@@ -291,7 +291,9 @@ public class ServicioFueraDeZona {
    * alguien a relevarlo: puede haberse ido con el celular apagado (D265). Quien ya marcó su llegada
    * al turno que empieza sí entra, sin esperar a la hora: el puesto ya depende de él.
    *
-   * <p>Quien no tiene la app activada no entra: no se le puede pedir su ubicación.
+   * <p>Quien no tiene la app activada no entra: no se le puede pedir su ubicación. A quien no tenía
+   * celular y se lo devolvieron a mitad del turno, los minutos se le cuentan desde que se le quitó
+   * la marca (D274), no desde que entró en servicio.
    *
    * @return cuántas alertas nuevas hubo
    */
@@ -321,15 +323,20 @@ public class ServicioFueraDeZona {
     int nuevas = 0;
     for (ReporteRepositorio.EnServicio e : enServicio) {
       FueraDeZonaRepositorio.Senal s = senales.get(e.agenteId());
-      if (s == null
-          || e.desde() == null
-          || e.desde().isAfter(limite)
+      if (s == null || e.desde() == null) {
+        continue;
+      }
+      Instant desde =
+          s.conCelularDesde() != null && s.conCelularDesde().isAfter(e.desde())
+              ? s.conCelularDesde()
+              : e.desde();
+      if (desde.isAfter(limite)
           || (e.hasta() != null && !ahora.isBefore(e.hasta()))
           || abiertas.contains(e.agenteId())) {
         continue;
       }
-      boolean nunca = s.ultima() == null || s.ultima().isBefore(e.desde());
-      Instant ultima = nunca ? e.desde() : s.ultima();
+      boolean nunca = s.ultima() == null || s.ultima().isBefore(desde);
+      Instant ultima = nunca ? desde : s.ultima();
       if (ultima.isAfter(limite)
           || (!ahora.isBefore(fin.minus(Turnos.LLEGADA_DESDE))
               && repo.relevoLibre(
@@ -378,12 +385,17 @@ public class ServicioFueraDeZona {
    */
   static String detalleSinUbicacion(
       FueraDeZonaRepositorio.Senal s, boolean nunca, Instant ultima, Instant limite) {
-    String texto =
-        nunca
-            ? "Está en servicio desde las "
-                + hora(ultima)
-                + " y su celular todavía no envió ninguna ubicación."
-            : "Su celular no envía su ubicación desde las " + hora(ultima) + ".";
+    String texto;
+    if (nunca && ultima.equals(s.conCelularDesde())) {
+      texto = "Tiene celular desde las " + hora(ultima) + " y todavía no envió ninguna ubicación.";
+    } else if (nunca) {
+      texto =
+          "Está en servicio desde las "
+              + hora(ultima)
+              + " y su celular todavía no envió ninguna ubicación.";
+    } else {
+      texto = "Su celular no envía su ubicación desde las " + hora(ultima) + ".";
+    }
     if (s.contacto() != null && s.contacto().isAfter(limite)) {
       texto += " El celular sí está conectado";
       if (Boolean.FALSE.equals(s.gpsActivo())) {

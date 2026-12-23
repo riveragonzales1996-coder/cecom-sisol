@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pe.sisol.cecom.acceso.ErrorDeNegocio;
 import pe.sisol.cecom.acceso.UsuarioActual;
 import pe.sisol.cecom.dominio.Turnos;
+import pe.sisol.cecom.tareo.ServicioTareo;
 
 /**
  * Parte diario (F1.8): el resumen de un día de operación, turno de día y turno de noche, armado
@@ -27,11 +28,13 @@ import pe.sisol.cecom.dominio.Turnos;
 public class ServicioParte {
 
   private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
+  private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("' el 'dd/MM");
 
   /**
    * Los números de un turno.
    *
    * @param doblesTurnos los que el agente marcó, no los que solo se autorizaron (D273)
+   * @param aMano de los validados, los que registró una persona, sin ubicación comprobada (D274)
    */
   public record Turno(
       String turno,
@@ -50,11 +53,16 @@ public class ServicioParte {
       int alarmasReporteAtendidas,
       int confirmaron,
       int avisaronQueNo,
-      int sinConfirmar) {}
+      int sinConfirmar,
+      int aMano) {}
 
   /** Una línea de detalle (excepción, puesto sin relevo, emergencia...). */
   public record Linea(String hora, String turno, String sede, String agente, String detalle) {}
 
+  /**
+   * @param aMano los ingresos y dobles turnos que registró una persona y siguen valiendo (D274). La
+   *     hora es la que escribió
+   */
   public record Parte(
       String fecha,
       String generado,
@@ -64,7 +72,8 @@ public class ServicioParte {
       List<Linea> sinRelevo,
       List<Linea> emergencias,
       int ocurrencias,
-      int ocurrenciasSinAtender) {}
+      int ocurrenciasSinAtender,
+      List<Linea> aMano) {}
 
   private final JdbcClient jdbc;
   private final Turnos turnos;
@@ -78,6 +87,14 @@ public class ServicioParte {
 
   private static String hora(Instant i) {
     return HORA.format(i.atZone(Turnos.LIMA));
+  }
+
+  /** « a las 07:20», con el día si no es el del parte: un ingreso se puede registrar después. */
+  private static String cuando(Instant i, LocalDate delParte) {
+    return (i.atZone(Turnos.LIMA).toLocalDate().equals(delParte)
+            ? " a las "
+            : DIA.format(i.atZone(Turnos.LIMA)) + " a las ")
+        + hora(i);
   }
 
   private static OffsetDateTime utc(Instant i) {
@@ -152,6 +169,11 @@ public class ServicioParte {
                       FROM confirmacion_asistencia WHERE fecha_operativa = :f
                      ORDER BY asignacion_id, id DESC) x
              GROUP BY 1, 2
+            UNION ALL
+            SELECT r.turno, 'A_MANO', count(*) FROM relevo r
+              JOIN asignacion a ON a.id = r.asignacion_id
+             WHERE r.fecha_operativa = :f AND a.estado <> 'CANCELADA'
+               AND r.ingreso_a_mano_id IS NOT NULL GROUP BY 1
             """,
             fecha);
     List<Turno> resumen = new ArrayList<>();
@@ -183,7 +205,8 @@ public class ServicioParte {
               otros.getOrDefault(t + "|PULSO_ATENDIDA", 0),
               otros.getOrDefault(t + "|CONFIRMO", 0),
               otros.getOrDefault(t + "|NO_IRA", 0),
-              otros.getOrDefault(t + "|SIN_CONFIRMAR", 0)));
+              otros.getOrDefault(t + "|SIN_CONFIRMAR", 0),
+              otros.getOrDefault(t + "|A_MANO", 0)));
     }
     List<Linea> excepciones =
         jdbc.sql(
@@ -209,7 +232,8 @@ public class ServicioParte {
                         rs.getString("motivo")))
             .list();
     // Puestos sin relevo: solo de los turnos que ya pasaron su ventana (inicio + 21 minutos). Si
-    // un doble turno lo cubrió unas horas, se dice quién y hasta cuándo (D273).
+    // un doble turno lo cubrió unas horas, se dice quién y hasta cuándo (D273). Quien no tenía
+    // celular pudo haber venido sin que nadie lo registrara: se avisa (D274).
     List<Linea> sinRelevo =
         jdbc.sql(
                 """
@@ -224,7 +248,11 @@ public class ServicioParte {
                           JOIN agente g ON g.id = x.agente_id
                          WHERE x.relevo_id = r.id AND x.termino_en IS NOT NULL
                            AND NOT EXISTS (SELECT 1 FROM bitacora an
-                                            WHERE an.anula_a = c.bitacora_id)) AS doblo
+                                            WHERE an.anula_a = c.bitacora_id)) AS doblo,
+                       estuvo_sin_celular(a.agente_id, a.inicio, a.fin)
+                         AND NOT EXISTS (SELECT 1 FROM ingreso_a_mano m
+                                          WHERE m.relevo_id = r.id AND m.solicitud_id IS NULL)
+                         AS sin_registrar
                   FROM relevo r
                   JOIN asignacion a ON a.id = r.asignacion_id
                   JOIN agente ag ON ag.id = a.agente_id
@@ -236,13 +264,59 @@ public class ServicioParte {
             .param("f", fecha)
             .param("ahora", utc(ahora))
             .query(
+                (rs, n) -> {
+                  String doblo = rs.getString("doblo") == null ? "" : rs.getString("doblo");
+                  String aviso = rs.getBoolean("sin_registrar") ? ServicioTareo.SIN_REGISTRAR : "";
+                  return new Linea(
+                      "",
+                      rs.getString("turno"),
+                      rs.getString("sede"),
+                      rs.getString("agente"),
+                      doblo + (doblo.isEmpty() || aviso.isEmpty() ? "" : ". ") + aviso);
+                })
+            .list();
+    // D274: lo que registró una persona y sigue valiendo (ni corregido después ni anulado). La sede
+    // es la de ese momento, aunque después lo cambiaran por fuerza mayor (D226).
+    List<Linea> aMano =
+        jdbc.sql(
+                """
+                SELECT m.llego_en, r.turno, s.codigo || ' · ' || s.nombre AS sede,
+                       ag.apellidos || ', ' || ag.nombres AS agente,
+                       m.solicitud_id IS NOT NULL AS doble, m.accion, u.usuario AS por,
+                       m.registrado_en, m.motivo
+                  FROM ingreso_a_mano m
+                  JOIN relevo r ON r.id = m.relevo_id
+                  JOIN asignacion a ON a.id = r.asignacion_id
+                  JOIN sede s ON s.id = coalesce(
+                         (SELECT c.sede_origen_id FROM cambio_fuerza_mayor c
+                           WHERE c.relevo_id = r.id AND c.hora > m.registrado_en
+                           ORDER BY c.hora LIMIT 1), r.sede_id)
+                  JOIN agente ag ON ag.id = m.agente_id
+                  JOIN usuario u ON u.id = m.registrado_por
+                 WHERE r.fecha_operativa = :f AND a.estado <> 'CANCELADA'
+                   AND m.accion <> 'ANULACION'
+                   AND NOT EXISTS (SELECT 1 FROM ingreso_a_mano c WHERE c.corrige_a = m.id)
+                   AND NOT EXISTS (SELECT 1 FROM contingencia c
+                                     JOIN bitacora an ON an.anula_a = c.bitacora_id
+                                    WHERE c.solicitud_id = m.solicitud_id)
+                 ORDER BY r.turno, s.codigo, agente, m.id LIMIT 300
+                """)
+            .param("f", fecha)
+            .query(
                 (rs, n) ->
                     new Linea(
-                        "",
+                        hora(rs.getTimestamp("llego_en").toInstant()),
                         rs.getString("turno"),
                         rs.getString("sede"),
                         rs.getString("agente"),
-                        rs.getString("doblo") == null ? "" : rs.getString("doblo")))
+                        (rs.getBoolean("doble") ? "Doble turno. " : "")
+                            + ("CORRECCION".equals(rs.getString("accion"))
+                                ? "Lo corrigió "
+                                : "Lo registró ")
+                            + rs.getString("por")
+                            + cuando(rs.getTimestamp("registrado_en").toInstant(), fecha)
+                            + ". Motivo: "
+                            + rs.getString("motivo")))
             .list();
     // Emergencias y ocurrencias: las del día de calendario (hora de Lima).
     Instant desde = fecha.atStartOfDay(Turnos.LIMA).toInstant();
@@ -298,6 +372,7 @@ public class ServicioParte {
         sinRelevo,
         emergencias,
         ocurrencias[0],
-        ocurrencias[1]);
+        ocurrencias[1],
+        aMano);
   }
 }

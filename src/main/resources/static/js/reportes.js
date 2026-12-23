@@ -8,7 +8,8 @@ const REPORTES = (function () {
   const TURNOS = { DIURNO: 'día', NOCTURNO: 'noche' };
   const CELDAS = { CUMPLIDA: ['✔', 'chip-activo', 'Se reportó'], EN_CURSO: ['…', 'chip-pendiente', 'Ronda abierta: todavía puede reportarse'],
     OMITIDA: ['✘', 'chip-bloqueado', 'No se reportó a tiempo'],
-    TARDIO: ['⏱', 'chip-pendiente', 'Lo hizo a tiempo sin señal y llegó tarde: lo decide quien atiende la alarma'], NO_INICIADA: ['·', 'chip-baja', 'Todavía no toca'], NO_TOCA: ['—', 'chip-baja', 'No le toca: no estaba en servicio a esa hora'] };
+    TARDIO: ['⏱', 'chip-pendiente', 'Lo hizo a tiempo sin señal y llegó tarde: lo decide quien atiende la alarma'], NO_INICIADA: ['·', 'chip-baja', 'Todavía no toca'], NO_TOCA: ['—', 'chip-baja', 'No le toca: no estaba en servicio a esa hora'],
+    SIN_CELULAR: ['Sin cel.', 'chip-baja', 'No tiene celular: no se le pide el reporte'] };
 
   let ctx = null;
   let datos = null;
@@ -199,7 +200,7 @@ const REPORTES = (function () {
   /* ---------- Confirmación de asistencia del próximo turno (D62, D63) ---------- */
   const TIPOS_ALERTA = { SIN_CONFIRMAR: 'No confirmó', NO_ASISTIRA: 'Avisó que no irá' };
   const ESTADOS_ALERTA = { SIN_ATENDER: ['Sin atender', 'chip-bloqueado'], ATENDIDA: ['Atendida', 'chip-baja'], RESUELTA: ['Ya no aplica', 'chip-baja'] };
-  const PERSONAS = { CONFIRMO: ['Confirmó', 'chip-activo'], NO_IRA: ['No irá', 'chip-bloqueado'], SIN_RESPONDER: ['Sin responder', 'chip-pendiente'] };
+  const PERSONAS = { CONFIRMO: ['Confirmó', 'chip-activo'], NO_IRA: ['No irá', 'chip-bloqueado'], SIN_RESPONDER: ['Sin responder', 'chip-pendiente'], SIN_CELULAR: ['No tiene celular', 'chip-baja'] };
 
   function formularioAtenderAsis(a) {
     const nota = N('textarea', { rows: '2', maxlength: '300', 'aria-label': 'Qué se hizo' });
@@ -257,6 +258,7 @@ const REPORTES = (function () {
       N('span', { clase: 'cuenta', texto: 'Confirmaron: ' + r.confirmaron }),
       N('span', { clase: 'cuenta' + (r.noIran ? ' cuenta-alarma' : ''), texto: 'Avisaron que no irán: ' + r.noIran }),
       N('span', { clase: 'cuenta', texto: 'Sin responder: ' + r.sinResponder }),
+      r.sinCelular ? N('span', { clase: 'cuenta', texto: 'No tienen celular: ' + r.sinCelular }) : null,
       N('span', { clase: 'cuenta' + (r.alertasSinAtender ? ' cuenta-alarma' : ''), texto: 'Alertas sin atender: ' + r.alertasSinAtender })
     ]));
     if (asis.puedoConfigurar) {
@@ -450,7 +452,7 @@ const REPORTES = (function () {
     if (!sedes.length) { cuerpo.appendChild(N('tr', {}, [N('td', { colspan: String(datos.rondas.length + 1), texto: 'No hay agentes en servicio en esa zona.' })])); }
     c.appendChild(N('div', { clase: 'rollo' }, [N('table', {}, [N('thead', {}, [cab]), cuerpo])]));
     const l = N('p', { clase: 'nota leyenda' });
-    for (const k of ['CUMPLIDA', 'EN_CURSO', 'OMITIDA', 'TARDIO', 'NO_INICIADA', 'NO_TOCA']) {
+    for (const k of ['CUMPLIDA', 'EN_CURSO', 'OMITIDA', 'TARDIO', 'NO_INICIADA', 'NO_TOCA', 'SIN_CELULAR']) {
       l.appendChild(N('span', { clase: 'chip ' + CELDAS[k][1], texto: CELDAS[k][0] })); l.appendChild(document.createTextNode(' ' + CELDAS[k][2] + '   '));
     }
     c.appendChild(l);

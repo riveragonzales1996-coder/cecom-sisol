@@ -46,7 +46,8 @@ public class ServicioReportes {
 
   /**
    * El reporte de un agente en una ronda: CUMPLIDA, EN_CURSO, OMITIDA, TARDIO (lo hizo a tiempo sin
-   * señal y llegó tarde: decide el operador, D198), NO_INICIADA o NO_TOCA.
+   * señal y llegó tarde: decide el operador, D198), NO_INICIADA, NO_TOCA o SIN_CELULAR (no tenía
+   * celular en esa ronda: no se le pide, D274).
    */
   public record Celda(String estado, String hora) {}
 
@@ -131,6 +132,15 @@ public class ServicioReportes {
     return !ronda.isBefore(e.desde()) && ronda.isBefore(e.hasta());
   }
 
+  /**
+   * D274: ¿en esa ronda todavía no tenía celular? Entonces no se le pide el reporte: no hay alarma
+   * ni cuenta como omitido. Desde que se le quita la marca, las rondas que siguen sí cuentan.
+   */
+  private static boolean sinCelular(Map<Long, Instant> hasta, EnServicio e, Instant ronda) {
+    Instant fin = hasta.get(e.agenteId());
+    return fin != null && ronda.isBefore(fin);
+  }
+
   // ------------------------------------------------------------------ panel
 
   @Transactional(readOnly = true)
@@ -159,6 +169,7 @@ public class ServicioReportes {
     for (ReporteRepositorio.Tardio x : repo.tardios(t.fechaOperativa(), t.turno().name())) {
       tardio.put(x.agenteId() + "|" + x.ronda(), x.hecho());
     }
+    Map<Long, Instant> sinCelularHasta = repo.sinCelularHasta(inicio);
     List<RondaVista> vistaRondas = new ArrayList<>();
     String proxima = null;
     for (Instant r : rondas) {
@@ -187,6 +198,10 @@ public class ServicioReportes {
           continue;
         }
         Instant h = hecho.get(e.agenteId() + "|" + local(r));
+        if (h == null && sinCelular(sinCelularHasta, e, r)) {
+          celdas.add(new Celda("SIN_CELULAR", null));
+          continue;
+        }
         ReglasPulso.EstadoRonda estado = reglas.estado(r, ahora, h != null);
         switch (estado) {
           case CUMPLIDA -> cumplidos++;
@@ -515,6 +530,9 @@ public class ServicioReportes {
   /**
    * Revisa las rondas vencidas del turno en curso y guarda una alarma por cada reporte que no
    * llegó. Lo llama el revisor automático cada medio minuto. Devuelve cuántas alarmas nuevas hubo.
+   *
+   * <p>D274: a quien no tenía celular en esa ronda no se le pide el reporte y no hay alarma, aunque
+   * se le registre su ingreso tarde o se le quite la marca a mitad del turno.
    */
   @Transactional
   public int revisarOmitidos(Instant ahora) {
@@ -538,11 +556,14 @@ public class ServicioReportes {
     for (Hecho h : repo.hechos(t.fechaOperativa(), t.turno().name())) {
       hecho.add(h.agenteId() + "|" + h.ronda());
     }
+    Map<Long, Instant> sinCelularHasta = repo.sinCelularHasta(inicio);
     int nuevas = 0;
     for (EnServicio e : repo.enServicio(t.fechaOperativa(), t.turno().name(), inicio, fin)) {
       for (Instant r : vencidas) {
         LocalTime ronda = local(r);
-        if (leToca(e, r) && !hecho.contains(e.agenteId() + "|" + ronda)) {
+        if (leToca(e, r)
+            && !hecho.contains(e.agenteId() + "|" + ronda)
+            && !sinCelular(sinCelularHasta, e, r)) {
           nuevas +=
               repo.crearAlarma(
                   "PULSO_OMITIDO:" + e.agenteId() + ":" + t.fechaOperativa() + ":" + ronda,

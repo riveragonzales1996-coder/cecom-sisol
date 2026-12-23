@@ -273,6 +273,19 @@ public class Puestos {
     return m;
   }
 
+  /**
+   * A quien no tiene celular no se le envía a cubrir otra sede, como retén o por un cambio de sede:
+   * nadie podría confirmar su llegada, porque se mide con su celular (D274).
+   *
+   * @param queHacer cómo seguir
+   */
+  void exigirConCelular(long agenteId, String agente, String queHacer) {
+    if (repo.sinCelular(agenteId)) {
+      throw ErrorDeNegocio.conflicto(
+          agente + " no tiene celular: no se podría confirmar su llegada. " + queHacer);
+    }
+  }
+
   /** Cierra el puesto si sigue pendiente; si otra persona se adelantó, avisa. */
   public void cerrar(
       OperacionRepositorio.Relevo r,
