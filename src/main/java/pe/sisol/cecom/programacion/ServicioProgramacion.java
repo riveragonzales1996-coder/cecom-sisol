@@ -649,15 +649,27 @@ public class ServicioProgramacion {
     return p.nombre() + " · " + DIA_MES_ANIO.format(f) + ": " + enPantalla + "." + aviso;
   }
 
-  /** Quita los turnos vigentes de ese día; ninguno puede haber empezado. */
+  /** Quita los turnos vigentes de ese día; ninguno puede haber empezado ni tener actividad. */
   private void quitarTurnos(UsuarioActual quien, List<Turno> actuales, LocalDate f, Instant ahora) {
+    if (actuales.isEmpty()) {
+      return;
+    }
+    // Lo mismo que el candado de la V11, revisado aquí y antes de quitar nada: así el aviso de
+    // «Editar su semana» puede decir de qué día es (D278).
+    Set<Long> conActividad = repo.turnosConActividad(actuales.get(0).agenteId(), f, f);
     for (Turno t : actuales) {
       if (abierto(f, t.turno(), ahora)) {
         throw ErrorDeNegocio.conflicto(
             "El turno que tenía ese día ya empezó o está por empezar: ya no se cambia desde la"
                 + " programación. Lo que pase ahora se resuelve en «Sedes y relevos».");
       }
-      // Si el turno ya tiene actividad, la base lo rechaza con su propio mensaje.
+      if (conActividad.contains(t.id())) {
+        throw ErrorDeNegocio.conflicto(
+            "Ese turno ya tiene un relevo validado, una solicitud o un retén en camino; no se"
+                + " quita de la programación.");
+      }
+    }
+    for (Turno t : actuales) {
       repo.cancelarTurno(t.id(), quien.id());
     }
   }

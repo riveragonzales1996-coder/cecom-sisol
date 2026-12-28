@@ -170,6 +170,10 @@ tr.fila-pie td { background: #f6f8fb; font-weight: 600; font-size: 0.82rem; }
 .tabla-semana tr.fila-abierta > td, .tabla-semana tr.fila-edicion > td, .tabla-semana tr.fila-menu > td { background: #fff8e6; }
 .tabla-semana tr.fila-menu > td { padding: 8px 10px 12px; }
 .tabla-semana tbody td:first-child { min-width: 170px; }
+/* En pantalla angosta la tabla se desliza de lado: el menú, «Su semana» y lo que cambió quedan
+   pegados al borde izquierdo de lo que se ve y de ese ancho, para que no queden fuera de la vista. */
+#sem-rollo { container-type: inline-size; }
+.tabla-semana tr.fila-menu > td > div { position: sticky; left: 10px; max-width: calc(100vw - 64px); max-width: calc(100cqw - 20px); }
 .menu-dia { display: flex; flex-direction: column; gap: 8px; }
 .menu-dia .acciones { margin: 0; }
 .menu-dia p { margin: 0; }

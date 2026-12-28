@@ -846,7 +846,34 @@ class ProgramacionIT extends ConBaseDeDatos {
               admin, ruta, semana(b, diaSemana(lunes, "DIURNO"), diaSemana(sabado, "DESCANSO"))));
       assertThat(turnoDe(b, lunes)).isEqualTo("TITULAR/DIURNO/SEDE SEMANA IT");
       assertThat(turnoDe(b, sabado)).isEqualTo("LIBRE/DESCANSO");
+
+      // Un turno con actividad (aquí, ya despachado) no se quita. El aviso dice qué día es, y el
+      // martes, que sí se podía cambiar, tampoco se guarda.
+      jdbc.sql(
+              "UPDATE asignacion SET estado = 'DESPACHADO' WHERE agente_id = :a"
+                  + " AND fecha_operativa = :f AND estado = 'PROGRAMADA'")
+          .param("a", a)
+          .param("f", miercoles)
+          .update();
+      antes = cambiosEnBitacora("Zzsemana A, De Prueba");
+      String conActividad =
+          semana(a, diaSemana(martes, "DESCANSO"), diaSemana(miercoles, "DESCANSO"));
+      r = enviar(admin, ruta, conActividad);
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(409);
+      assertThat(r.<String>json("$.mensaje"))
+          .contains(
+              "Miércoles " + miercoles.format(DIA_MES_ANIO),
+              "no se quita de la programación",
+              "No se guardó ningún día");
+      assertThat(turnoDe(a, martes)).isEqualTo("TITULAR/NOCTURNO/SEDE SEMANA IT");
+      assertThat(cambiosEnBitacora("Zzsemana A, De Prueba")).isEqualTo(antes);
     } finally {
+      // El turno despachado vuelve a programado: si no, la limpieza no lo podría quitar.
+      jdbc.sql(
+              "UPDATE asignacion SET estado = 'PROGRAMADA' WHERE estado = 'DESPACHADO'"
+                  + " AND agente_id IN (:ids)")
+          .param("ids", List.of(a, b))
+          .update();
       limpiar(admin, List.of(a, b), List.of(sede));
     }
   }
