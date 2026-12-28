@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -65,6 +66,13 @@ public class ServicioProgramacion {
   private static final List<String> NOMBRE_ZONA = List.of("Norte", "Sur", "Este", "Centro");
   private static final DateTimeFormatter DIA_MES_ANIO = DateTimeFormatter.ofPattern("dd/MM/yyyy");
   private static final Duration VENTANA = Duration.ofMinutes(10);
+  private static final List<String> NOMBRE_DIA =
+      List.of("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo");
+
+  /** Lo que se responde cuando el día ya está como se pide; al guardar la semana no es un error. */
+  private static final String YA_ASI = "Ese día ya está programado así.";
+
+  private static final String YA_SIN = "Ese día ya está sin programar.";
 
   /**
    * Lo que una persona tiene programado un día.
@@ -184,6 +192,19 @@ public class ServicioProgramacion {
   public record PuestoQueQueda(String fecha, String puesto) {}
 
   public record Ausencia(String mensaje, List<PuestoQueQueda> libres) {}
+
+  /** La semana de una persona, tal como llega de la pantalla (D278): solo los días que cambian. */
+  public record SemanaDatos(Long agenteId, List<DiaDeSemana> dias) {}
+
+  /** Un día de esa semana: qué tendrá y, si trabaja en una sede que no es la suya, cuál. */
+  public record DiaDeSemana(String fecha, String tipo, Short sedeId, String motivo) {}
+
+  /**
+   * Lo que se guardó.
+   *
+   * @param cambios cada día que cambió, en palabras y con su aviso, si tiene
+   */
+  public record SemanaCambiada(String mensaje, List<String> cambios) {}
 
   /** Un día ya programado que cambia porque cambió lo habitual de la persona (D277). */
   public record DiaCambia(String fecha, String hoy, String quedara) {}
@@ -376,6 +397,95 @@ public class ServicioProgramacion {
     return aplicar(quien, p, f, tipo, d.sedeId(), d.motivo(), d.cubreA(), ahora);
   }
 
+  /**
+   * Varios días de una misma semana de una persona en un solo paso (D278). Cada día sigue las
+   * reglas de {@link #cambiarDia} y queda en la bitácora. O se guardan todos o ninguno: si uno no
+   * se puede, se dice cuál. Un día que ya estaba así no cuenta como error.
+   */
+  @Transactional
+  public SemanaCambiada cambiarSemana(UsuarioActual quien, SemanaDatos d) {
+    exigir(quien);
+    if (d.agenteId() == null) {
+      throw ErrorDeNegocio.invalido("Elige a la persona.");
+    }
+    if (d.dias() == null || d.dias().isEmpty()) {
+      throw ErrorDeNegocio.invalido("No cambiaste ningún día.");
+    }
+    if (d.dias().size() > 7) {
+      throw ErrorDeNegocio.invalido("Se guarda una semana a la vez: como máximo 7 días.");
+    }
+    Persona p =
+        repo.persona(d.agenteId())
+            .orElseThrow(
+                () -> ErrorDeNegocio.noExiste("Ese agente no existe o está dado de baja."));
+    Instant ahora = reloj.instant();
+    Map<LocalDate, DiaDeSemana> porDia = new TreeMap<>();
+    LocalDate semana = null;
+    for (DiaDeSemana x : d.dias()) {
+      if (x == null) {
+        throw ErrorDeNegocio.invalido("Falta un día.");
+      }
+      String tipo = x.tipo() == null ? "" : x.tipo();
+      LocalDate f = fecha(x.fecha());
+      if (semana == null) {
+        semana = lunes(f);
+      } else if (!semana.equals(lunes(f))) {
+        throw ErrorDeNegocio.invalido("Los días deben ser de una misma semana.");
+      }
+      if (porDia.put(f, x) != null) {
+        throw ErrorDeNegocio.invalido("El " + diaTexto(f) + " viene dos veces.");
+      }
+      try {
+        fechaProgramable(x.fecha(), ahora, tipo.endsWith("NOCTURNO"));
+      } catch (ErrorDeNegocio e) {
+        throw enElDia(f, e);
+      }
+      if (!TRABAJO.contains(tipo) && !LIBRES.contains(tipo) && !SIN_PROGRAMAR.equals(tipo)) {
+        throw ErrorDeNegocio.invalido("Elige qué tendrá esa persona el " + diaTexto(f) + ".");
+      }
+    }
+    List<String> cambios = new ArrayList<>();
+    int iguales = 0;
+    for (Map.Entry<LocalDate, DiaDeSemana> e : porDia.entrySet()) {
+      DiaDeSemana x = e.getValue();
+      String hecho;
+      try {
+        hecho = aplicar(quien, p, e.getKey(), x.tipo(), x.sedeId(), x.motivo(), null, ahora);
+      } catch (ErrorDeNegocio error) {
+        // Antes de esos dos avisos no se escribió nada: ese día se deja como está.
+        if (YA_ASI.equals(error.getMessage()) || YA_SIN.equals(error.getMessage())) {
+          iguales++;
+          continue;
+        }
+        throw enElDia(e.getKey(), error);
+      }
+      // Sin el nombre adelante: la pantalla ya dice de quién es.
+      String prefijo = p.nombre() + " · ";
+      cambios.add(hecho.startsWith(prefijo) ? hecho.substring(prefijo.length()) : hecho);
+    }
+    if (cambios.isEmpty()) {
+      throw ErrorDeNegocio.invalido("Esos días ya están así.");
+    }
+    StringBuilder m = new StringBuilder(p.nombre()).append(": ");
+    int n = cambios.size();
+    m.append(n == 1 ? "se cambió 1 día." : "se cambiaron " + n + " días.");
+    if (iguales > 0) {
+      m.append(iguales == 1 ? " 1 ya estaba así." : " " + iguales + " ya estaban así.");
+    }
+    return new SemanaCambiada(m.toString(), cambios);
+  }
+
+  /** El mismo error, diciendo de qué día es y que no se guardó nada. */
+  private static ErrorDeNegocio enElDia(LocalDate f, ErrorDeNegocio e) {
+    return new ErrorDeNegocio(
+        e.estadoHttp(), diaTexto(f) + ": " + e.getMessage() + " No se guardó ningún día.");
+  }
+
+  /** «Martes 29/12/2026». */
+  private static String diaTexto(LocalDate f) {
+    return NOMBRE_DIA.get(f.getDayOfWeek().getValue() - 1) + " " + DIA_MES_ANIO.format(f);
+  }
+
   /** Aplica el cambio de un día ya validado en lo básico. Devuelve el mensaje para la pantalla. */
   private String aplicar(
       UsuarioActual quien,
@@ -430,7 +540,7 @@ public class ServicioProgramacion {
             && mismaSede
             && Objects.equals(t.motivo(), motivo)
             && (cubrePedido == null || Objects.equals(t.cubreA(), cubrePedido))) {
-          throw ErrorDeNegocio.invalido("Ese día ya está programado así.");
+          throw ErrorDeNegocio.invalido(YA_ASI);
         }
       }
       if (terminado(f, turno, ahora)) {
@@ -497,7 +607,7 @@ public class ServicioProgramacion {
       }
     } else if (LIBRES.contains(tipo)) {
       if (libre != null && libre.tipo().equals(tipo) && actuales.isEmpty()) {
-        throw ErrorDeNegocio.invalido("Ese día ya está programado así.");
+        throw ErrorDeNegocio.invalido(YA_ASI);
       }
       if (abierto(f, "NOCTURNO", ahora)) {
         throw ErrorDeNegocio.conflicto(
@@ -518,7 +628,7 @@ public class ServicioProgramacion {
       }
     } else {
       if (actuales.isEmpty() && libre == null) {
-        throw ErrorDeNegocio.invalido("Ese día ya está sin programar.");
+        throw ErrorDeNegocio.invalido(YA_SIN);
       }
       if (actuales.isEmpty() && abierto(f, "NOCTURNO", ahora)) {
         throw ErrorDeNegocio.conflicto(

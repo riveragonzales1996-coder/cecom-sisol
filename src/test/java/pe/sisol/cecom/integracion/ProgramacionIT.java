@@ -13,6 +13,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Locale;
@@ -44,6 +45,7 @@ class ProgramacionIT extends ConBaseDeDatos {
   static final String CLAVE = "Clave-De-Prueba-88";
   static final AtomicInteger SERIE = new AtomicInteger(500);
   static final ZoneId LIMA = ZoneId.of("America/Lima");
+  static final DateTimeFormatter DIA_MES_ANIO = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
   @Autowired MockMvc mvc;
   @Autowired JdbcClient jdbc;
@@ -728,6 +730,126 @@ class ProgramacionIT extends ConBaseDeDatos {
       }
     } finally {
       limpiar(admin, List.of(a), List.of(sede));
+    }
+  }
+
+  static String diaSemana(LocalDate fecha, String tipo) {
+    return "{\"fecha\":\""
+        + fecha
+        + "\",\"tipo\":\""
+        + tipo
+        + "\",\"sedeId\":null,\"motivo\":null}";
+  }
+
+  static String semana(long agente, String... dias) {
+    return "{\"agenteId\":" + agente + ",\"dias\":[" + String.join(",", dias) + "]}";
+  }
+
+  long cambiosEnBitacora(String agente) {
+    return jdbc.sql(
+            "SELECT count(*) FROM bitacora WHERE accion = 'PROGRAMACION_CAMBIADA'"
+                + " AND detalle->>'agente' = :a")
+        .param("a", agente)
+        .query(Long.class)
+        .single();
+  }
+
+  @Test
+  @DisplayName(
+      "La semana de una persona en un solo paso (D278): guarda todos los días o ninguno, dice cuál"
+          + " falló y no cuenta como error el día que ya estaba así")
+  void semanaDeUnaPersona() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    LocalDate lunes =
+        LocalDate.now(LIMA).with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusWeeks(6);
+    LocalDate martes = lunes.plusDays(1);
+    LocalDate miercoles = lunes.plusDays(2);
+    LocalDate jueves = lunes.plusDays(3);
+    LocalDate viernes = lunes.plusDays(4);
+    LocalDate sabado = lunes.plusDays(5);
+    short sede = sedeNueva(admin, "SEDE SEMANA IT", 1, 1);
+    long a = agenteNuevo(admin, "49710001", "Zzsemana A", sede, "DIURNO", "[]");
+    long b = agenteNuevo(admin, "49710002", "Zzsemana B", sede, "DIURNO", "[]");
+    String ruta = "/api/v1/programacion/semana/persona";
+    try {
+      for (LocalDate f : List.of(lunes, martes, miercoles)) {
+        bien(enviar(admin, "/api/v1/programacion/dia", dia(a, f, "DIURNO", null, null, null)));
+      }
+
+      // Solo quien programa.
+      String cambio = semana(a, diaSemana(lunes, "DESCANSO"));
+      for (String rol : List.of("OPERADOR", "SUPERVISOR")) {
+        Cookie otro = sesion(rol, "SUPERVISOR".equals(rol) ? "NORTE" : null);
+        assertThat(enviar(otro, ruta, cambio).estado()).isEqualTo(403);
+      }
+      // Datos que no valen: nada cambia.
+      assertThat(enviar(admin, ruta, semana(a)).estado()).isEqualTo(400);
+      assertThat(
+              enviar(
+                      admin,
+                      ruta,
+                      semana(a, diaSemana(lunes, "DESCANSO"), diaSemana(lunes, "VACACIONES")))
+                  .estado())
+          .as("el mismo día dos veces")
+          .isEqualTo(400);
+      String dosSemanas =
+          semana(a, diaSemana(lunes, "DESCANSO"), diaSemana(lunes.plusDays(7), "DESCANSO"));
+      assertThat(enviar(admin, ruta, dosSemanas).estado())
+          .as("días de dos semanas")
+          .isEqualTo(400);
+      assertThat(enviar(admin, ruta, semana(a, diaSemana(lunes, "QUIZAS"))).estado())
+          .isEqualTo(400);
+      assertThat(enviar(admin, ruta, semana(999999999L, diaSemana(lunes, "DESCANSO"))).estado())
+          .isEqualTo(404);
+      assertThat(turnoDe(a, lunes)).isEqualTo("TITULAR/DIURNO/SEDE SEMANA IT");
+
+      // Cinco días: cuatro cambian y el miércoles ya estaba así.
+      long antes = cambiosEnBitacora("Zzsemana A, De Prueba");
+      Respuesta r =
+          enviar(
+              admin,
+              ruta,
+              semana(
+                  a,
+                  diaSemana(viernes, "DIURNO"),
+                  diaSemana(lunes, "DESCANSO"),
+                  diaSemana(martes, "NOCTURNO"),
+                  diaSemana(miercoles, "DIURNO"),
+                  diaSemana(jueves, "VACACIONES")));
+      bien(r);
+      assertThat(r.<String>json("$.mensaje"))
+          .contains("Zzsemana A", "se cambiaron 4 días", "1 ya estaba así");
+      List<String> cambios = r.json("$.cambios");
+      assertThat(cambios).hasSize(4);
+      assertThat(cambios.get(0)).as("en orden de fecha").startsWith(lunes.format(DIA_MES_ANIO));
+      assertThat(turnoDe(a, lunes)).isEqualTo("LIBRE/DESCANSO");
+      assertThat(turnoDe(a, martes)).isEqualTo("TITULAR/NOCTURNO/SEDE SEMANA IT");
+      assertThat(turnoDe(a, miercoles)).isEqualTo("TITULAR/DIURNO/SEDE SEMANA IT");
+      assertThat(turnoDe(a, jueves)).isEqualTo("LIBRE/VACACIONES");
+      assertThat(turnoDe(a, viernes)).isEqualTo("TITULAR/DIURNO/SEDE SEMANA IT");
+      assertThat(cambiosEnBitacora("Zzsemana A, De Prueba"))
+          .as("un registro por día que cambió")
+          .isEqualTo(antes + 4);
+      r = enviar(admin, ruta, semana(a, diaSemana(lunes, "DESCANSO")));
+      assertThat(r.estado()).as("ya está así").isEqualTo(400);
+
+      // O todos o ninguno: el lunes de B entraría (A descansa), pero el viernes la sede ya tiene
+      // a su único agente de día. No se guarda ninguno y el aviso dice qué día falló.
+      r = enviar(admin, ruta, semana(b, diaSemana(lunes, "DIURNO"), diaSemana(viernes, "DIURNO")));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(409);
+      assertThat(r.<String>json("$.mensaje"))
+          .contains("Viernes " + viernes.format(DIA_MES_ANIO), "No se guardó ningún día");
+      assertThat(turnoDe(b, lunes)).isEqualTo("NADA");
+      assertThat(turnoDe(b, viernes)).isEqualTo("NADA");
+      assertThat(cambiosEnBitacora("Zzsemana B, De Prueba")).isZero();
+      // Sin el viernes, sí.
+      bien(
+          enviar(
+              admin, ruta, semana(b, diaSemana(lunes, "DIURNO"), diaSemana(sabado, "DESCANSO"))));
+      assertThat(turnoDe(b, lunes)).isEqualTo("TITULAR/DIURNO/SEDE SEMANA IT");
+      assertThat(turnoDe(b, sabado)).isEqualTo("LIBRE/DESCANSO");
+    } finally {
+      limpiar(admin, List.of(a, b), List.of(sede));
     }
   }
 

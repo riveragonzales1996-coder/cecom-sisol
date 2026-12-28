@@ -166,6 +166,20 @@ span.celda { opacity: 0.7; }
 .dia-vacio { background: #ffffff; border-style: dashed; color: #64748b; }
 tr.fila-pie td { background: #f6f8fb; font-weight: 600; font-size: 0.82rem; }
 .leyenda .celda { min-height: 26px; min-width: 30px; font-size: 0.72rem; }
+/* D278: menú de un toque y «Editar su semana», debajo de la fila de la persona */
+.tabla-semana tr.fila-abierta > td, .tabla-semana tr.fila-edicion > td, .tabla-semana tr.fila-menu > td { background: #fff8e6; }
+.tabla-semana tr.fila-menu > td { padding: 8px 10px 12px; }
+.tabla-semana tbody td:first-child { min-width: 170px; }
+.menu-dia { display: flex; flex-direction: column; gap: 8px; }
+.menu-dia .acciones { margin: 0; }
+.menu-dia p { margin: 0; }
+.opciones-rapidas { display: flex; flex-wrap: wrap; gap: 8px; }
+.celda.opcion-rapida { min-height: 44px; padding: 2px 12px; font-size: 0.86rem; }
+.celda.opcion-rapida[disabled] { cursor: default; box-shadow: 0 0 0 3px #f59e0b; }
+.celda.celda-elegida { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.boton-2.boton-chico { min-height: 32px; padding: 0 10px; font-size: 0.78rem; margin-top: 4px; }
+select.select-dia { width: 100%; min-width: 126px; max-width: 160px; min-height: 36px; font-size: 0.8rem; }
+select.select-dia.cambiado { outline: 3px solid #f59e0b; outline-offset: 1px; background: #fff3d6; }
 .ayuda ol { margin-top: 6px; }
 .lista-dias { margin: 6px 0; padding-left: 20px; max-height: 260px; overflow: auto; }
 .rollo-dias { max-height: 320px; overflow: auto; margin: 8px 0; background: #ffffff; color: #16202e; }

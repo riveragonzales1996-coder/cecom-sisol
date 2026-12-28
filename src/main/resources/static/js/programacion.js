@@ -23,9 +23,11 @@ const PROGRAMACION = (function () {
 
   function porId(id) { return document.getElementById(id); }
   /* El resultado se muestra arriba Y se trae a la vista, para que nadie se quede sin saber qué pasó. */
-  function avisar(texto, clase) {
+  /* «quieto»: el aviso se escribe, pero la pantalla no sube hasta él (D278: al programar en la
+     tabla, el resultado se ve debajo de la fila de la persona). */
+  function avisar(texto, clase, quieto) {
     ctx.avisar('prog-aviso', texto, clase);
-    if (texto) { porId('prog-aviso').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    if (texto && !quieto) { porId('prog-aviso').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
   }
   function mensaje(r, porDefecto) { return (r.datos && r.datos.mensaje) || porDefecto; }
   function boton(texto, alClic, clase) { return N('button', { type: 'button', clase: clase || 'boton-2', texto: texto, alClic: alClic }); }
