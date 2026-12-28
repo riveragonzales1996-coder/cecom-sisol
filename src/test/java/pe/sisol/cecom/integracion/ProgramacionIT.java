@@ -794,9 +794,7 @@ class ProgramacionIT extends ConBaseDeDatos {
           .isEqualTo(400);
       String dosSemanas =
           semana(a, diaSemana(lunes, "DESCANSO"), diaSemana(lunes.plusDays(7), "DESCANSO"));
-      assertThat(enviar(admin, ruta, dosSemanas).estado())
-          .as("días de dos semanas")
-          .isEqualTo(400);
+      assertThat(enviar(admin, ruta, dosSemanas).estado()).as("días de dos semanas").isEqualTo(400);
       assertThat(enviar(admin, ruta, semana(a, diaSemana(lunes, "QUIZAS"))).estado())
           .isEqualTo(400);
       assertThat(enviar(admin, ruta, semana(999999999L, diaSemana(lunes, "DESCANSO"))).estado())
