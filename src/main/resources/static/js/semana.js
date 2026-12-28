@@ -25,6 +25,8 @@ const SEMANA = (function () {
   let vista = '';            // id de la sede elegida, o 'DESC' (descanseros)
   let abierto = null;        // { agenteId, i }: día que se está cambiando
   let armar = false;         // formulario «Programar la semana» abierto
+  let ausencia = null;       // formulario de ausencia de varios días abierto: { agenteId, tipo, desde } (D277)
+  let quedaron = null;       // puestos que dejó libres la última ausencia: [{ fecha, puesto }]
   let dia = null;            // día (AAAA-MM-DD) elegido en «Descanseros»
   let delDia = null;         // puestos libres y descanseros disponibles de ese día
   let ocupado = false;
@@ -65,7 +67,7 @@ const SEMANA = (function () {
   }
 
   /* Envía un cambio y vuelve a pintar. Si no se pudo, el motivo se repite junto al botón. */
-  async function enviar(ruta, cuerpo, porDefecto, parrafo) {
+  async function enviar(ruta, cuerpo, porDefecto, parrafo, alHacerlo) {
     if (ocupado) { return; }
     ocupado = true;
     try {
@@ -76,14 +78,17 @@ const SEMANA = (function () {
         if (parrafo) { parrafo.textContent = m; parrafo.hidden = false; }
         return;
       }
-      abierto = null;
-      armar = false;
+      cerrarFormularios();
+      if (alHacerlo) { alHacerlo(r.datos); }
       await repintar();
       avisar(mensaje(r, 'Hecho.'), 'aviso-bien');
     } finally { ocupado = false; }
   }
 
-  function irASemana(n) { lunes = n === 0 ? null : mas(lunes, n * 7); dia = null; abierto = null; armar = false; avisar(''); repintar(); }
+  /* Solo hay un formulario abierto a la vez; la lista de puestos libres se va con el siguiente paso. */
+  function cerrarFormularios() { abierto = null; armar = false; ausencia = null; quedaron = null; }
+  function irASemana(n) { lunes = n === 0 ? null : mas(lunes, n * 7); dia = null; cerrarFormularios(); avisar(''); repintar(); }
+  function mostrarFormulario() { repintar().then(function () { const x = document.getElementById('sem-form'); if (x) { x.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } }); }
 
   function navegacion() {
     return N('div', { clase: 'fila' }, [
@@ -130,7 +135,7 @@ const SEMANA = (function () {
     const atributos = { clase: 'celda ' + claseCelda(c), texto: textoCelda(c, enSede), title: tituloCelda(c), 'aria-label': f.nombre + ', ' + DIAS_LARGOS[i] + ': ' + tituloCelda(c) };
     if (!c.editable) { return N('span', atributos); }
     atributos.type = 'button';
-    atributos.alClic = function () { abierto = { agenteId: f.id, i: i }; armar = false; avisar(''); repintar().then(function () { const x = document.getElementById('sem-form'); if (x) { x.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } }); };
+    atributos.alClic = function () { cerrarFormularios(); abierto = { agenteId: f.id, i: i }; avisar(''); mostrarFormulario(); };
     return N('button', atributos);
   }
 
@@ -150,18 +155,20 @@ const SEMANA = (function () {
     const motivo = N('input', { type: 'text', maxlength: '300', autocomplete: 'off', value: c.motivo || '' });
     const cSede = campo('Sede donde trabaja ese día', sede);
     const cMotivo = campo('Motivo del cambio de sede (mínimo 10 letras)', motivo, 'campo-ancho');
+    const varios = boton('¿Son varios días seguidos? Ponlos de una vez…', function () { abrirAusencia(f.id, tipo.value, d.fecha); });
     const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
     function segunTipo() {
       const trabaja = tipo.value === 'DIURNO' || tipo.value === 'NOCTURNO';
       cSede.hidden = !trabaja;
       cMotivo.hidden = !(trabaja && propia !== null && Number(sede.value) !== propia);
+      varios.hidden = !esAusencia(tipo.value);
     }
     tipo.addEventListener('change', segunTipo);
     sede.addEventListener('change', segunTipo);
     segunTipo();
     const forma = N('form', { clase: 'formulario', id: 'sem-form', novalidate: true });
     forma.appendChild(N('h3', { texto: f.nombre + ' · ' + DIAS_LARGOS[abierto.i] + ' ' + larga(d.fecha) + (d.feriado ? ' · Feriado: ' + d.feriado : '') }));
-    forma.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Ese día tendrá', tipo), cSede, cMotivo]));
+    forma.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Ese día tendrá', tipo), cSede, cMotivo, varios]));
     if (d.feriado) { forma.appendChild(N('p', { clase: 'nota fila-completa', texto: 'Es feriado: si trabaja, se le paga doble (lo calculará el tareo).' })); }
     forma.appendChild(error);
     forma.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Guardar' }), boton('Cancelar', function () { abierto = null; avisar(''); repintar(); })]));
@@ -172,6 +179,61 @@ const SEMANA = (function () {
         'No se pudo guardar ese día.', error);
     });
     return forma;
+  }
+
+  // ==================================================================== ausencia de varios días (D277)
+  const AUSENCIAS = [['VACACIONES', 'Vacaciones'], ['DESCANSO_MEDICO', 'Descanso médico'], ['PERMISO', 'Permiso']];
+  function esAusencia(t) { return AUSENCIAS.some(function (a) { return a[0] === t; }); }
+  function abrirAusencia(agenteId, tipo, desde) {
+    cerrarFormularios();
+    ausencia = { agenteId: agenteId, tipo: tipo, desde: desde };
+    avisar('');
+    mostrarFormulario();
+  }
+
+  function formularioAusencia() {
+    const personas = datos.filas.map(function (f) {
+      const s = f.sedeId ? sedeDe(f.sedeId) : null;
+      return [String(f.id), f.nombre + (s ? ' (' + s.codigo + ' · ' + s.nombre + ')' : f.tipo === 'DESCANSERO' ? ' (descansero)' : '')];
+    });
+    const quien = selector([['', 'Elige a la persona…']].concat(personas), ausencia.agenteId, 'Persona que se ausenta');
+    const tipo = selector(AUSENCIAS, ausencia.tipo || 'VACACIONES', 'Motivo de la ausencia');
+    const desde = N('input', { type: 'date', min: datos.hoy, max: datos.ultimoDia, value: ausencia.desde || '' });
+    const hasta = N('input', { type: 'date', min: datos.hoy, max: datos.ultimoDia, value: '' });
+    const cuenta = N('p', { clase: 'nota fila-completa', role: 'status' });
+    const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
+    function contar() {
+      if (desde.value) { hasta.min = desde.value; }
+      const n = desde.value && hasta.value ? Math.round((comoFecha(hasta.value) - comoFecha(desde.value)) / 86400000) + 1 : 0;
+      cuenta.textContent = n > 0 ? 'Son ' + (n === 1 ? '1 día' : n + ' días') + ', del ' + larga(desde.value) + ' al ' + larga(hasta.value) + '.' : (desde.value && hasta.value ? '«Hasta» no puede ser antes que «Desde».' : 'Elige desde qué día y hasta qué día, los dos incluidos.');
+    }
+    desde.addEventListener('input', contar);
+    hasta.addEventListener('input', contar);
+    contar();
+    const forma = N('form', { clase: 'formulario', id: 'sem-form', novalidate: true });
+    forma.appendChild(N('h3', { texto: 'Ausencia de varios días' }));
+    forma.appendChild(N('p', { clase: 'nota fila-completa', texto: 'Se marcan todos los días del rango, también sus días de descanso. Los turnos que tenía esos días se quitan y sus puestos quedan libres. Se puede hasta el ' + larga(datos.ultimoDia) + '.' }));
+    forma.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Persona', quien), campo('Motivo', tipo, 'campo-medio'), campo('Desde', desde, 'campo-corto'), campo('Hasta (incluido)', hasta, 'campo-corto')]));
+    forma.appendChild(cuenta);
+    forma.appendChild(error);
+    forma.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Guardar ausencia' }), boton('Cancelar', function () { cerrarFormularios(); avisar(''); repintar(); })]));
+    forma.addEventListener('submit', function (e) {
+      e.preventDefault();
+      enviar('/api/v1/programacion/ausencia', { agenteId: quien.value ? Number(quien.value) : null, tipo: tipo.value, desde: desde.value, hasta: hasta.value },
+        'No se pudo guardar la ausencia.', error, function (hecho) { quedaron = hecho && hecho.libres && hecho.libres.length ? hecho.libres : null; });
+    });
+    return forma;
+  }
+
+  /* Los puestos que dejó libres la ausencia que se acaba de guardar. */
+  function listaQuedaron() {
+    const lista = N('ul', { clase: 'lista-dias' });
+    for (const q of quedaron) {
+      const f = comoFecha(q.fecha);
+      lista.appendChild(N('li', { texto: DIAS[(f.getDay() + 6) % 7] + ' ' + larga(q.fecha) + ' · ' + q.puesto }));
+    }
+    return N('div', { clase: 'aviso', id: 'sem-quedaron' }, [N('strong', { texto: 'Puestos que quedan libres por esa ausencia' }), lista,
+      N('div', { clase: 'acciones' }, [boton('Cerrar lista', function () { quedaron = null; repintar(); })])]);
   }
 
   function formularioArmar() {
@@ -185,7 +247,7 @@ const SEMANA = (function () {
     }
     const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
     forma.appendChild(error);
-    forma.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Programar la semana' }), boton('Cancelar', function () { armar = false; repintar(); })]));
+    forma.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: 'Programar la semana' }), boton('Cancelar', function () { cerrarFormularios(); repintar(); })]));
     forma.addEventListener('submit', function (e) { e.preventDefault(); enviar('/api/v1/programacion/semana/armar', { desde: datos.lunes, feriados: modo.value }, 'No se pudo programar la semana.', error); });
     return forma;
   }
@@ -248,13 +310,16 @@ const SEMANA = (function () {
     const opciones = datos.sedes.map(function (s) { return [String(s.id), s.codigo + ' · ' + s.nombre + ' (' + ZONAS[s.zona] + ')']; });
     opciones.push(['DESC', 'Descanseros (todos)']);
     const ver = selector(opciones, vista, 'Ver');
-    ver.addEventListener('change', function () { vista = ver.value === 'DESC' ? 'DESC' : Number(ver.value); abierto = null; repintar(); });
-    c.appendChild(N('div', { clase: 'fila' }, [campo('Ver la semana de', ver)].concat(edita() ? [boton('Programar la semana automáticamente…', function () { armar = true; abierto = null; avisar(''); repintar(); }, 'boton')] : [])));
+    ver.addEventListener('change', function () { vista = ver.value === 'DESC' ? 'DESC' : Number(ver.value); abierto = null; quedaron = null; repintar(); });
+    c.appendChild(N('div', { clase: 'fila' }, [campo('Ver la semana de', ver)].concat(edita() ? [boton('Programar la semana automáticamente…', function () { cerrarFormularios(); armar = true; avisar(''); repintar(); }, 'boton'),
+      boton('Vacaciones, descanso médico o permiso…', function () { abrirAusencia(null, 'VACACIONES', null); })] : [])));
     if (datos.sinProgramar > 0) {
       c.appendChild(linea('En esta semana hay ' + datos.sinProgramar + ' días de titulares sin programar (contando todas las sedes).' + (edita() ? ' «Programar la semana automáticamente…» los llena; si ya lo hiciste, son los que no entraron porque su sede ya tiene todos los agentes que pide.' : ''), 'aviso'));
     }
-    if (!edita()) { armar = false; abierto = null; }
+    if (!edita()) { cerrarFormularios(); }
+    if (quedaron) { c.appendChild(listaQuedaron()); }
     if (armar) { c.appendChild(formularioArmar()); }
+    else if (ausencia) { c.appendChild(formularioAusencia()); }
     else if (abierto) { const f = formularioDia(); if (f) { c.appendChild(f); } }
     const enSede = vista === 'DESC' ? null : vista;
     const filas = datos.filas.filter(function (f) {
@@ -333,7 +398,9 @@ const SEMANA = (function () {
       cuerpo
     ])]));
     c.appendChild(N('h3', { texto: 'La semana de cada descansero' }));
-    if (abierto) { const f = formularioDia(); if (f) { c.appendChild(f); } }
+    if (quedaron) { c.appendChild(listaQuedaron()); }
+    if (ausencia) { c.appendChild(formularioAusencia()); }
+    else if (abierto) { const f = formularioDia(); if (f) { c.appendChild(f); } }
     c.appendChild(tablaSemana(datos.filas.filter(function (f) { return f.tipo === 'DESCANSERO'; }), null));
     c.appendChild(leyenda());
   }
@@ -389,7 +456,7 @@ const SEMANA = (function () {
     c.appendChild(N('div', { clase: 'rollo' }, [N('table', { clase: 'tabla-semana' }, [cabecera('Supervisor'), cuerpo, N('tfoot', {}, pie)])]));
   }
 
-  function reiniciar() { abierto = null; armar = false; }
+  function reiniciar() { cerrarFormularios(); }
   function iniciar(contexto, avisarProg, repintarProg) { ctx = contexto; avisar = avisarProg; repintar = repintarProg; }
 
   return { iniciar: iniciar, pintarSemana: pintarSemana, pintarDescanseros: pintarDescanseros, pintarSupervisores: pintarSupervisores, reiniciar: reiniciar };

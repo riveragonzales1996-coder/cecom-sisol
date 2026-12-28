@@ -142,18 +142,97 @@ const PROGRAMACION = (function () {
     f.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Tipo', tipo), cSede, cTurno, cZona, arma.nodo]));
     f.appendChild(N('fieldset', { clase: 'grupo' }, [N('legend', { texto: 'Días de descanso habituales (con ellos se arma la semana; puede quedar sin marcar)' })].concat(dias.map(function (d) { return d.nodo; }))));
     f.appendChild(error);
-    f.appendChild(N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: a ? 'Guardar cambios' : 'Registrar agente' }), boton('Cancelar', cerrarFormulario)]));
-    f.addEventListener('submit', function (e) {
+    // D277: si el cambio alcanza días ya programados, aquí se muestran antes de guardar.
+    const semana = N('div', { clase: 'fila-completa semana-cambia', hidden: true, role: 'status' });
+    f.appendChild(semana);
+    const acciones = N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: a ? 'Guardar cambios' : 'Registrar agente' }), boton('Cancelar', cerrarFormulario)]);
+    f.appendChild(acciones);
+    function ocultarSemana() { CECOM.vaciar(semana); semana.hidden = true; acciones.hidden = false; }
+    // Si se corrige un dato, los días que se mostraron ya no valen: hay que revisarlos de nuevo.
+    f.addEventListener('input', ocultarSemana);
+    f.addEventListener('change', ocultarSemana);
+    f.addEventListener('submit', async function (e) {
       e.preventDefault();
-      const titular = tipo.value === 'TITULAR';
-      enviar(a ? '/api/v1/personal/agentes/' + a.id : '/api/v1/personal/agentes', {
-        documento: documento.value, dni: dni.value, nombres: nombres.value, apellidos: apellidos.value, celular: celular.value, tipo: tipo.value,
-        sedeId: titular && sede.value ? Number(sede.value) : null, turno: titular ? turno.value : null,
-        zona: titular ? null : zona.value, conArma: arma.control.checked,
-        descansos: dias.filter(function (x) { return x.control.checked; }).map(function (x) { return x.valor; }), version: a ? a.version : null
-      }, 'No se pudo guardar el agente.', error);
+      if (!acciones.hidden && !ocupado) {
+        const titular = tipo.value === 'TITULAR';
+        const cuerpo = {
+          documento: documento.value, dni: dni.value, nombres: nombres.value, apellidos: apellidos.value, celular: celular.value, tipo: tipo.value,
+          sedeId: titular && sede.value ? Number(sede.value) : null, turno: titular ? turno.value : null,
+          zona: titular ? null : zona.value, conArma: arma.control.checked,
+          descansos: dias.filter(function (x) { return x.control.checked; }).map(function (x) { return x.valor; }), version: a ? a.version : null
+        };
+        if (!a) { enviar('/api/v1/personal/agentes', cuerpo, 'No se pudo guardar el agente.', error); return; }
+        const ruta = '/api/v1/personal/agentes/' + a.id;
+        const r = await revisarSemana(ruta, cuerpo, error);
+        if (!r) { return; }
+        if (!r.cambian.length && !r.seQuedan.length) { enviar(ruta, cuerpo, 'No se pudo guardar el agente.', error); return; }
+        error.hidden = true;
+        CECOM.vaciar(semana);
+        semana.appendChild(panelSemana(r, function (huella) {
+          enviar(ruta + (huella ? '?semana=' + encodeURIComponent(huella) : ''), cuerpo, 'No se pudo guardar el agente.', error)
+            .then(function () { if (f.isConnected) { ocultarSemana(); } });   // no se guardó: hay que revisar los días de nuevo
+        }, ocultarSemana));
+        semana.hidden = false;
+        acciones.hidden = true;
+        semana.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
     });
     return f;
+  }
+
+  /* D277: pregunta al servidor qué días ya programados cambiarían. No guarda nada. Null si no se pudo. */
+  async function revisarSemana(ruta, cuerpo, parrafo) {
+    ocupado = true;
+    try {
+      const r = await ctx.pedir('POST', ruta + '/semana/revisar', cuerpo);
+      if (r.bien) { return r.datos; }
+      const m = mensaje(r, 'No se pudo revisar su programación. Inténtalo de nuevo.');
+      avisar(m, 'aviso-error');
+      parrafo.textContent = m;
+      parrafo.hidden = false;
+      return null;
+    } finally { ocupado = false; }
+  }
+
+  function fechaConDia(iso) {
+    const p = iso.split('-');
+    const d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12);
+    return DIAS[(d.getDay() + 6) % 7] + ' ' + p[2] + '/' + p[1] + '/' + p[0];
+  }
+
+  /* Los días que cambiarían, los que se quedan igual (con el porqué) y los botones para decidir. */
+  function panelSemana(r, guardar, volver) {
+    const n = r.cambian.length;
+    const c = N('div', { clase: 'aviso' });
+    if (n) {
+      c.appendChild(N('strong', { texto: n === 1 ? 'Este cambio alcanza a 1 día que ya está programado' : 'Este cambio alcanza a ' + n + ' días que ya están programados' }));
+      c.appendChild(N('div', { clase: 'rollo rollo-dias' }, [N('table', {}, [
+        N('thead', {}, [N('tr', {}, ['Día', 'Tiene ahora', 'Quedará'].map(function (t) { return N('th', { texto: t }); }))]),
+        N('tbody', {}, r.cambian.map(function (d) { return N('tr', {}, [N('td', { texto: fechaConDia(d.fecha) }), N('td', { texto: d.hoy }), N('td', {}, [N('strong', { texto: d.quedara })])]); }))
+      ])]));
+    } else {
+      c.appendChild(N('strong', { texto: 'Los días que ya están programados se quedan como están' }));
+    }
+    for (const t of r.avisos) { c.appendChild(N('p', { clase: 'aviso-error', texto: t })); }
+    if (r.seQuedan.length) {
+      // Se juntan los días que tienen lo mismo y se quedan por lo mismo.
+      const grupos = {};
+      for (const d of r.seQuedan) {
+        const clave = d.porQue + '|' + d.hoy;
+        grupos[clave] = grupos[clave] || { porQue: d.porQue, hoy: d.hoy, dias: [] };
+        grupos[clave].dias.push(fechaConDia(d.fecha));
+      }
+      c.appendChild(N('p', { clase: 'nota', texto: r.seQuedan.length === 1 ? 'Este día no cambia:' : 'Estos ' + r.seQuedan.length + ' días no cambian:' }));
+      c.appendChild(N('ul', { clase: 'lista-dias' }, Object.keys(grupos).map(function (k) {
+        const g = grupos[k];
+        return N('li', {}, [N('strong', { texto: g.hoy }), ', porque ' + g.porQue + ': ' + g.dias.join(', ') + '.']);
+      })));
+    }
+    c.appendChild(N('p', { clase: 'nota', texto: 'Las vacaciones, permisos, descansos médicos y feriados libres no se tocan. Los días sin programar siguen así: se llenan con «Programar la semana automáticamente…».' }));
+    c.appendChild(N('div', { clase: 'acciones' }, n
+      ? [boton(n === 1 ? 'Guardar y cambiar ese día' : 'Guardar y cambiar esos ' + n + ' días', function () { guardar(r.huella); }, 'boton'), boton('Guardar sin tocar la semana', function () { guardar(null); }), boton('Volver', volver)]
+      : [boton('Guardar', function () { guardar(null); }, 'boton'), boton('Volver', volver)]));
+    return c;
   }
 
   /* ---- App del agente (fase F2.1): estado, código de activación y bloqueo ---- */

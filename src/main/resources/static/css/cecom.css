@@ -167,6 +167,8 @@ span.celda { opacity: 0.7; }
 tr.fila-pie td { background: #f6f8fb; font-weight: 600; font-size: 0.82rem; }
 .leyenda .celda { min-height: 26px; min-width: 30px; font-size: 0.72rem; }
 .ayuda ol { margin-top: 6px; }
+.lista-dias { margin: 6px 0; padding-left: 20px; max-height: 260px; overflow: auto; }
+.rollo-dias { max-height: 320px; overflow: auto; margin: 8px 0; background: #ffffff; color: #16202e; }
 
 /* ---------- Servicios del turno y semana de los supervisores (F1.5, tercera parte) ---------- */
 .servicios { background: #f6f8fb; border: 1px solid #d5dbe5; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }

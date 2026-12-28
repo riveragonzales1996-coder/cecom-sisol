@@ -261,7 +261,11 @@ La pestaña **Programación** guarda los datos con los que después se arma la p
 - **Titular:** tiene una sede y un turno fijos (día o noche). Su zona es la de su sede.
 - **Descansero:** no tiene sede fija; cubre los descansos de los titulares de su zona.
 - **Nuevo agente…** abre el formulario: apellidos, nombres, documento con su número, celular (opcional, 9 números), tipo y, según el tipo, la sede con su turno o la zona. En **Documento** eliges **DNI** (8 números) o, si la persona es extranjera, **Carnet de extranjería** (de 9 a 12 números, sin letras). En la lista, el carnet aparece como «CE» y su número.
-- **Editar** cambia cualquier dato, incluso pasar a un titular a descansero o cambiarlo de sede.
+- **Editar** cambia cualquier dato, incluso pasar a un titular a descansero o cambiarlo de sede. Si cambias la **sede, el turno, el tipo o los días de descanso** y esa persona ya tiene días programados, antes de guardar aparece la lista de los días que cambiarían: qué tiene hoy y cómo quedará.
+  - **Guardar y cambiar esos días** guarda los datos y cambia la semana. **Guardar sin tocar la semana** guarda los datos y deja lo programado como estaba. **Volver** no guarda nada.
+  - No se tocan las vacaciones, permisos, descansos médicos ni feriados libres; tampoco lo que programaste aparte (retén, coberturas, cambios de sede con motivo, dobles turnos) ni un turno que ya empezó. Los días sin programar siguen sin programar.
+  - Si la sede nueva ya tiene todos los agentes que pide un día, ese día **se queda como estaba** y la lista lo dice. Para **intercambiar a dos agentes** de sede: en «Agentes por sede» sube en 1 el número de la sede del segundo, cambia al primero, luego al segundo, y vuelve a poner el número que tenía.
+  - Si entraría de día justo después de trabajar la noche, la lista te avisa. El sistema no lo impide: decides tú.
 - **Dar de baja…** pide un motivo. El agente no se borra: pasa a «Ver los de baja» y desde ahí se puede **Reactivar**. No se da de baja a quien tiene turnos programados.
 - El buscador filtra por apellido, nombre, número de documento o sede. La casilla **«Ver solo sin celular»** deja solo a los marcados.
 - **No tiene celular…** marca a quien se quedó sin un celular donde usar la app (se le perdió, se lo robaron o se malogró) y no tiene otro. Escribe el motivo, sin datos de salud. Si tenía la app activa, **ese celular se desconecta en ese momento**. Desde ahí el operador registra su ingreso a mano (7.0). La columna «Celular» es otra cosa: es el número para llamarlo; si tiene uno, déjalo.
@@ -299,7 +303,8 @@ Reglas: un agente que ya existe (mismo DNI) nunca se modifica desde el Excel; si
 1. Antes de la primera vez: en **Personal**, marca en cada agente sus **días de descanso habituales**, y en **Agentes por sede** pon cuántos agentes pide cada sede.
 2. Elige la semana (botones «Semana anterior» y «Semana siguiente») y pulsa **Programar la semana automáticamente…**: cada titular queda en su sede y turno habituales, con sus descansos. Si la semana tiene un feriado, eliges si ese día todos trabajan o todos quedan libres. Lo que ya programaste a mano no se toca.
 3. Para cambiar un día, púlsalo y elige: turno de día, turno de noche, retén, descanso, permiso, descanso médico, vacaciones, feriado libre o «sin programar». Si lo mandas a **otra sede**, escribe el motivo.
-4. Las dos filas de abajo dicen cuántos hay programados cada día contra los que pide la sede.
+4. Para **varios días seguidos** de vacaciones, descanso médico o permiso, pulsa **Vacaciones, descanso médico o permiso…**: elige a la persona, el motivo, desde qué día y hasta qué día (los dos incluidos) y guarda una sola vez. También puedes pulsar un día, elegir el motivo y luego «¿Son varios días seguidos?». Se marcan **todos** los días del rango, también sus días de descanso, y al terminar aparece la lista de los puestos que quedan libres. Si un día no se puede cambiar (su turno ya empezó), no se guarda ninguno. Para corregir el motivo, guarda otra ausencia encima; para quitarla, cambia cada día.
+5. Las dos filas de abajo dicen cuántos hay programados cada día contra los que pide la sede.
 
 Letras: **D** día · **N** noche · **RD / RN** retén · **X** descanso · **P** permiso · **M** descanso médico · **V** vacaciones · **F** feriado libre · **—** sin programar. En ámbar, trabaja en otra sede; en azul oscuro, feriado trabajado. Si una persona tiene dos turnos el mismo día (doble turno), la casilla dice los dos: **D + N · S07**.
 
