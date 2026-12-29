@@ -15,12 +15,15 @@ object Agenda {
     /** La alarma de la ronda vuelve a sonar cada minuto hasta que el agente envíe su reporte. */
     const val REPETIR_RONDA_MS = MINUTO_MS
 
-    /** La de la asistencia, cada 15 minutos hasta la alerta del centro de control (D200). */
+    /** La de la asistencia, a los 15 minutos y antes de la alerta del centro de control (D200). */
     const val REPETIR_ASISTENCIA_MS = 15 * MINUTO_MS
+
+    /** Cuántas veces suena, como mucho, la de cada turno: el agente está en su casa (D280). */
+    const val VECES_ASISTENCIA = 2
 
     /** Cuánto suena cada vez, si nadie la toca antes. */
     const val SUENA_RONDA_MS = 30_000L
-    const val SUENA_ASISTENCIA_MS = 60_000L
+    const val SUENA_ASISTENCIA_MS = 20_000L
 
     /**
      * Las rondas del turno que le tocan al agente.
@@ -62,10 +65,31 @@ object Agenda {
      * @param abre desde cuándo puede responder
      * @param alerta cuándo recibe la alerta el centro de control si no respondió: ahí deja de sonar
      * @param inicio cuándo empieza el turno: hasta ahí puede responder (D148)
+     * @param sonadas cuántas veces ya sonó para ese turno (D280)
+     * @param ultima cuándo empezó a sonar la última vez: la siguiente va 15 minutos después
      */
-    data class Asistencia(val inicio: Long, val abre: Long, val alerta: Long, val respondida: Boolean)
+    data class Asistencia(
+        val inicio: Long,
+        val abre: Long,
+        val alerta: Long,
+        val respondida: Boolean,
+        val sonadas: Int = 0,
+        val ultima: Long = 0L,
+    )
 
-    /** Si ahora debe sonar: desde que se abre hasta la alerta, mientras no responda (D200). */
+    /**
+     * Si ahora toca que empiece a sonar: está en su horario, no llegó a sus veces y pasaron 15 minutos
+     * desde la anterior (D280). Sin el permiso de alarmas exactas la primera puede llegar tarde: sin
+     * esa espera, las dos sonarían casi juntas.
+     */
+    fun asistenciaToca(a: Asistencia, ahora: Long): Boolean =
+        asistenciaSuena(a, ahora) && a.sonadas < VECES_ASISTENCIA &&
+            (a.sonadas == 0 || ahora >= a.ultima + REPETIR_ASISTENCIA_MS)
+
+    /**
+     * Si ahora puede estar sonando: desde que se abre hasta la alerta, mientras no responda (D200).
+     * No mira cuántas veces sonó: si no, la última vez se callaría apenas empieza.
+     */
     fun asistenciaSuena(a: Asistencia, ahora: Long): Boolean =
         !a.respondida && ahora >= a.abre && ahora < a.alerta && ahora < a.inicio
 
@@ -74,14 +98,18 @@ object Agenda {
         !a.respondida && ahora >= a.abre && ahora < a.inicio
 
     /**
-     * Cuándo despertar la próxima vez por la asistencia: al abrirse, después cada 15 minutos hasta
-     * la alerta, y al empezar el turno (para quitar el aviso). null si ya respondió o el turno empezó.
+     * Cuándo despertar la próxima vez por la asistencia: al abrirse, otra vez a los 15 minutos si es
+     * antes de la alerta, y al empezar el turno (para quitar el aviso). null si ya respondió o el
+     * turno empezó.
      */
     fun proximaAsistencia(a: Asistencia, ahora: Long): Long? {
         if (a.respondida || ahora >= a.inicio) return null
+        // Aunque ya no suene más, despierta al abrirse para volver a mostrar el aviso.
         if (ahora < a.abre) return a.abre
-        if (ahora < a.alerta) {
-            val siguiente = a.abre + ((ahora - a.abre) / REPETIR_ASISTENCIA_MS + 1) * REPETIR_ASISTENCIA_MS
+        if (a.sonadas < VECES_ASISTENCIA && ahora < a.alerta) {
+            val enSuHora = a.abre + ((ahora - a.abre) / REPETIR_ASISTENCIA_MS + 1) * REPETIR_ASISTENCIA_MS
+            val trasLaAnterior = a.ultima + REPETIR_ASISTENCIA_MS
+            val siguiente = if (a.sonadas > 0 && trasLaAnterior > ahora) trasLaAnterior else enSuHora
             if (siguiente < a.alerta) return siguiente
         }
         return a.inicio

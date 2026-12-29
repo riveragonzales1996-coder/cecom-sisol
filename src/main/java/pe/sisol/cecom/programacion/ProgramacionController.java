@@ -67,6 +67,24 @@ public class ProgramacionController {
     return Map.of("mensaje", programacion.cambiarDia(quien, d));
   }
 
+  /** Varios días de la semana de una persona de una vez: todos o ninguno (D278). */
+  @PostMapping("/api/v1/programacion/semana/persona")
+  @PreAuthorize("hasAuthority('ASIGNACIONES_EDITAR')")
+  public ServicioProgramacion.SemanaCambiada semanaDePersona(
+      @AuthenticationPrincipal UsuarioActual quien,
+      @RequestBody ServicioProgramacion.SemanaDatos d) {
+    return programacion.cambiarSemana(quien, d);
+  }
+
+  /** Vacaciones, permiso o descanso médico de varios días seguidos (D277). */
+  @PostMapping("/api/v1/programacion/ausencia")
+  @PreAuthorize("hasAuthority('ASIGNACIONES_EDITAR')")
+  public ServicioProgramacion.Ausencia ausencia(
+      @AuthenticationPrincipal UsuarioActual quien,
+      @RequestBody ServicioProgramacion.AusenciaDatos d) {
+    return programacion.ponerAusencia(quien, d);
+  }
+
   @GetMapping("/api/v1/programacion/descanseros")
   @PreAuthorize("hasAnyAuthority('ASIGNACIONES_EDITAR', 'PROGRAMACION_VER')")
   public ServicioProgramacion.DiaDescanseros descanseros(

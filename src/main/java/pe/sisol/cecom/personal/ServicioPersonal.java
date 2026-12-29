@@ -21,6 +21,10 @@ import pe.sisol.cecom.personal.PersonalRepositorio.Dotacion;
 import pe.sisol.cecom.personal.PersonalRepositorio.Feriado;
 import pe.sisol.cecom.personal.PersonalRepositorio.SedeCorta;
 import pe.sisol.cecom.personal.PersonalRepositorio.Supervisor;
+import pe.sisol.cecom.programacion.ProgramacionRepositorio.Persona;
+import pe.sisol.cecom.programacion.ServicioProgramacion;
+import pe.sisol.cecom.programacion.ServicioProgramacion.Ajuste;
+import pe.sisol.cecom.programacion.ServicioProgramacion.AjusteHecho;
 import pe.sisol.cecom.registro.Bitacora;
 
 /**
@@ -133,10 +137,13 @@ public class ServicioPersonal {
 
   private final PersonalRepositorio repo;
   private final Bitacora bitacora;
+  private final ServicioProgramacion programacion;
 
-  public ServicioPersonal(PersonalRepositorio repo, Bitacora bitacora) {
+  public ServicioPersonal(
+      PersonalRepositorio repo, Bitacora bitacora, ServicioProgramacion programacion) {
     this.repo = repo;
     this.bitacora = bitacora;
+    this.programacion = programacion;
   }
 
   @Transactional(readOnly = true)
@@ -213,16 +220,62 @@ public class ServicioPersonal {
     }
   }
 
-  @Transactional
-  public String editarAgente(UsuarioActual quien, long id, AgenteDatos d) {
+  /**
+   * Antes de guardar (D277): qué días ya programados cambiarían con esta sede, este turno, este
+   * tipo o estos descansos. No guarda nada.
+   */
+  @Transactional(readOnly = true)
+  public Ajuste revisarProgramacion(UsuarioActual quien, long id, AgenteDatos d) {
     exigir(quien);
-    int version = version(d.version());
-    Agente antes =
-        repo.agente(id).orElseThrow(() -> ErrorDeNegocio.noExiste("Ese agente no existe."));
-    if (!antes.activo()) {
+    Agente antes = vigente(id);
+    return programacion.revisarAjuste(quien, comoPersona(antes), comoPersona(id, limpiar(d)));
+  }
+
+  private Agente vigente(long id) {
+    Agente a = repo.agente(id).orElseThrow(() -> ErrorDeNegocio.noExiste("Ese agente no existe."));
+    if (!a.activo()) {
       throw ErrorDeNegocio.conflicto(
           "Ese agente está de baja. Reactívalo primero para cambiar sus datos.");
     }
+    return a;
+  }
+
+  /** Lo que necesita la programación de una persona: sin documento ni celular. */
+  private static Persona comoPersona(Agente a) {
+    return new Persona(
+        a.id(),
+        persona(a.apellidos(), a.nombres()),
+        a.tipo(),
+        a.sedeId(),
+        a.turno(),
+        a.zonaId(),
+        a.zona(),
+        a.descansos());
+  }
+
+  private static Persona comoPersona(long id, AgenteLimpio a) {
+    return new Persona(
+        id,
+        persona(a.apellidos(), a.nombres()),
+        a.tipo(),
+        a.sedeId(),
+        a.turno(),
+        a.zonaId(),
+        a.zona(),
+        a.descansos());
+  }
+
+  /**
+   * Guarda los datos de un agente.
+   *
+   * @param huella la de los cambios de su programación que se aceptaron (D277); null deja la semana
+   *     como está, y el mensaje lo dice
+   */
+  @Transactional
+  public String editarAgente(UsuarioActual quien, long id, AgenteDatos d, String huella) {
+    exigir(quien);
+    int version = version(d.version());
+    Agente antes = vigente(id);
     AgenteLimpio a = limpiar(d);
     if (!a.dni().equals(antes.dni())) {
       repo.agentePorDni(a.dni())
@@ -276,8 +329,27 @@ public class ServicioPersonal {
         != 1) {
       throw ErrorDeNegocio.conflicto(OTRA_PERSONA);
     }
+    AjusteHecho semana =
+        programacion.ajustar(quien, comoPersona(antes), comoPersona(id, a), huella);
+    if (semana.cambiados() > 0) {
+      det.put("dias_reprogramados", String.valueOf(semana.cambiados()));
+    }
     bitacora.deUsuario(quien, a.sedeId(), "AGENTE_EDITADO", det);
-    return "Datos de " + nombreAhora + " guardados.";
+    return "Datos de " + nombreAhora + " guardados." + textoSemana(semana);
+  }
+
+  private static String textoSemana(AjusteHecho s) {
+    if (s.cambiados() > 0) {
+      return s.cambiados() == 1
+          ? " Se cambió 1 día de su programación."
+          : " Se cambiaron " + s.cambiados() + " días de su programación.";
+    }
+    if (s.sinTocar() > 0) {
+      return s.sinTocar() == 1
+          ? " Ojo: 1 día de su programación sigue como estaba."
+          : " Ojo: " + s.sinTocar() + " días de su programación siguen como estaban.";
+    }
+    return "";
   }
 
   @Transactional

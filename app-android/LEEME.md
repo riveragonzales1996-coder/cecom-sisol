@@ -16,4 +16,6 @@ Diseño: `docs/DISENO_F2.md`. Pruebas y revisión: `docs/INFORME_PRUEBAS_F2.md`.
   - `release`: la app real. Solo https y sin pantalla para cambiar de servidor. Se firma con la llave
     del responsable (todavía no existe).
   - `debug`: solo para programar.
-- El filtro deja el archivo instalable en la rama `apk-pruebas` (con su huella SHA-256).
+- Al entrar un cambio a `main`, el filtro deja el archivo instalable en la rama `apk-pruebas` (con su
+  huella SHA-256). Las demás ramas no publican ahí (D276): su app se baja de su corrida en GitHub →
+  Actions, apartado «Artifacts», archivo `app-pruebas` (se guarda 14 días).

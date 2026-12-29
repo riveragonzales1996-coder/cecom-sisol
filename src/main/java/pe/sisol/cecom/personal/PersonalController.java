@@ -8,9 +8,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import pe.sisol.cecom.acceso.UsuarioActual;
 import pe.sisol.cecom.excel.LibroExcel;
+import pe.sisol.cecom.programacion.ServicioProgramacion;
 
 /**
  * Personal y datos de la programación (F1.5). Todo exige PERSONAL_GESTIONAR (solo el ADMIN), tanto
@@ -53,8 +55,18 @@ public class PersonalController {
   public Map<String, String> editarAgente(
       @AuthenticationPrincipal UsuarioActual quien,
       @PathVariable long id,
+      @RequestParam(required = false) String semana,
       @RequestBody ServicioPersonal.AgenteDatos d) {
-    return Map.of("mensaje", personal.editarAgente(quien, id, d));
+    return Map.of("mensaje", personal.editarAgente(quien, id, d, semana));
+  }
+
+  /** Antes de guardar: qué días ya programados cambiarían (D277). No guarda nada. */
+  @PostMapping("/api/v1/personal/agentes/{id}/semana/revisar")
+  public ServicioProgramacion.Ajuste revisarSemana(
+      @AuthenticationPrincipal UsuarioActual quien,
+      @PathVariable long id,
+      @RequestBody ServicioPersonal.AgenteDatos d) {
+    return personal.revisarProgramacion(quien, id, d);
   }
 
   @PostMapping("/api/v1/personal/agentes/{id}/baja")

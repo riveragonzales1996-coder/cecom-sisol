@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -237,6 +238,48 @@ public class ProgramacionRepositorio {
         .list();
   }
 
+  /** Turnos vigentes de una persona entre dos fechas, por fecha. */
+  public List<Turno> turnosDe(long agenteId, LocalDate desde, LocalDate hasta) {
+    return jdbc.sql(
+            TURNO
+                + " AND a.agente_id = :a AND a.fecha_operativa BETWEEN :d AND :h"
+                + " ORDER BY a.fecha_operativa, a.inicio, a.id")
+        .param("a", agenteId)
+        .param("d", desde)
+        .param("h", hasta)
+        .query(ProgramacionRepositorio::leerTurno)
+        .list();
+  }
+
+  /**
+   * Turnos de una persona que la base no deja quitar porque ya tienen actividad: relevo validado,
+   * solicitud o retén en camino (las mismas condiciones del candado de la V11).
+   */
+  public Set<Long> turnosConActividad(long agenteId, LocalDate desde, LocalDate hasta) {
+    return Set.copyOf(
+        jdbc.sql(
+                """
+                SELECT a.id FROM asignacion a
+                 WHERE a.agente_id = :a AND a.estado <> 'CANCELADA'
+                   AND a.fecha_operativa BETWEEN :d AND :h
+                   AND (a.estado = 'DESPACHADO'
+                        OR EXISTS (SELECT 1 FROM relevo r
+                                    WHERE r.asignacion_id = a.id
+                                      AND (r.estado <> 'PENDIENTE'
+                                           OR EXISTS (SELECT 1 FROM solicitud s
+                                                WHERE (s.relevo_id = r.id OR s.relevo_origen_id = r.id)
+                                                  AND s.estado IN ('PENDIENTE', 'AUTORIZADA'))
+                                           OR EXISTS (SELECT 1 FROM envio_reten e
+                                                WHERE e.relevo_id = r.id
+                                                  AND e.estado = 'EN_CAMINO'))))
+                """)
+            .param("a", agenteId)
+            .param("d", desde)
+            .param("h", hasta)
+            .query(Long.class)
+            .list());
+  }
+
   /**
    * Hace esperar a cualquier otra persona que quiera programar en la misma sede, día y turno, hasta
    * que termine esta operación: así dos personas a la vez no pasan el tope.
@@ -324,6 +367,23 @@ public class ProgramacionRepositorio {
         .update();
   }
 
+  /**
+   * El titular cambió de puesto habitual (otra sede, otro turno o ya no es titular): quien cubría
+   * su puesto anterior en turnos que todavía no empiezan sigue trabajando ahí, pero deja de figurar
+   * como su reemplazo. Si no, su puesto nuevo parecería cubierto.
+   */
+  public int soltarCoberturasFuturas(long titularId, Instant despuesDe, long usuarioId) {
+    return jdbc.sql(
+            """
+            UPDATE asignacion SET cubre_a = NULL, actualizado_por = :u, version = version + 1
+             WHERE cubre_a = :t AND inicio > :i AND estado <> 'CANCELADA'
+            """)
+        .param("u", usuarioId)
+        .param("t", titularId)
+        .param("i", OffsetDateTime.ofInstant(despuesDe, ZoneOffset.UTC))
+        .update();
+  }
+
   // ------------------------------------------------------------------ días libres
 
   /** Días libres vigentes entre dos fechas. */
@@ -343,6 +403,48 @@ public class ProgramacionRepositorio {
                     rs.getString("tipo"),
                     rs.getBoolean("activo")))
         .list();
+  }
+
+  /** Días libres vigentes de una persona entre dos fechas. */
+  public List<Libre> libresDe(long agenteId, LocalDate desde, LocalDate hasta) {
+    return jdbc.sql(
+            """
+            SELECT agente_id, fecha, tipo, activo FROM dia_libre
+             WHERE activo AND agente_id = :a AND fecha BETWEEN :d AND :h ORDER BY fecha
+            """)
+        .param("a", agenteId)
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) ->
+                new Libre(
+                    rs.getLong("agente_id"),
+                    rs.getObject("fecha", LocalDate.class),
+                    rs.getString("tipo"),
+                    rs.getBoolean("activo")))
+        .list();
+  }
+
+  /**
+   * Las semanas (su lunes) que ya se armaron entre un lunes y un domingo: las que tienen a alguien
+   * trabajando en un puesto o en su descanso. Una ausencia puesta con anticipación no cuenta.
+   */
+  public Set<LocalDate> semanasArmadas(LocalDate desde, LocalDate hasta) {
+    return Set.copyOf(
+        jdbc.sql(
+                """
+                SELECT DISTINCT date_trunc('week', x.f::timestamp)::date
+                  FROM (SELECT fecha_operativa AS f FROM asignacion
+                         WHERE tipo = 'TITULAR' AND estado <> 'CANCELADA'
+                           AND fecha_operativa BETWEEN :d AND :h
+                        UNION
+                        SELECT fecha FROM dia_libre
+                         WHERE activo AND tipo = 'DESCANSO' AND fecha BETWEEN :d AND :h) x
+                """)
+            .param("d", desde)
+            .param("h", hasta)
+            .query(LocalDate.class)
+            .list());
   }
 
   public Optional<Libre> libreVigente(long agenteId, LocalDate fecha) {

@@ -84,6 +84,7 @@ object Alarmas {
      * Guarda las rondas que le tocan (null: ninguna, por ejemplo si todavía no está en servicio) y
      * vuelve a programar. Lo que este celular ya respondió se conserva.
      */
+    @Synchronized
     fun guardarRondas(c: Context, reportes: Reportes?, finTurno: Instant?) {
         val almacen = Almacen(c)
         if (reportes == null) {
@@ -101,18 +102,25 @@ object Alarmas {
     }
 
     /** Guarda la confirmación de su próximo turno (null: no tiene ninguno) y vuelve a programar. */
+    @Synchronized
     fun guardarAsistencia(c: Context, asistencia: Asistencia?) {
         val almacen = Almacen(c)
+        val guardada = AgendaGuardada.asistenciaDeJson(almacen.agendaAsistencia)
         almacen.agendaAsistencia = asistencia?.let {
             val texto = "tu turno de las " + Horas.hora(it.inicio) + (it.puesto?.let { p -> " ($p)" } ?: "")
+            val clave = "${it.fecha}|${it.turno}"
+            // Las veces que ya sonó para ese mismo turno (D280).
+            val anterior = guardada?.takeIf { g -> g.clave == clave }?.datos
             AgendaGuardada.asistenciaAJson(
                 AgendaGuardada.AsistenciaGuardada(
-                    clave = "${it.fecha}|${it.turno}",
+                    clave = clave,
                     datos = Agenda.Asistencia(
                         inicio = it.inicio.toEpochMilli(),
                         abre = it.abre.toEpochMilli(),
                         alerta = it.alerta.toEpochMilli(),
                         respondida = it.respuesta != null,
+                        sonadas = anterior?.sonadas ?: 0,
+                        ultima = anterior?.ultima ?: 0L,
                     ),
                     texto = texto,
                 ),
@@ -122,6 +130,7 @@ object Alarmas {
     }
 
     /** El agente ya envió su reporte de esa ronda (aceptado, o guardado sin señal): deja de sonar. */
+    @Synchronized
     fun marcarRondaHecha(c: Context, ronda: Long) {
         val almacen = Almacen(c)
         AgendaGuardada.rondasDeJson(almacen.agendaRondas)?.let {
@@ -136,6 +145,7 @@ object Alarmas {
         AgendaGuardada.rondasDeJson(Almacen(c).agendaRondas)?.hechas?.contains(ronda) == true
 
     /** El agente respondió la confirmación: deja de sonar. */
+    @Synchronized
     fun marcarAsistenciaRespondida(c: Context) {
         val almacen = Almacen(c)
         AgendaGuardada.asistenciaDeJson(almacen.agendaAsistencia)?.let {
@@ -152,6 +162,7 @@ object Alarmas {
      * («Ronda abierta», «Confirma tu asistencia»). Sin la hora del servidor (por ejemplo, el
      * celular se reinició) no programa nada: espera a que la app vuelva a hablar con el servidor.
      */
+    @Synchronized
     fun programar(c: Context) {
         val almacen = Almacen(c)
         val ahora = horaServidor(c, almacen) ?: return
@@ -174,6 +185,7 @@ object Alarmas {
     }
 
     /** Sonó una alarma de la app: si todavía toca, suena; después se programa la siguiente. */
+    @Synchronized
     fun alSonar(c: Context, accion: String?) {
         if (accion == CALLAR) {
             // El agente quitó el aviso de la alarma: deja de sonar (vuelve en la próxima repetición).
@@ -194,12 +206,21 @@ object Alarmas {
                         "Ronda de las ${hora(ronda)}: envía tu reporte",
                         "Abre la app y toca «Enviar mi reporte» antes de las ${hora(Agenda.cierre(r, ronda))}.",
                         Agenda.SUENA_RONDA_MS,
+                        suave = false,
                     )
                 }
             }
             ASISTENCIA -> AgendaGuardada.asistenciaDeJson(almacen.agendaAsistencia)?.let { a ->
-                if (Agenda.asistenciaSuena(a.datos, ahora)) {
-                    sonar(c, "¿Asistirás a tu turno?", "Confirma si asistirás a ${a.texto}. Toca para responder.", Agenda.SUENA_ASISTENCIA_MS)
+                if (Agenda.asistenciaToca(a.datos, ahora)) {
+                    val sono = a.datos.copy(sonadas = a.datos.sonadas + 1, ultima = ahora)
+                    almacen.agendaAsistencia = AgendaGuardada.asistenciaAJson(a.copy(datos = sono))
+                    sonar(
+                        c,
+                        "¿Asistirás a tu turno?",
+                        "Confirma si asistirás a ${a.texto}. Toca para responder.",
+                        Agenda.SUENA_ASISTENCIA_MS,
+                        suave = true,
+                    )
                 }
             }
         }
@@ -221,6 +242,7 @@ object Alarmas {
     }
 
     /** Sin registro (salió, o el servidor ya no reconoce el celular): nada más suena. */
+    @Synchronized
     fun cancelarTodo(c: Context) {
         val gestor = c.getSystemService(AlarmManager::class.java)
         gestor?.cancel(pendiente(c, RONDA))
@@ -293,9 +315,11 @@ object Alarmas {
     /**
      * Suena como despertador hasta que el agente abra la app o pase [duracionMs]. El sonido lo toca
      * la app (D203); si Android no la deja, suena la notificación de alarma.
+     *
+     * @param suave a la mitad del volumen: la de la asistencia, que suena en su casa (D280)
      */
-    private fun sonar(c: Context, titulo: String, texto: String, duracionMs: Long) {
-        if (!ServicioAlarma.iniciar(c, titulo, texto, duracionMs)) sonarConNotificacion(c, titulo, texto, duracionMs)
+    private fun sonar(c: Context, titulo: String, texto: String, duracionMs: Long, suave: Boolean) {
+        if (!ServicioAlarma.iniciar(c, titulo, texto, duracionMs, suave)) sonarConNotificacion(c, titulo, texto, duracionMs)
     }
 
     /** La notificación de alarma de antes (F2.3): en algunos celulares no se oye en vibrador. */

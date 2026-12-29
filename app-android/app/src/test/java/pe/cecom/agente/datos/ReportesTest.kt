@@ -122,6 +122,11 @@ class ReportesTest {
         assertEquals(rondas, AgendaGuardada.rondasDeJson(AgendaGuardada.rondasAJson(rondas)))
         val a = AgendaGuardada.AsistenciaGuardada("2026-12-11|DIURNO", Agenda.Asistencia(10L, 5L, 7L, false), "tu turno de las 07:00")
         assertEquals(a, AgendaGuardada.asistenciaDeJson(AgendaGuardada.asistenciaAJson(a)))
+        // D280: también cuántas veces sonó; lo que guardó una app anterior cuenta como ninguna.
+        val sono = a.copy(datos = a.datos.copy(sonadas = 2, ultima = 6L))
+        assertEquals(sono, AgendaGuardada.asistenciaDeJson(AgendaGuardada.asistenciaAJson(sono)))
+        val deAntes = JSONObject(AgendaGuardada.asistenciaAJson(sono)).apply { remove("sonadas"); remove("ultima") }.toString()
+        assertEquals(a, AgendaGuardada.asistenciaDeJson(deAntes))
         assertNull(AgendaGuardada.rondasDeJson("no es json"))
         assertNull(AgendaGuardada.asistenciaDeJson(null))
     }
