@@ -92,16 +92,48 @@ class AgendaTest {
     private val asistencia = Agenda.Asistencia(inicio = a(7), abre = a(5), alerta = a(6, 10), respondida = false)
 
     @Test
-    fun laAsistenciaSuenaAlAbrirseYCada15MinutosHastaLaAlerta() {
-        assertFalse(Agenda.asistenciaSuena(asistencia, a(4, 59)))
+    fun laAsistenciaSuenaAlAbrirseYOtraVezALos15Minutos() {
+        assertFalse(Agenda.asistenciaToca(asistencia, a(4, 59)))
         assertEquals(a(5), Agenda.proximaAsistencia(asistencia, a(3)))
-        assertTrue(Agenda.asistenciaSuena(asistencia, a(5)))
-        assertEquals(a(5, 15), Agenda.proximaAsistencia(asistencia, a(5)))
-        assertEquals(a(5, 30), Agenda.proximaAsistencia(asistencia, a(5, 15)))
-        assertEquals(a(6), Agenda.proximaAsistencia(asistencia, a(5, 50)))
-        // Después de la última vez (06:00) ya no suena: despierta al empezar el turno, para quitar
-        // el aviso. Hasta entonces todavía puede responder (D148).
-        assertEquals(a(7), Agenda.proximaAsistencia(asistencia, a(6)))
+        assertTrue(Agenda.asistenciaToca(asistencia, a(5)))
+        val una = asistencia.copy(sonadas = 1, ultima = a(5))
+        assertEquals(a(5, 15), Agenda.proximaAsistencia(una, a(5)))
+        assertTrue(Agenda.asistenciaToca(una, a(5, 15)))
+        // D280: como mucho, dos veces por turno. Mientras suena la segunda no se calla sola.
+        val dos = asistencia.copy(sonadas = 2, ultima = a(5, 15))
+        assertFalse(Agenda.asistenciaToca(dos, a(5, 30)))
+        assertTrue(Agenda.asistenciaSuena(dos, a(5, 15)))
+        // Ya no vuelve a sonar: despierta al empezar el turno, para quitar el aviso. Hasta entonces
+        // todavía puede responder (D148).
+        assertEquals(a(7), Agenda.proximaAsistencia(dos, a(5, 15)))
+        assertTrue(Agenda.asistenciaPendiente(dos, a(5, 30)))
+        // Si el administrador atrasa la hora después de que sonó dos veces, no vuelve a sonar, pero
+        // despierta a la hora nueva para volver a mostrar el aviso.
+        val atrasada = dos.copy(abre = a(6))
+        assertEquals(a(6), Agenda.proximaAsistencia(atrasada, a(5, 20)))
+        assertFalse(Agenda.asistenciaToca(atrasada, a(6)))
+        assertTrue(Agenda.asistenciaPendiente(atrasada, a(6)))
+    }
+
+    @Test
+    fun siLaPrimeraLlegaTardeLaSegundaEsperaSus15Minutos() {
+        // Sin el permiso de alarmas exactas, la de las 05:00 llegó a las 05:13.
+        val tarde = asistencia.copy(sonadas = 1, ultima = a(5, 13))
+        assertEquals(a(5, 28), Agenda.proximaAsistencia(tarde, a(5, 13)))
+        assertFalse(Agenda.asistenciaToca(tarde, a(5, 15)))
+        assertTrue(Agenda.asistenciaToca(tarde, a(5, 28)))
+        // Llegó tan tarde que la segunda pasaría de la alerta: no suena.
+        assertEquals(a(7), Agenda.proximaAsistencia(asistencia.copy(sonadas = 1, ultima = a(6)), a(6)))
+    }
+
+    @Test
+    fun laAsistenciaDeUnCelularQueEstuvoApagadoTambienSuena() {
+        // Se encendió a las 05:40 y no había sonado: suena en la siguiente, hasta la alerta.
+        assertEquals(a(5, 45), Agenda.proximaAsistencia(asistencia, a(5, 40)))
+        assertTrue(Agenda.asistenciaToca(asistencia, a(5, 45)))
+        assertEquals(a(6), Agenda.proximaAsistencia(asistencia.copy(sonadas = 1, ultima = a(5, 45)), a(5, 45)))
+        // Sonó una vez, se apagó y volvió: suena la que le falta en la siguiente hora que toca.
+        assertEquals(a(5, 45), Agenda.proximaAsistencia(asistencia.copy(sonadas = 1, ultima = a(5)), a(5, 40)))
         assertFalse(Agenda.asistenciaSuena(asistencia, a(6, 10)))
         assertTrue(Agenda.asistenciaPendiente(asistencia, a(6, 30)))
         assertFalse(Agenda.asistenciaPendiente(asistencia, a(7)))

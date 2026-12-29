@@ -200,6 +200,13 @@ class Almacen(contexto: Context, private val cifrado: CifradoDelSecreto = Cifrad
             preferencias.edit().putString(AGENDA_RONDAS, valor).apply()
         }
 
+    /** El volumen de alarma por devolver si el celular cierra la app mientras suena (D280). */
+    var volumenPorDevolver: String?
+        get() = preferencias.getString(VOLUMEN_POR_DEVOLVER, null)
+        set(valor) {
+            preferencias.edit().putString(VOLUMEN_POR_DEVOLVER, valor).apply()
+        }
+
     /** La confirmación de asistencia de su próximo turno. */
     var agendaAsistencia: String?
         get() = preferencias.getString(AGENDA_ASISTENCIA, null)
@@ -298,6 +305,7 @@ class Almacen(contexto: Context, private val cifrado: CifradoDelSecreto = Cifrad
         const val EQUIPOS = "equipos_turno"
         const val AGENDA_RONDAS = "agenda_rondas"
         const val AGENDA_ASISTENCIA = "agenda_asistencia"
+        const val VOLUMEN_POR_DEVOLVER = "volumen_por_devolver"
         const val REPORTES_PENDIENTES = "reportes_pendientes"
         const val OCURRENCIAS_PENDIENTES = "ocurrencias_pendientes"
         const val BORRADOR_OCURRENCIA = "borrador_ocurrencia"

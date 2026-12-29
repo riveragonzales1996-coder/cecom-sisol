@@ -59,6 +59,8 @@ object AgendaGuardada {
         .put("abre", a.datos.abre)
         .put("alerta", a.datos.alerta)
         .put("respondida", a.datos.respondida)
+        .put("sonadas", a.datos.sonadas)
+        .put("ultima", a.datos.ultima)
         .put("texto", a.texto)
         .toString()
 
@@ -70,6 +72,9 @@ object AgendaGuardada {
                 abre = o.getLong("abre"),
                 alerta = o.getLong("alerta"),
                 respondida = o.getBoolean("respondida"),
+                // Lo que guardó una app anterior no los trae (D280).
+                sonadas = o.optInt("sonadas", 0),
+                ultima = o.optLong("ultima", 0L),
             ),
             texto = o.getString("texto"),
         )

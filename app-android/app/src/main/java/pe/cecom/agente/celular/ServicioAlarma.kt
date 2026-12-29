@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -24,6 +25,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import java.io.IOException
 import pe.cecom.agente.R
+import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.logica.Agenda
 import pe.cecom.agente.logica.VolumenAlarma
 
@@ -31,9 +33,9 @@ import pe.cecom.agente.logica.VolumenAlarma
  * La alarma que suena (D203). La propia app toca un sonido fuerte de alarma y vibra, como un
  * despertador. No depende del sonido de las notificaciones, que algunos celulares no tocan en modo
  * vibrador aunque el canal sea de alarma (Xiaomi, hallazgo 114). Suena con el volumen de alarma,
- * que el modo vibrador y el silencio no apagan; mientras suena, lo sube al máximo y al callarse lo
- * deja como estaba. Se calla sola al pasar su tiempo, al abrir la app, al enviar el reporte o al
- * quitar el aviso. No usa la ubicación (regla 8).
+ * que el modo vibrador y el silencio no apagan; mientras suena, lo pone al máximo (a la mitad si es la
+ * de la asistencia, D280) y al callarse lo deja como estaba. Se calla sola al pasar su tiempo, al
+ * abrir la app, al enviar el reporte o al quitar el aviso. No usa la ubicación (regla 8).
  */
 class ServicioAlarma : Service() {
 
@@ -41,6 +43,7 @@ class ServicioAlarma : Service() {
         private const val TITULO = "titulo"
         private const val TEXTO = "texto"
         private const val DURACION = "duracion"
+        private const val SUAVE = "suave"
 
         /** Vibra 0,8 segundos, para 0,4 y repite. */
         private val VIBRACION = longArrayOf(0, 800, 400)
@@ -55,7 +58,7 @@ class ServicioAlarma : Service() {
         private var pedido = false
 
         /** Está sonando. */
-        private var sonando = false
+        @Volatile private var sonando = false
 
         /** La mandaron callar antes de que empezara: empieza y se detiene enseguida. */
         private var callarAlEmpezar = false
@@ -64,7 +67,7 @@ class ServicioAlarma : Service() {
          * Hace sonar la alarma durante [duracionMs]. false si Android no deja empezarla: entonces
          * suena la notificación de alarma de siempre (que puede no oírse en vibrador).
          */
-        fun iniciar(c: Context, titulo: String, texto: String, duracionMs: Long): Boolean {
+        fun iniciar(c: Context, titulo: String, texto: String, duracionMs: Long, suave: Boolean): Boolean {
             // Que el celular no se duerma antes de que el servicio empiece a sonar.
             mantenerDespierto(c, "cecom:alarma-inicio", 10_000L)
             return try {
@@ -73,7 +76,8 @@ class ServicioAlarma : Service() {
                     Intent(c, ServicioAlarma::class.java)
                         .putExtra(TITULO, titulo)
                         .putExtra(TEXTO, texto)
-                        .putExtra(DURACION, duracionMs),
+                        .putExtra(DURACION, duracionMs)
+                        .putExtra(SUAVE, suave),
                 )
                 pedido = true
                 callarAlEmpezar = false
@@ -89,8 +93,9 @@ class ServicioAlarma : Service() {
         fun probar(c: Context): Boolean = iniciar(
             c,
             "Prueba de la alarma",
-            "Así sonarán las alarmas de tus reportes y de tu asistencia.",
+            "Así sonarán las alarmas de tus reportes. La de tu asistencia suena más bajo.",
             5_000L,
+            suave = false,
         )
 
         /** Deja de sonar. */
@@ -99,6 +104,24 @@ class ServicioAlarma : Service() {
                 sonando -> c.stopService(Intent(c, ServicioAlarma::class.java))
                 // Android exige que empiece en primer plano antes de detenerse: se detendrá solo.
                 pedido -> callarAlEmpezar = true
+                else -> recuperarVolumen(c)
+            }
+        }
+
+        /**
+         * D280: si el celular cerró la app mientras sonaba, el volumen de alarma quedó como lo puso la
+         * app. Se devuelve la próxima vez que la app hace algo, salvo que el agente ya lo haya movido.
+         */
+        private fun recuperarVolumen(c: Context) {
+            val almacen = Almacen(c)
+            val guardado = almacen.volumenPorDevolver ?: return
+            val audio = c.getSystemService(AudioManager::class.java) ?: return
+            try {
+                VolumenAlarma.recuperar(guardado, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+                    ?.let { audio.setStreamVolume(AudioManager.STREAM_ALARM, it, 0) }
+                almacen.volumenPorDevolver = null
+            } catch (e: SecurityException) {
+                // Con «No molestar», algunos celulares no lo dejan cambiar: se intenta la próxima vez.
             }
         }
 
@@ -116,6 +139,10 @@ class ServicioAlarma : Service() {
     private var reproductor: MediaPlayer? = null
     private var vibrando = false
     private var volumenAntes: Int? = null
+    private var volumenPuesto: Int? = null
+
+    /** Hasta cuándo suena, en el reloj interno del celular. */
+    private var termina = 0L
     private var despierto: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -147,10 +174,14 @@ class ServicioAlarma : Service() {
             return START_NOT_STICKY
         }
         sonando = true
+        // Si ya sonaba, vuelve a contar desde ahora, sin acortar la que estaba: una ronda y la
+        // asistencia pueden tocar a la misma hora.
+        val ahora = SystemClock.elapsedRealtime()
+        termina = maxOf(termina, ahora + duracion)
         despierto?.release()
-        despierto = mantenerDespierto(this, "cecom:alarma-sonando", duracion + 5_000L)
+        despierto = mantenerDespierto(this, "cecom:alarma-sonando", termina - ahora + 5_000L)
+        ponerVolumen(suave = intent?.getBooleanExtra(SUAVE, false) ?: false)
         if (reproductor == null) {
-            subirVolumen()
             reproductor = crearReproductor()
             try {
                 reproductor?.start()
@@ -160,9 +191,8 @@ class ServicioAlarma : Service() {
             }
         }
         if (!vibrando) vibrando = vibrar()
-        // Si ya sonaba, vuelve a contar desde ahora.
         reloj.removeCallbacks(callarse)
-        reloj.postDelayed(callarse, duracion)
+        reloj.postDelayed(callarse, termina - ahora)
         return START_NOT_STICKY
     }
 
@@ -264,13 +294,17 @@ class ServicioAlarma : Service() {
         }
     }
 
-    private fun subirVolumen() {
+    private fun ponerVolumen(suave: Boolean) {
         val audio = getSystemService(AudioManager::class.java) ?: return
+        if (volumenAntes == null) recuperarVolumen(this)
         val actual = audio.getStreamVolume(AudioManager.STREAM_ALARM)
-        val nuevo = VolumenAlarma.subir(actual, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)) ?: return
+        val nuevo = VolumenAlarma.poner(volumenPuesto, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), suave) ?: return
         try {
-            audio.setStreamVolume(AudioManager.STREAM_ALARM, nuevo, 0)
-            if (volumenAntes == null) volumenAntes = actual
+            if (actual != nuevo) audio.setStreamVolume(AudioManager.STREAM_ALARM, nuevo, 0)
+            val antes = VolumenAlarma.recordar(volumenAntes, actual, volumenPuesto)
+            volumenAntes = antes
+            volumenPuesto = nuevo
+            Almacen(this).volumenPorDevolver = VolumenAlarma.guardar(antes, nuevo)
         } catch (e: SecurityException) {
             // Con «No molestar», algunos celulares no lo dejan cambiar: suena con el volumen que tenga.
         }
@@ -278,17 +312,20 @@ class ServicioAlarma : Service() {
 
     private fun devolverVolumen() {
         val antes = volumenAntes ?: return
+        val puesto = volumenPuesto
         volumenAntes = null
+        volumenPuesto = null
+        Almacen(this).volumenPorDevolver = null
         val audio = getSystemService(AudioManager::class.java) ?: return
         val volver = VolumenAlarma.devolver(
             antes,
             audio.getStreamVolume(AudioManager.STREAM_ALARM),
-            audio.getStreamMaxVolume(AudioManager.STREAM_ALARM),
+            puesto,
         ) ?: return
         try {
             audio.setStreamVolume(AudioManager.STREAM_ALARM, volver, 0)
         } catch (e: SecurityException) {
-            // Queda alto: el agente lo puede bajar.
+            // Queda como lo puso la app: el agente lo puede cambiar.
         }
     }
 }
