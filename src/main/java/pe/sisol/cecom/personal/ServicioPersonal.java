@@ -346,8 +346,8 @@ public class ServicioPersonal {
     }
     if (s.sinTocar() > 0) {
       return s.sinTocar() == 1
-          ? " Ojo: 1 día ya programado sigue como estaba."
-          : " Ojo: " + s.sinTocar() + " días ya programados siguen como estaban.";
+          ? " Ojo: 1 día de su programación sigue como estaba."
+          : " Ojo: " + s.sinTocar() + " días de su programación siguen como estaban.";
     }
     return "";
   }

@@ -425,6 +425,28 @@ public class ProgramacionRepositorio {
         .list();
   }
 
+  /**
+   * Las semanas (su lunes) que ya se armaron entre un lunes y un domingo: las que tienen a alguien
+   * trabajando en un puesto o en su descanso. Una ausencia puesta con anticipación no cuenta.
+   */
+  public Set<LocalDate> semanasArmadas(LocalDate desde, LocalDate hasta) {
+    return Set.copyOf(
+        jdbc.sql(
+                """
+                SELECT DISTINCT date_trunc('week', x.f::timestamp)::date
+                  FROM (SELECT fecha_operativa AS f FROM asignacion
+                         WHERE tipo = 'TITULAR' AND estado <> 'CANCELADA'
+                           AND fecha_operativa BETWEEN :d AND :h
+                        UNION
+                        SELECT fecha FROM dia_libre
+                         WHERE activo AND tipo = 'DESCANSO' AND fecha BETWEEN :d AND :h) x
+                """)
+            .param("d", desde)
+            .param("h", hasta)
+            .query(LocalDate.class)
+            .list());
+  }
+
   public Optional<Libre> libreVigente(long agenteId, LocalDate fecha) {
     return jdbc.sql(
             """

@@ -147,28 +147,48 @@ const PROGRAMACION = (function () {
     // D277: si el cambio alcanza días ya programados, aquí se muestran antes de guardar.
     const semana = N('div', { clase: 'fila-completa semana-cambia', hidden: true, role: 'status' });
     f.appendChild(semana);
-    const acciones = N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: a ? 'Guardar cambios' : 'Registrar agente' }), boton('Cancelar', cerrarFormulario)]);
+    const mio = abierto;
+    let cancelado = false;
+    const acciones = N('div', { clase: 'acciones' }, [N('button', { type: 'submit', clase: 'boton', texto: a ? 'Guardar cambios' : 'Registrar agente' }), boton('Cancelar', function () { cancelado = true; cerrarFormulario(); })]);
     f.appendChild(acciones);
     function ocultarSemana() { CECOM.vaciar(semana); semana.hidden = true; acciones.hidden = false; }
     // Si se corrige un dato, los días que se mostraron ya no valen: hay que revisarlos de nuevo.
     f.addEventListener('input', ocultarSemana);
     f.addEventListener('change', ocultarSemana);
+    function escrito() {
+      const titular = tipo.value === 'TITULAR';
+      return {
+        documento: documento.value, dni: dni.value, nombres: nombres.value, apellidos: apellidos.value, celular: celular.value, tipo: tipo.value,
+        sedeId: titular && sede.value ? Number(sede.value) : null, turno: titular ? turno.value : null,
+        zona: titular ? null : zona.value, conArma: arma.control.checked,
+        descansos: dias.filter(function (x) { return x.control.checked; }).map(function (x) { return x.valor; }), version: a ? a.version : null
+      };
+    }
     f.addEventListener('submit', async function (e) {
       e.preventDefault();
       if (!acciones.hidden && !ocupado) {
-        const titular = tipo.value === 'TITULAR';
-        const cuerpo = {
-          documento: documento.value, dni: dni.value, nombres: nombres.value, apellidos: apellidos.value, celular: celular.value, tipo: tipo.value,
-          sedeId: titular && sede.value ? Number(sede.value) : null, turno: titular ? turno.value : null,
-          zona: titular ? null : zona.value, conArma: arma.control.checked,
-          descansos: dias.filter(function (x) { return x.control.checked; }).map(function (x) { return x.valor; }), version: a ? a.version : null
-        };
+        const cuerpo = escrito();
         if (!a) { enviar('/api/v1/personal/agentes', cuerpo, 'No se pudo guardar el agente.', error); return; }
         const ruta = '/api/v1/personal/agentes/' + a.id;
         const r = await revisarSemana(ruta, cuerpo, error);
         if (!r) { return; }
+        // Se cerró el formulario mientras se revisaba: ya no se guarda nada (D279). Al pasar a «Semana»
+        // sigue a la vista hasta que llegan los datos: por eso se mira también qué está abierto.
+        if (!f.isConnected || abierto !== mio) {
+          if (!cancelado) { avisar('No se guardó el cambio de ' + persona(a) + ': saliste del formulario mientras se revisaba su programación. Vuelve a hacerlo.', 'aviso-error'); }
+          return;
+        }
+        if (JSON.stringify(escrito()) !== JSON.stringify(cuerpo)) {
+          // Se corrigió un dato mientras se revisaba: lo de antes no se guarda ni se ofrece (D279).
+          const m = 'Cambiaste un dato mientras se revisaba su programación. No se guardó nada: pulsa «Guardar cambios» otra vez.';
+          avisar(m, 'aviso-error');
+          error.textContent = m;
+          error.hidden = false;
+          return;
+        }
         if (!r.cambian.length && !r.seQuedan.length) { enviar(ruta, cuerpo, 'No se pudo guardar el agente.', error); return; }
         error.hidden = true;
+        avisar('');
         CECOM.vaciar(semana);
         semana.appendChild(panelSemana(r, function (huella) {
           enviar(ruta + (huella ? '?semana=' + encodeURIComponent(huella) : ''), cuerpo, 'No se pudo guardar el agente.', error)
@@ -207,7 +227,7 @@ const PROGRAMACION = (function () {
     const n = r.cambian.length;
     const c = N('div', { clase: 'aviso' });
     if (n) {
-      c.appendChild(N('strong', { texto: n === 1 ? 'Este cambio alcanza a 1 día que ya está programado' : 'Este cambio alcanza a ' + n + ' días que ya están programados' }));
+      c.appendChild(N('strong', { texto: n === 1 ? 'Este cambio alcanza a 1 día de su programación' : 'Este cambio alcanza a ' + n + ' días de su programación' }));
       c.appendChild(N('div', { clase: 'rollo rollo-dias' }, [N('table', {}, [
         N('thead', {}, [N('tr', {}, ['Día', 'Tiene ahora', 'Quedará'].map(function (t) { return N('th', { texto: t }); }))]),
         N('tbody', {}, r.cambian.map(function (d) { return N('tr', {}, [N('td', { texto: fechaConDia(d.fecha) }), N('td', { texto: d.hoy }), N('td', {}, [N('strong', { texto: d.quedara })])]); }))
@@ -230,7 +250,9 @@ const PROGRAMACION = (function () {
         return N('li', {}, [N('strong', { texto: g.hoy }), ', porque ' + g.porQue + ': ' + g.dias.join(', ') + '.']);
       })));
     }
-    c.appendChild(N('p', { clase: 'nota', texto: 'Las vacaciones, permisos, descansos médicos y feriados libres no se tocan. Los días sin programar siguen así: se llenan con «Programar la semana automáticamente…».' }));
+    // Al descansero disponible, su descanso nuevo se le pone en las semanas ya armadas (D279).
+    const vacios = r.cambian.some(function (d) { return d.hoy === 'Sin programar'; });
+    c.appendChild(N('p', { clase: 'nota', texto: 'Las vacaciones, permisos, descansos médicos y feriados libres no se tocan. Los ' + (vacios ? 'demás ' : '') + 'días sin programar siguen así: se llenan con «Programar la semana automáticamente…».' }));
     c.appendChild(N('div', { clase: 'acciones' }, n
       ? [boton(n === 1 ? 'Guardar y cambiar ese día' : 'Guardar y cambiar esos ' + n + ' días', function () { guardar(r.huella); }, 'boton'), boton('Guardar sin tocar la semana', function () { guardar(null); }), boton('Volver', volver)]
       : [boton('Guardar', function () { guardar(null); }, 'boton'), boton('Volver', volver)]));

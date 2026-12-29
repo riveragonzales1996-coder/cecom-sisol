@@ -787,7 +787,7 @@ public class ServicioProgramacion {
               "El turno del "
                   + DIA_MES_ANIO.format(f)
                   + " ya empezó o está por empezar: pon la ausencia desde el día siguiente. Lo que"
-                  + " pase ahora se resuelve en «Sedes y relevos».");
+                  + " pase ahora se resuelve en «Sedes y relevos». No se guardó ningún día.");
         }
         if ("TITULAR".equals(t.tipo())) {
           quedan.add(
@@ -803,7 +803,11 @@ public class ServicioProgramacion {
             new PuestoQueQueda(
                 f.toString(), suSede.texto() + " · turno de " + turnoTexto(p.turno())));
       }
-      aplicar(quien, p, f, d.tipo(), null, null, null, ahora);
+      try {
+        aplicar(quien, p, f, d.tipo(), null, null, null, ahora);
+      } catch (ErrorDeNegocio e) {
+        throw enElDia(f, e); // de varios días, cuál es el que no se puede (D279)
+      }
     }
     if (yaEstaban == dias) {
       throw ErrorDeNegocio.invalido("Esos días ya están así.");
@@ -907,12 +911,12 @@ public class ServicioProgramacion {
   }
 
   /**
-   * Lo programado ese día, si puede venir de lo habitual: su turno en un puesto o su descanso. Null
-   * si es otra cosa (dos turnos, retén o cobertura).
+   * Lo programado ese día, si puede venir de lo habitual: su turno en un puesto, su descanso o, en
+   * quien no tiene puesto fijo, nada. Null si es otra cosa (dos turnos, retén o cobertura).
    */
   private static Paso programado(LocalDate f, List<Turno> turnosDelDia, Libre libre) {
     if (turnosDelDia.isEmpty()) {
-      return new Paso(f, libre.tipo(), null);
+      return new Paso(f, libre == null ? SIN_PROGRAMAR : libre.tipo(), null);
     }
     Turno t = turnosDelDia.get(0);
     boolean propio =
@@ -929,10 +933,15 @@ public class ServicioProgramacion {
    * libres; ni lo que se programó aparte (retén, coberturas, cambios de sede, dobles turnos); ni lo
    * que ya empezó; ni los días sin programar. Si el puesto nuevo está completo, el día se queda
    * como estaba: nadie pierde su turno sin que se vea.
+   *
+   * <p>Un descansero disponible está justamente «sin programar»: a él sí se le pone su descanso
+   * nuevo, pero solo en las semanas que ya se armaron (D279). En las demás lo pondrá {@link
+   * #generar}.
    */
   private Plan planear(Persona antes, Persona despues, Instant ahora) {
     LocalDate hoy = ahora.atZone(Turnos.LIMA).toLocalDate();
-    LocalDate hasta = hoy.plusDays(DIAS_ADELANTE);
+    // Hasta el domingo: la última semana que se puede armar se arma completa (D279).
+    LocalDate hasta = lunes(hoy.plusDays(DIAS_ADELANTE)).plusDays(6);
     // Desde ayer: la noche de ayer sirve para avisar de dos turnos seguidos.
     Map<LocalDate, List<Turno>> turnosDe =
         porFecha(repo.turnosDe(antes.id(), hoy.minusDays(1), hasta));
@@ -943,6 +952,7 @@ public class ServicioProgramacion {
     Set<Long> conActividad = repo.turnosConActividad(antes.id(), hoy, hasta);
     Map<LocalDate, String> feriados = repo.feriados(hoy, hasta);
     Sede sede = despues.sedeId() == null ? null : repo.sede(despues.sedeId()).orElse(null);
+    Set<LocalDate> armadas = repo.semanasArmadas(lunes(hoy), hasta);
 
     List<Paso> pasos = new ArrayList<>();
     List<DiaCambia> cambian = new ArrayList<>();
@@ -954,11 +964,24 @@ public class ServicioProgramacion {
     for (LocalDate f = hoy; !f.isAfter(hasta); f = f.plusDays(1)) {
       List<Turno> suyos = turnosDe.getOrDefault(f, List.of());
       Libre libre = libreDe.get(f);
-      if (suyos.isEmpty() && (libre == null || !"DESCANSO".equals(libre.tipo()))) {
-        continue; // sin programar, o una ausencia que se puso a propósito
+      Paso tocaba = habitual(antes, f);
+      Paso toca = habitual(despues, f);
+      if (suyos.isEmpty() && libre == null) {
+        if (!"TITULAR".equals(despues.tipo()) && TRABAJO.contains(tocaba.tipo())) {
+          // Deja de ser titular: ese día vacío ya es el de un descansero disponible.
+          tocaba = new Paso(f, SIN_PROGRAMAR, null);
+        }
+        boolean descansoNuevo =
+            SIN_PROGRAMAR.equals(tocaba.tipo())
+                && "DESCANSO".equals(toca.tipo())
+                && armadas.contains(lunes(f));
+        if (!descansoNuevo) {
+          continue; // sin programar
+        }
+      } else if (suyos.isEmpty() && !"DESCANSO".equals(libre.tipo())) {
+        continue; // una ausencia que se puso a propósito
       }
       Paso es = programado(f, suyos, libre);
-      Paso toca = habitual(despues, f);
       if (toca.equals(es)) {
         continue;
       }
@@ -967,10 +990,9 @@ public class ServicioProgramacion {
       }
       String texto =
           suyos.isEmpty()
-              ? libreTexto(libre.tipo())
+              ? describir(null, libre, antes)
               : juntos(suyos, t -> describir(t, null, antes));
-      String porQue =
-          porQueNo(es, habitual(antes, f), toca, suyos, conActividad, feriados, sede, ahora);
+      String porQue = porQueNo(es, tocaba, toca, suyos, conActividad, feriados, sede, ahora);
       if (porQue != null) {
         seQuedan.add(new DiaIgual(f.toString(), texto, porQue));
         continue;

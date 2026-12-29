@@ -31,7 +31,7 @@ const SEMANA = (function () {
   let vista = '';            // id de la sede elegida, o 'DESC' (descanseros)
   let abierto = null;        // { agenteId, i }: día que se está cambiando
   let armar = false;         // formulario «Programar la semana» abierto
-  let ausencia = null;       // formulario de ausencia de varios días abierto: { agenteId, tipo, desde } (D277)
+  let ausencia = null;       // formulario de ausencia de varios días abierto, con lo que se va escribiendo: { agenteId, tipo, desde, hasta } (D277)
   let quedaron = null;       // puestos que dejó libres la última ausencia: [{ fecha, puesto }]
   let menu = null;           // { agenteId, i }: día con el menú de un toque abierto (D278)
   let suSemana = null;       // id de la persona cuya semana se cambia entera (D278)
@@ -529,12 +529,15 @@ const SEMANA = (function () {
   function abrirAusencia(agenteId, tipo, desde) {
     if (!dejarSinGuardar()) { return; }
     cerrarFormularios();
-    ausencia = { agenteId: agenteId, tipo: tipo, desde: desde };
+    ausencia = { agenteId: agenteId, tipo: tipo, desde: desde, hasta: null };
     avisar('');
     mostrarFormulario();
   }
 
+  /* Lo escrito vive en «ausencia»: si la pantalla se vuelve a dibujar con el formulario abierto (otra
+     sede en «Ver la semana de», otro día en «Descanseros»), no se pierde (D279). */
   function formularioAusencia() {
+    const mia = ausencia;
     const personas = datos.filas.map(function (f) {
       const s = f.sedeId ? sedeDe(f.sedeId) : null;
       return [String(f.id), f.nombre + (s ? ' (' + s.codigo + ' · ' + s.nombre + ')' : f.tipo === 'DESCANSERO' ? ' (descansero)' : '')];
@@ -542,7 +545,7 @@ const SEMANA = (function () {
     const quien = selector([['', 'Elige a la persona…']].concat(personas), ausencia.agenteId, 'Persona que se ausenta');
     const tipo = selector(AUSENCIAS, ausencia.tipo || 'VACACIONES', 'Motivo de la ausencia');
     const desde = N('input', { type: 'date', min: datos.hoy, max: datos.ultimoDia, value: ausencia.desde || '' });
-    const hasta = N('input', { type: 'date', min: datos.hoy, max: datos.ultimoDia, value: '' });
+    const hasta = N('input', { type: 'date', min: datos.hoy, max: datos.ultimoDia, value: ausencia.hasta || '' });
     const cuenta = N('p', { clase: 'nota fila-completa', role: 'status' });
     const error = N('p', { clase: 'aviso-error', role: 'alert', hidden: true });
     function contar() {
@@ -554,6 +557,9 @@ const SEMANA = (function () {
     hasta.addEventListener('input', contar);
     contar();
     const forma = N('form', { clase: 'formulario', id: 'sem-form', novalidate: true });
+    function recordar() { mia.agenteId = quien.value; mia.tipo = tipo.value; mia.desde = desde.value; mia.hasta = hasta.value; }
+    forma.addEventListener('input', recordar);
+    forma.addEventListener('change', recordar);
     forma.appendChild(N('h3', { texto: 'Ausencia de varios días' }));
     forma.appendChild(N('p', { clase: 'nota fila-completa', texto: 'Se marcan todos los días del rango, también sus días de descanso. Los turnos que tenía esos días se quitan y sus puestos quedan libres. Se puede hasta el ' + larga(datos.ultimoDia) + '.' }));
     forma.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Persona', quien), campo('Motivo', tipo, 'campo-medio'), campo('Desde', desde, 'campo-corto'), campo('Hasta (incluido)', hasta, 'campo-corto')]));
