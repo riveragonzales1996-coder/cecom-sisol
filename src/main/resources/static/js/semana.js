@@ -123,7 +123,7 @@ const SEMANA = (function () {
       }
       // «Editar su semana» con cambios sin guardar sigue abierta si lo guardado era otra cosa (por
       // ejemplo, un puesto en «Descanseros»): sus cambios no se pierden (D278).
-      const sigue = sinGuardar() && !elegidos.enviando ? { persona: suSemana, cambios: elegidos } : null;
+      const sigue = sinGuardar() ? { persona: suSemana, cambios: elegidos } : null;
       cerrarFormularios();
       if (sigue) { suSemana = sigue.persona; elegidos = sigue.cambios; }
       if (alHacerlo) { alHacerlo(r.datos, misma); }
@@ -171,17 +171,20 @@ const SEMANA = (function () {
 
   /* Solo hay un formulario abierto a la vez; la lista de puestos libres se va con el siguiente paso. */
   function cerrarFormularios() { abierto = null; armar = null; ausencia = null; quedaron = null; menu = null; suSemana = null; elegidos = null; hecho = null; }
-  /* Días cambiados y sin guardar en «Editar su semana» (0 si no está en la pantalla). */
-  function sinGuardar() {
+  /* Días cambiados en «Editar su semana», se estén guardando o no (0 si no está en la pantalla). */
+  function diasCambiados() {
     if (suSemana === null || !elegidos || elegidos.agenteId !== suSemana || !document.getElementById('sem-semana-caja')) { return 0; }
     return Object.keys(elegidos.dias).length;
   }
+  /* De esos, los que faltan guardar: ninguno si se están guardando ahora mismo con su «Guardar la
+     semana» (D278). */
+  function sinGuardar() { return elegidos && elegidos.enviando ? 0 : diasCambiados(); }
   /* Antes de cerrar «Editar su semana» con días cambiados sin guardar, se pregunta (D278). Si la
      respuesta es salir, esos cambios se olvidan; si no, no se hace lo que se tocó. */
   function dejarSinGuardar() {
     const n = sinGuardar();
     if (!n) { return true; }
-    const f = datos && datos.filas.find(function (x) { return x.id === suSemana; });
+    const f = datos && datos.filas ? datos.filas.find(function (x) { return x.id === suSemana; }) : null;
     if (!window.confirm('Hay ' + (n === 1 ? '1 día cambiado' : n + ' días cambiados') + ' sin guardar en la semana de ' + (f ? f.nombre : 'esa persona') + (n === 1 ? '. ¿Salir sin guardarlo?' : '. ¿Salir sin guardarlos?'))) { return false; }
     elegidos = null;
     return true;
@@ -853,9 +856,10 @@ const SEMANA = (function () {
 
   /* Al entrar a esta pantalla o a otra sección, se cierra lo que estaba abierto. «Editar su semana»
      con días sin guardar sigue abierta si se fue a otra pantalla y se volvió (D278); al cambiar de
-     sección, antes se pregunta (puedeSalir). */
+     sección, antes se pregunta (puedeSalir). Al volver de otra pantalla mientras esos días se guardan,
+     también sigue: si sale bien, «enviar» la cierra; si no se pudo, lo elegido sigue ahí. */
   function reiniciar() {
-    const sigue = sinGuardar() ? { persona: suSemana, cambios: elegidos } : null;
+    const sigue = diasCambiados() ? { persona: suSemana, cambios: elegidos } : null;
     cerrarFormularios(); otraVista();
     if (sigue) { suSemana = sigue.persona; elegidos = sigue.cambios; }
   }
