@@ -3,6 +3,7 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Servidor
+- **2026-12-29, 11:13: `main` (c1879cb) instalado en el servidor**, con la app 0.6.19 en la página de descarga. Quedan en uso D276 a D280 (D275 ya estaba desde el 23/12).
 - **2026-12-21, 21:44: `main` (fea4f6d) instalado en el servidor**, con la app 0.6.12 en la página de descarga. Quedan en uso la revisión integral (V39), los puestos automáticos (D264) y la llegada desde una hora antes (D265, V40). Informe de la falla de campo de ese día: `docs/INFORME_FALLA_2026-12-21.md` (hallazgos 208 a 210).
 
 ### Cambiado
@@ -13,6 +14,7 @@
 - **El doble turno se marca, 23/12** (D273, migración V42, app 0.6.18): autorizar un doble turno ya no cubre el puesto. Lo cubre el agente cuando toca «Reportar mi llegada» dentro de la sede, y recién ahí entran sus horas extras. Si no lo marca, el puesto sigue pendiente y se cubre con otro. Al terminar sus horas, si el turno sigue, el puesto vuelve a pendiente y se puede cubrir otra vez, sin pagar dos veces las mismas horas. Lo mismo con la cobertura por horas en la misma sede donde el agente acaba de trabajar. El ingreso normal no cambia.
 
 ### Corregido
+- **El feriado al programar la semana, 29/12** (sin migración y la app no cambia): en «Programar la semana automáticamente…», si se elegía «Todos quedan libres» y después se cambiaba «Ver la semana de» (o se pulsaba otra vez el botón), volvía solo a «Todos trabajan» y se guardaba eso. Ahora la elección se conserva hasta guardar o cancelar.
 - **Programación, 5 fallas de D277, 29/12** (D279; sin migración y la app no cambia): al cambiar en Personal el descanso de un descansero, el nuevo ya se pone en las semanas armadas (antes solo se quitaba el viejo); si una ausencia de varios días no se puede guardar, el aviso dice qué día es; el formulario de ausencia no pierde lo escrito al cambiar de sede o de día; y si en Personal se corrige un dato mientras se revisa la semana, no se guardan los datos de antes. La quinta era una prueba automática que habría fallado en mayo de 2027.
 - **Cambio de sede por fuerza mayor de un puesto pendiente, 23/12:** se abría además el formulario de «Pedir autorización»; ahora se abre solo el suyo.
 - **El doble turno, 22/12** (D272, hallazgos 301 a 306, app 0.6.17, sin migración; sección 12 de `docs/AUDITORIA_APP_GPS_2026-12-22.md`): la app lo muestra y reanuda el envío al abrirla; la ubicación se sigue solo las horas autorizadas, también si se pidió como cobertura; quien dobla sale en el Mapa; y puede marcar su siguiente llegada desde una hora antes.
