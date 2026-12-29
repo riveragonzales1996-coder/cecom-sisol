@@ -3,6 +3,7 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Servidor
+- **2026-12-29, 11:13: `main` (c1879cb) instalado en el servidor**, con la app 0.6.19 en la página de descarga. Quedan en uso D276 a D280 (D275 ya estaba desde el 23/12).
 - **2026-12-21, 21:44: `main` (fea4f6d) instalado en el servidor**, con la app 0.6.12 en la página de descarga. Quedan en uso la revisión integral (V39), los puestos automáticos (D264) y la llegada desde una hora antes (D265, V40). Informe de la falla de campo de ese día: `docs/INFORME_FALLA_2026-12-21.md` (hallazgos 208 a 210).
 
 ### Cambiado
