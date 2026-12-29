@@ -30,7 +30,7 @@ const SEMANA = (function () {
   let datos = null;          // la semana que envió el servidor
   let vista = '';            // id de la sede elegida, o 'DESC' (descanseros)
   let abierto = null;        // { agenteId, i }: día que se está cambiando
-  let armar = false;         // formulario «Programar la semana» abierto
+  let armar = null;          // formulario «Programar la semana» abierto, con lo que se eligió para el feriado: { feriados }
   let ausencia = null;       // formulario de ausencia de varios días abierto, con lo que se va escribiendo: { agenteId, tipo, desde, hasta } (D277)
   let quedaron = null;       // puestos que dejó libres la última ausencia: [{ fecha, puesto }]
   let menu = null;           // { agenteId, i }: día con el menú de un toque abierto (D278)
@@ -170,7 +170,7 @@ const SEMANA = (function () {
   }
 
   /* Solo hay un formulario abierto a la vez; la lista de puestos libres se va con el siguiente paso. */
-  function cerrarFormularios() { abierto = null; armar = false; ausencia = null; quedaron = null; menu = null; suSemana = null; elegidos = null; hecho = null; }
+  function cerrarFormularios() { abierto = null; armar = null; ausencia = null; quedaron = null; menu = null; suSemana = null; elegidos = null; hecho = null; }
   /* Días cambiados y sin guardar en «Editar su semana» (0 si no está en la pantalla). */
   function sinGuardar() {
     if (suSemana === null || !elegidos || elegidos.agenteId !== suSemana || !document.getElementById('sem-semana-caja')) { return 0; }
@@ -585,12 +585,24 @@ const SEMANA = (function () {
       N('div', { clase: 'acciones' }, [boton('Cerrar lista', function () { quedaron = null; repintar(); })])]);
   }
 
+  function abrirArmar() {
+    if (!dejarSinGuardar()) { return; }
+    const elegido = armar;   // si ya estaba abierto, sigue con lo que se eligió
+    cerrarFormularios();
+    armar = elegido || { feriados: 'TRABAJAN' };
+    avisar('');
+    repintar();
+  }
+
   function formularioArmar() {
+    const mio = armar;
     const conFeriado = datos.dias.filter(function (d) { return d.feriado; });
     const forma = N('form', { clase: 'formulario', id: 'sem-form', novalidate: true });
     forma.appendChild(N('h3', { texto: 'Programar la semana del ' + corta(datos.lunes) + ' al ' + larga(datos.domingo) }));
     forma.appendChild(N('p', { clase: 'nota fila-completa', texto: 'El sistema llena, en TODAS las sedes, los días que todavía están sin programar: cada titular trabaja en su sede y turno habituales y descansa en sus días de descanso; los descanseros solo reciben su descanso y quedan disponibles para cubrir puestos. Lo que ya programaste a mano no se toca.' }));
-    const modo = selector([['TRABAJAN', 'Todos trabajan (después marcas a quién le toca libre)'], ['LIBRES', 'Todos quedan libres (después marcas quién trabaja)']], 'TRABAJAN', 'En los feriados');
+    const modo = selector([['TRABAJAN', 'Todos trabajan (después marcas a quién le toca libre)'], ['LIBRES', 'Todos quedan libres (después marcas quién trabaja)']], mio.feriados, 'En los feriados');
+    // Al cambiar «Ver la semana de», el formulario se vuelve a dibujar: lo elegido no se pierde.
+    modo.addEventListener('change', function () { mio.feriados = modo.value; });
     if (conFeriado.length) {
       forma.appendChild(N('div', { clase: 'fila fila-completa' }, [campo('Esta semana tiene feriado (' + conFeriado.map(function (d) { return corta(d.fecha) + ' ' + d.feriado; }).join(', ') + '). Ese día:', modo)]));
     }
@@ -687,7 +699,7 @@ const SEMANA = (function () {
       if (!dejarSinGuardar()) { ver.value = String(vista); return; }
       cambiarSede(ver.value === 'DESC' ? 'DESC' : Number(ver.value)); repintar();
     });
-    c.appendChild(N('div', { clase: 'fila' }, [campo('Ver la semana de', ver)].concat(edita() ? [boton('Programar la semana automáticamente…', function () { if (!dejarSinGuardar()) { return; } cerrarFormularios(); armar = true; avisar(''); repintar(); }, 'boton'),
+    c.appendChild(N('div', { clase: 'fila' }, [campo('Ver la semana de', ver)].concat(edita() ? [boton('Programar la semana automáticamente…', abrirArmar, 'boton'),
       boton('Vacaciones, descanso médico o permiso…', function () { abrirAusencia(null, 'VACACIONES', null); })] : [])));
     if (datos.sinProgramar > 0) {
       c.appendChild(linea('En esta semana hay ' + datos.sinProgramar + ' días de titulares sin programar (contando todas las sedes).' + (edita() ? ' «Programar la semana automáticamente…» los llena; si ya lo hiciste, son los que no entraron porque su sede ya tiene todos los agentes que pide.' : ''), 'aviso'));
