@@ -1,0 +1,11 @@
+{
+  "name": "pruebas-consola",
+  "private": true,
+  "description": "Pruebas que ejecutan la consola real en un navegador, con un servidor simulado y datos inventados (D282). Solo se usan en GitHub Actions o a mano: la consola nunca carga nada de aquí.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
