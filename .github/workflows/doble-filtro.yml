@@ -327,7 +327,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps --only-shell chromium
       - name: Pruebas de la pantalla «Semana» en el navegador (un toque, teclado, red lenta, sin red)
-        run: npx playwright test --repeat-each=10   # TEMPORAL: comprobar que no fallan al azar
+        run: npx playwright test
       # Una prueba que nunca falla no sirve. Aquí se rompe a propósito una protección de semana.js
       # (la tabla vieja vuelve a actuar mientras llega otra sede, semana o sección) en una copia de
       # la consola, y las pruebas de «red lenta» TIENEN que fallar.
