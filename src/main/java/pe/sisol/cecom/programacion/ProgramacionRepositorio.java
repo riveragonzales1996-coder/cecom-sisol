@@ -9,6 +9,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -307,6 +309,80 @@ public class ProgramacionRepositorio {
         .param("t", turno)
         .query(Integer.class)
         .single();
+  }
+
+  /** Una plaza: una sede en un turno. */
+  public record Plaza(short sedeId, String turno) {}
+
+  /**
+   * Plazas con al menos un agente programado, por fecha. Cuenta lo mismo que «ocupadas»: no entra
+   * la cobertura por horas que ya terminó (D273).
+   */
+  public Map<LocalDate, Set<Plaza>> plazasProgramadas(LocalDate desde, LocalDate hasta) {
+    Map<LocalDate, Set<Plaza>> r = new HashMap<>();
+    jdbc.sql(
+            """
+            SELECT DISTINCT fecha_operativa, sede_id, turno FROM asignacion
+             WHERE tipo = 'TITULAR' AND estado <> 'CANCELADA' AND termino_en IS NULL
+               AND fecha_operativa BETWEEN :d AND :h
+            """)
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) ->
+                r.computeIfAbsent(
+                        rs.getObject("fecha_operativa", LocalDate.class), k -> new HashSet<>())
+                    .add(new Plaza(rs.getShort("sede_id"), rs.getString("turno"))))
+        .list();
+    return r;
+  }
+
+  /** Plazas que tienen al menos un titular propio vigente. */
+  public Set<Plaza> plazasConTitular() {
+    return Set.copyOf(
+        jdbc.sql(
+                """
+                SELECT DISTINCT sede_id, turno FROM agente
+                 WHERE activo AND tipo = 'TITULAR' AND sede_id IS NOT NULL AND turno IS NOT NULL
+                """)
+            .query((rs, n) -> new Plaza(rs.getShort("sede_id"), rs.getString("turno")))
+            .list());
+  }
+
+  /**
+   * Plazas donde todos los titulares vigentes ya tienen algo decidido ese día: día libre, o un
+   * turno suyo o de retén, en su sede o en otra (la misma cuenta de «sin programar» de la Semana).
+   * El «Feriado libre» de un feriado que después se quitó no cuenta: ese día se trabaja. El valor
+   * dice si alguno tiene «Feriado libre» (D283).
+   */
+  public Map<LocalDate, Map<Plaza, Boolean>> plazasDecididas(LocalDate desde, LocalDate hasta) {
+    Map<LocalDate, Map<Plaza, Boolean>> r = new HashMap<>();
+    jdbc.sql(
+            """
+            SELECT f.fecha, a.sede_id, a.turno, coalesce(bool_or(l.tipo = 'FERIADO'), false) AS feriado
+              FROM agente a
+             CROSS JOIN (SELECT CAST(:d AS date) + n AS fecha
+                           FROM generate_series(0, CAST(:h AS date) - CAST(:d AS date)) n) f
+              LEFT JOIN dia_libre l ON l.agente_id = a.id AND l.fecha = f.fecha AND l.activo
+                   AND (l.tipo <> 'FERIADO' OR EXISTS (
+                        SELECT 1 FROM feriado x WHERE x.fecha = f.fecha AND x.activo))
+             WHERE a.activo AND a.tipo = 'TITULAR' AND a.sede_id IS NOT NULL AND a.turno IS NOT NULL
+             GROUP BY f.fecha, a.sede_id, a.turno
+            HAVING bool_and(l.id IS NOT NULL OR EXISTS (
+                     SELECT 1 FROM asignacion t
+                      WHERE t.agente_id = a.id AND t.fecha_operativa = f.fecha
+                        AND t.estado <> 'CANCELADA'))
+            """)
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) ->
+                r.computeIfAbsent(rs.getObject("fecha", LocalDate.class), k -> new HashMap<>())
+                    .put(
+                        new Plaza(rs.getShort("sede_id"), rs.getString("turno")),
+                        rs.getBoolean("feriado")))
+        .list();
+    return r;
   }
 
   public long crearTurno(

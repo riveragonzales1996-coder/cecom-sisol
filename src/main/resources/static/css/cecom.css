@@ -291,6 +291,10 @@ fieldset.campo { border: 0; padding: 0; margin: 0; }
 /* ---------- D231: muro de Inicio (lo que mandan los agentes) ---------- */
 body.con-muro .contenido { max-width: 1600px; }
 .muro { display: flex; flex-direction: column; gap: 12px; }
+.muro-sin-nadie { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 10px; background: #fdf0d5; border: 1px solid #d9a441; border-left: 10px solid #b45309; color: #4a2c00; }
+.muro-sin-nadie h3 { font-size: 1.05rem; }
+.muro-sin-nadie-lista { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.muro-sin-nadie-urgente { background: #fde2e8; border-color: #b91c1c; color: #7a0d2a; }
 .muro-cabeza { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 10px; background: #f8fafc; border: 1px solid #d5dbe5; }
 .muro-titulo { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; justify-content: space-between; }
 .muro-titulo h3 { font-size: 1.15rem; }

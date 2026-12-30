@@ -12,10 +12,13 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Types;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
@@ -31,8 +34,12 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import pe.sisol.cecom.dominio.Turnos;
 import pe.sisol.cecom.ocurrencias.ServicioOcurrencias;
 import pe.sisol.cecom.ocurrencias.SimuladorDeOcurrenciaController;
+import pe.sisol.cecom.programacion.ProgramacionRepositorio;
+import pe.sisol.cecom.programacion.ServicioTurnosSinNadie;
+import pe.sisol.cecom.programacion.ServicioTurnosSinNadie.TurnoSinNadie;
 
 /**
  * D231: el muro de Inicio, con el sistema completo y un PostgreSQL REAL. Junta lo que mandan los
@@ -50,6 +57,8 @@ class MuroIT extends ConBaseDeDatos {
   @Autowired JdbcClient jdbc;
   @Autowired PasswordEncoder codificador;
   @Autowired ServicioOcurrencias ocurrencias;
+  @Autowired ServicioTurnosSinNadie sinNadie;
+  @Autowired ProgramacionRepositorio programacion;
 
   Cookie sesion(String rol, String zona) throws Exception {
     String usuario = rol.toLowerCase(Locale.ROOT) + ".m" + SERIE.incrementAndGet();
@@ -250,5 +259,191 @@ class MuroIT extends ConBaseDeDatos {
     assertThat(ya).containsExactly("ATENDIDA");
     assertThat(ChronoUnit.HOURS.between(Instant.parse(despues.json("$.ahora")), Instant.now()))
         .isLessThan(1);
+  }
+
+  /** Cómo sale esta sede en el aviso de ese turno (EN_CURSO, SIGUIENTE…), o null si no sale. */
+  static String avisada(List<TurnoSinNadie> avisos, String turno, String fecha, String codigo) {
+    for (TurnoSinNadie t : avisos) {
+      if (t.turno().equals(turno)
+          && t.fecha().equals(fecha)
+          && t.sedes().stream().anyMatch(s -> s.codigo().equals(codigo))) {
+        return t.cuando();
+      }
+    }
+    return null;
+  }
+
+  private Map<ProgramacionRepositorio.Plaza, Boolean> decididasEn(LocalDate dia) {
+    return programacion.plazasDecididas(dia, dia).getOrDefault(dia, Map.of());
+  }
+
+  @Test
+  @DisplayName(
+      "D283: Inicio avisa los turnos sin nadie programado; deja de avisar al programar a alguien,"
+          + " y ni el retén ni un turno cancelado cuentan")
+  void turnosSinNadie() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    long quien =
+        jdbc.sql("SELECT max(id) FROM usuario WHERE usuario LIKE 'admin.m%'")
+            .query(Long.class)
+            .single();
+    Cookie supervisor = sesion("SUPERVISOR", "SUR");
+    Respuesta alta =
+        enviar(
+            admin,
+            "/api/v1/mapa/sedes",
+            "{\"nombre\":\"SEDE MURO SIN NADIE\",\"zona\":\"NORTE\",\"direccion\":\"Av. De Prueba"
+                + " 283\",\"latitud\":-11.9500,\"longitud\":-77.0600,\"radioM\":80}");
+    assertThat(alta.estado()).as(alta.cuerpo()).isEqualTo(200);
+    short sede =
+        jdbc.sql("SELECT id FROM sede WHERE nombre = 'SEDE MURO SIN NADIE'")
+            .query(Short.class)
+            .single();
+    String codigo =
+        jdbc.sql("SELECT codigo FROM sede WHERE id = :s")
+            .param("s", sede)
+            .query(String.class)
+            .single();
+    try {
+      // La sede recién creada pide un agente de día y nadie de noche.
+      jdbc.sql(
+              "UPDATE sede SET dot_diurno_con_arma = 0, dot_diurno_sin_arma = 1,"
+                  + " dot_nocturno_con_arma = 0, dot_nocturno_sin_arma = 0 WHERE id = :s")
+          .param("s", sede)
+          .update();
+
+      // Un miércoles que ninguna otra prueba usa, a las 09:00 de Lima.
+      String f = "2024-05-15";
+      Instant manana = Instant.parse(f + "T14:00:00Z");
+      assertThat(avisada(sinNadie.mirar(manana), "DIURNO", f, codigo)).isEqualTo("EN_CURSO");
+      assertThat(avisada(sinNadie.mirar(manana), "NOCTURNO", f, codigo)).isNull();
+      assertThat(
+              avisada(sinNadie.mirar(Instant.parse("2024-05-15T06:00:00Z")), "DIURNO", f, codigo))
+          .as("a la 01:00 es el turno siguiente")
+          .isEqualTo("SIGUIENTE");
+
+      long agente =
+          jdbc.sql(
+                  "INSERT INTO agente (dni, nombres, apellidos, zona_id, tipo, sede_id, turno)"
+                      + " SELECT '49410283', 'De Prueba', 'Muro Sin Nadie', s.zona_id, 'TITULAR',"
+                      + " s.id, 'DIURNO' FROM sede s WHERE s.id = :s RETURNING id")
+              .param("s", sede)
+              .query(Long.class)
+              .single();
+      String turno =
+          "INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa, turno,"
+              + " inicio, fin, creado_por) SELECT :a, :t, CASE WHEN :t = 'RETEN' THEN NULL ELSE"
+              + " s.id END, s.zona_id, DATE '2024-05-15', 'DIURNO', TIMESTAMPTZ '2024-05-15"
+              + " 07:00:00-05', TIMESTAMPTZ '2024-05-15 19:00:00-05', :u FROM sede s WHERE s.id ="
+              + " :s RETURNING id";
+      for (String tipo : List.of("RETEN", "TITULAR")) {
+        long id =
+            jdbc.sql(turno)
+                .param("a", agente)
+                .param("t", tipo)
+                .param("u", quien)
+                .param("s", sede)
+                .query(Long.class)
+                .single();
+        assertThat(avisada(sinNadie.mirar(manana), "DIURNO", f, codigo))
+            .as(tipo)
+            .isEqualTo("RETEN".equals(tipo) ? "EN_CURSO" : null);
+        jdbc.sql("UPDATE asignacion SET estado = 'CANCELADA' WHERE id = :id")
+            .param("id", id)
+            .update();
+        assertThat(avisada(sinNadie.mirar(manana), "DIURNO", f, codigo))
+            .as(tipo + " cancelado")
+            .isEqualTo("EN_CURSO");
+      }
+
+      // Una plaza está decidida si todos sus titulares vigentes tienen día libre o un turno.
+      LocalDate dia = LocalDate.parse(f);
+      var plaza = new ProgramacionRepositorio.Plaza(sede, "DIURNO");
+      assertThat(decididasEn(dia)).doesNotContainKey(plaza);
+      jdbc.sql(
+              "INSERT INTO feriado (fecha, nombre) VALUES (DATE '2024-05-15', 'De prueba')"
+                  + " ON CONFLICT DO NOTHING")
+          .update();
+      programacion.ponerLibre(agente, dia, "FERIADO", quien);
+      assertThat(decididasEn(dia)).containsEntry(plaza, true);
+      assertThat(avisada(sinNadie.mirar(manana), "DIURNO", f, codigo))
+          .as("libre, pero la sede sigue sin nadie")
+          .isEqualTo("EN_CURSO");
+      jdbc.sql(
+              "UPDATE feriado SET activo = false, actualizado_por = :u WHERE fecha = :f AND activo")
+          .param("u", quien)
+          .param("f", dia)
+          .update();
+      assertThat(decididasEn(dia)).as("quitado el feriado, se trabaja").doesNotContainKey(plaza);
+      programacion.ponerLibre(agente, dia, "VACACIONES", quien);
+      assertThat(decididasEn(dia)).containsEntry(plaza, false);
+      jdbc.sql(
+              "INSERT INTO agente (dni, nombres, apellidos, zona_id, tipo, sede_id, turno)"
+                  + " SELECT '49410284', 'Otra De Prueba', 'Muro Sin Nadie', s.zona_id, 'TITULAR',"
+                  + " s.id, 'DIURNO' FROM sede s WHERE s.id = :s")
+          .param("s", sede)
+          .update();
+      assertThat(decididasEn(dia))
+          .as("su compañera no tiene nada decidido")
+          .doesNotContainKey(plaza);
+      long companera =
+          jdbc.sql("SELECT id FROM agente WHERE dni = '49410284'").query(Long.class).single();
+      long reten =
+          jdbc.sql(turno)
+              .param("a", companera)
+              .param("t", "RETEN")
+              .param("u", quien)
+              .param("s", sede)
+              .query(Long.class)
+              .single();
+      assertThat(decididasEn(dia)).as("libre una y de retén la otra").containsEntry(plaza, false);
+      jdbc.sql("UPDATE asignacion SET estado = 'CANCELADA' WHERE id = :id")
+          .param("id", reten)
+          .update();
+      assertThat(decididasEn(dia)).as("retén quitado").doesNotContainKey(plaza);
+      jdbc.sql(
+              "UPDATE agente SET activo = false, baja_motivo = 'Baja de prueba del muro',"
+                  + " baja_por = :u WHERE dni = '49410284'")
+          .param("u", quien)
+          .update();
+      assertThat(decididasEn(dia)).as("quien ya no está no cuenta").containsKey(plaza);
+      programacion.quitarLibre(agente, dia, quien);
+      assertThat(decididasEn(dia)).doesNotContainKey(plaza);
+
+      // Cuenta igual que el tope de la programación, en todas las sedes y los días cercanos.
+      LocalDate hoy = LocalDate.now(Turnos.LIMA);
+      var programadas = programacion.plazasProgramadas(hoy.minusDays(2), hoy.plusDays(4));
+      for (LocalDate d = hoy.minusDays(2); !d.isAfter(hoy.plusDays(4)); d = d.plusDays(1)) {
+        for (ProgramacionRepositorio.Sede s : programacion.sedes()) {
+          for (String t : List.of("DIURNO", "NOCTURNO")) {
+            assertThat(
+                    programadas
+                        .getOrDefault(d, Set.of())
+                        .contains(new ProgramacionRepositorio.Plaza(s.id(), t)))
+                .as(s.codigo() + " " + d + " " + t)
+                .isEqualTo(programacion.ocupadas(s.id(), d, t) > 0);
+          }
+        }
+      }
+
+      // Llega a la pantalla: la ven quienes ven el muro, y la sede de prueba sale en su turno.
+      for (Cookie c : List.of(admin, supervisor)) {
+        Respuesta r = leer(c, "/api/v1/muro");
+        assertThat(r.estado()).as(r.cuerpo()).isEqualTo(200);
+        List<String> cuando =
+            r.json(
+                "$.turnosSinNadie[?(@.turno == 'DIURNO' && @.cuando != 'DESPUES')]"
+                    + ".sedes[?(@.codigo == '"
+                    + codigo
+                    + "')].corta");
+        assertThat(cuando).containsExactly("S. S. M. S. Nadie");
+      }
+    } finally {
+      jdbc.sql(
+              "UPDATE sede SET dot_diurno_con_arma = 0, dot_diurno_sin_arma = 0,"
+                  + " dot_nocturno_con_arma = 0, dot_nocturno_sin_arma = 0 WHERE id = :s")
+          .param("s", sede)
+          .update();
+    }
   }
 }
