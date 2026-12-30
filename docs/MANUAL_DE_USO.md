@@ -619,7 +619,7 @@ Si no responde, el aviso queda en el celular sin sonar y, 50 minutos antes del t
 2. Si no ves la app, toca el filtro de arriba y elige **«Todas las apps»**.
 3. Busca la app y tócala.
 4. Elige **«No optimizar»** o **«Sin restricciones»** (cambia según el celular) y confirma con «Listo» si aparece ese botón.
-5. Si sale **«Permitir uso en segundo plano»**, **no lo apagues**: toca las letras, no el interruptor, y elige «Sin restricciones». Si se apaga, el celular corta el envío de la ubicación.
+5. Si sale **«Permitir uso en segundo plano»**, **no lo apagues**; si está apagado, préndelo primero. Toca una vez las letras, no el interruptor, y en la pantalla que se abre elige «Sin restricciones». Apagado, el celular puede cortar el envío de la ubicación.
 6. Vuelve a la app: debe decir **«Listo»**. Si sigue diciendo «Falta», no quedó hecho y el celular puede cerrar la app en pleno turno.
 
 En **Samsung** se apaga el interruptor de la app en la lista, y en **Huawei y Honor** las opciones se llaman «Permitir» y «No permitir»: la app muestra los pasos de cada marca.

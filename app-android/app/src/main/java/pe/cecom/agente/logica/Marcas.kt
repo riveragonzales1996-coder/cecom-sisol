@@ -56,8 +56,8 @@ object Marcas {
             "Si no ves la app, toca el filtro de arriba y elige «Todas las apps».",
             "Busca «$app» y tócala.",
             "Elige «No optimizar» o «Sin restricciones» y confirma con «Listo» si aparece ese botón.",
-            "Si sale «Permitir uso en segundo plano», no lo apagues: toca las letras, no el " +
-                "interruptor, y elige «Sin restricciones».",
+            "Si sale «Permitir uso en segundo plano», no lo apagues; si está apagado, préndelo. Toca una " +
+                "vez las letras, no el interruptor, y en la pantalla que se abre elige «Sin restricciones».",
             "Vuelve a esta pantalla: aquí debe decir «Listo».",
         )
     }

@@ -42,7 +42,8 @@ class MarcasYTextosTest {
         val android = Marcas.pasosBateria(Marcas.Familia.XIAOMI, "CECOM Agente")
         assertTrue(android.any { "«No optimizar»" in it && "confirma con «Listo»" in it })
         // Apagar ese interruptor deja la app restringida y corta el envío del turno.
-        assertTrue(android.any { "«Permitir uso en segundo plano», no lo apagues" in it })
+        // Con él apagado, además, «Sin restricciones» no se puede elegir.
+        assertTrue(android.any { "«Permitir uso en segundo plano», no lo apagues; si está apagado, préndelo" in it })
         assertTrue(Marcas.pasosBateria(Marcas.Familia.SAMSUNG, "CECOM Agente").any { "apaga su interruptor" in it })
         assertTrue(Marcas.pasosBateria(Marcas.Familia.HUAWEI, "CECOM Agente").any { "«No permitir»" in it })
     }
