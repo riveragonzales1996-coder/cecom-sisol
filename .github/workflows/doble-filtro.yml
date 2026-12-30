@@ -157,7 +157,7 @@ jobs:
           tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
           /tmp/gitleaks git --redact -v --exit-code 1 .
       - name: Dependencias con vulnerabilidades conocidas (OSV-Scanner)
-        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
         with:
           scan-args: |-
             --lockfile=pom.xml
@@ -165,7 +165,7 @@ jobs:
       # solo informa (no detiene): muchas son herramientas de compilación que no van en la app.
       - name: Dependencias de la app Android con vulnerabilidades conocidas (OSV-Scanner, informa)
         continue-on-error: true
-        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
         with:
           scan-args: |-
             --lockfile=app-android/gradle/verification-metadata.xml
@@ -174,7 +174,7 @@ jobs:
       # propone cada semana sus versiones nuevas.
       - name: Dependencias de las pruebas de la consola con vulnerabilidades conocidas (OSV-Scanner, informa)
         continue-on-error: true
-        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
         with:
           scan-args: |-
             --lockfile=src/test/consola/package-lock.json
