@@ -169,6 +169,15 @@ jobs:
         with:
           scan-args: |-
             --lockfile=app-android/gradle/verification-metadata.xml
+      # Las herramientas de las pruebas de la consola (Playwright, D282). También solo informa, como
+      # la de Android: no van en el sistema ni en la app, solo corren aquí en GitHub. Dependabot
+      # propone cada semana sus versiones nuevas.
+      - name: Dependencias de las pruebas de la consola con vulnerabilidades conocidas (OSV-Scanner, informa)
+        continue-on-error: true
+        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        with:
+          scan-args: |-
+            --lockfile=src/test/consola/package-lock.json
 
   imagen:
     name: Filtro instalación (Docker, igual que la guía)

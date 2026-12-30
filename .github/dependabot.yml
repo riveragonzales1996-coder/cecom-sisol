@@ -12,6 +12,10 @@ updates:
   - package-ecosystem: github-actions
     directory: "/"
     schedule: { interval: weekly }
+  # Las herramientas de las pruebas de la consola (Playwright, D282): solo corren en GitHub.
+  - package-ecosystem: npm
+    directory: "/src/test/consola"
+    schedule: { interval: weekly }
   - package-ecosystem: docker
     directory: "/"
     schedule: { interval: weekly }
