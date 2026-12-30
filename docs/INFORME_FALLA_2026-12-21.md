@@ -69,7 +69,7 @@ Lo que le toca a Claude, con el visto bueno del usuario:
 | # | Hallazgo | Severidad | Corrección propuesta | Estado |
 |---|---|---|---|---|
 | 208 | Si la semana no se programa, ningún agente puede marcar su llegada ni aparece en el mapa, y **la consola no lo avisa**: solo se ve entrando a Programación → Semana | Alta | Aviso en «Inicio» de los turnos sin nadie programado: el turno en curso, el siguiente y, hasta 3 días antes, los que falta programar. La semana no se programa sola | Corregido el 30/12 (D283) |
-| 209 | Lo aprobado el 19/12 estuvo dos días sin instalar y nada lo mostraba: la consola no dice qué versión corre el servidor | Media | Configuración muestra la versión instalada: hasta qué pull request incluye y cuándo se instaló | Corregido el 30/12 (D284) |
+| 209 | Lo aprobado el 19/12 estuvo dos días sin instalar y nada lo mostraba: la consola no dice qué versión corre el servidor | Media | Configuración muestra la versión instalada: el último pull request que incluye y cuándo se instaló | Corregido el 30/12 (D284) |
 | 210 | El comando de actualización tomaba el correo del historial de Cloud Shell con una búsqueda frágil: el 21/12 devolvió un texto que no era un correo y el instalador se detuvo (sin cambiar nada) | Baja | Búsqueda estricta de un correo después del dominio y, si no hay, la cuenta de Google de Cloud Shell | Corregido en `docs/TRASPASO.md` |
 
 ## 7. Cómo repetir la prueba

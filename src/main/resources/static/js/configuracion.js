@@ -171,11 +171,11 @@ const CONFIGURACION = (function () {
       return;
     }
     c.appendChild(N('p', {}, [
-      'Incluye hasta el ', N('strong', { texto: v.cambio ? 'pull request ' + v.cambio : 'cambio ' + v.codigo }),
+      'Lo último que incluye es el ', N('strong', { texto: v.cambio ? 'pull request ' + v.cambio : 'cambio ' + v.codigo }),
       v.aprobada ? (v.cambio ? ', aprobado el ' : ', del ') + cuando(v.aprobada) : '', '. ',
       v.instalada ? 'Se instaló el ' : '', v.instalada ? N('strong', { texto: cuando(v.instalada) }) : '', v.instalada ? '. ' : '',
       'Código: ' + v.codigo + '.']));
-    c.appendChild(N('p', { clase: 'nota', texto: 'Si aprobaste otro pull request después de ese, falta instalarlo.' }));
+    c.appendChild(N('p', { clase: 'nota', texto: 'Si aprobaste otro pull request después de esa fecha, falta instalarlo. Si solo cambia pruebas o documentos, no hace falta.' }));
   }
 
   function pintar() {

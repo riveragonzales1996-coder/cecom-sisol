@@ -5,17 +5,17 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Qué versión del código corre este servidor y desde cuándo (D284, hallazgo 209). La anota
- * despliegue/instalar-servidor.sh al encender el sistema, así que viaja con lo que de verdad está
- * encendido: si una instalación falla a la mitad, sigue saliendo la anterior. No se pregunta a
- * GitHub.
+ * Qué versión del código corre este servidor y desde cuándo (D284, hallazgo 209). La graba
+ * despliegue/instalar-servidor.sh dentro de la imagen al construirla, así que viaja con el código
+ * que de verdad está encendido: si una instalación falla a la mitad, sigue saliendo la anterior. No
+ * se pregunta a GitHub.
  */
 @Component
 public class VersionInstalada {
 
   /**
    * @param codigo los 7 primeros caracteres del commit
-   * @param cambio número del último pull request que incluye, o null si no se llegó por uno
+   * @param cambio número del pull request que trajo ese commit, o null si no vino de uno
    * @param aprobada cuándo se unió ese cambio, o null
    * @param instalada cuándo se instaló, o null
    */
