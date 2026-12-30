@@ -2,8 +2,8 @@
 /* Muro de Inicio (D231): lo que mandan los agentes, como en un grupo de mensajes. Ocurrencias con sus
    fotos, emergencias y reportes de ronda de las últimas 24 horas, con la sede bien a la vista y un
    color por zona. Lo más nuevo, arriba. Las fotos se piden al servidor (cada apertura queda en la
-   bitácora, como en la pestaña Ocurrencias) y no se guardan en el navegador. Todo texto entra con
-   textContent (CECOM.nodo). */
+   bitácora, como en la pestaña Ocurrencias) y no se guardan en el navegador. Arriba avisa los
+   turnos sin nadie programado (D283). Todo texto entra con textContent (CECOM.nodo). */
 const MURO = (function () {
   const N = CECOM.nodo;
   const ZONAS = { NORTE: 'Norte', SUR: 'Sur', ESTE: 'Este', CENTRO: 'Centro' };
@@ -15,6 +15,7 @@ const MURO = (function () {
   const LADO_MURO = 720;          // fotos livianas en el muro; la original se abre al tocarla
   const FOTOS_SOLAS = 30;         // solo las 30 ocurrencias más nuevas cargan sus fotos solas
   const RONDAS_A_LA_VISTA = 200;
+  const SEDES_A_LA_VISTA = 8;     // en el aviso de turnos sin nadie; las demás se cuentan
   const NUEVO_MS = 2 * 60 * 1000; // lo que llegó hace menos de 2 minutos se resalta
 
   let ctx = null;
@@ -210,6 +211,49 @@ const MURO = (function () {
     ]);
   }
 
+  /* ---------- turnos sin nadie programado (D283, hallazgo 208) ---------- */
+  function nombresDe(sedes) {
+    const v = sedes.slice(0, SEDES_A_LA_VISTA).map(function (s) { return s.codigo + ' ' + s.corta; });
+    const mas = sedes.length - v.length;
+    return v.join(', ') + (mas > 0 ? ' y ' + mas + ' más' : '');
+  }
+
+  function cuantasSinNadie(t) {
+    if (t.sedes.length === t.piden) { return t.piden === 1 ? 'la única sede que pide agentes no tiene a nadie' : 'ninguna de las ' + t.piden + ' sedes tiene a nadie'; }
+    return t.sedes.length + ' de ' + t.piden + ' sedes ' + (t.sedes.length === 1 ? 'no tiene' : 'no tienen') + ' a nadie';
+  }
+
+  function feriadoDe(t) { return t.feriado ? ' (feriado: ' + t.feriado + ')' : ''; }
+
+  /* El turno en curso y el siguiente, con sus sedes; los de más adelante, solo si falta programarlos.
+     No lleva role="alert": la pantalla se repinta cada 15 segundos y el lector lo repetiría. */
+  function avisoSinNadie() {
+    const turnos = datos.turnosSinNadie || [];
+    if (!turnos.length) { return null; }
+    const cerca = turnos.filter(function (t) { return t.cuando !== 'DESPUES'; });
+    const despues = turnos.filter(function (t) { return t.cuando === 'DESPUES'; });
+    const urgente = cerca.some(function (t) { return t.faltaProgramar; });
+    const lista = N('ul', { clase: 'muro-sin-nadie-lista' }, cerca.map(function (t) {
+      return N('li', {}, [
+        N('strong', { texto: (t.cuando === 'EN_CURSO' ? 'Ahora' : 'El turno siguiente') + ', ' + t.texto + feriadoDe(t) + ': ' }),
+        cuantasSinNadie(t) + (t.sedes.length === t.piden && t.piden > 1 ? '.' : ': ' + nombresDe(t.sedes) + '.')
+      ]);
+    }));
+    if (despues.length) {
+      lista.appendChild(N('li', {}, [
+        N('strong', { texto: 'Más adelante, falta programar: ' }),
+        despues.map(function (t) { return t.texto + (t.feriado ? ', feriado: ' + t.feriado : '') + ' (' + t.sedes.length + ' de ' + t.piden + (t.piden === 1 ? ' sede)' : ' sedes)'); }).join('; ') + '.'
+      ]));
+    }
+    const edito = ctx.yo().permisos.indexOf('ASIGNACIONES_EDITAR') >= 0;
+    return N('section', { clase: 'muro-sin-nadie' + (urgente ? ' muro-sin-nadie-urgente' : ''), 'aria-label': 'Turnos sin nadie programado' }, [
+      N('h3', { texto: 'Turnos sin nadie programado' }),
+      lista,
+      N('p', { texto: 'A quien no está programado no le sale «Reportar mi llegada» ni aparece en el Mapa. '
+        + (edito ? 'Prográmalo en Programación → Semana; en un turno que ya empezó, tocando el día de cada agente.' : 'Avisa al administrador: se arregla en Programación → Semana.') })
+    ]);
+  }
+
   /* ---------- cabecera y filtros ---------- */
   function opcion(valor, texto, elegido) { return N('option', { value: valor, texto: texto, selected: elegido }); }
 
@@ -246,6 +290,8 @@ const MURO = (function () {
     if (!c || !datos) { return; }
     CECOM.vaciar(c);
     cajasFotos = {};
+    const sinNadie = avisoSinNadie();
+    if (sinNadie) { c.appendChild(sinNadie); }
     c.appendChild(cabecera());
     const cuerpo = N('div', { clase: 'muro-cuerpo' });
     const columna = N('div', { clase: 'muro-mensajes' });

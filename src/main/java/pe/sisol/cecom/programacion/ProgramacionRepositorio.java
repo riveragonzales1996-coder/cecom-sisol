@@ -9,6 +9,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -307,6 +309,44 @@ public class ProgramacionRepositorio {
         .param("t", turno)
         .query(Integer.class)
         .single();
+  }
+
+  /** Una plaza: una sede en un turno. */
+  public record Plaza(short sedeId, String turno) {}
+
+  /**
+   * Plazas con al menos un agente programado, por fecha. Cuenta lo mismo que «ocupadas»: no entra
+   * la cobertura por horas que ya terminó (D273).
+   */
+  public Map<LocalDate, Set<Plaza>> plazasProgramadas(LocalDate desde, LocalDate hasta) {
+    Map<LocalDate, Set<Plaza>> r = new HashMap<>();
+    jdbc.sql(
+            """
+            SELECT DISTINCT fecha_operativa, sede_id, turno FROM asignacion
+             WHERE tipo = 'TITULAR' AND estado <> 'CANCELADA' AND termino_en IS NULL
+               AND fecha_operativa BETWEEN :d AND :h
+            """)
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) ->
+                r.computeIfAbsent(
+                        rs.getObject("fecha_operativa", LocalDate.class), k -> new HashSet<>())
+                    .add(new Plaza(rs.getShort("sede_id"), rs.getString("turno"))))
+        .list();
+    return r;
+  }
+
+  /** Plazas que tienen al menos un titular propio vigente. */
+  public Set<Plaza> plazasConTitular() {
+    return Set.copyOf(
+        jdbc.sql(
+                """
+                SELECT DISTINCT sede_id, turno FROM agente
+                 WHERE activo AND tipo = 'TITULAR' AND sede_id IS NOT NULL AND turno IS NOT NULL
+                """)
+            .query((rs, n) -> new Plaza(rs.getShort("sede_id"), rs.getString("turno")))
+            .list());
   }
 
   public long crearTurno(

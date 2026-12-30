@@ -58,6 +58,11 @@ La sesión **no se cierra sola** (D215): sigue abierta aunque cierres el navegad
 
 Funciona como un grupo de mensajes: **lo más nuevo, arriba**, y se actualiza solo cada 15 segundos.
 
+- **Turnos sin nadie programado (D283):** si hace falta, sale un recuadro arriba de todo. A quien no está programado no le sale «Reportar mi llegada» ni aparece en el Mapa.
+  - **Ahora y el turno siguiente:** dice cuántas sedes no tienen a nadie y cuáles son (las primeras 8). El recuadro es **ámbar** si faltan algunas sedes, y **rojo** si no hay nadie en ninguna o falta en la mitad o más de las sedes que tienen titular en ese turno.
+  - **Más adelante:** avisa hasta 3 días antes, y solo si falta programar el turno (la misma cuenta del rojo). El lunes sin programar se ve desde el viernes.
+  - **Cómo se quita:** el administrador lo programa en Programación → Semana (sección 7.2.1). «Programar la semana automáticamente…» no toca un turno que ya empezó o está a 10 minutos de empezar: ahí se toca el día de cada agente. El recuadro se quita solo.
+  - **No cuenta el retén**, porque es de toda la zona. Si es feriado, lo dice: si a propósito nadie trabaja ese día, no hay nada que hacer.
 - **Cada tarjeta es un mensaje** de un agente: la **sede en grande** (por ejemplo, «S. Mirones») con el color de su zona (Norte azul, Sur verde, Este naranja, Centro morado), el código de la sede, la hora, el agente y lo que escribió.
 - **Ocurrencias:** con sus **fotos a la vista**. Toca una foto para verla en grande (Esc o «Cerrar» para volver). Las fotos las abren el administrador, el operador y los supervisores (D155); cada vez que se abren queda en la bitácora, como en la pestaña Ocurrencias. Con «Atender…» se responde desde el mismo muro.
 - **Emergencias:** en rojo. Se atienden en el aviso rojo de arriba, como siempre.

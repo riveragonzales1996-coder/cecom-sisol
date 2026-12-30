@@ -13,6 +13,8 @@ import pe.sisol.cecom.acceso.ErrorDeNegocio;
 import pe.sisol.cecom.acceso.UsuarioActual;
 import pe.sisol.cecom.dominio.NombreCorto;
 import pe.sisol.cecom.dominio.Turnos;
+import pe.sisol.cecom.programacion.ServicioTurnosSinNadie;
+import pe.sisol.cecom.programacion.ServicioTurnosSinNadie.TurnoSinNadie;
 
 /**
  * El muro de Inicio (D231): lo que mandan los agentes, como en un grupo de mensajes. Ocurrencias
@@ -20,6 +22,8 @@ import pe.sisol.cecom.dominio.Turnos;
  * vista. Lo ven quienes ven las ocurrencias (PULSO_VER); las fotos se abren aparte y solo con
  * OCURRENCIA_ATENDER (administrador, operador y supervisores, D155), igual que en la pestaña
  * Ocurrencias (cada apertura queda en la bitácora).
+ *
+ * <p>Arriba avisa los turnos sin nadie programado (D283).
  */
 @Service
 public class ServicioMuro {
@@ -84,15 +88,18 @@ public class ServicioMuro {
       boolean puedoAtender,
       Resumen resumen,
       List<Mensaje> mensajes,
-      List<Reporte> reportes) {}
+      List<Reporte> reportes,
+      List<TurnoSinNadie> turnosSinNadie) {}
 
   private record Ordenable(Instant hora, Mensaje mensaje) {}
 
   private final MuroRepositorio repo;
+  private final ServicioTurnosSinNadie sinNadie;
   private final Clock reloj;
 
-  public ServicioMuro(MuroRepositorio repo, Clock reloj) {
+  public ServicioMuro(MuroRepositorio repo, ServicioTurnosSinNadie sinNadie, Clock reloj) {
     this.repo = repo;
+    this.sinNadie = sinNadie;
     this.reloj = reloj;
   }
 
@@ -164,7 +171,8 @@ public class ServicioMuro {
         new Resumen(
             ocurrencias, ocuSinAtender, emergencias, emeSinAtender, reportes.size(), noValidos),
         mensajes,
-        reportes);
+        reportes,
+        sinNadie.mirar(ahora));
   }
 
   private static Mensaje mensaje(
