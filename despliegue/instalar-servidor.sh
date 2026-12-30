@@ -136,6 +136,24 @@ for k in POSTGRES_SUPERUSUARIO_CLAVE CECOM_DB_OWNER_CLAVE CECOM_DB_APP_CLAVE CEC
   [[ ${#v} -ge 12 ]] || fallar "la clave $k del archivo .env está vacía o es muy corta."
 done
 
+# Qué versión se instala (D284): el commit, el pull request que lo trajo y cuándo se unió. Queda grabada
+# dentro del sistema al construirlo (Dockerfile) y se ve en Configuración: si la construcción falla,
+# sigue saliendo la que de verdad corre. Solo letras y números: nada del texto del commit. Si ya
+# corría esta misma versión, se conserva la fecha en que se instaló.
+V_DATOS="$(git -c safe.directory="$DIR" -C "$DIR" log -1 --format='%H%n%ct%n%s' 2>/dev/null || true)"
+CECOM_VERSION_CODIGO="$(sed -n '1s/^\([0-9a-f]\{7\}\)[0-9a-f]*$/\1/p' <<<"$V_DATOS")"
+CECOM_VERSION_APROBADA="$(sed -n '2s/^\([0-9]\{1,11\}\)$/\1/p' <<<"$V_DATOS")"
+CECOM_VERSION_CAMBIO="$(sed -n -e '3s/^Merge pull request #\([0-9]\{1,7\}\) from .*/\1/p' -e '3s/^.*(#\([0-9]\{1,7\}\))$/\1/p' <<<"$V_DATOS" | head -1 | tr -cd 0-9)"
+CECOM_VERSION_INSTALADA=""
+if [[ -n "$CECOM_VERSION_CODIGO" ]]; then
+  V_ANTES="$(docker compose ps -aq app 2>/dev/null | head -1 | xargs -r docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null || true)"
+  if grep -qx "CECOM_VERSION_CODIGO=$CECOM_VERSION_CODIGO" <<<"$V_ANTES"; then
+    CECOM_VERSION_INSTALADA="$(sed -n 's/^CECOM_VERSION_INSTALADA=\([0-9]\{1,11\}\)$/\1/p' <<<"$V_ANTES")"
+  fi
+  CECOM_VERSION_INSTALADA="${CECOM_VERSION_INSTALADA:-$(date +%s)}"
+fi
+export CECOM_VERSION_CODIGO CECOM_VERSION_CAMBIO CECOM_VERSION_APROBADA CECOM_VERSION_INSTALADA
+
 # ------------------------------------------------------------------ 4. Encender
 decir "4/7 Encendiendo el sistema (la primera vez tarda de 5 a 15 minutos)"
 # Carpeta del estado que publica el vigilante (D241); la puerta HTTPS la lee.

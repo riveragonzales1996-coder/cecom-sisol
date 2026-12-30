@@ -106,8 +106,15 @@ public class ServicioConfiguracion {
 
   public record Permiso(String codigo, String descripcion, List<String> roles) {}
 
+  /**
+   * @param version la versión instalada en este servidor (D284), o null si no se sabe
+   */
   public record Pantalla(
-      List<Grupo> grupos, List<Valor> otros, List<String> roles, List<Permiso> permisos) {}
+      VersionInstalada.Version version,
+      List<Grupo> grupos,
+      List<Valor> otros,
+      List<String> roles,
+      List<Permiso> permisos) {}
 
   public record Cambio(String clave, String valor, String motivo, Integer version) {}
 
@@ -122,10 +129,12 @@ public class ServicioConfiguracion {
 
   private final JdbcClient jdbc;
   private final Bitacora bitacora;
+  private final VersionInstalada version;
 
-  public ServicioConfiguracion(JdbcClient jdbc, Bitacora bitacora) {
+  public ServicioConfiguracion(JdbcClient jdbc, Bitacora bitacora, VersionInstalada version) {
     this.jdbc = jdbc;
     this.bitacora = bitacora;
+    this.version = version;
   }
 
   private static void exigir(UsuarioActual quien) {
@@ -250,7 +259,7 @@ public class ServicioConfiguracion {
                       texto.isEmpty() ? List.of() : List.of(texto.split(",")));
                 })
             .list();
-    return new Pantalla(new ArrayList<>(grupos.values()), otros, roles, permisos);
+    return new Pantalla(version.ver(), new ArrayList<>(grupos.values()), otros, roles, permisos);
   }
 
   /** Cambia UN valor, con el motivo escrito. Queda en la bitácora con el valor de antes. */

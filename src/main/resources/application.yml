@@ -107,6 +107,12 @@ cecom:
     # OpenStreetMap es gratuito para uso ligero como este; su política exige identificarse.
     teselas-url: ${CECOM_MAPA_TESELAS_URL:https://tile.openstreetmap.org/{z}/{x}/{y}.png}
     identificacion: "CECOM-SISOL/0.4 (consola interna de SISOL, Lima)"
+  # Versión instalada (D284): la graba despliegue/instalar-servidor.sh; vacía = no se sabe.
+  version:
+    codigo: ${CECOM_VERSION_CODIGO:}
+    cambio: ${CECOM_VERSION_CAMBIO:}
+    aprobada: ${CECOM_VERSION_APROBADA:}
+    instalada: ${CECOM_VERSION_INSTALADA:}
   admin-inicial:
     usuario: ${CECOM_ADMIN_USUARIO:}
     clave: ${CECOM_ADMIN_CLAVE_INICIAL:}

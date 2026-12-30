@@ -20,6 +20,13 @@ services:
     logging: *registros
 
   app:
+    # Qué versión es (D284): la calcula instalar-servidor.sh y queda grabada en la imagen.
+    build:
+      args:
+        CECOM_VERSION_CODIGO: ${CECOM_VERSION_CODIGO:-}
+        CECOM_VERSION_CAMBIO: ${CECOM_VERSION_CAMBIO:-}
+        CECOM_VERSION_APROBADA: ${CECOM_VERSION_APROBADA:-}
+        CECOM_VERSION_INSTALADA: ${CECOM_VERSION_INSTALADA:-}
     environment:
       SPRING_PROFILES_ACTIVE: prod
     logging: *registros

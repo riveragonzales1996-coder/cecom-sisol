@@ -33,6 +33,12 @@ COPY --from=compilar /src/target/cecom-*.jar /app/cecom.jar
 USER cecom
 EXPOSE 8080
 ENV SPRING_PROFILES_ACTIVE=prod TZ=UTC
+# Qué versión es (D284): la pone despliegue/instalar-servidor.sh; vacía en una PC de pruebas.
+ARG CECOM_VERSION_CODIGO="" CECOM_VERSION_CAMBIO="" CECOM_VERSION_APROBADA="" CECOM_VERSION_INSTALADA=""
+ENV CECOM_VERSION_CODIGO=$CECOM_VERSION_CODIGO \
+    CECOM_VERSION_CAMBIO=$CECOM_VERSION_CAMBIO \
+    CECOM_VERSION_APROBADA=$CECOM_VERSION_APROBADA \
+    CECOM_VERSION_INSTALADA=$CECOM_VERSION_INSTALADA
 # Si se queda sin memoria, el sistema se detiene (y Docker o la nube lo reinician) en vez de quedar
 # funcionando a medias. Los archivos temporales van a /tmp, el único lugar donde puede escribir.
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-XX:+ExitOnOutOfMemoryError", "-Djava.io.tmpdir=/tmp", "-Djava.awt.headless=true", "-jar", "/app/cecom.jar"]

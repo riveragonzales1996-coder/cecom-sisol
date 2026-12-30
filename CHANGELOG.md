@@ -3,11 +3,13 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Servidor
+- **2026-12-30, 10:12: `main` (a4ed595) instalado en el servidor**, con el arreglo de «Editar su semana». A las 09:43 se había instalado bfdbd18 (actualizaciones, D281). La app sigue en la 0.6.19.
 - **2026-12-29, 12:34: `main` (1ee0039) instalado en el servidor**, con el arreglo del feriado; la app sigue en la 0.6.19.
 - **2026-12-29, 11:13: `main` (c1879cb) instalado en el servidor**, con la app 0.6.19 en la página de descarga. Quedan en uso D276 a D280 (D275 ya estaba desde el 23/12).
 - **2026-12-21, 21:44: `main` (fea4f6d) instalado en el servidor**, con la app 0.6.12 en la página de descarga. Quedan en uso la revisión integral (V39), los puestos automáticos (D264) y la llegada desde una hora antes (D265, V40). Informe de la falla de campo de ese día: `docs/INFORME_FALLA_2026-12-21.md` (hallazgos 208 a 210).
 
 ### Cambiado
+- **Configuración muestra la versión instalada, 30/12** (D284, hallazgo 209; sin migración y la app no cambia): el último pull request que incluye el servidor, cuándo se aprobó y cuándo se instaló. Queda grabada en el sistema al instalar.
 - **Inicio avisa los turnos sin nadie programado, 30/12** (D283, hallazgo 208; sin migración y la app no cambia): arriba del muro sale un recuadro con las sedes que no tienen a nadie en el turno en curso o en el siguiente y, hasta 3 días antes, los turnos que falta programar.
 - **Actualizaciones de piezas internas, 29/12** (D281; sin migración y la app no cambia): Spring Boot 4.2.1, Tomcat 11.0.30, Jackson 3.1.10, OSV-Scanner 2.8.0 y download-artifact 8.0.2.
 - **La pregunta de asistencia suena menos, 29/12** (D280, app 0.6.19; sin migración): «¿Asistirás a tu turno?» suena a la mitad del volumen del celular (antes, al máximo), 20 segundos (antes, 60) y como mucho 2 veces por turno: al abrirse y 15 minutos después (antes, cada 15 minutos hasta la alerta). Las rondas suenan igual de fuerte. Cada agente tiene que actualizar su app.

@@ -29,7 +29,13 @@ import org.springframework.test.web.servlet.MvcResult;
  * Fase F1.8 (tercera parte): pantalla de configuración y tabla de permisos, con el sistema completo
  * y un PostgreSQL REAL. Los valores que cambia vuelven a quedar como estaban.
  */
-@SpringBootTest
+@SpringBootTest(
+    properties = {
+      "CECOM_VERSION_CODIGO=5aedecc",
+      "CECOM_VERSION_CAMBIO=30",
+      "CECOM_VERSION_APROBADA=1798651935",
+      "CECOM_VERSION_INSTALADA=1798653000"
+    })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -153,6 +159,11 @@ class ConfiguracionIT extends ConBaseDeDatos {
     assertThat(disco.<String>json("$.nivel")).isIn("BIEN", "AVISO", "URGENTE", "DESCONOCIDO");
     Respuesta p = leer(admin, ruta);
     assertThat(p.estado()).as(p.cuerpo()).isEqualTo(200);
+    // D284: la versión que anotó el instalador.
+    assertThat(p.<String>json("$.version.codigo")).isEqualTo("5aedecc");
+    assertThat(p.<Integer>json("$.version.cambio")).isEqualTo(30);
+    assertThat(p.<String>json("$.version.aprobada")).isEqualTo("2026-12-30T17:32:15Z");
+    assertThat(p.<String>json("$.version.instalada")).isEqualTo("2026-12-30T17:50:00Z");
     List<String> grupos = p.json("$.grupos[*].nombre");
     assertThat(grupos)
         .containsExactly(
