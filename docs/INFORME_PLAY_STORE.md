@@ -4,6 +4,51 @@ Hecho el 2026-12-13 (hora de Lima) a pedido del usuario. Revisada la app **0.6.4
 
 **Decisión del usuario (D232):** la publicación en Google Play se deja para la semana del 14/12. Mientras tanto, la app se sigue instalando desde https://cecomcontrol.com/app/ para la prueba en campo.
 
+## 0. Actualización del 2026-12-30 (manda sobre lo de abajo)
+
+Revisada la app **0.6.19** (versionCode 32), a pedido del usuario: «ahora lo que sigue es quiero ponerlo en la play store». Decidió (D285): **cuenta de la empresa**, unos **200 agentes** y después venderla. La empresa **todavía no tiene número D-U-N-S**.
+
+**Límite de esta revisión:** desde esta sesión no se pudieron abrir `support.google.com` ni `play.google.com`; lo que sale de ahí se leyó a través del buscador. Lo de `developer.android.com` sí se leyó directo. Antes de pagar o enviar, volver a leer las páginas.
+
+### Cómo repartirla
+- **Pública en Google Play, limitada a Perú.** La prueba interna admite 100 personas: sirve para el piloto, no para 200. La app privada de empresa (Google Play administrado) exige un sistema de gestión y un perfil de trabajo en cada celular, y no se puede pasar a pública: no sirve si se va a vender.
+- «Pública» quiere decir que cualquiera la ve en la tienda; sin el código de activación nadie entra.
+
+### La cuenta (lo más lento)
+- El **D-U-N-S es gratis** y puede demorar **hasta 30 días**. Para América Latina atiende CIAL Dun & Bradstreet. Antes de pedirlo, buscar si la empresa ya tiene uno.
+- Nombre legal y dirección deben ser **idénticos** en el D-U-N-S, los documentos y el perfil de pagos. Piden el documento de registro de la empresa, el del representante y una página web de la empresa.
+- Google **muestra al público** el nombre legal, el D-U-N-S, la dirección, un correo y un teléfono: usar los de la empresa, no personales.
+- Si el titular es un consorcio, confirmar antes con el contador y el abogado que pueda tener la cuenta y de quién queda la app cuando termine el contrato.
+
+### Qué cambia de lo que decía el informe
+| Tema | Antes | Ahora |
+|---|---|---|
+| §4.1, justificación de la ubicación | «Relevo validado por geocerca» | Desde el **27/01/2027** la geocerca deja de ser un uso aprobado para el servicio en primer plano. Justificarla como **ubicación en tiempo real durante el turno**. Ese día es obligatoria también la declaración de ubicación precisa |
+| §4.1, quién inicia el envío | «El agente la inicia al marcar su llegada» | **No es así:** empieza sola al abrir la app desde unos 10 minutos antes del turno (`EstadoApp.kt`, `revisarTurno`). Google pide una acción del usuario: decidir si se pone un botón o se declara tal cual |
+| §4.2, alarma | Notificación o justificar «reproducción de medios» | Usar el tipo **`systemExempted`**, que Android permite a las apps con permiso de alarma exacta. El agente no nota el cambio |
+| §4.3, batería | Quitar el permiso si lo objetan | Conviene quitarlo antes: el control de personal no está en la lista de usos aceptados y la app ya tiene la otra salida |
+| §2, 16 KB | «No trae código nativo» | Sí trae una librería de AndroidX, ya alineada a 16 KB. El resultado no cambia |
+| §5, versión mínima | «El servidor exige una versión mínima» | Hoy es 1: no se exige nada a nadie. **No subirla hasta que todos tengan la nueva:** quien quede atrás pierde la llegada, las rondas y la EMERGENCIA |
+
+### Lo que no estaba en el informe
+1. **El nombre SISOL** sale en el encabezado de todas las pantallas y en el aviso de ubicación. Si publica una empresa privada, Google puede verlo como hacerse pasar por una entidad pública. Quitarlo o tener autorización escrita. También conviene para venderla.
+2. **El aviso de ubicación** trae «BORRADOR PARA REVISIÓN LEGAL» y corchetes sin llenar. El texto definitivo lo aprueba el abogado y entra con una migración; ese día **todos deben aceptar otra vez** y, hasta que acepten, no se envía su ubicación. Debe decir que sigue con la app cerrada o la pantalla apagada, la hora previa al turno y la emergencia.
+3. **Pasar a la app definitiva:** un código nuevo por agente (uno por uno, 24 horas de vigencia). Lo que quede sin enviar en la app de pruebas se borra. Hacerlo por sedes, fuera de turno y con internet.
+4. **Aviso de Google en el celular:** aunque todo cumpla, Google avisa al agente que hay una app de monitoreo. Explicarlo antes.
+5. **Acceso para el revisor de Google:** debe servir siempre, desde cualquier país y sin vencer. Propuesta: un **servidor de demostración aparte**, con datos inventados, para que nada toque los datos reales. Costaría unos US$ 24 al mes con precios de lista. Cambia D224 y D233: por decidir con el usuario.
+6. **Datos que hay que declarar:** documento de identidad, ubicación, fotos, textos escritos, modelo y nombre visible del celular, batería y estado del GPS.
+7. **Dónde se firma la app definitiva:** `DISENO_F2.md` §13 dice fuera de GitHub y el §6 de este informe dice en el filtro. Por decidir.
+8. **Fechas de 2027:** 27/01 (ubicación precisa), abril (restaurar la sesión al cambiar de celular; ver si la app queda exenta) y agosto (`targetSdk` 37).
+9. Ni la ficha ni la app deben enlazar a https://cecomcontrol.com/app/.
+
+### Orden de trabajo
+1. **Usuario:** pedir el D-U-N-S y definir qué empresa es la titular.
+2. **Usuario y abogado:** textos del aviso y de la política de privacidad.
+3. **Claude, mientras tanto:** marca `isMonitoringTool` (`enterprise_management`, desde la primera prueba), alarma, permiso de batería, nombre, enlace y página de privacidad. El manifiesto y la revisión del celular son zona protegida: con permiso del usuario.
+4. **Claude y usuario:** servidor de demostración, llave y app definitiva.
+5. **Usuario, con el D-U-N-S:** abrir la cuenta. Claude prepara la ficha, las declaraciones y el guion del video.
+6. Piloto en prueba interna, después revisión de Google y publicación. Recién entonces se cambia a los agentes.
+
 ## 1. Respuesta corta
 
 **Todavía no cumple.** La app no necesita rediseño: lo que falta está alrededor de ella (una marca en la app, la política de privacidad, declaraciones ante Google, una cuenta de demostración, la versión definitiva firmada y la cuenta de desarrollador). Además hay tres puntos donde Google podría objetar aunque todo lo demás esté completo (§4).
