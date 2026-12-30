@@ -23,6 +23,9 @@ import pe.sisol.cecom.programacion.ProgramacionRepositorio.Sede;
  * <p>Cuenta igual que la Semana y «Sedes y relevos»: una sede no tiene a nadie si pide agentes en
  * ese turno y no hay ningún puesto programado; no cuenta el retén (es de la zona) ni la cobertura
  * por horas que ya terminó (D273).
+ *
+ * <p>Una sede con todos sus titulares de día libre (descanso, vacaciones, feriado libre…) sigue sin
+ * nadie, pero no es que falte programarla.
  */
 @Service
 public class ServicioTurnosSinNadie {
@@ -44,7 +47,8 @@ public class ServicioTurnosSinNadie {
    * @param texto el turno en palabras: «día del lunes 04/01»
    * @param feriado el nombre del feriado de ese día, o null
    * @param piden cuántas sedes piden agentes en ese turno
-   * @param faltaProgramar si falta casi todo el turno (la semana no se armó) y no solo una sede
+   * @param faltaProgramar si falta casi todo el turno (la semana no se armó) y no solo una sede;
+   *     una sede con sus titulares de día libre no cuenta como falta
    * @param sedes las que no tienen a nadie, por código
    */
   public record TurnoSinNadie(
@@ -75,6 +79,7 @@ public class ServicioTurnosSinNadie {
         cuales,
         repo.sedes(),
         repo.plazasConTitular(),
+        repo.plazasLibres(desde, hasta),
         repo.plazasProgramadas(desde, hasta),
         repo.feriados(desde, hasta));
   }
@@ -96,15 +101,18 @@ public class ServicioTurnosSinNadie {
   /**
    * Los turnos por avisar, en orden. Del turno en curso y del siguiente se avisa cada sede sin
    * nadie. De los demás, solo si falta programar el turno: así no se repite por varios días una
-   * sede que todavía no tiene agentes.
+   * sede que todavía no tiene agentes. Un feriado que se dejó libre para todos no se avisa.
    *
    * @param conTitular plazas (sede y turno) que tienen un titular propio
+   * @param libres plazas con todos sus titulares de día libre, por fecha; el valor dice si alguno
+   *     lo tiene como «Feriado libre»
    * @param programadas plazas con alguien programado, por fecha
    */
   static List<TurnoSinNadie> calcular(
       List<Turnos.TurnoOperativo> cuales,
       List<Sede> sedes,
       Set<Plaza> conTitular,
+      Map<LocalDate, Map<Plaza, Boolean>> libres,
       Map<LocalDate, Set<Plaza>> programadas,
       Map<LocalDate, String> feriados) {
     List<TurnoSinNadie> r = new ArrayList<>();
@@ -112,9 +120,12 @@ public class ServicioTurnosSinNadie {
       LocalDate f = cuales.get(i).fechaOperativa();
       String turno = cuales.get(i).turno().name();
       Set<Plaza> hay = programadas.getOrDefault(f, Set.of());
+      Map<Plaza, Boolean> deLibre = libres.getOrDefault(f, Map.of());
       int piden = 0;
       int suyas = 0;
       int suyasSinNadie = 0;
+      int suyasLibres = 0;
+      boolean feriadoLibre = false;
       List<SedeSinNadie> sinNadie = new ArrayList<>();
       for (Sede s : sedes) {
         if (s.pide(turno) == 0) {
@@ -126,17 +137,24 @@ public class ServicioTurnosSinNadie {
         if (vacia) {
           sinNadie.add(new SedeSinNadie(s.codigo(), NombreCorto.deSede(s.nombre())));
         }
-        if (conTitular.contains(plaza)) {
+        if (deLibre.containsKey(plaza)) {
+          suyasLibres++;
+          feriadoLibre |= deLibre.get(plaza);
+        } else if (conTitular.contains(plaza)) {
           suyas++;
           suyasSinNadie += vacia ? 1 : 0;
         }
       }
-      // Se mira contra las sedes que tienen titular en ese turno: si a la mitad o más le falta, no
-      // se armó la semana. Basta con programar a una persona para que ya no sean todas.
+      boolean ninguna = sinNadie.size() == piden;
+      // Se mira contra las sedes con algún titular que ese día no está libre: si a la mitad o más
+      // le falta, no se armó la semana. Basta con programar a una persona para que ya no sean
+      // todas. Si no hay ninguna de esas, falta solo si tampoco hay titulares libres.
       boolean falta =
           !sinNadie.isEmpty()
-              && (sinNadie.size() == piden || (suyas > 0 && suyasSinNadie * 2 >= suyas));
-      if (sinNadie.isEmpty() || (i > 1 && !falta)) {
+              && (suyas > 0 ? suyasSinNadie * 2 >= suyas : ninguna && suyasLibres == 0);
+      // El feriado se dejó libre para todos y nadie trabaja: es lo que se decidió, no se avisa.
+      boolean aProposito = ninguna && suyas == 0 && feriadoLibre && feriados.containsKey(f);
+      if (sinNadie.isEmpty() || aProposito || (i > 1 && !falta)) {
         continue;
       }
       r.add(

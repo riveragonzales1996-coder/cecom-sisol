@@ -349,6 +349,35 @@ public class ProgramacionRepositorio {
             .list());
   }
 
+  /**
+   * Plazas con todos sus titulares vigentes de día libre, por fecha: ahí nadie faltó programar
+   * (D283). El valor dice si alguno tiene ese día como «Feriado libre».
+   */
+  public Map<LocalDate, Map<Plaza, Boolean>> plazasLibres(LocalDate desde, LocalDate hasta) {
+    Map<LocalDate, Map<Plaza, Boolean>> r = new HashMap<>();
+    jdbc.sql(
+            """
+            SELECT d.fecha, a.sede_id, a.turno, bool_or(d.tipo = 'FERIADO') AS feriado
+              FROM dia_libre d JOIN agente a ON a.id = d.agente_id
+             WHERE d.activo AND d.fecha BETWEEN :d AND :h
+               AND a.activo AND a.tipo = 'TITULAR' AND a.sede_id IS NOT NULL AND a.turno IS NOT NULL
+             GROUP BY d.fecha, a.sede_id, a.turno
+            HAVING count(*) = (SELECT count(*) FROM agente b
+                                WHERE b.activo AND b.tipo = 'TITULAR'
+                                  AND b.sede_id = a.sede_id AND b.turno = a.turno)
+            """)
+        .param("d", desde)
+        .param("h", hasta)
+        .query(
+            (rs, n) ->
+                r.computeIfAbsent(rs.getObject("fecha", LocalDate.class), k -> new HashMap<>())
+                    .put(
+                        new Plaza(rs.getShort("sede_id"), rs.getString("turno")),
+                        rs.getBoolean("feriado")))
+        .list();
+    return r;
+  }
+
   public long crearTurno(
       long agenteId,
       String tipo,

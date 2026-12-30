@@ -245,13 +245,23 @@ const MURO = (function () {
         despues.map(function (t) { return t.texto + (t.feriado ? ', feriado: ' + t.feriado : '') + ' (' + t.sedes.length + ' de ' + t.piden + (t.piden === 1 ? ' sede)' : ' sedes)'); }).join('; ') + '.'
       ]));
     }
-    const edito = ctx.yo().permisos.indexOf('ASIGNACIONES_EDITAR') >= 0;
     return N('section', { clase: 'muro-sin-nadie' + (urgente ? ' muro-sin-nadie-urgente' : ''), 'aria-label': 'Turnos sin nadie programado' }, [
       N('h3', { texto: 'Turnos sin nadie programado' }),
       lista,
-      N('p', { texto: 'A quien no está programado no le sale «Reportar mi llegada» ni aparece en el Mapa. '
-        + (edito ? 'Prográmalo en Programación → Semana; en un turno que ya empezó, tocando el día de cada agente.' : 'Avisa al administrador: se arregla en Programación → Semana.') })
+      N('p', { texto: 'A quien no está programado no le sale «Reportar mi llegada» ni aparece en el Mapa. ' + comoSeArregla(turnos) })
     ]);
+  }
+
+  /* Qué puede hacer quien lo lee. En el turno en curso no hace falta esperar al administrador: el
+     operador pide la cobertura y la autoriza el supervisor de la zona (D113). */
+  function comoSeArregla(turnos) {
+    if (ctx.yo().permisos.indexOf('ASIGNACIONES_EDITAR') >= 0) {
+      return 'Si falta programar la semana: Programación → Semana (en un turno que ya empezó, tocando el día de cada agente). Si el titular está libre o la sede no tiene titular: Programación → Descanseros.';
+    }
+    const partes = [];
+    if (turnos.some(function (t) { return t.cuando === 'EN_CURSO'; })) { partes.push('El turno en curso se puede cubrir ahora en Sedes y relevos: el operador abre la sede y pulsa «Pedir cobertura…», y la autoriza el supervisor de la zona o el administrador.'); }
+    if (turnos.some(function (t) { return t.cuando !== 'EN_CURSO' || t.faltaProgramar; })) { partes.push('Avisa al administrador para que lo programe.'); }
+    return partes.join(' ');
   }
 
   /* ---------- cabecera y filtros ---------- */

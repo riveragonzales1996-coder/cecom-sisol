@@ -17,6 +17,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -272,6 +273,10 @@ class MuroIT extends ConBaseDeDatos {
     return null;
   }
 
+  private Map<ProgramacionRepositorio.Plaza, Boolean> libresDe(LocalDate dia) {
+    return programacion.plazasLibres(dia, dia).getOrDefault(dia, Map.of());
+  }
+
   @Test
   @DisplayName(
       "D283: Inicio avisa los turnos sin nadie programado; deja de avisar al programar a alguien,"
@@ -350,6 +355,37 @@ class MuroIT extends ConBaseDeDatos {
             .as(tipo + " cancelado")
             .isEqualTo("EN_CURSO");
       }
+
+      // Día libre: la plaza cuenta como libre solo si lo están todos sus titulares vigentes.
+      LocalDate dia = LocalDate.parse(f);
+      var plaza = new ProgramacionRepositorio.Plaza(sede, "DIURNO");
+      assertThat(libresDe(dia)).doesNotContainKey(plaza);
+      jdbc.sql(
+              "INSERT INTO feriado (fecha, nombre) VALUES (DATE '2024-05-15', 'De prueba')"
+                  + " ON CONFLICT DO NOTHING")
+          .update();
+      programacion.ponerLibre(agente, dia, "FERIADO", quien);
+      assertThat(libresDe(dia)).containsEntry(plaza, true);
+      assertThat(avisada(sinNadie.mirar(manana), "DIURNO", f, codigo))
+          .as("libre, pero la sede sigue sin nadie")
+          .isEqualTo("EN_CURSO");
+      programacion.ponerLibre(agente, dia, "VACACIONES", quien);
+      assertThat(libresDe(dia)).containsEntry(plaza, false);
+      jdbc.sql(
+              "INSERT INTO agente (dni, nombres, apellidos, zona_id, tipo, sede_id, turno)"
+                  + " SELECT '49410284', 'Otra De Prueba', 'Muro Sin Nadie', s.zona_id, 'TITULAR',"
+                  + " s.id, 'DIURNO' FROM sede s WHERE s.id = :s")
+          .param("s", sede)
+          .update();
+      assertThat(libresDe(dia)).as("su compañera no está libre").doesNotContainKey(plaza);
+      jdbc.sql(
+              "UPDATE agente SET activo = false, baja_motivo = 'Baja de prueba del muro',"
+                  + " baja_por = :u WHERE dni = '49410284'")
+          .param("u", quien)
+          .update();
+      assertThat(libresDe(dia)).as("quien ya no está no cuenta").containsKey(plaza);
+      programacion.quitarLibre(agente, dia, quien);
+      assertThat(libresDe(dia)).doesNotContainKey(plaza);
 
       // Cuenta igual que el tope de la programación, en todas las sedes y los días cercanos.
       LocalDate hoy = LocalDate.now(Turnos.LIMA);

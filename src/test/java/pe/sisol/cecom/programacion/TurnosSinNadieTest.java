@@ -63,7 +63,29 @@ class TurnosSinNadieTest {
   private static List<TurnoSinNadie> avisos(
       Instant ahora, List<Sede> sedes, Set<Plaza> titulares, Map<LocalDate, Set<Plaza>> hay) {
     return ServicioTurnosSinNadie.calcular(
-        ServicioTurnosSinNadie.cuales(TURNOS, ahora), sedes, titulares, hay, Map.of());
+        ServicioTurnosSinNadie.cuales(TURNOS, ahora), sedes, titulares, Map.of(), hay, Map.of());
+  }
+
+  /** Los avisos del jueves 31/12 a las 20:00: el turno siguiente ya es el feriado del viernes. */
+  private static List<TurnoSinNadie> enAnioNuevo(
+      Set<Plaza> titulares, Map<Plaza, Boolean> libres, int... trabajan) {
+    Map<LocalDate, Set<Plaza>> hay = todosLosDias(1, 2, 3, 4);
+    hay.put(LocalDate.parse("2026-12-31"), plazas(1, 2, 3, 4));
+    hay.put(LocalDate.parse("2027-01-01"), plazas(trabajan));
+    return ServicioTurnosSinNadie.calcular(
+        ServicioTurnosSinNadie.cuales(TURNOS, lima("2026-12-31", "20:00")),
+        CUATRO,
+        titulares,
+        Map.of(LocalDate.parse("2027-01-01"), libres),
+        hay,
+        Map.of(LocalDate.parse("2027-01-01"), "Año Nuevo"));
+  }
+
+  /** Esas sedes, en los dos turnos, con sus titulares de día libre. */
+  private static Map<Plaza, Boolean> libres(boolean feriadoLibre, int... sedes) {
+    Map<Plaza, Boolean> r = new HashMap<>();
+    plazas(sedes).forEach(p -> r.put(p, feriadoLibre));
+    return r;
   }
 
   private static List<String> enCorto(List<TurnoSinNadie> avisos) {
@@ -189,11 +211,73 @@ class TurnosSinNadieTest {
             ServicioTurnosSinNadie.cuales(TURNOS, lima("2026-12-31", "20:00")),
             CUATRO,
             plazas(1, 2, 3, 4),
+            Map.of(),
             Map.of(LocalDate.parse("2026-12-31"), plazas(1, 2, 3, 4)),
             Map.of(LocalDate.parse("2027-01-01"), "Año Nuevo"));
     assertThat(r.get(0).texto()).isEqualTo("día del viernes 01/01");
     assertThat(r.get(0).cuando()).isEqualTo("SIGUIENTE");
     assertThat(r.get(0).feriado()).isEqualTo("Año Nuevo");
     assertThat(r.get(2).feriado()).isNull();
+  }
+
+  @Test
+  @DisplayName("Un feriado que se dejó libre para todos no se avisa; si trabaja alguien, sí")
+  void feriadoLibreParaTodos() {
+    Set<Plaza> todas = plazas(1, 2, 3, 4);
+    assertThat(enAnioNuevo(todas, libres(true, 1, 2, 3, 4))).isEmpty();
+    // También si hay sedes que todavía no tienen titular.
+    assertThat(enAnioNuevo(plazas(1, 2), libres(true, 1, 2))).isEmpty();
+    // Trabaja una sede: las otras se avisan en su turno, pero no es que falte programar.
+    assertThat(enCorto(enAnioNuevo(todas, libres(true, 1, 2, 3), 4)))
+        .containsExactly("SIGUIENTE · día del viernes 01/01 · 3/4");
+    // Es feriado, pero están en su descanso habitual: nadie decidió dejar el feriado libre.
+    assertThat(enCorto(enAnioNuevo(todas, libres(false, 1, 2, 3, 4))))
+        .containsExactly("SIGUIENTE · día del viernes 01/01 · 4/4");
+  }
+
+  @Test
+  @DisplayName("Dejar libre a una parte no esconde un feriado que falta programar")
+  void feriadoSinProgramar() {
+    Set<Plaza> todas = plazas(1, 2, 3, 4);
+    assertThat(enCorto(enAnioNuevo(todas, Map.of())))
+        .containsExactly(
+            "SIGUIENTE · día del viernes 01/01 · 4/4 · falta programar",
+            "DESPUES · noche del viernes 01/01 · 4/4 · falta programar");
+    assertThat(enAnioNuevo(todas, libres(true, 1, 2, 3)))
+        .hasSize(2)
+        .allMatch(TurnoSinNadie::faltaProgramar);
+  }
+
+  @Test
+  @DisplayName("Unas vacaciones sin reemplazo se avisan, pero no como si faltara la semana")
+  void vacacionesSinReemplazo() {
+    // Dos sedes con titular y una está de vacaciones: antes era «la mitad» y salía en rojo.
+    Map<LocalDate, Map<Plaza, Boolean>> libres = new HashMap<>();
+    for (int i = -1; i <= 5; i++) {
+      libres.put(LocalDate.parse("2027-01-02").plusDays(i), libres(false, 2));
+    }
+    List<Sede> dos = CUATRO.subList(0, 2);
+    assertThat(
+            enCorto(
+                ServicioTurnosSinNadie.calcular(
+                    ServicioTurnosSinNadie.cuales(TURNOS, SABADO),
+                    dos,
+                    plazas(1, 2),
+                    libres,
+                    todosLosDias(1),
+                    Map.of())))
+        .containsExactly(
+            "EN_CURSO · día del sábado 02/01 · 1/2", "SIGUIENTE · noche del sábado 02/01 · 1/2");
+    // Si además falta programar a la otra, sí falta la semana.
+    assertThat(
+            ServicioTurnosSinNadie.calcular(
+                ServicioTurnosSinNadie.cuales(TURNOS, SABADO),
+                dos,
+                plazas(1, 2),
+                libres,
+                Map.of(),
+                Map.of()))
+        .hasSizeGreaterThan(2)
+        .allMatch(TurnoSinNadie::faltaProgramar);
   }
 }
