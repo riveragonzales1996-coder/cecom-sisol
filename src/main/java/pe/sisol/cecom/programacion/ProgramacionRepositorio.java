@@ -350,21 +350,28 @@ public class ProgramacionRepositorio {
   }
 
   /**
-   * Plazas con todos sus titulares vigentes de día libre, por fecha: ahí nadie faltó programar
-   * (D283). El valor dice si alguno tiene ese día como «Feriado libre».
+   * Plazas donde todos los titulares vigentes ya tienen algo decidido ese día: día libre, o un
+   * turno suyo o de retén, en su sede o en otra (la misma cuenta de «sin programar» de la Semana).
+   * El «Feriado libre» de un feriado que después se quitó no cuenta: ese día se trabaja. El valor
+   * dice si alguno tiene «Feriado libre» (D283).
    */
-  public Map<LocalDate, Map<Plaza, Boolean>> plazasLibres(LocalDate desde, LocalDate hasta) {
+  public Map<LocalDate, Map<Plaza, Boolean>> plazasDecididas(LocalDate desde, LocalDate hasta) {
     Map<LocalDate, Map<Plaza, Boolean>> r = new HashMap<>();
     jdbc.sql(
             """
-            SELECT d.fecha, a.sede_id, a.turno, bool_or(d.tipo = 'FERIADO') AS feriado
-              FROM dia_libre d JOIN agente a ON a.id = d.agente_id
-             WHERE d.activo AND d.fecha BETWEEN :d AND :h
-               AND a.activo AND a.tipo = 'TITULAR' AND a.sede_id IS NOT NULL AND a.turno IS NOT NULL
-             GROUP BY d.fecha, a.sede_id, a.turno
-            HAVING count(*) = (SELECT count(*) FROM agente b
-                                WHERE b.activo AND b.tipo = 'TITULAR'
-                                  AND b.sede_id = a.sede_id AND b.turno = a.turno)
+            SELECT f.fecha, a.sede_id, a.turno, coalesce(bool_or(l.tipo = 'FERIADO'), false) AS feriado
+              FROM agente a
+             CROSS JOIN (SELECT CAST(:d AS date) + n AS fecha
+                           FROM generate_series(0, CAST(:h AS date) - CAST(:d AS date)) n) f
+              LEFT JOIN dia_libre l ON l.agente_id = a.id AND l.fecha = f.fecha AND l.activo
+                   AND (l.tipo <> 'FERIADO' OR EXISTS (
+                        SELECT 1 FROM feriado x WHERE x.fecha = f.fecha AND x.activo))
+             WHERE a.activo AND a.tipo = 'TITULAR' AND a.sede_id IS NOT NULL AND a.turno IS NOT NULL
+             GROUP BY f.fecha, a.sede_id, a.turno
+            HAVING bool_and(l.id IS NOT NULL OR EXISTS (
+                     SELECT 1 FROM asignacion t
+                      WHERE t.agente_id = a.id AND t.fecha_operativa = f.fecha
+                        AND t.estado <> 'CANCELADA'))
             """)
         .param("d", desde)
         .param("h", hasta)

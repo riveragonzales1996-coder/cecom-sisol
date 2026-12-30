@@ -68,7 +68,7 @@ class TurnosSinNadieTest {
 
   /** Los avisos del jueves 31/12 a las 20:00: el turno siguiente ya es el feriado del viernes. */
   private static List<TurnoSinNadie> enAnioNuevo(
-      Set<Plaza> titulares, Map<Plaza, Boolean> libres, int... trabajan) {
+      Set<Plaza> titulares, Map<Plaza, Boolean> decididas, int... trabajan) {
     Map<LocalDate, Set<Plaza>> hay = todosLosDias(1, 2, 3, 4);
     hay.put(LocalDate.parse("2026-12-31"), plazas(1, 2, 3, 4));
     hay.put(LocalDate.parse("2027-01-01"), plazas(trabajan));
@@ -76,13 +76,13 @@ class TurnosSinNadieTest {
         ServicioTurnosSinNadie.cuales(TURNOS, lima("2026-12-31", "20:00")),
         CUATRO,
         titulares,
-        Map.of(LocalDate.parse("2027-01-01"), libres),
+        Map.of(LocalDate.parse("2027-01-01"), decididas),
         hay,
         Map.of(LocalDate.parse("2027-01-01"), "Año Nuevo"));
   }
 
-  /** Esas sedes, en los dos turnos, con sus titulares de día libre. */
-  private static Map<Plaza, Boolean> libres(boolean feriadoLibre, int... sedes) {
+  /** Esas sedes, en los dos turnos, con algo ya decidido para todos sus titulares. */
+  private static Map<Plaza, Boolean> decididas(boolean feriadoLibre, int... sedes) {
     Map<Plaza, Boolean> r = new HashMap<>();
     plazas(sedes).forEach(p -> r.put(p, feriadoLibre));
     return r;
@@ -224,15 +224,69 @@ class TurnosSinNadieTest {
   @DisplayName("Un feriado que se dejó libre para todos no se avisa; si trabaja alguien, sí")
   void feriadoLibreParaTodos() {
     Set<Plaza> todas = plazas(1, 2, 3, 4);
-    assertThat(enAnioNuevo(todas, libres(true, 1, 2, 3, 4))).isEmpty();
+    assertThat(enAnioNuevo(todas, decididas(true, 1, 2, 3, 4))).isEmpty();
     // También si hay sedes que todavía no tienen titular.
-    assertThat(enAnioNuevo(plazas(1, 2), libres(true, 1, 2))).isEmpty();
+    assertThat(enAnioNuevo(plazas(1, 2), decididas(true, 1, 2))).isEmpty();
     // Trabaja una sede: las otras se avisan en su turno, pero no es que falte programar.
-    assertThat(enCorto(enAnioNuevo(todas, libres(true, 1, 2, 3), 4)))
+    assertThat(enCorto(enAnioNuevo(todas, decididas(true, 1, 2, 3), 4)))
         .containsExactly("SIGUIENTE · día del viernes 01/01 · 3/4");
-    // Es feriado, pero están en su descanso habitual: nadie decidió dejar el feriado libre.
-    assertThat(enCorto(enAnioNuevo(todas, libres(false, 1, 2, 3, 4))))
-        .containsExactly("SIGUIENTE · día del viernes 01/01 · 4/4");
+    // Es feriado, pero nadie decidió dejarlo libre: no hay nadie en ninguna sede y se avisa.
+    assertThat(enCorto(enAnioNuevo(todas, decididas(false, 1, 2, 3, 4))))
+        .containsExactly(
+            "SIGUIENTE · día del viernes 01/01 · 4/4 · falta programar",
+            "DESPUES · noche del viernes 01/01 · 4/4 · falta programar");
+  }
+
+  @Test
+  @DisplayName("Un titular de retén o enviado a otra sede no hace creer que falta programar")
+  void retenYOtraSede() {
+    Set<Plaza> todas = plazas(1, 2, 3, 4);
+    // Feriado libre para todos menos el titular de la 4, que está de retén o en otra sede.
+    Map<Plaza, Boolean> decididas = decididas(true, 1, 2, 3);
+    decididas.putAll(decididas(false, 4));
+    assertThat(enAnioNuevo(todas, decididas)).isEmpty();
+    assertThat(enCorto(enAnioNuevo(todas, decididas, 3)))
+        .containsExactly("SIGUIENTE · día del viernes 01/01 · 3/4");
+  }
+
+  @Test
+  @DisplayName("El feriado libre o las vacaciones de pocos no esconden un turno sin nadie")
+  void pocosTitulares() {
+    // De día trabajan las cuatro; de noche solo la 1 tiene titular, y está libre.
+    LocalDate anioNuevo = LocalDate.parse("2027-01-01");
+    Plaza noche = new Plaza((short) 1, "NOCTURNO");
+    Set<Plaza> dias = new HashSet<>();
+    for (int s = 1; s <= 4; s++) {
+      dias.add(new Plaza((short) s, "DIURNO"));
+    }
+    Set<Plaza> titulares = new HashSet<>(dias);
+    titulares.add(noche);
+    for (boolean feriadoLibre : new boolean[] {true, false}) {
+      Map<LocalDate, Set<Plaza>> hay = todosLosDias(1, 2, 3, 4);
+      hay.put(LocalDate.parse("2026-12-31"), plazas(1, 2, 3, 4));
+      hay.put(anioNuevo, dias);
+      assertThat(
+              enCorto(
+                  ServicioTurnosSinNadie.calcular(
+                      ServicioTurnosSinNadie.cuales(TURNOS, lima("2026-12-31", "20:00")),
+                      CUATRO,
+                      titulares,
+                      Map.of(anioNuevo, Map.of(noche, feriadoLibre)),
+                      hay,
+                      Map.of(anioNuevo, "Año Nuevo"))))
+          .containsExactly("DESPUES · noche del viernes 01/01 · 4/4 · falta programar");
+    }
+  }
+
+  @Test
+  @DisplayName("Las plazas libres que cubrió un descansero siguen contando como cubiertas")
+  void libresCubiertas() {
+    // La 1 y la 2, de vacaciones y cubiertas; el titular de la 3, de retén: falta 1 de 3.
+    assertThat(enCorto(enAnioNuevo(plazas(1, 2, 3), decididas(false, 1, 2, 3), 1, 2, 4)))
+        .containsExactly("SIGUIENTE · día del viernes 01/01 · 1/4");
+    // Si el de la 3 está sin programar, tampoco falta la semana: las otras dos sí están.
+    assertThat(enCorto(enAnioNuevo(plazas(1, 2, 3), decididas(false, 1, 2), 1, 2, 4)))
+        .containsExactly("SIGUIENTE · día del viernes 01/01 · 1/4");
   }
 
   @Test
@@ -243,7 +297,7 @@ class TurnosSinNadieTest {
         .containsExactly(
             "SIGUIENTE · día del viernes 01/01 · 4/4 · falta programar",
             "DESPUES · noche del viernes 01/01 · 4/4 · falta programar");
-    assertThat(enAnioNuevo(todas, libres(true, 1, 2, 3)))
+    assertThat(enAnioNuevo(todas, decididas(true, 1, 2, 3)))
         .hasSize(2)
         .allMatch(TurnoSinNadie::faltaProgramar);
   }
@@ -254,7 +308,7 @@ class TurnosSinNadieTest {
     // Dos sedes con titular y una está de vacaciones: antes era «la mitad» y salía en rojo.
     Map<LocalDate, Map<Plaza, Boolean>> libres = new HashMap<>();
     for (int i = -1; i <= 5; i++) {
-      libres.put(LocalDate.parse("2027-01-02").plusDays(i), libres(false, 2));
+      libres.put(LocalDate.parse("2027-01-02").plusDays(i), decididas(false, 2));
     }
     List<Sede> dos = CUATRO.subList(0, 2);
     assertThat(

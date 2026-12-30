@@ -273,8 +273,8 @@ class MuroIT extends ConBaseDeDatos {
     return null;
   }
 
-  private Map<ProgramacionRepositorio.Plaza, Boolean> libresDe(LocalDate dia) {
-    return programacion.plazasLibres(dia, dia).getOrDefault(dia, Map.of());
+  private Map<ProgramacionRepositorio.Plaza, Boolean> decididasEn(LocalDate dia) {
+    return programacion.plazasDecididas(dia, dia).getOrDefault(dia, Map.of());
   }
 
   @Test
@@ -356,36 +356,59 @@ class MuroIT extends ConBaseDeDatos {
             .isEqualTo("EN_CURSO");
       }
 
-      // Día libre: la plaza cuenta como libre solo si lo están todos sus titulares vigentes.
+      // Una plaza está decidida si todos sus titulares vigentes tienen día libre o un turno.
       LocalDate dia = LocalDate.parse(f);
       var plaza = new ProgramacionRepositorio.Plaza(sede, "DIURNO");
-      assertThat(libresDe(dia)).doesNotContainKey(plaza);
+      assertThat(decididasEn(dia)).doesNotContainKey(plaza);
       jdbc.sql(
               "INSERT INTO feriado (fecha, nombre) VALUES (DATE '2024-05-15', 'De prueba')"
                   + " ON CONFLICT DO NOTHING")
           .update();
       programacion.ponerLibre(agente, dia, "FERIADO", quien);
-      assertThat(libresDe(dia)).containsEntry(plaza, true);
+      assertThat(decididasEn(dia)).containsEntry(plaza, true);
       assertThat(avisada(sinNadie.mirar(manana), "DIURNO", f, codigo))
           .as("libre, pero la sede sigue sin nadie")
           .isEqualTo("EN_CURSO");
+      jdbc.sql(
+              "UPDATE feriado SET activo = false, actualizado_por = :u WHERE fecha = :f AND activo")
+          .param("u", quien)
+          .param("f", dia)
+          .update();
+      assertThat(decididasEn(dia)).as("quitado el feriado, se trabaja").doesNotContainKey(plaza);
       programacion.ponerLibre(agente, dia, "VACACIONES", quien);
-      assertThat(libresDe(dia)).containsEntry(plaza, false);
+      assertThat(decididasEn(dia)).containsEntry(plaza, false);
       jdbc.sql(
               "INSERT INTO agente (dni, nombres, apellidos, zona_id, tipo, sede_id, turno)"
                   + " SELECT '49410284', 'Otra De Prueba', 'Muro Sin Nadie', s.zona_id, 'TITULAR',"
                   + " s.id, 'DIURNO' FROM sede s WHERE s.id = :s")
           .param("s", sede)
           .update();
-      assertThat(libresDe(dia)).as("su compañera no está libre").doesNotContainKey(plaza);
+      assertThat(decididasEn(dia))
+          .as("su compañera no tiene nada decidido")
+          .doesNotContainKey(plaza);
+      long companera =
+          jdbc.sql("SELECT id FROM agente WHERE dni = '49410284'").query(Long.class).single();
+      long reten =
+          jdbc.sql(turno)
+              .param("a", companera)
+              .param("t", "RETEN")
+              .param("u", quien)
+              .param("s", sede)
+              .query(Long.class)
+              .single();
+      assertThat(decididasEn(dia)).as("libre una y de retén la otra").containsEntry(plaza, false);
+      jdbc.sql("UPDATE asignacion SET estado = 'CANCELADA' WHERE id = :id")
+          .param("id", reten)
+          .update();
+      assertThat(decididasEn(dia)).as("retén quitado").doesNotContainKey(plaza);
       jdbc.sql(
               "UPDATE agente SET activo = false, baja_motivo = 'Baja de prueba del muro',"
                   + " baja_por = :u WHERE dni = '49410284'")
           .param("u", quien)
           .update();
-      assertThat(libresDe(dia)).as("quien ya no está no cuenta").containsKey(plaza);
+      assertThat(decididasEn(dia)).as("quien ya no está no cuenta").containsKey(plaza);
       programacion.quitarLibre(agente, dia, quien);
-      assertThat(libresDe(dia)).doesNotContainKey(plaza);
+      assertThat(decididasEn(dia)).doesNotContainKey(plaza);
 
       // Cuenta igual que el tope de la programación, en todas las sedes y los días cercanos.
       LocalDate hoy = LocalDate.now(Turnos.LIMA);
