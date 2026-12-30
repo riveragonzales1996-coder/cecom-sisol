@@ -38,8 +38,7 @@ class TurnosSinNadieTest {
   }
 
   private static Sede sede(int id, int diurno, int nocturno) {
-    return new Sede(
-        (short) id, "S0" + id, "PRUEBA " + id, (short) 1, "NORTE", diurno, nocturno);
+    return new Sede((short) id, "S0" + id, "PRUEBA " + id, (short) 1, "NORTE", diurno, nocturno);
   }
 
   /** Esas sedes, en los dos turnos. */
