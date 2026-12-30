@@ -1,5 +1,6 @@
 package pe.cecom.agente.celular
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.Service
 import android.content.Context
@@ -153,7 +154,7 @@ class ServicioAlarma : Service() {
             .coerceIn(1_000L, 120_000L)
         // Android exige mostrar la notificación de inmediato, aunque después no suene.
         val aviso = aviso(titulo, texto)
-        val enPrimerPlano = TipoAlarma.intentos(Build.VERSION.SDK_INT).any { pasarAPrimerPlano(aviso, it) }
+        val enPrimerPlano = TipoAlarma.intentos(Build.VERSION.SDK_INT, aLaVistaOEnTurno()).any { pasarAPrimerPlano(aviso, it) }
         pedido = false
         if (!enPrimerPlano) {
             // Sin primer plano no puede sonar con la app cerrada: suena la notificación de siempre.
@@ -209,6 +210,13 @@ class ServicioAlarma : Service() {
         pedido = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()
+    }
+
+    private fun aLaVistaOEnTurno(): Boolean {
+        if (ServicioTurno.activo) return true
+        val estado = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(estado)
+        return estado.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
     /**

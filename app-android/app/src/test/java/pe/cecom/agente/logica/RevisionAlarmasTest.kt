@@ -16,8 +16,6 @@ class RevisionAlarmasTest {
     private val android8 = 26
     private val android11 = 30
     private val android14 = 34
-    private val android16 = 36
-    private val android17 = 37
 
     private fun sonido(
         canalConSonido: Boolean = true,
@@ -31,33 +29,23 @@ class RevisionAlarmasTest {
     @Test
     fun enAndroid14RecienInstaladoElSonidoDeLasAlarmasNoSaleListo() {
         // El permiso «Alarmas y recordatorios» viene apagado: con la app cerrada puede no sonar.
-        val exactas = RevisionAlarmas.alarmasExactas(android14, permitidas = false, permiso = false)
+        val exactas = RevisionAlarmas.alarmasExactas(android14, permitidas = false)
         assertFalse(exactas)
         assertEquals(RevisionAlarmas.Sonido.PUEDE_NO_SONAR, sonido(alarmasExactas = exactas))
         // Con el permiso (o con la batería sin restricciones, que también lo da), sí.
         assertEquals(
             RevisionAlarmas.Sonido.BIEN,
-            sonido(alarmasExactas = RevisionAlarmas.alarmasExactas(android14, permitidas = true, permiso = true)),
+            sonido(alarmasExactas = RevisionAlarmas.alarmasExactas(android14, permitidas = true)),
         )
     }
 
     @Test
     fun antesDeAndroid12NoHaceFaltaEsePermiso() {
-        assertTrue(RevisionAlarmas.alarmasExactas(android11, permitidas = null, permiso = null))
-        assertTrue(RevisionAlarmas.alarmasExactas(android8, permitidas = false, permiso = false))
+        assertTrue(RevisionAlarmas.alarmasExactas(android11, permitidas = null))
+        assertTrue(RevisionAlarmas.alarmasExactas(android8, permitidas = false))
         // Desde Android 12, si no se le puede preguntar al celular, no se da por permitido.
-        assertFalse(RevisionAlarmas.alarmasExactas(RevisionAlarmas.ANDROID_12, permitidas = null, permiso = null))
+        assertFalse(RevisionAlarmas.alarmasExactas(RevisionAlarmas.ANDROID_12, permitidas = null))
         assertEquals(Build.VERSION_CODES.S, RevisionAlarmas.ANDROID_12)
-    }
-
-    @Test
-    fun enAndroid17NoBastaLaBateriaSinRestricciones() {
-        // D286: el celular responde que sí por la batería, pero sin el permiso la app no puede sonar.
-        assertTrue(RevisionAlarmas.alarmasExactas(android16, permitidas = true, permiso = false))
-        assertFalse(RevisionAlarmas.alarmasExactas(android17, permitidas = true, permiso = false))
-        assertFalse(RevisionAlarmas.alarmasExactas(android17, permitidas = true, permiso = null))
-        assertFalse(RevisionAlarmas.alarmasExactas(android17, permitidas = false, permiso = true))
-        assertTrue(RevisionAlarmas.alarmasExactas(android17, permitidas = true, permiso = true))
     }
 
     @Test
@@ -133,7 +121,7 @@ class RevisionAlarmasTest {
     @Test
     fun enUnAndroidAnteriorAl12ConTodoListoNoSeAdvierte() {
         // Ese permiso no existe ahí: no puede ser lo que falte.
-        val exactas = RevisionAlarmas.alarmasExactas(android11, permitidas = null, permiso = null)
+        val exactas = RevisionAlarmas.alarmasExactas(android11, permitidas = null)
         assertFalse(RevisionAlarmas.alarmaPuedeFallar(notificaciones = true, bateriaSinRestriccion = true, alarmasExactas = exactas))
     }
 }

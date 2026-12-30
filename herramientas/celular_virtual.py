@@ -16,8 +16,9 @@ Lo que prueba, tocando la pantalla como lo haría un agente:
      y el celular no suena (hallazgo 204). El agente ve cuando la atienden.
   7. EMERGENCIA sin señal, pulsada dos veces: al volver la señal llega una sola, como alarma nueva,
      con lo que escribió las dos veces (hallazgos 193 y 201).
-  8. La alarma suena con la app a la vista y con la app cerrada, con el permiso «Alarmas y
-     recordatorios» y sin él; y el botón de la batería abre los ajustes del celular (D286).
+  8. La alarma se oye con la app cerrada: sin permisos, con la batería sin restricciones y con
+     «Alarmas y recordatorios»; y el botón de la batería abre los ajustes del celular (D286). La
+     enciende la prueba: no espera a la hora de una ronda.
 
 Uso: celular_virtual.py <app de hoy.apk> <app nueva.apk>
 Las capturas de pantalla quedan en la carpeta de la variable SALIDA.
@@ -521,35 +522,44 @@ def probar_emergencia(c, consola, dni, punto):
 DE_ALARMA, CORTO = 1024, 2048
 
 
-def alarma_sonando():
-    """El tipo de servicio con el que la app está tocando la alarma ahora mismo; 0 si no suena.
+def alarma():
+    """Con qué tipo de servicio está la alarma ahora mismo (0: ninguno) y si de verdad se oye.
 
     No basta con que el servicio esté encendido: Android tiene que tener un sonido de alarma de la app
-    en marcha.
+    en marcha y sin silenciar.
     """
     servicio = adb("shell", "dumpsys", "activity", "services", ALARMA)
     tipo = re.search(r"isForeground=true.*?types=(?:0x)?([0-9A-Fa-f]+)", servicio)
     uid = re.search(r"\b(?:userId|uid|appId)=(\d+)", adb("shell", "dumpsys", "package", PAQUETE)).group(1)
-    suena = any(f"u/pid:{uid}/" in linea and "state:started" in linea and "USAGE_ALARM" in linea
-                for linea in adb("shell", "dumpsys", "audio").splitlines())
-    return int(tipo.group(1), 16) if tipo and suena else 0
+    lineas = [linea for linea in adb("shell", "dumpsys", "audio").splitlines()
+              if f"u/pid:{uid}/" in linea and "state:started" in linea and "USAGE_ALARM" in linea]
+    muda = re.compile(r"mutedState:\S*(master|streamVolume|streamMute|appOps|clientVolume)")
+    return int(tipo.group(1), 16) if tipo else 0, any(not muda.search(linea) for linea in lineas)
 
 
 def con_la_app_cerrada(c, tipo, texto):
-    """Empieza la alarma como cuando la despierta su hora: sin ninguna pantalla de la app."""
+    """La alarma sin ninguna pantalla de la app ni el envío del turno.
+
+    La enciende la prueba, no su hora: comprueba que Android acepte ese tipo de servicio y que se oiga
+    con la app cerrada, no que la alarma programada llegue a tiempo.
+    """
     c.cerrar()
     adb("shell", "su", "0", "am", "start-foreground-service", "-n", ALARMA,
-        "--es", "titulo", "Prueba", "--el", "duracion", "20000")
-    esperar_a(lambda: alarma_sonando() == tipo, 15, texto, pausa=0.5)
-    esperar_a(lambda: alarma_sonando() == 0, 40, "Y se calla sola al terminar su tiempo", pausa=1.0)
+        "--es", "titulo", "Prueba", "--el", "duracion", "30000")
+    esperar_a(lambda: alarma() == (tipo, True), 15, texto, pausa=0.5)
+    time.sleep(15)
+    exigir(alarma() == (tipo, True), "A los 15 segundos sigue sonando")
+    esperar_a(lambda: alarma() == (0, False), 40, "Y se calla sola al terminar su tiempo", pausa=1.0)
 
 
 def probar_alarma(c):
     """La alarma y el ajuste de batería, con lo que exige Google Play (D286)."""
-    decir("--- La alarma, sin el permiso «Alarmas y recordatorios»")
+    decir("--- La alarma, sin «Alarmas y recordatorios» ni la batería sin restricciones")
     adb("shell", "appops", "set", PAQUETE, "SCHEDULE_EXACT_ALARM", "deny")
-    adb("shell", "cmd", "deviceidle", "whitelist", f"-{PAQUETE}", obligatorio=False)
-    c.cerrar()
+    adb("shell", "cmd", "deviceidle", "whitelist", f"-{PAQUETE}")
+    con_la_app_cerrada(c, CORTO, "Se oye, con el servicio corto")
+
+    decir("--- La alarma, con la batería sin restricciones")
     c.abrir()
     c.tocar("Revisión del celular", 90)
     c.hallar("Abrir los ajustes de batería", 60)
@@ -565,12 +575,13 @@ def probar_alarma(c):
     c.hallar("Android no cerrará la app para ahorrar batería.", 60)
     decir("✔ Al volver, la revisión ya da por lista la batería")
     c.tocar("Probar la alarma (5 segundos)")
-    esperar_a(lambda: alarma_sonando() == CORTO, 5, "Suena con la app a la vista", pausa=0.2)
-    con_la_app_cerrada(c, CORTO, "Suena con la app cerrada")
+    esperar_a(lambda: alarma() == (DE_ALARMA, True), 5, "Se oye con la app a la vista", pausa=0.2)
+    con_la_app_cerrada(c, DE_ALARMA, "Se oye, con el tipo de las alarmas")
 
-    decir("--- La alarma, con el permiso «Alarmas y recordatorios»")
+    decir("--- La alarma, solo con «Alarmas y recordatorios»")
+    adb("shell", "cmd", "deviceidle", "whitelist", f"-{PAQUETE}")
     adb("shell", "appops", "set", PAQUETE, "SCHEDULE_EXACT_ALARM", "allow")
-    con_la_app_cerrada(c, DE_ALARMA, "Suena con la app cerrada, con el tipo de las alarmas")
+    con_la_app_cerrada(c, DE_ALARMA, "Se oye, con el tipo de las alarmas")
 
 
 def activar(c, dni, codigo):

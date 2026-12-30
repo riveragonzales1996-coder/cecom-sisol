@@ -9,22 +9,30 @@ import org.junit.Test
 /** Con qué tipo de servicio suena la alarma en cada Android (D286). */
 class TipoAlarmaTest {
 
+    private val conSegundoIntento = listOf(TipoAlarma.DE_ALARMA, TipoAlarma.CORTO)
+    private val unSoloIntento = listOf(TipoAlarma.DE_ALARMA)
+
     @Test
-    fun deAndroid14A16HaySegundoIntentoSinElPermiso() {
+    fun deAndroid14A16HaySegundoIntento() {
         for (android in 34..36) {
-            assertEquals(listOf(TipoAlarma.DE_ALARMA, TipoAlarma.CORTO), TipoAlarma.intentos(android))
+            assertEquals(conSegundoIntento, TipoAlarma.intentos(android, aLaVistaOEnTurno = true))
+            assertEquals(conSegundoIntento, TipoAlarma.intentos(android, aLaVistaOEnTurno = false))
         }
     }
 
     @Test
-    fun enAndroid17ElServicioCortoNoSeUsaPorqueQuedaMudo() {
-        assertEquals(listOf(TipoAlarma.DE_ALARMA), TipoAlarma.intentos(37))
-        assertEquals(listOf(TipoAlarma.DE_ALARMA), TipoAlarma.intentos(38))
+    fun enAndroid17ElServicioCortoSoloSeUsaSiSeVaAOir() {
+        for (android in 37..38) {
+            // Las rondas suenan durante el turno: no se pierden.
+            assertEquals(conSegundoIntento, TipoAlarma.intentos(android, aLaVistaOEnTurno = true))
+            // En su casa, con la app cerrada, quedaría mudo: suena la notificación.
+            assertEquals(unSoloIntento, TipoAlarma.intentos(android, aLaVistaOEnTurno = false))
+        }
     }
 
     @Test
     fun antesDeAndroid14BastaUnIntento() {
-        for (android in 26..33) assertEquals(listOf(TipoAlarma.DE_ALARMA), TipoAlarma.intentos(android))
+        for (android in 26..33) assertEquals(unSoloIntento, TipoAlarma.intentos(android, aLaVistaOEnTurno = true))
     }
 
     @Test

@@ -616,10 +616,13 @@ Si no responde, el aviso queda en el celular sin sonar y, 50 minutos antes del t
 **Batería sin restricciones, desde la app 0.6.20** (D286). Google Play ya no deja que la app lo pida con un cuadro de «Permitir»: se cambia a mano. A quien ya lo tenía no se le pierde al actualizar. En **Revisión del celular → Batería sin restricciones** están los pasos:
 
 1. Toca **«Abrir los ajustes de batería»**.
-2. Si arriba dice «Sin optimizar», tócalo y elige **«Todas las apps»**.
+2. Si no ves la app, toca el filtro de arriba y elige **«Todas las apps»**.
 3. Busca la app y tócala.
-4. Elige **«Sin restricciones»** o **«No optimizar»** (cambia según el celular). Si solo ves «Permitir uso en segundo plano», tócalo primero.
-5. Vuelve a la app: debe decir **«Listo»**. Si sigue diciendo «Falta», no quedó hecho y el celular puede cerrar la app en pleno turno.
+4. Elige **«No optimizar»** o **«Sin restricciones»** (cambia según el celular) y confirma con «Listo» si aparece ese botón.
+5. Si sale **«Permitir uso en segundo plano»**, **no lo apagues**: toca las letras, no el interruptor, y elige «Sin restricciones». Si se apaga, el celular corta el envío de la ubicación.
+6. Vuelve a la app: debe decir **«Listo»**. Si sigue diciendo «Falta», no quedó hecho y el celular puede cerrar la app en pleno turno.
+
+En **Samsung** se apaga el interruptor de la app en la lista, y en **Huawei y Honor** las opciones se llaman «Permitir» y «No permitir»: la app muestra los pasos de cada marca.
 
 Quien instale la app a los agentes debe comprobar ese «Listo» en cada celular.
 

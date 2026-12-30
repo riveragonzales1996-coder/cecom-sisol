@@ -3,7 +3,6 @@ package pe.cecom.agente.celular
 import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
-import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -14,7 +13,6 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
-import android.os.Process
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
@@ -58,7 +56,7 @@ object Revision {
             notificaciones(actividad, almacen),
             ubicacion(actividad, almacen, usaUbicacion),
             gps(actividad, usaUbicacion),
-            bateria(actividad, nombreApp),
+            bateria(actividad, familia, nombreApp),
             alarmas(actividad),
             sonidoDeLasAlarmas(actividad),
             horaAutomatica(actividad),
@@ -128,19 +126,7 @@ object Revision {
         } else {
             null
         }
-        return RevisionAlarmas.alarmasExactas(Build.VERSION.SDK_INT, permitidas, permisoDeAlarmas(c))
-    }
-
-    /**
-     * Si el agente dio de verdad el permiso «Alarmas y recordatorios». Con la batería sin
-     * restricciones, Android responde que las alarmas están permitidas aunque este permiso falte
-     * (D286). null si no se puede saber.
-     */
-    private fun permisoDeAlarmas(c: Context): Boolean? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
-        val permiso = AppOpsManager.permissionToOp(Manifest.permission.SCHEDULE_EXACT_ALARM) ?: return null
-        val gestor = c.getSystemService(AppOpsManager::class.java) ?: return null
-        return gestor.checkOpNoThrow(permiso, Process.myUid(), c.packageName) == AppOpsManager.MODE_ALLOWED
+        return RevisionAlarmas.alarmasExactas(Build.VERSION.SDK_INT, permitidas)
     }
 
     /** El botón que lleva a «Alarmas y recordatorios» (ese ajuste existe desde Android 12). */
@@ -255,7 +241,7 @@ object Revision {
         }
     }
 
-    private fun bateria(a: Activity, nombreApp: String): Punto {
+    private fun bateria(a: Activity, familia: Marcas.Familia, nombreApp: String): Punto {
         val titulo = "Batería sin restricciones"
         if (bateriaSinRestriccion(a)) {
             return Punto(titulo, EstadoPunto.BIEN, "Android no cerrará la app para ahorrar batería.")
@@ -266,7 +252,7 @@ object Revision {
             titulo, EstadoPunto.FALTA,
             "Si el celular ahorra batería con esta app, puede cerrarla en pleno turno. Lee los pasos y " +
                 "luego toca el botón:\n" +
-                Marcas.pasosBateria(nombreApp).mapIndexed { i, paso -> "${i + 1}. $paso" }.joinToString("\n"),
+                Marcas.pasosBateria(familia, nombreApp).mapIndexed { i, paso -> "${i + 1}. $paso" }.joinToString("\n"),
             "Abrir los ajustes de batería",
             Accion.AbrirAjustes(listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), detallesDeLaApp(a))),
         )

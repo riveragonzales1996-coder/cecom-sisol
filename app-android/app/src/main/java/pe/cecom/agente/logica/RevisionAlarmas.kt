@@ -50,17 +50,9 @@ object RevisionAlarmas {
      * Si el celular deja programar las alarmas a su hora exacta. Antes de Android 12 no hace falta
      * permiso; desde Android 14 viene apagado en las instalaciones nuevas.
      *
-     * Con la batería sin restricciones, Android responde que sí aunque falte el permiso. En Android 17
-     * eso ya no alcanza para que la app toque la alarma ([TipoAlarma.intentos]): se exige el permiso.
-     *
      * @param permitidas lo que responde el celular; null si no se le puede preguntar
-     * @param permiso si el agente dio «Alarmas y recordatorios»; null si no se pudo saber
      */
-    fun alarmasExactas(android: Int, permitidas: Boolean?, permiso: Boolean?): Boolean = when {
-        android < ANDROID_12 -> true
-        android < TipoAlarma.ANDROID_17 -> permitidas == true
-        else -> permitidas == true && permiso == true
-    }
+    fun alarmasExactas(android: Int, permitidas: Boolean?): Boolean = android < ANDROID_12 || permitidas == true
 
     /** Lo que sale en el punto «Sonido de las alarmas» de la revisión. */
     enum class Sonido {
