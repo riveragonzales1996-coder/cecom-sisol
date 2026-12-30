@@ -8,7 +8,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.2.0</version>
+    <version>4.2.1</version>
     <relativePath/>
   </parent>
 
@@ -21,10 +21,9 @@
     <java.version>21</java.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <bouncycastle.version>1.87</bouncycastle.version>
-    <!-- Tomcat 11.0.29: corrige GHSA-hjgg-fgrg-v37h (CVE-2026-118028, RewriteValve; el sistema no usa
-         esa pieza, pero el filtro de seguridad exige la versión corregida). Quitar esta línea cuando
-         Spring Boot ya traiga una versión igual o mayor. -->
-    <tomcat.version>11.0.29</tomcat.version>
+    <!-- Jackson 3.1.10: corrige GHSA-qfgh-52x5-cx93 (CVE-2026-142547, gasto de procesador con datos
+         preparados). Quitar esta línea cuando Spring Boot ya traiga una versión igual o mayor. -->
+    <jackson-bom.version>3.1.10</jackson-bom.version>
   </properties>
 
   <dependencies>
