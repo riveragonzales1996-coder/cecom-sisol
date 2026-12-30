@@ -304,6 +304,68 @@ jobs:
       - name: Pruebas del prototipo (plantilla, funciones y coherencia de números)
         run: bash docs/mockup/pruebas/correr.sh
 
+  consola:
+    name: Filtro consola (navegador, pantalla Semana)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src/test/consola
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      # D282: la consola REAL (js/semana.js y las demás) corre en Chromium sin ventana, contra un
+      # servidor simulado con datos inventados (src/test/consola). Playwright va con versión fija y
+      # su huella en package-lock.json; la consola nunca carga nada de esa carpeta.
+      - name: Instalar Playwright (versión fija) y Chromium
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps --only-shell chromium
+      - name: Pruebas de la pantalla «Semana» en el navegador (un toque, teclado, red lenta, sin red)
+        run: npx playwright test
+      # Una prueba que nunca falla no sirve. Aquí se rompe a propósito una protección de semana.js
+      # (la tabla vieja vuelve a actuar mientras llega otra sede, semana o sección) en una copia de
+      # la consola, y las pruebas de «red lenta» TIENEN que fallar.
+      - name: Las pruebas notan una falla puesta a propósito
+        run: |
+          rota="$RUNNER_TEMP/consola-rota"
+          cp -r ../../main/resources/static "$rota"
+          antes='if (v === vistaN) { return false; }'
+          if [ "$(grep -cF "$antes" "$rota/js/semana.js")" != "1" ]; then
+            echo "::error::No se encontró la protección de la tabla vieja en semana.js: actualiza este paso."
+            exit 1
+          fi
+          sed -i 's/if (v === vistaN) { return false; }/if (true) { return false; }/' "$rota/js/semana.js"
+          set +e
+          CONSOLA_DIR="$rota" npx playwright test -g "red lenta" --reporter=line --output="$RUNNER_TEMP/resultados-rota" > "$RUNNER_TEMP/rota.txt" 2>&1
+          codigo=$?
+          set -e
+          cat "$RUNNER_TEMP/rota.txt"
+          if [ "$codigo" -eq 0 ]; then
+            echo "::error::Con la consola rota a propósito, las pruebas pasaron: no la vigilan."
+            exit 1
+          fi
+          if ! grep -qF "No se guardó nada" "$RUNNER_TEMP/rota.txt"; then
+            echo "::error::Las pruebas fallaron, pero no por la falla puesta a propósito."
+            exit 1
+          fi
+          echo "Bien: con la consola rota, las pruebas de «red lenta» fallan, como debe ser."
+      - name: Guardar el informe de las pruebas si algo falló
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: consola-informe
+          path: |
+            src/test/consola/informe/
+            src/test/consola/resultados/
+          retention-days: 14
+          if-no-files-found: ignore
+
   instalador-windows:
     name: Filtro instalador (Windows, doble clic)
     runs-on: windows-latest

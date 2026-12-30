@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prueba de la consola: Programación (datos inventados)</title>
+<link rel="stylesheet" href="/css/cecom.css">
+</head>
+<body>
+<!-- Página SOLO para las pruebas (D282): la consola real («Programación» con su «Semana» y sus
+     «Descanseros»), igual que en index.html, pero contra el servidor simulado. Los datos son
+     inventados. El sistema nunca entrega esta página: no está en src/main/resources/static. -->
+<div id="aviso-conexion" class="franja-conexion" role="alert" hidden></div>
+<div class="contenido">
+  <section class="caja" id="vista-programacion">
+    <h2>Programación</h2>
+    <p class="nota">Página de prueba: servidor simulado y datos inventados.</p>
+    <nav class="sub-menu" id="prog-menu" aria-label="Partes de la programación"></nav>
+    <div id="prog-aviso" role="alert" hidden></div>
+    <div id="prog-cuerpo" class="prog-cuerpo"></div>
+  </section>
+</div>
+<script src="/pruebas/simulador.js"></script>
+<script src="/js/comun.js"></script>
+<script src="/js/semana.js"></script>
+<script src="/js/importar.js"></script>
+<script src="/js/programacion.js"></script>
+<script src="/pruebas/arranque.js"></script>
+</body>
+</html>

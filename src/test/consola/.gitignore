@@ -1,0 +1,4 @@
+# Lo que dejan las pruebas al correr (D282): no se guarda en el repositorio.
+node_modules/
+resultados/
+informe/
