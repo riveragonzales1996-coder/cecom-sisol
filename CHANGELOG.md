@@ -3,6 +3,7 @@
 ## [Sin publicar] F1.11 la app con el dominio cecomcontrol.com
 
 ### Servidor
+- **2026-12-30, 15:20: `main` (38f3840) instalado en el servidor**, con D282, D283 y D284 (pull request 29, 30 y 32). El intento de las 12:41 no llegó a instalar nada. La app sigue en la 0.6.19.
 - **2026-12-30, 10:12: `main` (a4ed595) instalado en el servidor**, con el arreglo de «Editar su semana». A las 09:43 se había instalado bfdbd18 (actualizaciones, D281). La app sigue en la 0.6.19.
 - **2026-12-29, 12:34: `main` (1ee0039) instalado en el servidor**, con el arreglo del feriado; la app sigue en la 0.6.19.
 - **2026-12-29, 11:13: `main` (c1879cb) instalado en el servidor**, con la app 0.6.19 en la página de descarga. Quedan en uso D276 a D280 (D275 ya estaba desde el 23/12).
