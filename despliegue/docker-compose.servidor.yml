@@ -22,6 +22,11 @@ services:
   app:
     environment:
       SPRING_PROFILES_ACTIVE: prod
+      # Qué versión es (D284): la escribe instalar-servidor.sh en .env; se ve en Configuración.
+      CECOM_VERSION_CODIGO: ${CECOM_VERSION_CODIGO:-}
+      CECOM_VERSION_CAMBIO: ${CECOM_VERSION_CAMBIO:-}
+      CECOM_VERSION_APROBADA: ${CECOM_VERSION_APROBADA:-}
+      CECOM_VERSION_INSTALADA: ${CECOM_VERSION_INSTALADA:-}
     logging: *registros
 
   web:

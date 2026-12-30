@@ -468,6 +468,9 @@ jobs:
             bash despliegue/instalar-servidor.sh cecom.prueba.test correo@ejemplo.com | tee instalacion.log
           grep -q '^== FIN OK ==$' instalacion.log
           grep -q 'RESTAURACIÓN COMPROBADA' instalacion.log
+          # D284: el sistema encendido sabe qué versión es.
+          test "$(sudo docker compose exec -T app printenv CECOM_VERSION_CODIGO)" = "$(git rev-parse HEAD | cut -c1-7)"
+          sudo docker compose exec -T app printenv CECOM_VERSION_INSTALADA | grep -qE '^[0-9]{10}$'
       - name: HTTPS, producción, ingreso seguro y respaldo
         run: |
           R="-k --resolve cecom.prueba.test:443:127.0.0.1 --resolve cecom.prueba.test:80:127.0.0.1"

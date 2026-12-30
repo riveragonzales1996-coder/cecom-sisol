@@ -154,10 +154,35 @@ const CONFIGURACION = (function () {
       N('div', { clase: 'fila' }, [N('span', { texto: 'Mes:' }), mes, tareo, prog])]);
   }
 
+  /* «30/12/2026 a las 12:32», en la hora de Lima. */
+  function cuando(iso) {
+    const d = new Date(iso);
+    const dia = new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric' }).format(d);
+    const hora = new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+    return dia + ' a las ' + hora;
+  }
+
+  /* D284 (hallazgo 209): qué versión corre el servidor, para saber si falta instalar lo aprobado. */
+  function pintarVersion(c) {
+    const v = datos.version;
+    c.appendChild(N('h3', { texto: 'Versión instalada' }));
+    if (!v) {
+      c.appendChild(N('p', { clase: 'nota', texto: 'No se sabe: esta instalación no anotó su versión (es lo normal en una PC de pruebas).' }));
+      return;
+    }
+    c.appendChild(N('p', {}, [
+      'Incluye hasta el ', N('strong', { texto: v.cambio ? 'pull request ' + v.cambio : 'cambio ' + v.codigo }),
+      v.aprobada ? (v.cambio ? ', aprobado el ' : ', del ') + cuando(v.aprobada) : '', '. ',
+      v.instalada ? 'Se instaló el ' : '', v.instalada ? N('strong', { texto: cuando(v.instalada) }) : '', v.instalada ? '. ' : '',
+      'Código: ' + v.codigo + '.']));
+    c.appendChild(N('p', { clase: 'nota', texto: 'Si aprobaste otro pull request después de ese, falta instalarlo.' }));
+  }
+
   function pintar() {
     const c = porId('cfg-cuerpo');
     CECOM.vaciar(c);
     if (!datos) { return; }
+    pintarVersion(c);
     if (horario) { pintarHorario(c); }
     if (ctx.yo() && ctx.yo().rol === 'ADMIN') {
       /* D242: exportar el tareo y la programación de un mes (solo el administrador). */
