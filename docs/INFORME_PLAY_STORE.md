@@ -25,8 +25,8 @@ Revisada la app **0.6.19** (versionCode 32), a pedido del usuario: «ahora lo qu
 |---|---|---|
 | §4.1, justificación de la ubicación | «Relevo validado por geocerca» | Desde el **27/01/2027** la geocerca deja de ser un uso aprobado para el servicio en primer plano. Justificarla como **ubicación en tiempo real durante el turno**. Ese día es obligatoria también la declaración de ubicación precisa |
 | §4.1, quién inicia el envío | «El agente la inicia al marcar su llegada» | **No es así:** empieza sola al abrir la app desde unos 10 minutos antes del turno (`EstadoApp.kt`, `revisarTurno`). Google pide una acción del usuario: decidir si se pone un botón o se declara tal cual |
-| §4.2, alarma | Notificación o justificar «reproducción de medios» | Usar el tipo **`systemExempted`**, que Android permite a las apps con permiso de alarma exacta. El agente no nota el cambio |
-| §4.3, batería | Quitar el permiso si lo objetan | Conviene quitarlo antes: el control de personal no está en la lista de usos aceptados y la app ya tiene la otra salida |
+| §4.2, alarma | Notificación o justificar «reproducción de medios» | Usar el tipo **`systemExempted`**, que Android permite a las apps con permiso de alarma exacta. **Hecho en la 0.6.20 (D286)**, con un segundo intento para quien no dio ese permiso |
+| §4.3, batería | Quitar el permiso si lo objetan | Conviene quitarlo antes: el control de personal no está en la lista de usos aceptados y la app ya tiene la otra salida. **Hecho en la 0.6.20 (D286)** |
 | §2, 16 KB | «No trae código nativo» | Sí trae una librería de AndroidX, ya alineada a 16 KB. El resultado no cambia |
 | §5, versión mínima | «El servidor exige una versión mínima» | Hoy es 1: no se exige nada a nadie. **No subirla hasta que todos tengan la nueva:** quien quede atrás pierde la llegada, las rondas y la EMERGENCIA |
 
@@ -44,7 +44,7 @@ Revisada la app **0.6.19** (versionCode 32), a pedido del usuario: «ahora lo qu
 ### Orden de trabajo
 1. **Usuario:** pedir el D-U-N-S y definir qué empresa es la titular.
 2. **Usuario y abogado:** textos del aviso y de la política de privacidad.
-3. **Claude, mientras tanto:** marca `isMonitoringTool` (`enterprise_management`, desde la primera prueba), alarma, permiso de batería, nombre, enlace y página de privacidad. El manifiesto y la revisión del celular son zona protegida: con permiso del usuario.
+3. **Claude, mientras tanto:** ~~marca `isMonitoringTool` (`enterprise_management`), alarma y permiso de batería~~ (**hechos en la 0.6.20, D286**). Faltan nombre, enlace y página de privacidad. Al enviar la primera versión, confirmar en la ayuda de Google Play la forma exacta de la marca: `support.google.com` no se pudo abrir desde aquí.
 4. **Claude y usuario:** servidor de demostración, llave y app definitiva.
 5. **Usuario, con el D-U-N-S:** abrir la cuenta. Claude prepara la ficha, las declaraciones y el guion del video.
 6. Piloto en prueba interna, después revisión de Google y publicación. Recién entonces se cambia a los agentes.

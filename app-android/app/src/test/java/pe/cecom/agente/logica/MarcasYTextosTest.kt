@@ -30,6 +30,17 @@ class MarcasYTextosTest {
     }
 
     @Test
+    fun pasosDeLaBateria() {
+        // D286: el agente lo hace a mano. Los nombres de los botones cambian con la versión de Android.
+        val pasos = Marcas.pasosBateria("CECOM Agente")
+        assertTrue(pasos.any { "«CECOM Agente»" in it })
+        assertTrue(pasos.any { "«Todas las apps»" in it })
+        assertTrue(pasos.any { "«Sin restricciones»" in it && "«No optimizar»" in it })
+        assertTrue(pasos.last().contains("«Listo»"))
+        assertTrue(pasos.all { it.endsWith(".") })
+    }
+
+    @Test
     fun codigosDelServidorEnPalabras() {
         assertEquals("Turno de noche", Textos.turno("NOCTURNO"))
         assertEquals("Retén", Textos.tipo("RETEN"))

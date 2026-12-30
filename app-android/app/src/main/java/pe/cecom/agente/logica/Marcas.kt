@@ -33,6 +33,18 @@ object Marcas {
         }
     }
 
+    /**
+     * Cómo quitar a mano el ahorro de batería (D286). Los nombres son los de Android en español, de la
+     * versión 11 a la 15: las viejas dicen «No optimizar» y las nuevas «Sin restricciones».
+     */
+    fun pasosBateria(app: String): List<String> = listOf(
+        "Si arriba dice «Sin optimizar», tócalo y elige «Todas las apps».",
+        "Busca «$app» en la lista y tócala.",
+        "Elige «Sin restricciones» o «No optimizar». Si solo ves «Permitir uso en segundo plano», " +
+            "tócalo primero.",
+        "Vuelve a esta pantalla: aquí debe decir «Listo».",
+    )
+
     /** Pasos a mano para que la marca no cierre la app durante el turno. Vacío si no hace falta. */
     fun pasos(familia: Familia, app: String): List<String> = when (familia) {
         Familia.XIAOMI -> listOf(
