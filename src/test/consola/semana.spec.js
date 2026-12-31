@@ -419,9 +419,10 @@ test.describe('las cinco fallas de la séptima revisión (D287)', function () {
       if (!r.ok) { throw new Error(await r.text()); }
     }, { agenteId: agenteId, fecha: fecha, tipo: tipo, sedeId: null, motivo: null });
   }
-  /* ¿Se ve entero en la ventana? */
+  /* ¿Se ve entero en la ventana? Con menos de 1 píxel de margen: la pantalla se desplaza en píxeles
+     enteros y, según el tipo de letra de cada máquina, el borde puede quedar una fracción afuera. */
   async function seVe(lugar) {
-    return lugar.evaluate(function (e) { const b = e.getBoundingClientRect(); return b.height > 0 && b.top >= 0 && b.bottom <= window.innerHeight; });
+    return lugar.evaluate(function (e) { const b = e.getBoundingClientRect(); return b.height > 0 && b.top > -1 && b.bottom < window.innerHeight + 1; });
   }
 
   test('«Guardar la semana» no borra lo que puso otra persona: avisa, conserva lo demás y deja repetirlo', async function ({ page }) {
