@@ -9,6 +9,7 @@
 - **2026-12-21, 21:44: `main` (fea4f6d) instalado en el servidor**, con la app 0.6.12 en la página de descarga. Quedan en uso la revisión integral (V39), los puestos automáticos (D264) y la llegada desde una hora antes (D265, V40). Informe de la falla de campo de ese día: `docs/INFORME_FALLA_2026-12-21.md` (hallazgos 208 a 210).
 
 ### Cambiado
+- **Cinco fallas de «Semana» y «Descanseros», 31/12** (D287, corrige D278; sin migración y la app no cambia): «Guardar la semana» ya no borra lo que otro administrador puso mientras tanto (avisa qué día cambió); la sede de un descansero ya no cambia sola; si falla la carga no se pierde lo elegido; un doble clic ya no dice «no se guardó» ni deshace el cambio en «Supervisores», y lo que de verdad no se guardó se sigue avisando; «Guardando…» y el motivo de un rechazo salen junto a los botones.
 - **Configuración muestra la versión instalada, 30/12** (D284, hallazgo 209; sin migración y la app no cambia): el último pull request que incluye el servidor, cuándo se aprobó y cuándo se instaló. Queda grabada en el sistema al instalar.
 - **Inicio avisa los turnos sin nadie programado, 30/12** (D283, hallazgo 208; sin migración y la app no cambia): arriba del muro sale un recuadro con las sedes que no tienen a nadie en el turno en curso o en el siguiente y, hasta 3 días antes, los turnos que falta programar.
 - **Actualizaciones de piezas internas, 29/12** (D281; sin migración y la app no cambia): Spring Boot 4.2.1, Tomcat 11.0.30, Jackson 3.1.10, OSV-Scanner 2.8.0 y download-artifact 8.0.2.

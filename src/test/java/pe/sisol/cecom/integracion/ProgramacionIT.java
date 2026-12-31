@@ -792,6 +792,19 @@ class ProgramacionIT extends ConBaseDeDatos {
         + "\",\"sedeId\":null,\"motivo\":null}";
   }
 
+  /** Un día con la huella de lo que se veía en la pantalla (D287). */
+  static String diaSemana(LocalDate fecha, String tipo, String huella) {
+    return diaSemana(fecha, tipo).replace("\"motivo\":null", "\"huella\":\"" + huella + "\"");
+  }
+
+  /** Las huellas de la semana de una persona, como las recibe la pantalla (null si solo mira). */
+  List<String> huellas(Cookie quien, long agente, LocalDate lunes) throws Exception {
+    Respuesta r = leer(quien, "/api/v1/programacion/semana?desde=" + lunes);
+    bien(r);
+    List<List<String>> x = r.json("$.filas[?(@.id == " + agente + ")].huellas");
+    return x.get(0);
+  }
+
   static String semana(long agente, String... dias) {
     return "{\"agenteId\":" + agente + ",\"dias\":[" + String.join(",", dias) + "]}";
   }
@@ -926,6 +939,73 @@ class ProgramacionIT extends ConBaseDeDatos {
           .param("ids", List.of(a, b))
           .update();
       limpiar(admin, List.of(a, b), List.of(sede));
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "La semana de una persona no borra lo que otra persona puso mientras se elegía (D287): dice"
+          + " qué día cambió y qué tiene, no guarda ninguno y deja repetirlo sabiendo lo que hay")
+  void semanaQueCambioMientrasSeEditaba() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    LocalDate lunes =
+        LocalDate.now(LIMA).with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusWeeks(6);
+    LocalDate martes = lunes.plusDays(1);
+    LocalDate miercoles = lunes.plusDays(2);
+    short sede = sedeNueva(admin, "SEDE HUELLA IT", 1, 1);
+    long a = agenteNuevo(admin, "49710003", "Zzhuella A", sede, "DIURNO", "[]");
+    String unDia = "/api/v1/programacion/dia";
+    String ruta = "/api/v1/programacion/semana/persona";
+    try {
+      bien(enviar(admin, unDia, dia(a, lunes, "DIURNO", null, null, null)));
+      bien(enviar(admin, unDia, dia(a, martes, "DIURNO", null, null, null)));
+      List<String> vistas = huellas(admin, a, lunes);
+      assertThat(vistas).hasSize(7).doesNotContainNull();
+      assertThat(huellas(admin, a, lunes)).as("sin cambios, la misma").isEqualTo(vistas);
+      assertThat(huellas(sesion("SUPERVISOR", "NORTE"), a, lunes)).as("quien solo mira").isNull();
+
+      // Otra persona pone descanso médico el martes: lo elegido antes de eso no se guarda.
+      bien(enviar(admin, unDia, dia(a, martes, "DESCANSO_MEDICO", null, null, null)));
+      long antes = cambiosEnBitacora("Zzhuella A, De Prueba");
+      Respuesta r =
+          enviar(
+              admin,
+              ruta,
+              semana(
+                  a,
+                  diaSemana(lunes, "DESCANSO", vistas.get(0)),
+                  diaSemana(martes, "VACACIONES", vistas.get(1))));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(409);
+      assertThat(r.<String>json("$.mensaje"))
+          .isEqualTo(
+              "Martes "
+                  + martes.format(DIA_MES_ANIO)
+                  + ": Ese día cambió mientras lo editabas; ahora tiene: Descanso médico."
+                  + " No se guardó ningún día.");
+      assertThat(turnoDe(a, lunes)).isEqualTo("TITULAR/DIURNO/SEDE HUELLA IT");
+      assertThat(turnoDe(a, martes)).isEqualTo("LIBRE/DESCANSO_MEDICO");
+      assertThat(cambiosEnBitacora("Zzhuella A, De Prueba")).isEqualTo(antes);
+
+      // Con la semana vuelta a pedir, sí. Y un día vacío que alguien llenó también cuenta.
+      List<String> nuevas = huellas(admin, a, lunes);
+      assertThat(nuevas.get(0)).isEqualTo(vistas.get(0));
+      assertThat(nuevas.get(1)).isNotEqualTo(vistas.get(1));
+      bien(
+          enviar(
+              admin,
+              ruta,
+              semana(
+                  a,
+                  diaSemana(lunes, "DESCANSO", nuevas.get(0)),
+                  diaSemana(martes, "VACACIONES", nuevas.get(1)))));
+      assertThat(turnoDe(a, martes)).isEqualTo("LIBRE/VACACIONES");
+      bien(enviar(admin, unDia, dia(a, miercoles, "NOCTURNO", null, null, null)));
+      r = enviar(admin, ruta, semana(a, diaSemana(miercoles, "DESCANSO", nuevas.get(2))));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(409);
+      assertThat(r.<String>json("$.mensaje")).contains("ahora tiene: Turno de noche en ");
+      assertThat(turnoDe(a, miercoles)).isEqualTo("TITULAR/NOCTURNO/SEDE HUELLA IT");
+    } finally {
+      limpiar(admin, List.of(a), List.of(sede));
     }
   }
 
