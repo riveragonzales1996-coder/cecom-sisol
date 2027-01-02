@@ -46,6 +46,7 @@ const SEMANA = (function () {
   let delDia = null;         // puestos libres y descanseros disponibles de ese día
   let diaCon = 0;            // la carga de la semana («alDia») con la que se pidió «delDia»
   let pedidosDia = 0;        // cargas del día pedidas al servidor
+  let enCarga = null;        // la última carga pedida (la semana o el día), mientras está en camino; null si llegó o falló (D288)
   let ocupado = false;       // hay un guardado en camino: uno a la vez, y mientras tanto la tabla no responde
   let enCamino = null;       // ese guardado: { que, otro }; «otro»: mientras tanto se tocó algo distinto, que no se guardó (D287)
   let sinCarga = false;      // la última carga falló y la pantalla quedó vacía: lo elegido en «Editar su semana» se conserva (D287)
@@ -70,6 +71,34 @@ const SEMANA = (function () {
   function edita() { const yo = ctx.yo(); return !!yo && yo.permisos.indexOf('ASIGNACIONES_EDITAR') >= 0; }
   function sedeDe(id) { return datos.sedes.find(function (s) { return s.id === id; }); }
 
+  /* Pide lo que se va a dibujar. Si tarda y lo que se ve es de otra sede, semana o sección, se nota:
+     la tabla se ve más clara y el título dice «Cargando…» (D288). */
+  async function pedirCarga(ruta) {
+    const esta = enCarga = {};
+    const reloj = window.setTimeout(function () { if (enCarga === esta) { marcarCargando(true); } }, 250);
+    try {
+      return await ctx.pedir('GET', ruta);
+    } catch (e) {
+      if (enCarga === esta) { marcarCargando(false); }   // sin red: la tabla anterior sigue ahí
+      throw e;
+    } finally {
+      window.clearTimeout(reloj);
+      if (enCarga === esta) { enCarga = null; }
+    }
+  }
+  /* Si la carga llega, lo nuevo se dibuja encima y la marca se va sola. */
+  function marcarCargando(si) {
+    const rollo = document.getElementById('sem-rollo');
+    const titulo = document.getElementById('sem-titulo');
+    if (!rollo || !titulo || si === rollo.classList.contains('cargando') || (si && rollo.dataset.vista === String(vistaN))) { return; }
+    rollo.classList.toggle('cargando', si);
+    if (si) {
+      titulo.style.minWidth = titulo.getBoundingClientRect().width + 'px';   // «Semana siguiente ▶» no se corre
+      titulo.dataset.texto = titulo.textContent;
+      titulo.textContent = 'Cargando…';
+    } else { titulo.textContent = titulo.dataset.texto; }
+  }
+
   /* La carga falló y la pantalla queda vacía: si había días elegidos en «Editar su semana», se dice
      que no se perdieron y cómo volver a ellos (D287). */
   function noCargo(texto, seccion) {
@@ -86,7 +115,7 @@ const SEMANA = (function () {
     // lo que se ve y «datos» podrían ser de semanas distintas y se guardaría en otras fechas.
     if (rapido && datos && alDia === pedidas) { return true; }
     const mia = ++pedidas;
-    const r = await ctx.pedir('GET', '/api/v1/programacion/semana' + (lunes ? '?desde=' + encodeURIComponent(lunes) : ''));
+    const r = await pedirCarga('/api/v1/programacion/semana' + (lunes ? '?desde=' + encodeURIComponent(lunes) : ''));
     if (mia !== pedidas) { return false; }   // llegó tarde: después se pidió otra y esta ya no vale
     if (!r.bien) { noCargo(mensaje(r, 'No se pudo cargar la semana.'), seccion); datos = null; alDia = 0; return false; }
     datos = r.datos;
@@ -101,7 +130,7 @@ const SEMANA = (function () {
     if (rapido && delDia && delDia.fecha === dia && diaCon === alDia) { return true; }
     const con = alDia;
     const mia = ++pedidosDia;
-    const r = await ctx.pedir('GET', '/api/v1/programacion/descanseros?fecha=' + encodeURIComponent(dia));
+    const r = await pedirCarga('/api/v1/programacion/descanseros?fecha=' + encodeURIComponent(dia));
     if (mia !== pedidosDia) { return false; }   // llegó tarde: después se pidió otra y esta ya no vale
     if (!r.bien) { noCargo(mensaje(r, 'No se pudo cargar ese día.'), 'Descanseros'); delDia = null; return false; }
     delDia = r.datos;
@@ -111,9 +140,10 @@ const SEMANA = (function () {
 
   /* Envía un cambio y vuelve a pintar. Si no se pudo, el motivo se repite junto al botón.
      D278: con «quieto» (el id de lo que queda con el foco), la pantalla no sube al aviso de arriba:
-     se sigue programando en el mismo lugar de la tabla. «alChocar» (D287): qué hacer si el servidor
-     responde que lo que se ve ya no es lo que hay (409); la tabla sigue sin responder hasta que
-     termina. */
+     se sigue programando en el mismo lugar de la tabla. Si el resultado o el motivo ya se ve ahí, el
+     aviso de arriba ni sale: empujaría la tabla hacia abajo (D288). «alChocar» (D287): qué hacer si el
+     servidor responde que lo que se ve ya no es lo que hay (409); la tabla sigue sin responder hasta
+     que termina. */
   async function enviar(ruta, cuerpo, porDefecto, parrafo, alHacerlo, quieto, alChocar) {
     const que = ruta + ' ' + JSON.stringify(cuerpo);
     if (ocupado) {
@@ -137,10 +167,8 @@ const SEMANA = (function () {
       const misma = vistaN === vistaAntes;
       if (!r.bien) {
         const m = mensaje(r, porDefecto) + (este.otro ? ' Lo otro que tocaste mientras tanto tampoco se guardó.' : '');
-        // El aviso de arriba se queda quieto solo si el motivo se ve junto al botón.
-        avisar(m, 'aviso-error', !!quieto && misma && !!parrafo && parrafo.isConnected);
         if (parrafo) { parrafo.textContent = m; parrafo.hidden = false; }
-        if (quieto && misma && parrafo) { aLaVistaYa(parrafo); }
+        if (quieto && misma && parrafo && parrafo.isConnected) { avisar(''); aLaVistaYa(parrafo); } else { avisar(m, 'aviso-error'); }
         if (r.estado === 409 && misma && alChocar) { await alChocar(m); }
         return;
       }
@@ -154,8 +182,8 @@ const SEMANA = (function () {
       // Lo que se tocó mientras tanto y no se guardó va primero y en rojo: si no, el «Hecho» de lo
       // anterior taparía el «Espera…» y parecería que todo se guardó (D287).
       if (este.otro) { avisar('Lo último que tocaste no se guardó, porque se estaba guardando lo anterior: hazlo de nuevo. Lo anterior sí se guardó: ' + mensaje(r, 'Hecho.'), 'aviso-error'); return; }
-      // Si la fila ya no está a la vista, la pantalla sí sube al aviso de arriba: si no, no se vería.
-      avisar(mensaje(r, 'Hecho.'), 'aviso-bien', !!quieto && misma && !!document.getElementById(quieto));
+      // Si no quedó debajo de su fila, la pantalla sí sube al aviso de arriba: si no, no se vería.
+      if (quieto && misma && document.getElementById('sem-hecho')) { avisar(''); } else { avisar(mensaje(r, 'Hecho.'), 'aviso-bien'); }
     } finally { ocupado = false; enCamino = null; marcarGuardando(false); }
   }
 
@@ -210,28 +238,40 @@ const SEMANA = (function () {
   /* De esos, los que faltan guardar: ninguno si se están guardando ahora mismo con su «Guardar la
      semana» (D278). */
   function sinGuardar() { return elegidos && elegidos.enviando ? 0 : diasCambiados(); }
-  /* Antes de cerrar «Editar su semana» con días cambiados sin guardar, se pregunta (D278). Si la
-     respuesta es salir, esos cambios se olvidan; si no, no se hace lo que se tocó. */
-  function dejarSinGuardar() {
+  /* Con días cambiados sin guardar en «Editar su semana», se pregunta (D278). Aquí no se olvidan: en
+     «Salir», si la sesión no se pudo cerrar, siguen ahí (D288). */
+  function preguntarSinGuardar() {
     const n = sinGuardar();
     if (!n) { return true; }
     const f = datos && datos.filas ? datos.filas.find(function (x) { return x.id === suSemana; }) : null;
-    if (!window.confirm('Hay ' + (n === 1 ? '1 día cambiado' : n + ' días cambiados') + ' sin guardar en la semana de ' + (f ? f.nombre : 'esa persona') + (n === 1 ? '. ¿Salir sin guardarlo?' : '. ¿Salir sin guardarlos?'))) { return false; }
-    elegidos = null;
+    return window.confirm('Hay ' + (n === 1 ? '1 día cambiado' : n + ' días cambiados') + ' sin guardar en la semana de ' + (f ? f.nombre : 'esa persona') + (n === 1 ? '. ¿Salir sin guardarlo?' : '. ¿Salir sin guardarlos?'));
+  }
+  /* Antes de cerrar «Editar su semana»: si la respuesta es salir, esos cambios se olvidan; si no, no
+     se hace lo que se tocó. */
+  function dejarSinGuardar() {
+    const n = sinGuardar();
+    if (!preguntarSinGuardar()) { return false; }
+    if (n) { elegidos = null; }
     return true;
   }
+  /* La consola se va al ingreso: ya no hay nada que preguntar (D288). */
+  function olvidar() { elegidos = null; }
+  /* Recargar la página o cerrar la pestaña con días sin guardar: pregunta el navegador, con su propio
+     texto (D288). */
+  function alDejarLaPagina(e) { if (sinGuardar()) { e.preventDefault(); e.returnValue = true; } }
   /* ¿Se puede pasar a otra sección? Si la carga falló y se pulsa la misma, es para reintentar: no se
      pregunta y «Editar su semana» vuelve con lo elegido (reiniciar, D287). */
   function puedeSalir(laMisma) { return (laMisma && sinCarga) || dejarSinGuardar(); }
   /* Otra sede, otra semana u otra sección: a quien se cambió antes ya no se lo mantiene a la vista. */
   function otraVista() { vistaN++; aLaVista.clear(); }
   /* ¿La tabla dibujada con «v» ya se va? Se cambió de sede, de semana o de sección y la nueva todavía
-     no llega, o no pudo llegar (sin red): lo que se toque en ella no se hace y se vuelve a pedir la
-     vista nueva. Si lo tocado guardaba algo, el aviso de arriba dice que no se guardó. */
+     no llega, o no pudo llegar (sin red): lo que se toque en ella no se hace. La vista nueva se vuelve
+     a pedir solo si no está en camino: si no, cada toque empezaría la espera otra vez (D288). Si lo
+     tocado guardaba algo, el aviso de arriba dice que no se guardó. */
   function yaSeVa(v, guardaba) {
     if (v === vistaN) { return false; }
     if (guardaba) { avisar('No se guardó nada: la pantalla estaba cambiando. Vuelve a hacerlo en la que aparece ahora.', 'aviso-error'); }
-    repintar();
+    if (!enCarga) { repintar(); }
     return true;
   }
   /* Otra sede a la vista: se cierra lo que era de la anterior. */
@@ -254,10 +294,17 @@ const SEMANA = (function () {
   function navegacion() {
     return N('div', { clase: 'fila' }, [
       boton('◀ Semana anterior', function () { irASemana(-1); }),
-      N('strong', { clase: 'semana-titulo', texto: 'Semana del ' + corta(datos.lunes) + ' al ' + larga(datos.domingo) }),
+      N('strong', { clase: 'semana-titulo', id: 'sem-titulo', texto: 'Semana del ' + corta(datos.lunes) + ' al ' + larga(datos.domingo) }),
       boton('Semana siguiente ▶', function () { irASemana(1); }),
       boton('Semana actual', function () { irASemana(0); })
     ]);
+  }
+
+  /* La semana que se ve pasa del último día que se puede cambiar: se dice cuál es (D288). «Programar
+     la semana automáticamente…» sí la llena entera, si su lunes entra en el plazo. */
+  function hastaCuando() {
+    if (!edita() || datos.domingo <= datos.ultimoDia) { return null; }
+    return linea('Hoy puedes cambiar días hasta el ' + DIAS_LARGOS[(comoFecha(datos.ultimoDia).getDay() + 6) % 7].toLowerCase() + ' ' + larga(datos.ultimoDia) + '. Los siguientes se ven, pero todavía no se pueden cambiar uno por uno.', 'aviso');
   }
 
   // ==================================================================== la semana
@@ -514,7 +561,8 @@ const SEMANA = (function () {
             mios.aviso = m;
             await redibujar(null, true);
             const e = document.getElementById('sem-semana-error');
-            if (!e || elegidos !== mios) { return; }
+            // Esa persona ya no está en la tabla: el motivo va arriba (si falló la carga, ya hay un aviso).
+            if (!e || elegidos !== mios) { if (!sinCarga) { avisar(m, 'aviso-error'); } return; }
             const g = document.getElementById('sem-semana-guardar');
             (g && !g.disabled ? g : document.getElementById('sem-semana-primero') || e).focus({ preventScroll: true });
             aLaVistaYa(e);
@@ -722,7 +770,7 @@ const SEMANA = (function () {
         }
       }
     }
-    const rollo = N('div', { clase: 'rollo' + (ocupado ? ' guardando' : ''), id: 'sem-rollo' }, [N('table', { clase: 'tabla-semana' }, [cabecera(enSede === null ? 'Descansero' : 'Agente'), cuerpo, N('tfoot', {}, pie)])]);
+    const rollo = N('div', { clase: 'rollo' + (ocupado ? ' guardando' : ''), id: 'sem-rollo', 'data-vista': v }, [N('table', { clase: 'tabla-semana' }, [cabecera(enSede === null ? 'Descansero' : 'Agente'), cuerpo, N('tfoot', {}, pie)])]);
     // D278: un toque cuenta solo si cae donde se quiso tocar. Por eso, en toda la tabla y antes que
     // cada botón, no cuentan: lo que se toque mientras se guarda (marcarGuardando), el segundo clic
     // de un doble clic, ni un toque en el primer momento después de dibujarla (el menú que se abre
@@ -758,6 +806,8 @@ const SEMANA = (function () {
       ? 'Aquí decides qué hace cada persona cada día. De esta programación sale el tablero de «Sedes y relevos»: quien no esté programado no aparece ahí. Toca un día y elige qué tendrá: se guarda con ese toque. Para cambiar varios días de una persona y guardarlos juntos, usa «Editar su semana», debajo de su nombre. Los días pasados y los turnos que ya empezaron no se cambian.'
       : 'Aquí ves qué tiene programado cada persona cada día, en todas las sedes. Es solo para mirar: la programación la cambia el administrador.'));
     c.appendChild(navegacion());
+    const limite = hastaCuando();
+    if (limite) { c.appendChild(limite); }
     const opciones = datos.sedes.map(function (s) { return [String(s.id), s.codigo + ' · ' + s.nombre + ' (' + ZONAS[s.zona] + ')']; });
     opciones.push(['DESC', 'Descanseros (todos)']);
     const ver = selector(opciones, vista, 'Ver');
@@ -765,10 +815,12 @@ const SEMANA = (function () {
       if (!dejarSinGuardar()) { ver.value = String(vista); return; }
       cambiarSede(ver.value === 'DESC' ? 'DESC' : Number(ver.value)); repintar();
     });
-    c.appendChild(N('div', { clase: 'fila' }, [campo('Ver la semana de', ver)].concat(edita() ? [boton('Programar la semana automáticamente…', abrirArmar, 'boton'),
+    // Una semana que empieza después del límite no se puede armar: no se ofrece (D288).
+    const seArma = edita() && datos.lunes <= datos.ultimoDia;
+    c.appendChild(N('div', { clase: 'fila' }, [campo('Ver la semana de', ver)].concat(seArma ? [boton('Programar la semana automáticamente…', abrirArmar, 'boton')] : [], edita() ? [
       boton('Vacaciones, descanso médico o permiso…', function () { abrirAusencia(null, 'VACACIONES', null); })] : [])));
     if (datos.sinProgramar > 0) {
-      c.appendChild(linea('En esta semana hay ' + datos.sinProgramar + ' días de titulares sin programar (contando todas las sedes).' + (edita() ? ' «Programar la semana automáticamente…» los llena; si ya lo hiciste, son los que no entraron porque su sede ya tiene todos los agentes que pide.' : ''), 'aviso'));
+      c.appendChild(linea('En esta semana hay ' + datos.sinProgramar + ' días de titulares sin programar (contando todas las sedes).' + (seArma ? ' «Programar la semana automáticamente…» los llena; si ya lo hiciste, son los que no entraron porque su sede ya tiene todos los agentes que pide.' : ''), 'aviso'));
     }
     if (!edita()) { cerrarFormularios(); }
     if (quedaron) { c.appendChild(listaQuedaron()); }
@@ -800,7 +852,7 @@ const SEMANA = (function () {
     } else {
       cubre = N('span', { clase: 'chip chip-pendiente', texto: 'Sin cubrir' });
       if (!edita()) { accion = null; }
-      else if (!p.editable) { accion = N('span', { clase: 'nota', texto: 'Ese turno ya terminó.' }); }
+      else if (!p.editable) { accion = N('span', { clase: 'nota', texto: delDia.fecha > datos.ultimoDia ? 'Todavía no se puede programar.' : 'Ese turno ya terminó.' }); }
       else if (!delDia.disponibles.length) { accion = N('span', { clase: 'nota', texto: 'No queda ningún descansero disponible este día.' }); }
       else {
         const deLaZona = delDia.disponibles.filter(function (d) { return d.zona === p.zona; });
@@ -836,6 +888,8 @@ const SEMANA = (function () {
       c.appendChild(linea('Aquí ves, día por día, los puestos que quedan libres y qué descansero los cubre. Es solo para mirar.'));
     }
     c.appendChild(navegacion());
+    const limite = hastaCuando();
+    if (limite) { c.appendChild(limite); }
     const dias = N('div', { clase: 'sub-menu' });
     datos.dias.forEach(function (d, i) {
       dias.appendChild(N('button', { type: 'button', clase: 'boton-2', 'aria-pressed': d.fecha === dia ? 'true' : 'false', texto: DIAS[i] + ' ' + corta(d.fecha) + (d.feriado ? ' ★' : ''),
@@ -845,7 +899,7 @@ const SEMANA = (function () {
     const i = datos.dias.findIndex(function (d) { return d.fecha === dia; });
     c.appendChild(N('div', { clase: 'fila' }, [
       N('strong', { clase: 'semana-titulo', texto: DIAS_LARGOS[i] + ' ' + larga(dia) + (delDia.feriado ? ' (feriado: ' + delDia.feriado + ')' : '') + ': ' + delDia.libres + ' sin cubrir · ' + delDia.cubiertos + ' cubiertos · ' + delDia.disponibles.length + ' descanseros disponibles' })
-    ].concat(edita() ? [boton('Repartir a los disponibles automáticamente', function () { enviar('/api/v1/programacion/descanseros/repartir', { fecha: dia }, 'No se pudo repartir.'); })] : [])));
+    ].concat(edita() && dia <= datos.ultimoDia ? [boton('Repartir a los disponibles automáticamente', function () { enviar('/api/v1/programacion/descanseros/repartir', { fecha: dia }, 'No se pudo repartir.'); })] : [])));
     if (delDia.sinProgramar > 0) {
       c.appendChild(linea('Ese día hay ' + delDia.sinProgramar + ' titulares todavía sin programar: no cuentan como puestos libres.' + (edita() ? ' Primero programa la semana en «Semana».' : ''), 'aviso'));
     }
@@ -929,7 +983,7 @@ const SEMANA = (function () {
     cerrarFormularios(); otraVista();
     if (sigue) { suSemana = sigue.persona; elegidos = sigue.cambios; }
   }
-  function iniciar(contexto, avisarProg, repintarProg) { ctx = contexto; avisar = avisarProg; repintar = repintarProg; }
+  function iniciar(contexto, avisarProg, repintarProg) { ctx = contexto; avisar = avisarProg; repintar = repintarProg; window.addEventListener('beforeunload', alDejarLaPagina); }
 
-  return { iniciar: iniciar, pintarSemana: pintarSemana, pintarDescanseros: pintarDescanseros, pintarSupervisores: pintarSupervisores, reiniciar: reiniciar, puedeSalir: puedeSalir };
+  return { iniciar: iniciar, pintarSemana: pintarSemana, pintarDescanseros: pintarDescanseros, pintarSupervisores: pintarSupervisores, reiniciar: reiniciar, puedeSalir: puedeSalir, puedeCerrar: preguntarSinGuardar, olvidar: olvidar };
 })();

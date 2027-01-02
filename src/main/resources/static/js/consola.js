@@ -13,7 +13,7 @@
   /* Texto normal de «Mi clave» (el de la página), para restaurarlo tras dejar la clave temporal. */
   const TEXTO_CLAVE = porId('clave-motivo').textContent;
 
-  function irAlIngreso() { window.location.replace('/ingreso.html'); }
+  function irAlIngreso() { SEMANA.olvidar(); window.location.replace('/ingreso.html'); }
 
   /* Hallazgo 282: si el servidor no contesta, una franja fija lo dice arriba de todas las pantallas,
      con la hora (de esta PC) del primer fallo. Antes la consola seguía mostrando lo viejo sin avisar. */
@@ -303,7 +303,7 @@
      no (sin red o servidor reiniciando), la sesión sigue abierta en esta PC y hay que decirlo. */
   porId('salir').addEventListener('click', async function () {
     const b = porId('salir');
-    if (b.disabled) { return; }
+    if (b.disabled || !SEMANA.puedeCerrar()) { return; }   // «Editar su semana» con días sin guardar: se pregunta (D288)
     b.disabled = true;
     let cerrada = false;
     try {

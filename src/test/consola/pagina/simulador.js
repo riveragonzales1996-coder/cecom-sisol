@@ -145,7 +145,7 @@ const SIMULADOR = (function () {
     const f = fecha(texto);
     const anocheEnCurso = nocturno && f === mas(hoy(), -1) && !terminado(f, 'NOCTURNO');
     if (f < hoy() && !anocheEnCurso) { throw error(400, 'Ese día ya pasó: su asistencia se corrige en el tareo, no en la programación.'); }
-    if (f > mas(hoy(), DIAS_ADELANTE)) { throw error(400, 'Solo se programa hasta ' + DIAS_ADELANTE + ' días adelante.'); }
+    if (f > mas(hoy(), DIAS_ADELANTE)) { throw error(400, 'Hoy solo se programa hasta el ' + diaTexto(mas(hoy(), DIAS_ADELANTE)).toLowerCase() + ' (' + DIAS_ADELANTE + ' días adelante).'); }
     return f;
   }
   function tipoValido(tipo) { return TRABAJO.indexOf(tipo) >= 0 || LIBRES.indexOf(tipo) >= 0 || tipo === 'SIN_PROGRAMAR'; }
@@ -178,14 +178,15 @@ const SIMULADOR = (function () {
         const t = suyos[0];
         const l = libreDe(p.id, f);
         // Un día sin turno se puede programar mientras quede algún turno suyo sin terminar.
-        const libreEditable = !terminado(f, 'NOCTURNO');
+        const enPlazo = f <= mas(hoy(), DIAS_ADELANTE);
+        const libreEditable = enPlazo && !terminado(f, 'NOCTURNO');
         if (t) {
           const reten = t.tipo === 'RETEN';
           const cubierto = t.cubreA ? persona(t.cubreA) : null;
           const otros = suyos.slice(1);
           return { tipo: reten ? 'RETEN_' + t.turno : t.turno, sedeId: t.sedeId, sede: t.sedeId ? sedeTexto(sede(t.sedeId)) : null,
             otraSede: !reten && p.sedeId !== null && p.sedeId !== t.sedeId, cubreA: t.cubreA, cubreANombre: cubierto ? cubierto.nombre : null,
-            motivo: puede ? t.motivo : null, feriadoTrabajado: !!estado.feriados[f], editable: puede && !abierto(f, t.turno),
+            motivo: puede ? t.motivo : null, feriadoTrabajado: !!estado.feriados[f], editable: puede && enPlazo && !abierto(f, t.turno),
             ademas: otros.length ? otros.map(corto).join(' + ') : null,
             ademasTitulo: otros.length ? otros.map(function (x) { return describir(x, p); }).join(' + ') : null };
         }
@@ -395,8 +396,9 @@ const SIMULADOR = (function () {
     let sinProgramar = 0;
     for (const s of estado.sedes) {
       for (const turno of ['DIURNO', 'NOCTURNO']) {
-        const editable = !terminado(f, turno);
-        const puedeQuitar = !abierto(f, turno);
+        const enPlazo = f <= mas(hoy(), DIAS_ADELANTE);
+        const editable = enPlazo && !terminado(f, turno);
+        const puedeQuitar = enPlazo && !abierto(f, turno);
         function puesto(titular, ausencia, quienCubre) {
           return { sedeId: s.id, sede: sedeTexto(s), zona: s.zona, turno: turno, titularId: titular ? titular.id : null, titular: titular ? titular.nombre : null,
             ausencia: ausencia, cubreId: quienCubre ? quienCubre.id : null, cubre: quienCubre ? quienCubre.nombre : null, editable: editable, puedeQuitar: puedeQuitar };

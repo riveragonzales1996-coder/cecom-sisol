@@ -1011,6 +1011,57 @@ class ProgramacionIT extends ConBaseDeDatos {
 
   @Test
   @DisplayName(
+      "Los días que pasan del límite de 62 no salen como cambiables, ni en la semana ni en los"
+          + " descanseros, y el aviso dice hasta qué fecha se programa (D288)")
+  void diasMasAllaDelLimite() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    LocalDate ultimo = LocalDate.now(LIMA).plusDays(62);
+    LocalDate pasado = ultimo.plusDays(1);
+    short sede = sedeNueva(admin, "SEDE LIMITE IT", 1, 1);
+    long a = agenteNuevo(admin, "49710004", "Zzlimite A", sede, "DIURNO", "[]");
+    try {
+      bien(enviar(admin, "/api/v1/programacion/dia", dia(a, ultimo, "DIURNO", null, null, null)));
+      for (LocalDate f : List.of(ultimo.minusDays(1), ultimo, pasado, ultimo.plusDays(7))) {
+        LocalDate lunes = f.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        Respuesta r = leer(admin, "/api/v1/programacion/semana?desde=" + lunes);
+        bien(r);
+        assertThat(r.<String>json("$.ultimoDia")).isEqualTo(ultimo.toString());
+        List<Boolean> editable =
+            r.json(
+                "$.filas[?(@.id == "
+                    + a
+                    + ")].dias["
+                    + (f.getDayOfWeek().getValue() - 1)
+                    + "].editable");
+        assertThat(editable).as("semana, " + f).containsExactly(!f.isAfter(ultimo));
+        // La plaza de noche no tiene titular: sale como puesto libre todos los días.
+        r = leer(admin, "/api/v1/programacion/descanseros?fecha=" + f);
+        bien(r);
+        List<Boolean> puesto = r.json("$.puestos[?(@.sedeId == " + sede + ")].editable");
+        assertThat(puesto).as("descanseros, " + f).isNotEmpty().containsOnly(!f.isAfter(ultimo));
+      }
+      String hasta = "Hoy solo se programa hasta el ";
+      Respuesta r =
+          enviar(admin, "/api/v1/programacion/dia", dia(a, pasado, "DESCANSO", null, null, null));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(400);
+      assertThat(r.<String>json("$.mensaje"))
+          .startsWith(hasta)
+          .contains(ultimo.format(DIA_MES_ANIO) + " (62 días adelante)");
+      r =
+          enviar(
+              admin,
+              "/api/v1/programacion/semana/persona",
+              semana(a, diaSemana(pasado, "DESCANSO")));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(400);
+      assertThat(r.<String>json("$.mensaje")).contains(hasta, "No se guardó ningún día");
+      assertThat(turnoDe(a, pasado)).isEqualTo("NADA");
+    } finally {
+      limpiar(admin, List.of(a), List.of(sede));
+    }
+  }
+
+  @Test
+  @DisplayName(
       "Cambiar la sede, el turno o los descansos en Personal (D277): muestra qué días programados"
           + " cambian, los cambia solo si se acepta y respeta lo puesto aparte")
   void cambioDeLoHabitual() throws Exception {

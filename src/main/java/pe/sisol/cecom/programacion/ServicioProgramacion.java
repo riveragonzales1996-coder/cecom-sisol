@@ -12,6 +12,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -307,7 +308,9 @@ public class ServicioProgramacion {
           huellas.add(huella(suyos, l));
         }
         // Un día sin turno se puede programar mientras quede algún turno suyo sin terminar.
-        boolean libreEditable = !terminado(f, "NOCTURNO", ahora);
+        // Más allá del límite de días no se puede nada: no se ofrece (D288).
+        boolean enPlazo = !f.isAfter(hoy.plusDays(DIAS_ADELANTE));
+        boolean libreEditable = enPlazo && !terminado(f, "NOCTURNO", ahora);
         if (t != null) {
           boolean reten = "RETEN".equals(t.tipo());
           Persona cubierto = t.cubreA() == null ? null : porId.get(t.cubreA());
@@ -322,7 +325,7 @@ public class ServicioProgramacion {
                   cubierto == null ? null : cubierto.nombre(),
                   edita ? t.motivo() : null,
                   feriados.containsKey(f),
-                  edita && !abierto(f, t.turno(), ahora),
+                  edita && enPlazo && !abierto(f, t.turno(), ahora),
                   juntos(otros, ServicioProgramacion::corto),
                   juntos(otros, x -> describir(x, null, p))));
         } else if (l != null) {
@@ -1150,7 +1153,7 @@ public class ServicioProgramacion {
       throw ErrorDeNegocio.invalido("Esa semana ya pasó: no se programa.");
     }
     if (lunes.isAfter(hoy.plusDays(DIAS_ADELANTE))) {
-      throw ErrorDeNegocio.invalido("Solo se programa hasta " + DIAS_ADELANTE + " días adelante.");
+      throw pasaDelLimite(hoy);
     }
     // Una sola persona arma semanas a la vez.
     repo.bloquearPlaza((short) 0, lunes, "SEMANA");
@@ -1327,14 +1330,15 @@ public class ServicioProgramacion {
     for (Libre l : repo.libres(f, f)) {
       libreDe.put(l.agenteId(), l);
     }
+    boolean enPlazo = !f.isAfter(ahora.atZone(Turnos.LIMA).toLocalDate().plusDays(DIAS_ADELANTE));
     List<Puesto> puestos = new ArrayList<>();
     int libres = 0;
     int cubiertos = 0;
     int sinProgramar = 0;
     for (Sede s : repo.sedes()) {
       for (String turno : List.of("DIURNO", "NOCTURNO")) {
-        boolean editable = !terminado(f, turno, ahora);
-        boolean puedeQuitar = !abierto(f, turno, ahora);
+        boolean editable = enPlazo && !terminado(f, turno, ahora);
+        boolean puedeQuitar = enPlazo && !abierto(f, turno, ahora);
         int trabajando = 0;
         List<Turno> sinTitular = new ArrayList<>();
         for (Turno t : delDia) {
@@ -1706,6 +1710,17 @@ public class ServicioProgramacion {
     return f.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
   }
 
+  /** El aviso dice la fecha límite, para no tener que contar los días (D288). */
+  private static ErrorDeNegocio pasaDelLimite(LocalDate hoy) {
+    LocalDate ultimo = hoy.plusDays(DIAS_ADELANTE);
+    return ErrorDeNegocio.invalido(
+        "Hoy solo se programa hasta el "
+            + diaTexto(ultimo).toLowerCase(Locale.ROOT)
+            + " ("
+            + DIAS_ADELANTE
+            + " días adelante).");
+  }
+
   /**
    * Fecha en la que se puede programar: de hoy a 62 días adelante. De madrugada también vale «ayer»
    * para el turno de noche que todavía no termina.
@@ -1720,7 +1735,7 @@ public class ServicioProgramacion {
           "Ese día ya pasó: su asistencia se corrige en el tareo, no en la programación.");
     }
     if (f.isAfter(hoy.plusDays(DIAS_ADELANTE))) {
-      throw ErrorDeNegocio.invalido("Solo se programa hasta " + DIAS_ADELANTE + " días adelante.");
+      throw pasaDelLimite(hoy);
     }
     return f;
   }
