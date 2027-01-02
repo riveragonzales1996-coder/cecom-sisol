@@ -56,7 +56,7 @@ object Revision {
             notificaciones(actividad, almacen),
             ubicacion(actividad, almacen, usaUbicacion),
             gps(actividad, usaUbicacion),
-            bateria(actividad),
+            bateria(actividad, familia, nombreApp),
             alarmas(actividad),
             sonidoDeLasAlarmas(actividad),
             horaAutomatica(actividad),
@@ -241,23 +241,20 @@ object Revision {
         }
     }
 
-    private fun bateria(a: Activity): Punto {
+    private fun bateria(a: Activity, familia: Marcas.Familia, nombreApp: String): Punto {
         val titulo = "Batería sin restricciones"
         if (bateriaSinRestriccion(a)) {
             return Punto(titulo, EstadoPunto.BIEN, "Android no cerrará la app para ahorrar batería.")
         }
-        val pedir = Intent(
-            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-            Uri.parse("package:" + a.packageName),
-        )
+        // D286: Google Play no deja que la app lo pida con un cuadro de «Permitir»: el agente lo cambia
+        // en los ajustes. La lista va primero porque es el mismo ajuste que se comprueba arriba.
         return Punto(
             titulo, EstadoPunto.FALTA,
-            "Si el celular ahorra batería con esta app, puede cerrarla en pleno turno. " +
-                "Elige «Permitir» o «Sin restricciones».",
-            "Quitar la restricción",
-            Accion.AbrirAjustes(
-                listOf(pedir, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), detallesDeLaApp(a)),
-            ),
+            "Si el celular ahorra batería con esta app, puede cerrarla en pleno turno. Lee los pasos y " +
+                "luego toca el botón:\n" +
+                Marcas.pasosBateria(familia, nombreApp).mapIndexed { i, paso -> "${i + 1}. $paso" }.joinToString("\n"),
+            "Abrir los ajustes de batería",
+            Accion.AbrirAjustes(listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), detallesDeLaApp(a))),
         )
     }
 

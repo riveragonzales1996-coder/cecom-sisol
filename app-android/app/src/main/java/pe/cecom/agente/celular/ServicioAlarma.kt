@@ -1,11 +1,10 @@
 package pe.cecom.agente.celular
 
-import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -27,6 +26,7 @@ import java.io.IOException
 import pe.cecom.agente.R
 import pe.cecom.agente.datos.Almacen
 import pe.cecom.agente.logica.Agenda
+import pe.cecom.agente.logica.TipoAlarma
 import pe.cecom.agente.logica.VolumenAlarma
 
 /**
@@ -153,14 +153,8 @@ class ServicioAlarma : Service() {
         val duracion = (intent?.getLongExtra(DURACION, Agenda.SUENA_RONDA_MS) ?: Agenda.SUENA_RONDA_MS)
             .coerceIn(1_000L, 120_000L)
         // Android exige mostrar la notificación de inmediato, aunque después no suene.
-        val enPrimerPlano = try {
-            ServiceCompat.startForeground(this, Alarmas.ID_SONANDO, aviso(titulo, texto), tipo())
-            true
-        } catch (e: SecurityException) {
-            false
-        } catch (e: IllegalStateException) {
-            false
-        }
+        val aviso = aviso(titulo, texto)
+        val enPrimerPlano = TipoAlarma.intentos(Build.VERSION.SDK_INT, aLaVistaOEnTurno()).any { pasarAPrimerPlano(aviso, it) }
         pedido = false
         if (!enPrimerPlano) {
             // Sin primer plano no puede sonar con la app cerrada: suena la notificación de siempre.
@@ -218,9 +212,30 @@ class ServicioAlarma : Service() {
         super.onDestroy()
     }
 
-    // ServiceCompat no usa el tipo antes de Android 10: la constante sirve en todas las versiones.
-    @SuppressLint("InlinedApi")
-    private fun tipo(): Int = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+    private fun aLaVistaOEnTurno(): Boolean {
+        if (ServicioTurno.activo) return true
+        val estado = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(estado)
+        return estado.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }
+
+    /**
+     * false si Android no acepta ese [tipo] en este celular (D286). Antes de Android 14 estos tipos no
+     * existen y ServiceCompat los quita: el servicio empieza sin tipo, que ahí está permitido.
+     */
+    private fun pasarAPrimerPlano(aviso: Notification, tipo: Int): Boolean = try {
+        ServiceCompat.startForeground(this, Alarmas.ID_SONANDO, aviso, tipo)
+        true
+    } catch (e: SecurityException) {
+        false
+    } catch (e: IllegalStateException) {
+        false
+    }
+
+    /** Android 14 en adelante: se acabaron los 3 minutos del servicio corto. Si no parara, Android cerraría la app. */
+    override fun onTimeout(startId: Int) {
+        stopSelf()
+    }
 
     private fun aviso(titulo: String, texto: String): Notification {
         Alarmas.crearCanal(this)
