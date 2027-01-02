@@ -12,6 +12,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -94,7 +95,13 @@ public class ServicioProgramacion {
       String ademas,
       String ademasTitulo) {}
 
-  /** La semana de una persona. */
+  /**
+   * La semana de una persona.
+   *
+   * @param huellas una por día: identifica lo que tiene ese día. «Editar su semana» la devuelve al
+   *     guardar y así se nota si otra persona cambió ese día entretanto (D287). Null para quien
+   *     solo mira.
+   */
   public record Fila(
       long id,
       String nombre,
@@ -103,7 +110,8 @@ public class ServicioProgramacion {
       String turno,
       String zona,
       List<Short> descansos,
-      List<Celda> dias) {}
+      List<Celda> dias,
+      List<String> huellas) {}
 
   /** Un día de la semana. */
   public record Dia(String fecha, String feriado, boolean pasado) {}
@@ -181,7 +189,8 @@ public class ServicioProgramacion {
       List<SupFila> filas,
       List<Integer> enServicioDia,
       List<Integer> enServicioNoche,
-      boolean puedoCambiarRequeridos) {}
+      boolean puedoCambiarRequeridos,
+      String ultimoDia) {}
 
   public record SupDiaDatos(Long supervisorId, String fecha, Boolean trabaja) {}
 
@@ -196,8 +205,14 @@ public class ServicioProgramacion {
   /** La semana de una persona, tal como llega de la pantalla (D278): solo los días que cambian. */
   public record SemanaDatos(Long agenteId, List<DiaDeSemana> dias) {}
 
-  /** Un día de esa semana: qué tendrá y, si trabaja en una sede que no es la suya, cuál. */
-  public record DiaDeSemana(String fecha, String tipo, Short sedeId, String motivo) {}
+  /**
+   * Un día de esa semana: qué tendrá y, si trabaja en una sede que no es la suya, cuál.
+   *
+   * @param huella la que tenía ese día en la pantalla (D287); null no se compara: es una consola
+   *     abierta desde antes de esta versión
+   */
+  public record DiaDeSemana(
+      String fecha, String tipo, Short sedeId, String motivo, String huella) {}
 
   /**
    * Lo que se guardó.
@@ -281,6 +296,7 @@ public class ServicioProgramacion {
     List<Fila> filas = new ArrayList<>();
     for (Persona p : personas) {
       List<Celda> celdas = new ArrayList<>();
+      List<String> huellas = edita ? new ArrayList<>() : null;
       for (int i = 0; i < 7; i++) {
         LocalDate f = lunes.plusDays(i);
         List<Turno> suyos =
@@ -289,8 +305,13 @@ public class ServicioProgramacion {
                 .toList();
         Turno t = suyos.isEmpty() ? null : suyos.get(0);
         Libre l = libreDe.get(p.id() + "|" + f);
+        if (edita) {
+          huellas.add(huella(suyos, l));
+        }
         // Un día sin turno se puede programar mientras quede algún turno suyo sin terminar.
-        boolean libreEditable = !terminado(f, "NOCTURNO", ahora);
+        // Más allá del límite de días no se puede nada: no se ofrece (D288).
+        boolean enPlazo = !f.isAfter(hoy.plusDays(DIAS_ADELANTE));
+        boolean libreEditable = enPlazo && !terminado(f, "NOCTURNO", ahora);
         if (t != null) {
           boolean reten = "RETEN".equals(t.tipo());
           Persona cubierto = t.cubreA() == null ? null : porId.get(t.cubreA());
@@ -305,7 +326,7 @@ public class ServicioProgramacion {
                   cubierto == null ? null : cubierto.nombre(),
                   edita ? t.motivo() : null,
                   feriados.containsKey(f),
-                  edita && !abierto(f, t.turno(), ahora),
+                  edita && enPlazo && !abierto(f, t.turno(), ahora),
                   juntos(otros, ServicioProgramacion::corto),
                   juntos(otros, x -> describir(x, null, p))));
         } else if (l != null) {
@@ -350,7 +371,8 @@ public class ServicioProgramacion {
               p.turno(),
               p.zona(),
               p.descansos(),
-              celdas));
+              celdas,
+              huellas));
     }
     List<SedeSemana> sedes = new ArrayList<>();
     for (Sede s : repo.sedes()) {
@@ -394,13 +416,16 @@ public class ServicioProgramacion {
     if (!TRABAJO.contains(tipo) && !LIBRES.contains(tipo) && !SIN_PROGRAMAR.equals(tipo)) {
       throw ErrorDeNegocio.invalido("Elige qué tendrá esa persona ese día.");
     }
-    return aplicar(quien, p, f, tipo, d.sedeId(), d.motivo(), d.cubreA(), ahora);
+    bloquearSemanaDe(p, f);
+    return aplicar(quien, p, f, tipo, d.sedeId(), d.motivo(), d.cubreA(), null, ahora);
   }
 
   /**
    * Varios días de una misma semana de una persona en un solo paso (D278). Cada día sigue las
    * reglas de {@link #cambiarDia} y queda en la bitácora. O se guardan todos o ninguno: si uno no
-   * se puede, se dice cuál. Un día que ya estaba así no cuenta como error.
+   * se puede, se dice cuál. Un día que ya estaba así no cuenta como error. Si otra persona cambió
+   * uno de esos días mientras se elegía, tampoco se guarda: no se borra lo que acaba de poner
+   * (D287).
    */
   @Transactional
   public SemanaCambiada cambiarSemana(UsuarioActual quien, SemanaDatos d) {
@@ -444,13 +469,16 @@ public class ServicioProgramacion {
         throw ErrorDeNegocio.invalido("Elige qué tendrá esa persona el " + diaTexto(f) + ".");
       }
     }
+    bloquearSemanaDe(p, semana);
     List<String> cambios = new ArrayList<>();
     int iguales = 0;
     for (Map.Entry<LocalDate, DiaDeSemana> e : porDia.entrySet()) {
       DiaDeSemana x = e.getValue();
       String hecho;
       try {
-        hecho = aplicar(quien, p, e.getKey(), x.tipo(), x.sedeId(), x.motivo(), null, ahora);
+        hecho =
+            aplicar(
+                quien, p, e.getKey(), x.tipo(), x.sedeId(), x.motivo(), null, x.huella(), ahora);
       } catch (ErrorDeNegocio error) {
         // Antes de esos dos avisos no se escribió nada: ese día se deja como está.
         if (YA_ASI.equals(error.getMessage()) || YA_SIN.equals(error.getMessage())) {
@@ -475,6 +503,42 @@ public class ServicioProgramacion {
     return new SemanaCambiada(m.toString(), cambios);
   }
 
+  /**
+   * Un guardado a la vez en la semana de una persona: así, lo que se compara con la huella no
+   * cambia antes de escribir (D287). Va antes que los bloqueos de sede, para que no se traben entre
+   * sí.
+   */
+  private void bloquearSemanaDe(Persona p, LocalDate f) {
+    repo.bloquearPlaza((short) 0, lunes(f), "PERSONA_" + p.id());
+  }
+
+  /** Ese día tiene lo mismo que cuando se abrió «Editar su semana»; si no, no se guarda (D287). */
+  private void exigirSinCambios(Persona p, LocalDate f, String huella) {
+    if (huella == null) {
+      return;
+    }
+    List<Turno> turnosDelDia = repo.turnosDe(p.id(), f, f);
+    Libre libre = repo.libreVigente(p.id(), f).orElse(null);
+    if (!huella.equals(huella(turnosDelDia, libre))) {
+      String tiene = juntos(turnosDelDia, t -> describir(t, null, p));
+      if (tiene == null) {
+        tiene = libre == null ? "Sin programar" : libreExacto(libre.tipo());
+      }
+      throw ErrorDeNegocio.conflicto(
+          "Ese día cambió mientras lo editabas; ahora tiene: " + tiene + ".");
+    }
+  }
+
+  /** Identifica lo que una persona tiene un día: si eso cambia, la huella también (D287). */
+  private static String huella(List<Turno> turnosDelDia, Libre libre) {
+    StringBuilder x = new StringBuilder(libre == null ? "" : libre.tipo());
+    for (Turno t : turnosDelDia) {
+      x.append('|').append(t.tipo()).append(':').append(t.turno()).append(':').append(t.sedeId());
+      x.append(':').append(t.cubreA()).append(':').append(t.motivo());
+    }
+    return Integer.toHexString(x.toString().hashCode());
+  }
+
   /** El mismo error, diciendo de qué día es y que no se guardó nada. */
   private static ErrorDeNegocio enElDia(LocalDate f, ErrorDeNegocio e) {
     return new ErrorDeNegocio(
@@ -486,7 +550,11 @@ public class ServicioProgramacion {
     return NOMBRE_DIA.get(f.getDayOfWeek().getValue() - 1) + " " + DIA_MES_ANIO.format(f);
   }
 
-  /** Aplica el cambio de un día ya validado en lo básico. Devuelve el mensaje para la pantalla. */
+  /**
+   * Aplica el cambio de un día ya validado en lo básico. Devuelve el mensaje para la pantalla. Con
+   * «huella», el día no se toca si otra persona lo cambió; si ya tiene justo lo que se pide (por
+   * ejemplo, se repite un guardado cuya respuesta se perdió), no hay choque: ya está así (D289).
+   */
   private String aplicar(
       UsuarioActual quien,
       Persona p,
@@ -495,6 +563,7 @@ public class ServicioProgramacion {
       Short sedePedida,
       String motivoTexto,
       Long cubrePedido,
+      String huella,
       Instant ahora) {
     List<Turno> actuales = repo.turnosDe(p.id(), f);
     Libre libre = repo.libreVigente(p.id(), f).orElse(null);
@@ -543,6 +612,7 @@ public class ServicioProgramacion {
           throw ErrorDeNegocio.invalido(YA_ASI);
         }
       }
+      exigirSinCambios(p, f, huella);
       if (terminado(f, turno, ahora)) {
         throw ErrorDeNegocio.conflicto("Ese turno ya terminó: ya no se programa.");
       }
@@ -609,6 +679,7 @@ public class ServicioProgramacion {
       if (libre != null && libre.tipo().equals(tipo) && actuales.isEmpty()) {
         throw ErrorDeNegocio.invalido(YA_ASI);
       }
+      exigirSinCambios(p, f, huella);
       if (abierto(f, "NOCTURNO", ahora)) {
         throw ErrorDeNegocio.conflicto(
             "Ese día ya está terminando: su asistencia se corrige en el tareo, no en la"
@@ -630,6 +701,7 @@ public class ServicioProgramacion {
       if (actuales.isEmpty() && libre == null) {
         throw ErrorDeNegocio.invalido(YA_SIN);
       }
+      exigirSinCambios(p, f, huella);
       if (actuales.isEmpty() && abierto(f, "NOCTURNO", ahora)) {
         throw ErrorDeNegocio.conflicto(
             "Ese día ya está terminando: su asistencia se corrige en el tareo, no en la"
@@ -761,6 +833,11 @@ public class ServicioProgramacion {
     if (hasta.isBefore(desde)) {
       throw ErrorDeNegocio.invalido("«Hasta» no puede ser antes que «Desde».");
     }
+    // Uno detrás de otro con «Guardar la semana» y el toque de un día: si no, el que termina al
+    // último borraría esta ausencia sin avisar (D289).
+    for (LocalDate l = lunes(desde); !l.isAfter(hasta); l = l.plusDays(7)) {
+      bloquearSemanaDe(p, l);
+    }
     Map<LocalDate, List<Turno>> turnosDe = porFecha(repo.turnosDe(p.id(), desde, hasta));
     Map<LocalDate, Libre> libreDe = new HashMap<>();
     for (Libre l : repo.libresDe(p.id(), desde, hasta)) {
@@ -804,7 +881,7 @@ public class ServicioProgramacion {
                 f.toString(), suSede.texto() + " · turno de " + turnoTexto(p.turno())));
       }
       try {
-        aplicar(quien, p, f, d.tipo(), null, null, null, ahora);
+        aplicar(quien, p, f, d.tipo(), null, null, null, null, ahora);
       } catch (ErrorDeNegocio e) {
         throw enElDia(f, e); // de varios días, cuál es el que no se puede (D279)
       }
@@ -884,7 +961,7 @@ public class ServicioProgramacion {
       return new AjusteHecho(0, plan.pasos().size());
     }
     for (Paso x : plan.pasos()) {
-      aplicar(quien, despues, x.fecha(), x.tipo(), x.sedeId(), null, null, ahora);
+      aplicar(quien, despues, x.fecha(), x.tipo(), x.sedeId(), null, null, null, ahora);
     }
     return new AjusteHecho(plan.pasos().size(), 0);
   }
@@ -1091,7 +1168,7 @@ public class ServicioProgramacion {
       throw ErrorDeNegocio.invalido("Esa semana ya pasó: no se programa.");
     }
     if (lunes.isAfter(hoy.plusDays(DIAS_ADELANTE))) {
-      throw ErrorDeNegocio.invalido("Solo se programa hasta " + DIAS_ADELANTE + " días adelante.");
+      throw pasaDelLimite(hoy);
     }
     // Una sola persona arma semanas a la vez.
     repo.bloquearPlaza((short) 0, lunes, "SEMANA");
@@ -1268,14 +1345,15 @@ public class ServicioProgramacion {
     for (Libre l : repo.libres(f, f)) {
       libreDe.put(l.agenteId(), l);
     }
+    boolean enPlazo = !f.isAfter(ahora.atZone(Turnos.LIMA).toLocalDate().plusDays(DIAS_ADELANTE));
     List<Puesto> puestos = new ArrayList<>();
     int libres = 0;
     int cubiertos = 0;
     int sinProgramar = 0;
     for (Sede s : repo.sedes()) {
       for (String turno : List.of("DIURNO", "NOCTURNO")) {
-        boolean editable = !terminado(f, turno, ahora);
-        boolean puedeQuitar = !abierto(f, turno, ahora);
+        boolean editable = enPlazo && !terminado(f, turno, ahora);
+        boolean puedeQuitar = enPlazo && !abierto(f, turno, ahora);
         int trabajando = 0;
         List<Turno> sinTitular = new ArrayList<>();
         for (Turno t : delDia) {
@@ -1420,7 +1498,8 @@ public class ServicioProgramacion {
           repo.persona(elegido.id())
               .orElseThrow(() -> ErrorDeNegocio.conflicto("Actualiza la pantalla."));
       try {
-        aplicar(quien, p, f, puesto.turno(), puesto.sedeId(), null, puesto.titularId(), ahora);
+        aplicar(
+            quien, p, f, puesto.turno(), puesto.sedeId(), null, puesto.titularId(), null, ahora);
       } catch (ErrorDeNegocio e) {
         continue; // ese puesto no se pudo cubrir (por ejemplo, la sede ya está completa): sigue
       }
@@ -1473,9 +1552,9 @@ public class ServicioProgramacion {
           List<Integer> cuenta = "NOCTURNO".equals(s.turno()) ? deNoche : deDia;
           cuenta.set(i, cuenta.get(i) + 1);
         }
+        boolean enPlazo = !f.isBefore(hoy) && !f.isAfter(hoy.plusDays(DIAS_ADELANTE));
         celdas.add(
-            new SupCelda(
-                trabaja, trabaja != habitual, !f.isBefore(hoy) && !abierto(f, s.turno(), ahora)));
+            new SupCelda(trabaja, trabaja != habitual, enPlazo && !abierto(f, s.turno(), ahora)));
       }
       List<String> zonas = new ArrayList<>();
       for (Short z : s.zonas()) {
@@ -1493,7 +1572,8 @@ public class ServicioProgramacion {
         filas,
         deDia,
         deNoche,
-        quien.puede("CONFIG_EDITAR"));
+        quien.puede("CONFIG_EDITAR"),
+        hoy.plusDays(DIAS_ADELANTE).toString());
   }
 
   /** Anota que un supervisor trabaja o descansa un día. Nunca se pasa de los requeridos (D60). */
@@ -1647,6 +1727,17 @@ public class ServicioProgramacion {
     return f.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
   }
 
+  /** El aviso dice la fecha límite, para no tener que contar los días (D288). */
+  private static ErrorDeNegocio pasaDelLimite(LocalDate hoy) {
+    LocalDate ultimo = hoy.plusDays(DIAS_ADELANTE);
+    return ErrorDeNegocio.invalido(
+        "Hoy solo se programa hasta el "
+            + diaTexto(ultimo).toLowerCase(Locale.ROOT)
+            + " ("
+            + DIAS_ADELANTE
+            + " días adelante).");
+  }
+
   /**
    * Fecha en la que se puede programar: de hoy a 62 días adelante. De madrugada también vale «ayer»
    * para el turno de noche que todavía no termina.
@@ -1661,7 +1752,7 @@ public class ServicioProgramacion {
           "Ese día ya pasó: su asistencia se corrige en el tareo, no en la programación.");
     }
     if (f.isAfter(hoy.plusDays(DIAS_ADELANTE))) {
-      throw ErrorDeNegocio.invalido("Solo se programa hasta " + DIAS_ADELANTE + " días adelante.");
+      throw pasaDelLimite(hoy);
     }
     return f;
   }

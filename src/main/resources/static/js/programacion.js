@@ -23,11 +23,9 @@ const PROGRAMACION = (function () {
 
   function porId(id) { return document.getElementById(id); }
   /* El resultado se muestra arriba Y se trae a la vista, para que nadie se quede sin saber qué pasó. */
-  /* «quieto»: el aviso se escribe, pero la pantalla no sube hasta él (D278: al programar en la
-     tabla, el resultado se ve debajo de la fila de la persona). */
-  function avisar(texto, clase, quieto) {
+  function avisar(texto, clase) {
     ctx.avisar('prog-aviso', texto, clase);
-    if (texto && !quieto) { porId('prog-aviso').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    if (texto) { porId('prog-aviso').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
   }
   function mensaje(r, porDefecto) { return (r.datos && r.datos.mensaje) || porDefecto; }
   function boton(texto, alClic, clase) { return N('button', { type: 'button', clase: clase || 'boton-2', texto: texto, alClic: alClic }); }
@@ -644,7 +642,7 @@ const PROGRAMACION = (function () {
     for (const s of SECCIONES) {
       if (deSemana(s[0]) ? !puedeVerSemana() : !puedeGestionar()) { continue; }
       m.appendChild(N('button', { type: 'button', clase: 'boton-2', 'aria-pressed': s[0] === seccion ? 'true' : 'false', texto: s[1],
-        alClic: function () { if (!SEMANA.puedeSalir()) { return; } seccion = s[0]; abierto = null; SEMANA.reiniciar(); avisar(''); pintar(); } }));
+        alClic: function () { if (!SEMANA.puedeSalir(s[0] === seccion)) { return; } seccion = s[0]; abierto = null; SEMANA.reiniciar(); avisar(''); pintar(); } }));
     }
   }
 
@@ -695,8 +693,13 @@ const PROGRAMACION = (function () {
     abierto = null;
     SEMANA.reiniciar();
     avisar('');
+    const sinGuardarse = SEMANA.loPendiente();
+    if (sinGuardarse) { avisar(sinGuardarse, 'aviso-error'); }
     if (puedeGestionar()) { await cargar(); }
     await pintar();
+    // Si la carga falló, su aviso tapó el de lo que no se guardó: se dicen los dos (D289).
+    const a = porId('prog-aviso');
+    if (sinGuardarse && !a.hidden && a.className.indexOf('aviso-error') >= 0 && a.textContent !== sinGuardarse) { avisar(sinGuardarse + ' ' + a.textContent, 'aviso-error'); }
   }
 
   function iniciar(contexto) { ctx = contexto; SEMANA.iniciar(contexto, avisar, pintar); IMPORTAR.iniciar(contexto); }

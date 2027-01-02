@@ -175,24 +175,41 @@ tr.fila-pie td { background: #f6f8fb; font-weight: 600; font-size: 0.82rem; }
 #sem-rollo { container-type: inline-size; }
 .tabla-semana tr.fila-menu > td > div { position: sticky; left: 10px; max-width: calc(100vw - 94px); max-width: calc(100cqw - 20px); }
 .menu-dia { display: flex; flex-direction: column; gap: 8px; }
+/* Al abrir el menú queda sitio debajo para el motivo de un rechazo: si la página se corriera al salir
+   el motivo, el siguiente toque en el mismo punto caería en otra opción. */
+#sem-menu { scroll-margin-bottom: 90px; }
+@media (max-width: 600px) { #sem-menu { scroll-margin-bottom: 170px; } }
+/* Solo para el lector de pantalla: no se ve ni ocupa lugar. */
+.solo-lector { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .menu-dia .acciones { margin: 0; }
 .menu-dia p { margin: 0; }
 .opciones-rapidas { display: flex; flex-wrap: wrap; gap: 8px; }
 .celda.opcion-rapida { min-height: 44px; padding: 2px 12px; font-size: 0.86rem; }
-.celda.opcion-rapida[disabled] { cursor: default; box-shadow: 0 0 0 3px #f59e0b; }
-/* El día con el menú abierto lleva un anillo oscuro: distinto del naranja del foco del teclado. */
+/* El día con el menú abierto y lo que ese día ya tiene llevan un anillo oscuro: distinto del naranja
+   del foco del teclado. */
+.celda.opcion-rapida[disabled] { cursor: default; box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #0f1b2d; }
 .celda.celda-elegida { box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px #0f1b2d; }
 .boton-2.boton-chico { min-height: 32px; padding: 0 10px; font-size: 0.78rem; margin-top: 4px; }
-select.select-dia { width: 100%; min-width: 126px; max-width: 160px; min-height: 36px; font-size: 0.8rem; }
+/* 116 px: los 7 días y el nombre caben en el ancho de la consola en una PC (1106 px). */
+select.select-dia { width: 100%; min-width: 116px; max-width: 160px; min-height: 36px; font-size: 0.8rem; }
 /* Un día cambiado y sin guardar: fondo crema, borde naranja y letra gruesa. El foco del teclado
    en esas listas es un contorno oscuro, para no confundirlo con «cambiado». */
 select.select-dia.cambiado { background: #fff3d6; border-color: #b45309; box-shadow: 0 0 0 2px #f59e0b; font-weight: 700; }
 select.select-dia:focus-visible { outline: 3px solid #0f1b2d; outline-offset: 2px; }
 /* En el celular, letra de 16 px: con menos, el iPhone agranda la pantalla al tocar la lista. */
 @media (pointer: coarse) { select.select-dia { font-size: 16px; min-width: 140px; max-width: 190px; } }
+/* Con poco relleno, para que se distinga «Descanso» de «Descanso m…» y un retén del otro. */
+@media (pointer: coarse) and (min-width: 1180px) { select.select-dia { min-width: 116px; padding: 4px 0 4px 6px; } }
+/* La sede de un descansero en «Editar su semana»: no se sale de la caja en el celular. */
+#sem-semana-caja .campo { min-width: 0; max-width: 100%; }
+#sem-semana-caja .campo select { width: 100%; min-width: 0; max-width: 100%; }
+@media (pointer: coarse) { #sem-semana-caja .campo select { font-size: 16px; } }
 /* Mientras se guarda un cambio, la tabla de la semana no responde (semana.js, marcarGuardando). */
 #sem-rollo.guardando { cursor: progress; }
 #sem-rollo.guardando > table { pointer-events: none; }
+/* Se pidió otra sede, semana o sección y todavía no llega (semana.js, marcarCargando). */
+#sem-rollo.cargando { cursor: progress; opacity: 0.5; }
+#sem-titulo { text-align: center; }
 #sem-rollo.guardando .celda, #sem-rollo.guardando .boton, #sem-rollo.guardando .boton-2, #sem-rollo.guardando select { opacity: 0.6; }
 .nota-guardando { font-weight: 700; color: #0b3d5c; }
 .ayuda ol { margin-top: 6px; }

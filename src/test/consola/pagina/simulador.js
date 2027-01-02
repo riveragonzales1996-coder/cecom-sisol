@@ -145,7 +145,7 @@ const SIMULADOR = (function () {
     const f = fecha(texto);
     const anocheEnCurso = nocturno && f === mas(hoy(), -1) && !terminado(f, 'NOCTURNO');
     if (f < hoy() && !anocheEnCurso) { throw error(400, 'Ese día ya pasó: su asistencia se corrige en el tareo, no en la programación.'); }
-    if (f > mas(hoy(), DIAS_ADELANTE)) { throw error(400, 'Solo se programa hasta ' + DIAS_ADELANTE + ' días adelante.'); }
+    if (f > mas(hoy(), DIAS_ADELANTE)) { throw error(400, 'Hoy solo se programa hasta el ' + diaTexto(mas(hoy(), DIAS_ADELANTE)).toLowerCase() + ' (' + DIAS_ADELANTE + ' días adelante).'); }
     return f;
   }
   function tipoValido(tipo) { return TRABAJO.indexOf(tipo) >= 0 || LIBRES.indexOf(tipo) >= 0 || tipo === 'SIN_PROGRAMAR'; }
@@ -155,6 +155,12 @@ const SIMULADOR = (function () {
     const antes = estado;
     estado = structuredClone(antes);
     try { return hacer(); } catch (e) { estado = antes; throw e; }
+  }
+
+  /* Lo que identifica lo que esa persona tiene ese día: si cambia, cambia la huella (D287). */
+  function huella(agenteId, f) {
+    const l = libreDe(agenteId, f);
+    return (l ? l.tipo : '') + turnosDe(agenteId, f).map(function (t) { return '|' + [t.tipo, t.turno, t.sedeId, t.cubreA, t.motivo].join(':'); }).join('');
   }
 
   // ================================================================== ver la semana
@@ -172,14 +178,15 @@ const SIMULADOR = (function () {
         const t = suyos[0];
         const l = libreDe(p.id, f);
         // Un día sin turno se puede programar mientras quede algún turno suyo sin terminar.
-        const libreEditable = !terminado(f, 'NOCTURNO');
+        const enPlazo = f <= mas(hoy(), DIAS_ADELANTE);
+        const libreEditable = enPlazo && !terminado(f, 'NOCTURNO');
         if (t) {
           const reten = t.tipo === 'RETEN';
           const cubierto = t.cubreA ? persona(t.cubreA) : null;
           const otros = suyos.slice(1);
           return { tipo: reten ? 'RETEN_' + t.turno : t.turno, sedeId: t.sedeId, sede: t.sedeId ? sedeTexto(sede(t.sedeId)) : null,
             otraSede: !reten && p.sedeId !== null && p.sedeId !== t.sedeId, cubreA: t.cubreA, cubreANombre: cubierto ? cubierto.nombre : null,
-            motivo: puede ? t.motivo : null, feriadoTrabajado: !!estado.feriados[f], editable: puede && !abierto(f, t.turno),
+            motivo: puede ? t.motivo : null, feriadoTrabajado: !!estado.feriados[f], editable: puede && enPlazo && !abierto(f, t.turno),
             ademas: otros.length ? otros.map(corto).join(' + ') : null,
             ademasTitulo: otros.length ? otros.map(function (x) { return describir(x, p); }).join(' + ') : null };
         }
@@ -191,7 +198,8 @@ const SIMULADOR = (function () {
         return { tipo: null, sedeId: null, sede: null, otraSede: false, cubreA: null, cubreANombre: null, motivo: null,
           feriadoTrabajado: false, editable: puede && libreEditable, ademas: null, ademasTitulo: null };
       });
-      return { id: p.id, nombre: p.nombre, tipo: p.tipo, sedeId: p.sedeId, turno: p.turno, zona: p.zona, descansos: p.descansos.slice(), dias: celdas };
+      return { id: p.id, nombre: p.nombre, tipo: p.tipo, sedeId: p.sedeId, turno: p.turno, zona: p.zona, descansos: p.descansos.slice(), dias: celdas,
+        huellas: puede ? dias.map(function (d) { return huella(p.id, d.fecha); }) : null };
     });
     const sedes = estado.sedes.map(function (s) {
       function programados(turno) { return dias.map(function (d) { return ocupadas(s.id, d.fecha, turno); }); }
@@ -240,7 +248,7 @@ const SIMULADOR = (function () {
       const x = porDia[f];
       let hecho;
       try {
-        hecho = aplicar(p, f, x.tipo, x.sedeId === null || x.sedeId === undefined ? null : Number(x.sedeId), x.motivo, null);
+        hecho = aplicar(p, f, x.tipo, x.sedeId === null || x.sedeId === undefined ? null : Number(x.sedeId), x.motivo, null, x.huella);
       } catch (e) {
         if (e.message === YA_ASI || e.message === YA_SIN) { iguales++; continue; }
         throw enElDia(f, e);
@@ -254,10 +262,19 @@ const SIMULADOR = (function () {
     return { mensaje: m, cambios: cambios };
   }
 
+  /* Si ese día cambió desde que se abrió «Editar su semana», no se guarda (D287). */
+  function exigirSinCambios(p, f, antes) {
+    if (antes === null || antes === undefined || antes === huella(p.id, f)) { return; }
+    const l = libreDe(p.id, f);
+    const suyos = turnosDe(p.id, f);
+    const tiene = suyos.length ? suyos.map(function (t) { return describir(t, p); }).join(' + ') : (l ? libreExacto(l.tipo) : 'Sin programar');
+    throw error(409, 'Ese día cambió mientras lo editabas; ahora tiene: ' + tiene + '.');
+  }
+
   function enElDia(f, e) { return e.estadoHttp ? error(e.estadoHttp, diaTexto(f) + ': ' + e.message + ' No se guardó ningún día.') : e; }
 
   /* El cambio de un día ya revisado en lo básico; devuelve el mensaje para la pantalla. */
-  function aplicar(p, f, tipo, sedePedida, motivoTexto, cubrePedido) {
+  function aplicar(p, f, tipo, sedePedida, motivoTexto, cubrePedido, huellaPedida) {
     const actuales = turnosDe(p.id, f);
     const libre = libreDe(p.id, f);
     let ahoraTexto;
@@ -285,6 +302,7 @@ const SIMULADOR = (function () {
         const mismaSede = reten || t.sedeId === s.id;
         if (mismoTipo && mismaSede && (t.motivo || null) === (motivo || null) && (cubrePedido === null || t.cubreA === cubrePedido)) { throw error(400, YA_ASI); }
       }
+      exigirSinCambios(p, f, huellaPedida);
       if (terminado(f, turno)) { throw error(409, 'Ese turno ya terminó: ya no se programa.'); }
       if (abierto(f, turno)) { aviso = ' Ese turno ya empezó: aparecerá como pendiente en «Sedes y relevos» hasta que llegue.'; }
       quitarTurnos(actuales, f);
@@ -306,6 +324,7 @@ const SIMULADOR = (function () {
       if (cubre !== null) { const c = persona(cubre); aviso = ' Cubre a ' + (c ? c.nombre : 'otro agente') + '.' + aviso; }
     } else if (LIBRES.indexOf(tipo) >= 0) {
       if (libre && libre.tipo === tipo && !actuales.length) { throw error(400, YA_ASI); }
+      exigirSinCambios(p, f, huellaPedida);
       if (abierto(f, 'NOCTURNO')) { throw error(409, 'Ese día ya está terminando: su asistencia se corrige en el tareo, no en la programación.'); }
       if (tipo === 'FERIADO' && !estado.feriados[f]) { throw error(400, 'El ' + corta(f) + ' no está en la lista de feriados. Agrégalo primero en «Feriados».'); }
       quitarTurnos(actuales, f);
@@ -315,6 +334,7 @@ const SIMULADOR = (function () {
       if (p.tipo === 'TITULAR' && p.sedeId !== null && actuales.length) { aviso = ' Su puesto queda libre ese día: puedes cubrirlo en «Descanseros».'; }
     } else {
       if (!actuales.length && !libre) { throw error(400, YA_SIN); }
+      exigirSinCambios(p, f, huellaPedida);
       if (!actuales.length && abierto(f, 'NOCTURNO')) { throw error(409, 'Ese día ya está terminando: su asistencia se corrige en el tareo, no en la programación.'); }
       quitarTurnos(actuales, f);
       if (libre) { quitarLibre(p.id, f); }
@@ -378,8 +398,9 @@ const SIMULADOR = (function () {
     let sinProgramar = 0;
     for (const s of estado.sedes) {
       for (const turno of ['DIURNO', 'NOCTURNO']) {
-        const editable = !terminado(f, turno);
-        const puedeQuitar = !abierto(f, turno);
+        const enPlazo = f <= mas(hoy(), DIAS_ADELANTE);
+        const editable = enPlazo && !terminado(f, turno);
+        const puedeQuitar = enPlazo && !abierto(f, turno);
         function puesto(titular, ausencia, quienCubre) {
           return { sedeId: s.id, sede: sedeTexto(s), zona: s.zona, turno: turno, titularId: titular ? titular.id : null, titular: titular ? titular.nombre : null,
             ausencia: ausencia, cubreId: quienCubre ? quienCubre.id : null, cubre: quienCubre ? quienCubre.nombre : null, editable: editable, puedeQuitar: puedeQuitar };
