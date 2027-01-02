@@ -42,7 +42,7 @@ class ManifiestoTest {
         permiso("POST_NOTIFICATIONS")
         permiso("FOREGROUND_SERVICE_LOCATION")
         // La alarma la toca la propia app, con su vibración (D203).
-        permiso("FOREGROUND_SERVICE_MEDIA_PLAYBACK")
+        permiso("FOREGROUND_SERVICE_SYSTEM_EXEMPTED")
         permiso("VIBRATE")
     }
 
@@ -65,7 +65,8 @@ class ManifiestoTest {
         // alarma la toca un servicio de la app, declarado con su tipo, y con su propio sonido.
         val servicio = Regex("""<service\s+android:name="\.celular\.ServicioAlarma"[^>]*>""").find(manifiesto)?.value
         assertTrue("La alarma debe estar declarada", servicio != null)
-        assertTrue(servicio!!.contains("android:foregroundServiceType=\"mediaPlayback\""))
+        // D286: el tipo de alarma y, si falta el permiso de alarmas exactas, el servicio corto.
+        assertTrue(servicio!!.contains("android:foregroundServiceType=\"systemExempted|shortService\""))
         assertTrue("Solo la inicia la propia app", servicio.contains("android:exported=\"false\""))
         val sonido = archivo("res/raw/alarma_cecom.wav").readBytes()
         assertTrue("El sonido debe ser un WAV", String(sonido, 0, 4) == "RIFF" && String(sonido, 8, 4) == "WAVE")
@@ -84,6 +85,20 @@ class ManifiestoTest {
             val codigo = archivo("java/pe/cecom/agente/$ruta").readText()
             assertTrue("$ruta debe vigilar la emergencia", codigo.contains("VigiaEmergencia.revisar("))
         }
+    }
+
+    @Test
+    fun loQueExigeGooglePlay() {
+        // D286: la marca de las apps con las que una empresa sigue a su personal.
+        val marca = Regex("""<meta-data\s+android:name="isMonitoringTool"\s+android:value="enterprise_management"\s*/>""")
+        assertTrue("Falta la marca de app de seguimiento", marca.containsMatchIn(manifiesto))
+        // Google Play no deja pedir la excepción de batería con un cuadro, y reserva la «reproducción
+        // de medios» a las apps de música y video.
+        for (prohibido in listOf("REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "FOREGROUND_SERVICE_MEDIA_PLAYBACK")) {
+            assertTrue("No debe pedir $prohibido", !manifiesto.contains("android.permission.$prohibido\""))
+        }
+        val revision = archivo("java/pe/cecom/agente/celular/Revision.kt").readText()
+        assertTrue("La revisión no debe pedirla", !revision.contains("ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"))
     }
 
     @Test

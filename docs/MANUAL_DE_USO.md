@@ -613,6 +613,19 @@ En la consola, en «Reportes y alertas», el reporte aparece con ✔ como con el
 
 Si no responde, el aviso queda en el celular sin sonar y, 50 minutos antes del turno, salta la alerta del centro de control (D200). Puede cambiar su respuesta hasta que empieza el turno. La confirmación **no usa la ubicación** y funciona aunque el agente no haya aceptado el aviso de ubicación.
 
+**Batería sin restricciones, desde la app 0.6.20** (D286). Google Play ya no deja que la app lo pida con un cuadro de «Permitir»: se cambia a mano. A quien ya lo tenía no se le pierde al actualizar. En **Revisión del celular → Batería sin restricciones** están los pasos:
+
+1. Toca **«Abrir los ajustes de batería»**.
+2. Si no ves la app, toca el filtro de arriba y elige **«Todas las apps»**.
+3. Busca la app y tócala.
+4. Elige **«No optimizar»** o **«Sin restricciones»** (cambia según el celular) y confirma con «Listo» si aparece ese botón.
+5. Si sale **«Permitir uso en segundo plano»**, **no lo apagues**; si está apagado, préndelo primero. Toca una vez las letras, no el interruptor, y en la pantalla que se abre elige «Sin restricciones». Apagado, el celular puede cortar el envío de la ubicación.
+6. Vuelve a la app: debe decir **«Listo»**. Si sigue diciendo «Falta», no quedó hecho y el celular puede cerrar la app en pleno turno.
+
+En **Samsung** se apaga el interruptor de la app en la lista, y en **Huawei y Honor** las opciones se llaman «Permitir» y «No permitir»: la app muestra los pasos de cada marca.
+
+Quien instale la app a los agentes debe comprobar ese «Listo» en cada celular.
+
 **Para que suene bien** (Revisión del celular): notificaciones permitidas, «Alarmas y recordatorios» permitido, **sonido de «Reportes y asistencia»** activado y el **volumen de alarma** del celular por encima de cero. En «Sonido de las alarmas», el botón **«Probar la alarma (5 segundos)»** la hace sonar: cada agente debe oírla fuerte y sentir la vibración en su celular, porque la app no puede comprobar sola que el celular la deje sonar. En los Xiaomi, además, «Inicio automático» activado y la app con candado en las apps recientes. Android muestra el ícono del despertador con la hora de la próxima alarma de la app: es normal.
 
 **Límite conocido.** Si el celular se reinicia sin internet, la app no puede saber la hora del servidor y no suena hasta que vuelva a conectarse (D201). Para eso están la alarma por reporte omitido y la alerta de los 50 minutos en la consola.

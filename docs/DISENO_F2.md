@@ -132,7 +132,7 @@ Estimado: entre 1 y 2 días de trabajo con Claude por cada parte, más la prueba
 
 **Identificador de la app:** `pe.cecom.agente` (D174). No se puede cambiar una vez repartida: confirmarlo antes.
 
-**Permisos del manifiesto:** `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, `POST_NOTIFICATIONS`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `VIBRATE`, `SCHEDULE_EXACT_ALARM` o `USE_EXACT_ALARM`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. **Nunca** `ACCESS_BACKGROUND_LOCATION`, `CAMERA`, almacenamiento ni contactos. `allowBackup="false"` y reglas de extracción que excluyen todo.
+**Permisos del manifiesto:** `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, `POST_NOTIFICATIONS`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `VIBRATE`, `SCHEDULE_EXACT_ALARM` o `USE_EXACT_ALARM`, `FOREGROUND_SERVICE_SYSTEM_EXEMPTED` (la alarma, D286). **Nunca** `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (Google Play no lo acepta para esta app, D286), `ACCESS_BACKGROUND_LOCATION`, `CAMERA`, almacenamiento ni contactos. `allowBackup="false"` y reglas de extracción que excluyen todo.
 
 **Revisión del celular** (pantalla propia, se repite al iniciar cada turno): notificaciones permitidas; ubicación «mientras se usa la app» y **precisa**; GPS encendido; ahorro de batería sin restricciones para la app; alarmas permitidas; hora automática. Cada punto abre el ajuste que corresponde, con una indicación por marca.
 
