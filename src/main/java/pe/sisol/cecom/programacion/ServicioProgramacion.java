@@ -417,7 +417,7 @@ public class ServicioProgramacion {
       throw ErrorDeNegocio.invalido("Elige qué tendrá esa persona ese día.");
     }
     bloquearSemanaDe(p, f);
-    return aplicar(quien, p, f, tipo, d.sedeId(), d.motivo(), d.cubreA(), ahora);
+    return aplicar(quien, p, f, tipo, d.sedeId(), d.motivo(), d.cubreA(), null, ahora);
   }
 
   /**
@@ -476,8 +476,9 @@ public class ServicioProgramacion {
       DiaDeSemana x = e.getValue();
       String hecho;
       try {
-        exigirSinCambios(p, e.getKey(), x.huella());
-        hecho = aplicar(quien, p, e.getKey(), x.tipo(), x.sedeId(), x.motivo(), null, ahora);
+        hecho =
+            aplicar(
+                quien, p, e.getKey(), x.tipo(), x.sedeId(), x.motivo(), null, x.huella(), ahora);
       } catch (ErrorDeNegocio error) {
         // Antes de esos dos avisos no se escribió nada: ese día se deja como está.
         if (YA_ASI.equals(error.getMessage()) || YA_SIN.equals(error.getMessage())) {
@@ -549,7 +550,11 @@ public class ServicioProgramacion {
     return NOMBRE_DIA.get(f.getDayOfWeek().getValue() - 1) + " " + DIA_MES_ANIO.format(f);
   }
 
-  /** Aplica el cambio de un día ya validado en lo básico. Devuelve el mensaje para la pantalla. */
+  /**
+   * Aplica el cambio de un día ya validado en lo básico. Devuelve el mensaje para la pantalla. Con
+   * «huella», el día no se toca si otra persona lo cambió; si ya tiene justo lo que se pide (por
+   * ejemplo, se repite un guardado cuya respuesta se perdió), no hay choque: ya está así (D289).
+   */
   private String aplicar(
       UsuarioActual quien,
       Persona p,
@@ -558,6 +563,7 @@ public class ServicioProgramacion {
       Short sedePedida,
       String motivoTexto,
       Long cubrePedido,
+      String huella,
       Instant ahora) {
     List<Turno> actuales = repo.turnosDe(p.id(), f);
     Libre libre = repo.libreVigente(p.id(), f).orElse(null);
@@ -606,6 +612,7 @@ public class ServicioProgramacion {
           throw ErrorDeNegocio.invalido(YA_ASI);
         }
       }
+      exigirSinCambios(p, f, huella);
       if (terminado(f, turno, ahora)) {
         throw ErrorDeNegocio.conflicto("Ese turno ya terminó: ya no se programa.");
       }
@@ -672,6 +679,7 @@ public class ServicioProgramacion {
       if (libre != null && libre.tipo().equals(tipo) && actuales.isEmpty()) {
         throw ErrorDeNegocio.invalido(YA_ASI);
       }
+      exigirSinCambios(p, f, huella);
       if (abierto(f, "NOCTURNO", ahora)) {
         throw ErrorDeNegocio.conflicto(
             "Ese día ya está terminando: su asistencia se corrige en el tareo, no en la"
@@ -693,6 +701,7 @@ public class ServicioProgramacion {
       if (actuales.isEmpty() && libre == null) {
         throw ErrorDeNegocio.invalido(YA_SIN);
       }
+      exigirSinCambios(p, f, huella);
       if (actuales.isEmpty() && abierto(f, "NOCTURNO", ahora)) {
         throw ErrorDeNegocio.conflicto(
             "Ese día ya está terminando: su asistencia se corrige en el tareo, no en la"
@@ -824,6 +833,11 @@ public class ServicioProgramacion {
     if (hasta.isBefore(desde)) {
       throw ErrorDeNegocio.invalido("«Hasta» no puede ser antes que «Desde».");
     }
+    // Uno detrás de otro con «Guardar la semana» y el toque de un día: si no, el que termina al
+    // último borraría esta ausencia sin avisar (D289).
+    for (LocalDate l = lunes(desde); !l.isAfter(hasta); l = l.plusDays(7)) {
+      bloquearSemanaDe(p, l);
+    }
     Map<LocalDate, List<Turno>> turnosDe = porFecha(repo.turnosDe(p.id(), desde, hasta));
     Map<LocalDate, Libre> libreDe = new HashMap<>();
     for (Libre l : repo.libresDe(p.id(), desde, hasta)) {
@@ -867,7 +881,7 @@ public class ServicioProgramacion {
                 f.toString(), suSede.texto() + " · turno de " + turnoTexto(p.turno())));
       }
       try {
-        aplicar(quien, p, f, d.tipo(), null, null, null, ahora);
+        aplicar(quien, p, f, d.tipo(), null, null, null, null, ahora);
       } catch (ErrorDeNegocio e) {
         throw enElDia(f, e); // de varios días, cuál es el que no se puede (D279)
       }
@@ -947,7 +961,7 @@ public class ServicioProgramacion {
       return new AjusteHecho(0, plan.pasos().size());
     }
     for (Paso x : plan.pasos()) {
-      aplicar(quien, despues, x.fecha(), x.tipo(), x.sedeId(), null, null, ahora);
+      aplicar(quien, despues, x.fecha(), x.tipo(), x.sedeId(), null, null, null, ahora);
     }
     return new AjusteHecho(plan.pasos().size(), 0);
   }
@@ -1484,7 +1498,8 @@ public class ServicioProgramacion {
           repo.persona(elegido.id())
               .orElseThrow(() -> ErrorDeNegocio.conflicto("Actualiza la pantalla."));
       try {
-        aplicar(quien, p, f, puesto.turno(), puesto.sedeId(), null, puesto.titularId(), ahora);
+        aplicar(
+            quien, p, f, puesto.turno(), puesto.sedeId(), null, puesto.titularId(), null, ahora);
       } catch (ErrorDeNegocio e) {
         continue; // ese puesto no se pudo cubrir (por ejemplo, la sede ya está completa): sigue
       }

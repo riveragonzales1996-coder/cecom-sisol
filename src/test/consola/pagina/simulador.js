@@ -248,8 +248,7 @@ const SIMULADOR = (function () {
       const x = porDia[f];
       let hecho;
       try {
-        exigirSinCambios(p, f, x.huella);
-        hecho = aplicar(p, f, x.tipo, x.sedeId === null || x.sedeId === undefined ? null : Number(x.sedeId), x.motivo, null);
+        hecho = aplicar(p, f, x.tipo, x.sedeId === null || x.sedeId === undefined ? null : Number(x.sedeId), x.motivo, null, x.huella);
       } catch (e) {
         if (e.message === YA_ASI || e.message === YA_SIN) { iguales++; continue; }
         throw enElDia(f, e);
@@ -275,7 +274,7 @@ const SIMULADOR = (function () {
   function enElDia(f, e) { return e.estadoHttp ? error(e.estadoHttp, diaTexto(f) + ': ' + e.message + ' No se guardó ningún día.') : e; }
 
   /* El cambio de un día ya revisado en lo básico; devuelve el mensaje para la pantalla. */
-  function aplicar(p, f, tipo, sedePedida, motivoTexto, cubrePedido) {
+  function aplicar(p, f, tipo, sedePedida, motivoTexto, cubrePedido, huellaPedida) {
     const actuales = turnosDe(p.id, f);
     const libre = libreDe(p.id, f);
     let ahoraTexto;
@@ -303,6 +302,7 @@ const SIMULADOR = (function () {
         const mismaSede = reten || t.sedeId === s.id;
         if (mismoTipo && mismaSede && (t.motivo || null) === (motivo || null) && (cubrePedido === null || t.cubreA === cubrePedido)) { throw error(400, YA_ASI); }
       }
+      exigirSinCambios(p, f, huellaPedida);
       if (terminado(f, turno)) { throw error(409, 'Ese turno ya terminó: ya no se programa.'); }
       if (abierto(f, turno)) { aviso = ' Ese turno ya empezó: aparecerá como pendiente en «Sedes y relevos» hasta que llegue.'; }
       quitarTurnos(actuales, f);
@@ -324,6 +324,7 @@ const SIMULADOR = (function () {
       if (cubre !== null) { const c = persona(cubre); aviso = ' Cubre a ' + (c ? c.nombre : 'otro agente') + '.' + aviso; }
     } else if (LIBRES.indexOf(tipo) >= 0) {
       if (libre && libre.tipo === tipo && !actuales.length) { throw error(400, YA_ASI); }
+      exigirSinCambios(p, f, huellaPedida);
       if (abierto(f, 'NOCTURNO')) { throw error(409, 'Ese día ya está terminando: su asistencia se corrige en el tareo, no en la programación.'); }
       if (tipo === 'FERIADO' && !estado.feriados[f]) { throw error(400, 'El ' + corta(f) + ' no está en la lista de feriados. Agrégalo primero en «Feriados».'); }
       quitarTurnos(actuales, f);
@@ -333,6 +334,7 @@ const SIMULADOR = (function () {
       if (p.tipo === 'TITULAR' && p.sedeId !== null && actuales.length) { aviso = ' Su puesto queda libre ese día: puedes cubrirlo en «Descanseros».'; }
     } else {
       if (!actuales.length && !libre) { throw error(400, YA_SIN); }
+      exigirSinCambios(p, f, huellaPedida);
       if (!actuales.length && abierto(f, 'NOCTURNO')) { throw error(409, 'Ese día ya está terminando: su asistencia se corrige en el tareo, no en la programación.'); }
       quitarTurnos(actuales, f);
       if (libre) { quitarLibre(p.id, f); }

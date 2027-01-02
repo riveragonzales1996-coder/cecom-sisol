@@ -1,6 +1,7 @@
 package pe.sisol.cecom.integracion;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -8,6 +9,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.Types;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -18,7 +21,11 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,6 +57,7 @@ class ProgramacionIT extends ConBaseDeDatos {
 
   @Autowired MockMvc mvc;
   @Autowired JdbcClient jdbc;
+  @Autowired DataSource datos;
   @Autowired PasswordEncoder codificador;
 
   String ultimoUsuario;
@@ -805,6 +813,28 @@ class ProgramacionIT extends ConBaseDeDatos {
     return x.get(0);
   }
 
+  /** Si ese turno se puede cambiar en la semana y si se puede quitar en «Descanseros». */
+  List<Boolean> sePuede(Cookie quien, long agente, short sede, LocalDate f) throws Exception {
+    LocalDate lunes = f.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+    Respuesta r = leer(quien, "/api/v1/programacion/semana?desde=" + lunes);
+    bien(r);
+    List<Boolean> x = new ArrayList<>();
+    List<Boolean> uno =
+        r.json(
+            "$.filas[?(@.id == "
+                + agente
+                + ")].dias["
+                + (f.getDayOfWeek().getValue() - 1)
+                + "].editable");
+    x.addAll(uno);
+    r = leer(quien, "/api/v1/programacion/descanseros?fecha=" + f);
+    bien(r);
+    uno =
+        r.json("$.puestos[?(@.sedeId == " + sede + " && @.cubreId == " + agente + ")].puedeQuitar");
+    x.addAll(uno);
+    return x;
+  }
+
   static String semana(long agente, String... dias) {
     return "{\"agenteId\":" + agente + ",\"dias\":[" + String.join(",", dias) + "]}";
   }
@@ -954,6 +984,8 @@ class ProgramacionIT extends ConBaseDeDatos {
     LocalDate miercoles = lunes.plusDays(2);
     short sede = sedeNueva(admin, "SEDE HUELLA IT", 1, 1);
     long a = agenteNuevo(admin, "49710003", "Zzhuella A", sede, "DIURNO", "[]");
+    short otra = sedeNueva(admin, "SEDE HUELLA DOS IT", 1, 1);
+    long b = agenteNuevo(admin, "49710007", "Zzhuella B", null, null, "[]");
     String unDia = "/api/v1/programacion/dia";
     String ruta = "/api/v1/programacion/semana/persona";
     try {
@@ -999,11 +1031,79 @@ class ProgramacionIT extends ConBaseDeDatos {
                   diaSemana(lunes, "DESCANSO", nuevas.get(0)),
                   diaSemana(martes, "VACACIONES", nuevas.get(1)))));
       assertThat(turnoDe(a, martes)).isEqualTo("LIBRE/VACACIONES");
+
+      // Se perdió la respuesta y se repite el mismo guardado: ya está así, nadie lo cambió (D289).
+      long hechos = cambiosEnBitacora("Zzhuella A, De Prueba");
+      r =
+          enviar(
+              admin,
+              ruta,
+              semana(
+                  a,
+                  diaSemana(lunes, "DESCANSO", nuevas.get(0)),
+                  diaSemana(martes, "VACACIONES", nuevas.get(1))));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(400);
+      assertThat(r.<String>json("$.mensaje")).isEqualTo("Esos días ya están así.");
+      assertThat(cambiosEnBitacora("Zzhuella A, De Prueba")).isEqualTo(hechos);
       bien(enviar(admin, unDia, dia(a, miercoles, "NOCTURNO", null, null, null)));
       r = enviar(admin, ruta, semana(a, diaSemana(miercoles, "DESCANSO", nuevas.get(2))));
       assertThat(r.estado()).as(r.cuerpo()).isEqualTo(409);
       assertThat(r.<String>json("$.mensaje")).contains("ahora tiene: Turno de noche en ");
       assertThat(turnoDe(a, miercoles)).isEqualTo("TITULAR/NOCTURNO/SEDE HUELLA IT");
+
+      // También cuentan la sede de un turno igual y el motivo de un día libre (D289).
+      bien(enviar(admin, unDia, dia(b, lunes, "DIURNO", sede, null, null)));
+      bien(enviar(admin, unDia, dia(b, martes, "VACACIONES", null, null, null)));
+      List<String> deB = huellas(admin, b, lunes);
+      bien(enviar(admin, unDia, dia(b, lunes, "DIURNO", otra, null, null)));
+      bien(enviar(admin, unDia, dia(b, martes, "DESCANSO_MEDICO", null, null, null)));
+      for (int i = 0; i < 2; i++) {
+        r = enviar(admin, ruta, semana(b, diaSemana(lunes.plusDays(i), "PERMISO", deB.get(i))));
+        assertThat(r.estado()).as(r.cuerpo()).isEqualTo(409);
+      }
+      assertThat(turnoDe(b, lunes)).isEqualTo("TITULAR/DIURNO/SEDE HUELLA DOS IT");
+      assertThat(turnoDe(b, martes)).isEqualTo("LIBRE/DESCANSO_MEDICO");
+    } finally {
+      limpiar(admin, List.of(a, b), List.of(sede, otra));
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "«Vacaciones, descanso médico o permiso…» espera a que termine el guardado de la misma persona"
+          + " en cualquiera de sus semanas: así ninguno borra al otro sin avisar (D289)")
+  void laAusenciaEsperaAlOtroGuardado() throws Exception {
+    Cookie admin = sesion("ADMIN", null);
+    LocalDate lunes =
+        LocalDate.now(LIMA).with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusWeeks(6);
+    LocalDate siguiente = lunes.plusWeeks(1);
+    short sede = sedeNueva(admin, "SEDE ESPERA IT", 1, 1);
+    long a = agenteNuevo(admin, "49710006", "Zzespera A", sede, "DIURNO", "[]");
+    try (Connection otro = datos.getConnection()) {
+      otro.setAutoCommit(false);
+      // Como «Guardar la semana» de la segunda semana, a medio guardar.
+      try (PreparedStatement p =
+          otro.prepareStatement("SELECT pg_advisory_xact_lock(7412, hashtext(?))")) {
+        p.setString(1, "0|" + siguiente + "|PERSONA_" + a);
+        p.execute();
+      }
+      CompletableFuture<Respuesta> ausencia =
+          CompletableFuture.supplyAsync(
+              () -> {
+                try {
+                  return enviar(
+                      admin,
+                      "/api/v1/programacion/ausencia",
+                      ausencia(a, "DESCANSO_MEDICO", lunes.plusDays(5), siguiente.plusDays(1)));
+                } catch (Exception e) {
+                  throw new IllegalStateException(e);
+                }
+              });
+      assertThatThrownBy(() -> ausencia.get(1500, TimeUnit.MILLISECONDS))
+          .isInstanceOf(TimeoutException.class);
+      otro.rollback(); // terminó el otro: ahora sí
+      bien(ausencia.get(20, TimeUnit.SECONDS));
+      assertThat(turnoDe(a, siguiente)).isEqualTo("LIBRE/DESCANSO_MEDICO");
     } finally {
       limpiar(admin, List.of(a), List.of(sede));
     }
@@ -1019,6 +1119,7 @@ class ProgramacionIT extends ConBaseDeDatos {
     LocalDate pasado = ultimo.plusDays(1);
     short sede = sedeNueva(admin, "SEDE LIMITE IT", 1, 1);
     long a = agenteNuevo(admin, "49710004", "Zzlimite A", sede, "DIURNO", "[]");
+    long b = agenteNuevo(admin, "49710008", "Zzlimite B", null, null, "[]");
     long s = supervisorNuevo(admin, "49710005", "Zzlimite S", "DIURNO", "[]");
     try {
       bien(enviar(admin, "/api/v1/programacion/dia", dia(a, ultimo, "DIURNO", null, null, null)));
@@ -1052,6 +1153,21 @@ class ProgramacionIT extends ConBaseDeDatos {
                     + "].editable");
         assertThat(editable).as("supervisores, " + f).containsExactly(!f.isAfter(ultimo));
       }
+      // Un día que ya tiene turno (los arma «Programar la semana automáticamente…») tampoco (D289).
+      bien(enviar(admin, "/api/v1/programacion/dia", dia(b, ultimo, "NOCTURNO", sede, null, null)));
+      assertThat(sePuede(admin, b, sede, ultimo)).containsExactly(true, true);
+      jdbc.sql(
+              "UPDATE asignacion SET fecha_operativa = :f, inicio = inicio + interval '1 day',"
+                  + " fin = fin + interval '1 day' WHERE agente_id IN (:a, :b)")
+          .param("f", pasado)
+          .param("a", a)
+          .param("b", b)
+          .update();
+      assertThat(sePuede(admin, b, sede, pasado)).containsExactly(false, false);
+      jdbc.sql("UPDATE asignacion SET estado = 'CANCELADA' WHERE agente_id IN (:a, :b)")
+          .param("a", a)
+          .param("b", b)
+          .update();
       String hasta = "Hoy solo se programa hasta el ";
       Respuesta r =
           enviar(admin, "/api/v1/programacion/dia", dia(a, pasado, "DESCANSO", null, null, null));
@@ -1075,7 +1191,7 @@ class ProgramacionIT extends ConBaseDeDatos {
           admin,
           "/api/v1/personal/supervisores/" + s + "/baja",
           "{\"motivo\":\"Fin de la prueba automática\"}");
-      limpiar(admin, List.of(a), List.of(sede));
+      limpiar(admin, List.of(a, b), List.of(sede));
     }
   }
 

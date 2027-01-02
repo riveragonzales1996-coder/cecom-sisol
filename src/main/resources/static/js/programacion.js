@@ -693,6 +693,8 @@ const PROGRAMACION = (function () {
     abierto = null;
     SEMANA.reiniciar();
     avisar('');
+    const sinGuardarse = SEMANA.loPendiente();
+    if (sinGuardarse) { avisar(sinGuardarse, 'aviso-error'); }
     if (puedeGestionar()) { await cargar(); }
     await pintar();
   }
