@@ -173,7 +173,7 @@ const SEMANA = (function () {
     try {
       let r;
       try { r = await ctx.pedir('POST', ruta, cuerpo); } catch (e) {
-        if (e.message !== 'sin sesion') { noHuboRespuesta(parrafo); }
+        if (e.message !== 'sin sesion') { noHuboRespuesta(parrafo, este.otro); }
         throw e;
       }
       // Si mientras tanto se cambió de sede, de semana o de sección, la pantalla sube al aviso de
@@ -204,11 +204,11 @@ const SEMANA = (function () {
         if (e.message === 'sin sesion') { throw e; }
         // Se guardó, pero la red se cortó al volver a cargar: lo que se ve es de antes (D289).
         if (!sigue && !otro) { quitarLoDeAntes(); }
-        enRojo('Se guardó: ' + mensaje(r, 'Hecho.') + ' Pero no se pudo volver a cargar la pantalla: lo que ves es de antes.' + (este.otro ? ' Lo otro que tocaste mientras tanto no se guardó.' : ''));
+        seGuardoPero(r, ' Pero no se pudo volver a cargar la pantalla: lo que ves es de antes.', este.otro);
         return;
       }
       if (sinCarga) {
-        enRojo('Se guardó: ' + mensaje(r, 'Hecho.') + ' ' + porQueSinCarga + (este.otro ? ' Lo otro que tocaste mientras tanto no se guardó.' : ''));
+        seGuardoPero(r, ' ' + porQueSinCarga, este.otro);
         return;
       }
       // Lo que se tocó mientras tanto y no se guardó va primero y en rojo: si no, el «Hecho» de lo
@@ -226,11 +226,22 @@ const SEMANA = (function () {
   function oculta() { const x = document.getElementById('prog-cuerpo'); return !!x && x.offsetParent === null; }
   /* Arriba y en rojo; si se está mirando otra pantalla, también al volver. */
   function enRojo(m) { if (oculta()) { pendiente = m; } avisar(m, 'aviso-error'); }
-  /* Lo que se envió pudo guardarse o no: no se sabe (D289). */
-  function noHuboRespuesta(parrafo) {
-    const m = 'Se cortó la conexión: no se sabe si se guardó. Cuando vuelva, hazlo de nuevo: si ya estaba guardado, te lo dice.';
+  /* Se guardó, pero lo que se ve no se pudo actualizar. Al volver de otra pantalla la tabla se carga de
+     nuevo: entonces solo hace falta decir lo otro que no se guardó. */
+  function seGuardoPero(r, pero, otro) {
+    const si = 'Se guardó: ' + mensaje(r, 'Hecho.');
+    const no = otro ? ' Lo otro que tocaste mientras tanto no se guardó.' : '';
+    if (otro && oculta()) { pendiente = si + no; }
+    avisar(si + pero + no, 'aviso-error');
+  }
+  /* Lo que se envió pudo guardarse o no: no se sabe (D289). Lo que se ve puede no ser lo que hay: el
+     siguiente paso vuelve a pedir la semana. */
+  function noHuboRespuesta(parrafo, otro) {
+    alDia = 0;
+    const m = 'Se cortó la conexión: no se sabe si se guardó. Cuando vuelva, hazlo de nuevo: si ya estaba guardado, te lo dice.' + (otro ? ' Lo otro que tocaste mientras tanto no se guardó.' : '');
     if (oculta()) { pendiente = m; }
-    if (parrafo && parrafo.isConnected) { parrafo.textContent = m; parrafo.hidden = false; aLaVistaYa(parrafo); } else { avisar(m, 'aviso-error'); }
+    // Con una carga en camino, lo que hay junto al botón se va a borrar: el aviso va arriba.
+    if (parrafo && parrafo.isConnected && !enCarga) { parrafo.textContent = m; parrafo.hidden = false; aLaVistaYa(parrafo); } else { avisar(m, 'aviso-error'); }
   }
   /* El menú y «Su semana» que quedaron dibujados de antes: ya se guardaron. */
   function quitarLoDeAntes() {
@@ -238,7 +249,7 @@ const SEMANA = (function () {
       const x = document.getElementById(id);
       if (x) { x.closest('tr').remove(); }
     }
-    document.querySelectorAll('#sem-rollo .fila-edicion').forEach(function (x) { x.remove(); });
+    document.querySelectorAll('#sem-rollo .fila-edicion, #sem-form').forEach(function (x) { x.remove(); });
   }
 
   /* Trae a la vista un aviso que quedó debajo del borde de la ventana; si ya se ve, nada se mueve. */
@@ -310,7 +321,10 @@ const SEMANA = (function () {
   }
   /* «Salir»: también se pregunta si un guardado sigue en camino, porque su resultado no se vería (D289). */
   function puedeCerrar() {
-    return preguntarSinGuardar() && (!ocupado || window.confirm('Todavía se está guardando lo último. Si sales ahora, no verás si se guardó. ¿Salir igual?'));
+    if (!ocupado) { return preguntarSinGuardar(); }
+    // Una sola pregunta, también si además hay días sin guardar.
+    return window.confirm('Todavía se está guardando lo último. Si sales ahora, no verás si se guardó'
+      + (sinGuardar() ? ', y los días cambiados en «Editar su semana» se quedan sin guardar' : '') + '. ¿Salir igual?');
   }
   /* La consola se va al ingreso: ya no hay nada que preguntar (D288). */
   function olvidar() { elegidos = null; saliendo = true; }
@@ -631,6 +645,7 @@ const SEMANA = (function () {
             // Esa persona ya no está en la tabla: el motivo va arriba (si falló la carga, ya hay un aviso).
             if (!e || elegidos !== mios) { if (!sinCarga) { avisar(m, 'aviso-error'); } return; }
             const g = document.getElementById('sem-semana-guardar');
+            avisar('');   // el motivo ya está aquí: arriba sobraría
             (g && !g.disabled ? g : document.getElementById('sem-semana-primero') || e).focus({ preventScroll: true });
             aLaVistaYa(e);
           });
@@ -885,7 +900,7 @@ const SEMANA = (function () {
     const ver = selector(opciones, vista, 'Ver');
     ver.addEventListener('change', function () {
       if (!dejarSinGuardar()) { ver.value = String(vista); return; }
-      cambiarSede(ver.value === 'DESC' ? 'DESC' : Number(ver.value)); repintar();
+      cambiarSede(ver.value === 'DESC' ? 'DESC' : Number(ver.value)); avisar(''); repintar();
     });
     // Una semana que empieza después del límite no se puede armar: no se ofrece (D288).
     const seArma = edita() && datos.lunes <= datos.ultimoDia;
@@ -937,7 +952,9 @@ const SEMANA = (function () {
         sel.addEventListener('change', function () {
           if (!sel.value) { return; }
           if (yaSeVa(v, true)) { sel.value = ''; return; }
-          enviar('/api/v1/programacion/dia', { agenteId: Number(sel.value), fecha: fecha, tipo: p.turno, sedeId: p.sedeId, cubreA: p.titularId }, 'No se pudo asignar.');
+          // Si no se guardó, la lista vuelve a «Elegir…»: así no parece asignado y se puede elegir otra vez a la misma persona.
+          enviar('/api/v1/programacion/dia', { agenteId: Number(sel.value), fecha: fecha, tipo: p.turno, sedeId: p.sedeId, cubreA: p.titularId }, 'No se pudo asignar.')
+            .finally(function () { sel.value = ''; });
         });
         accion = N('div', { clase: 'acciones' }, [sel]);
       }
@@ -1008,6 +1025,7 @@ const SEMANA = (function () {
     datos = { lunes: s.lunes, domingo: s.domingo, hoy: s.hoy, ultimoDia: s.ultimoDia, dias: s.dias, sedes: [], filas: [] };
     lunes = s.lunes;
     alDia = 0;
+    sinCarga = false;   // esta sí cargó: lo de «Semana» ya no cuenta
     c.appendChild(N('h3', { texto: 'La semana de los supervisores' }));
     c.appendChild(linea('Los supervisores también rotan y descansan. Pulsa un día para pasar de «Trabaja» a «Descansa» (o al revés): lo que no cambies sigue su descanso habitual. Los días con borde ámbar son cambios respecto de lo habitual. El panel «Servicios del turno» de «Sedes y relevos» cuenta solo a los que trabajan ese día.'));
     c.appendChild(navegacion());

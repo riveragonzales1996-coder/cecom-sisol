@@ -1167,6 +1167,130 @@ test.describe('lo que encontró la revisión a fondo de «Semana» y «Descanser
     });
   });
 
+  // ---- avisos que se perdían o sobraban al combinar dos problemas
+  const verPantalla = function (page, si) { return page.evaluate(function (x) { document.getElementById('vista-programacion').hidden = !x; return x ? PROGRAMACION.mostrar('programacion') : null; }, si); };
+
+  test('se corta la conexión con otra sede en camino: el aviso queda arriba', async function ({ page }) {
+    permitido = /Failed to fetch/;
+    await abrir(page);
+    await tocar(page, celda(page, ANA, 3));
+    await quieta(page);
+    await page.evaluate(function () {
+      const antes = window.fetch;
+      window.fetch = function (ruta, o) { return o && o.method === 'POST' ? new Promise(function (bien, mal) { window.CORTAR = function () { mal(new TypeError('Failed to fetch')); }; }) : antes(ruta, o); };
+    });
+    await opcion(page, 'X · Descanso').click();
+    await page.waitForFunction(function () { return !!window.CORTAR; });
+    await retenerSemana(page);
+    await verSede(page).selectOption('2');
+    await esperarRetenidos(page, 1);
+    await page.evaluate(function () { window.CORTAR(); });
+    await expect(aviso(page)).toHaveText(/^Se cortó la conexión: no se sabe si se guardó\./);
+    await soltar(page);
+    await expect(page.locator('#sem-rollo')).toContainText('CHARLIE INVENTADA, Carla');
+    await expect(aviso(page)).toHaveText(/^Se cortó la conexión: no se sabe si se guardó\./);
+  });
+
+  test('se perdió la respuesta de un toque: al repetir lo dice, y al cerrar el menú se ve lo que hay', async function ({ page }) {
+    permitido = /Failed to fetch/;
+    await abrir(page);
+    await tocar(page, celda(page, ANA, 3));
+    await quieta(page);
+    await perderRespuesta(page, 'POST /api/v1/programacion/dia');
+    await opcion(page, 'X · Descanso').click();
+    await expect(menu(page).locator('[role="alert"]')).toHaveText(/no se sabe si se guardó/);
+    await tocar(page, opcion(page, 'X · Descanso'));
+    await expect(menu(page).locator('[role="alert"]')).toHaveText('Ese día ya está programado así.');
+    await menu(page).getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(celda(page, ANA, 3)).toHaveText('X');
+  });
+
+  test('«lo que ves es de antes» se va al elegir otra sede que sí carga', async function ({ page }) {
+    permitido = /Failed to fetch/;
+    await abrir(page);
+    await tocar(page, celda(page, ANA, 3));
+    await quieta(page);
+    await retenerSemana(page);
+    await opcion(page, 'X · Descanso').click();
+    await esperarRetenidos(page, 1);
+    await sinRed(page, true);
+    await soltar(page);
+    await expect(aviso(page)).toHaveText(/lo que ves es de antes\.$/);
+    await sinRed(page, false);
+    await verSede(page).selectOption('2');
+    await expect(page.locator('#sem-rollo')).toContainText('CHARLIE INVENTADA, Carla');
+    await expect(aviso(page)).toBeHidden();
+  });
+
+  test('un rechazo pendiente no se pierde si al volver falla la carga: se dicen los dos', async function ({ page }) {
+    await abrir(page);
+    await tocar(page, celda(page, BRUNO, 3));
+    await quieta(page);
+    await page.evaluate(function () { SIMULADOR.retener('POST /api/v1/programacion/dia'); });
+    await opcion(page, 'D · Día').click();
+    await esperarRetenidos(page, 1);
+    await verPantalla(page, false);
+    await soltar(page);
+    await expect.poll(async function () { return (await pedidos(page, 'POST /api/v1/programacion/dia'))[0].resultado; }).toBe(409);
+    await page.evaluate(function () { SIMULADOR.responder('GET /api/v1/programacion/semana', 503); });
+    await verPantalla(page, true);
+    await expect(aviso(page)).toHaveText(/pide 1 agente en el turno de día.* No se pudo cargar la semana\.$/);
+  });
+
+  test('«Descanseros»: si se corta la conexión, las listas vuelven a «Elegir…» y se dice que lo segundo no se guardó', async function ({ page }) {
+    permitido = /Failed to fetch/;
+    await abrir(page);
+    await otroAdmin(page, ANA, JUEVES, 'DESCANSO');
+    await otroAdmin(page, BRUNO, JUEVES, 'DESCANSO');
+    await seccion(page, 'Descanseros').click();
+    await quieta(page);
+    await diaDe(page, 'Jue 04/03').click();
+    await expect(tituloDia(page)).toHaveText(/^Jueves 04\/03\/2027/);
+    await quieta(page);
+    const puestos = page.getByLabel(/^Descansero que cubre S01/);
+    await expect(puestos).toHaveCount(2);
+    await page.evaluate(function () { SIMULADOR.retener('POST'); });
+    await puestos.nth(0).selectOption(String(GABRIEL));
+    await esperarRetenidos(page, 1);
+    await puestos.nth(1).selectOption(String(HILDA));
+    await expect(aviso(page)).toHaveText(/^Espera: .* Esto no se guardó/);
+    await sinRed(page, true);
+    await soltar(page);
+    await expect(aviso(page)).toHaveText(/^Se cortó la conexión: .* Lo otro que tocaste mientras tanto no se guardó\.$/);
+    await expect(puestos.nth(0)).toHaveValue('');
+    await expect(puestos.nth(1)).toHaveValue('');
+    // Con la red de vuelta se puede elegir otra vez a la misma persona.
+    await sinRed(page, false);
+    await puestos.nth(0).selectOption(String(GABRIEL));
+    await expect.poll(async function () { return tiene(page, GABRIEL, JUEVES); }).toMatch(/1>/);
+  });
+
+  test('en «Supervisores», un guardado bueno sale en verde aunque antes «Semana» no cargara', async function ({ page }) {
+    await abrir(page);
+    // El simulador no tiene supervisores: la tabla se dibuja sola, con un servidor mínimo.
+    await page.evaluate(async function () {
+      const dias = ['01', '02', '03', '04', '05', '06', '07'].map(function (d) { return { fecha: '2027-03-' + d, feriado: null, pasado: false }; });
+      const avisos = window.AVISOS = [];
+      const zona = document.getElementById('prog-cuerpo');
+      const ctx = {
+        yo: function () { return { permisos: ['ASIGNACIONES_EDITAR'] }; },
+        pedir: async function (metodo, ruta) {
+          if (metodo === 'POST') { return { bien: true, estado: 200, datos: { mensaje: 'Hecho.' } }; }
+          if (ruta.indexOf('/supervisores') < 0) { return { bien: false, estado: 503, datos: null }; }
+          return { bien: true, estado: 200, datos: { lunes: '2027-03-01', domingo: '2027-03-07', hoy: '2027-03-03', dias: dias, requeridosDia: 1, requeridosNoche: 0, puedoCambiarRequeridos: false,
+            enServicioDia: [1, 1, 1, 1, 1, 1, 1], enServicioNoche: [0, 0, 0, 0, 0, 0, 0],
+            filas: [{ id: 1, nombre: 'SUPERVISOR INVENTADO', turno: 'DIURNO', zonas: ['NORTE'], dias: dias.map(function () { return { trabaja: true, cambiado: false, editable: true }; }) }] } };
+        }
+      };
+      async function pintar() { const c = document.createElement('div'); await SEMANA.pintarSupervisores(c); zona.replaceChildren(c); }
+      SEMANA.iniciar(ctx, function (texto, clase) { if (texto) { avisos.push(clase + ': ' + texto); } }, pintar);
+      await SEMANA.pintarSemana(document.createElement('div'));
+      await pintar();
+    });
+    await page.getByRole('button', { name: /^SUPERVISOR INVENTADO, Jueves: / }).click();
+    await expect.poll(function () { return page.evaluate(function () { return AVISOS; }); }).toEqual(['aviso-error: No se pudo cargar la semana.', 'aviso-bien: Hecho.']);
+  });
+
   // ---- lo que ninguna prueba vigilaba
   for (const caso of [
     { nombre: 'se rechaza', quien: BRUNO, opcion: 'D · Día', dice: /pide 1 agente en el turno de día/ },

@@ -697,6 +697,9 @@ const PROGRAMACION = (function () {
     if (sinGuardarse) { avisar(sinGuardarse, 'aviso-error'); }
     if (puedeGestionar()) { await cargar(); }
     await pintar();
+    // Si la carga falló, su aviso tapó el de lo que no se guardó: se dicen los dos (D289).
+    const a = porId('prog-aviso');
+    if (sinGuardarse && !a.hidden && a.className.indexOf('aviso-error') >= 0 && a.textContent !== sinGuardarse) { avisar(sinGuardarse + ' ' + a.textContent, 'aviso-error'); }
   }
 
   function iniciar(contexto) { ctx = contexto; SEMANA.iniciar(contexto, avisar, pintar); IMPORTAR.iniciar(contexto); }
