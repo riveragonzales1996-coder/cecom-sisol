@@ -840,4 +840,25 @@ test.describe('las siete fallas menores de la séptima revisión (D288)', functi
     await expect(page.locator('#sem-semana-1')).toHaveCount(0);
     await expect(armar).toHaveCount(0);
   });
+
+  test('la semana de los supervisores también dice hasta cuándo se puede cambiar', async function ({ page }) {
+    await abrir(page);
+    // El simulador no tiene supervisores: la tabla se dibuja sola, con una respuesta fija.
+    await page.evaluate(function () {
+      const dias = ['03', '04', '05', '06', '07', '08', '09'].map(function (d) { return { fecha: '2027-05-' + d, feriado: null, pasado: false }; });
+      const ctx = {
+        yo: function () { return { permisos: ['ASIGNACIONES_EDITAR'] }; },
+        pedir: async function () {
+          return { bien: true, estado: 200, datos: { lunes: '2027-05-03', domingo: '2027-05-09', hoy: '2027-03-03', ultimoDia: '2027-05-04', dias: dias, requeridosDia: 1, requeridosNoche: 0, puedoCambiarRequeridos: false,
+            enServicioDia: [1, 1, 1, 1, 1, 1, 1], enServicioNoche: [0, 0, 0, 0, 0, 0, 0],
+            filas: [{ id: 1, nombre: 'SUPERVISOR INVENTADO', turno: 'DIURNO', zonas: ['NORTE'], dias: dias.map(function (d, i) { return { trabaja: true, cambiado: false, editable: i < 2 }; }) }] } };
+        }
+      };
+      const c = document.createElement('div');
+      SEMANA.iniciar(ctx, function () {}, function () {});
+      return SEMANA.pintarSupervisores(c).then(function () { document.getElementById('prog-cuerpo').replaceChildren(c); });
+    });
+    await expect(page.getByText('Hoy puedes cambiar días hasta el martes 04/05/2027. Los siguientes se ven, pero todavía no se pueden cambiar uno por uno.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^SUPERVISOR INVENTADO, / })).toHaveCount(2);
+  });
 });

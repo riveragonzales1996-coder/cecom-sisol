@@ -1012,13 +1012,14 @@ class ProgramacionIT extends ConBaseDeDatos {
   @Test
   @DisplayName(
       "Los días que pasan del límite de 62 no salen como cambiables, ni en la semana ni en los"
-          + " descanseros, y el aviso dice hasta qué fecha se programa (D288)")
+          + " descanseros ni en los supervisores, y el aviso dice hasta qué fecha se programa (D288)")
   void diasMasAllaDelLimite() throws Exception {
     Cookie admin = sesion("ADMIN", null);
     LocalDate ultimo = LocalDate.now(LIMA).plusDays(62);
     LocalDate pasado = ultimo.plusDays(1);
     short sede = sedeNueva(admin, "SEDE LIMITE IT", 1, 1);
     long a = agenteNuevo(admin, "49710004", "Zzlimite A", sede, "DIURNO", "[]");
+    long s = supervisorNuevo(admin, "49710005", "Zzlimite S", "DIURNO", "[]");
     try {
       bien(enviar(admin, "/api/v1/programacion/dia", dia(a, ultimo, "DIURNO", null, null, null)));
       for (LocalDate f : List.of(ultimo.minusDays(1), ultimo, pasado, ultimo.plusDays(7))) {
@@ -1039,6 +1040,17 @@ class ProgramacionIT extends ConBaseDeDatos {
         bien(r);
         List<Boolean> puesto = r.json("$.puestos[?(@.sedeId == " + sede + ")].editable");
         assertThat(puesto).as("descanseros, " + f).isNotEmpty().containsOnly(!f.isAfter(ultimo));
+        r = leer(admin, "/api/v1/programacion/supervisores?desde=" + lunes);
+        bien(r);
+        assertThat(r.<String>json("$.ultimoDia")).isEqualTo(ultimo.toString());
+        editable =
+            r.json(
+                "$.filas[?(@.id == "
+                    + s
+                    + ")].dias["
+                    + (f.getDayOfWeek().getValue() - 1)
+                    + "].editable");
+        assertThat(editable).as("supervisores, " + f).containsExactly(!f.isAfter(ultimo));
       }
       String hasta = "Hoy solo se programa hasta el ";
       Respuesta r =
@@ -1055,7 +1067,14 @@ class ProgramacionIT extends ConBaseDeDatos {
       assertThat(r.estado()).as(r.cuerpo()).isEqualTo(400);
       assertThat(r.<String>json("$.mensaje")).contains(hasta, "No se guardó ningún día");
       assertThat(turnoDe(a, pasado)).isEqualTo("NADA");
+      r = enviar(admin, "/api/v1/programacion/supervisores/dia", supDia(s, pasado, false));
+      assertThat(r.estado()).as(r.cuerpo()).isEqualTo(400);
+      assertThat(r.<String>json("$.mensaje")).startsWith(hasta);
     } finally {
+      enviar(
+          admin,
+          "/api/v1/personal/supervisores/" + s + "/baja",
+          "{\"motivo\":\"Fin de la prueba automática\"}");
       limpiar(admin, List.of(a), List.of(sede));
     }
   }

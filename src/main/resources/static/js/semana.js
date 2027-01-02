@@ -303,7 +303,7 @@ const SEMANA = (function () {
   /* La semana que se ve pasa del último día que se puede cambiar: se dice cuál es (D288). «Programar
      la semana automáticamente…» sí la llena entera, si su lunes entra en el plazo. */
   function hastaCuando() {
-    if (!edita() || datos.domingo <= datos.ultimoDia) { return null; }
+    if (!edita() || !datos.ultimoDia || datos.domingo <= datos.ultimoDia) { return null; }
     return linea('Hoy puedes cambiar días hasta el ' + DIAS_LARGOS[(comoFecha(datos.ultimoDia).getDay() + 6) % 7].toLowerCase() + ' ' + larga(datos.ultimoDia) + '. Los siguientes se ven, pero todavía no se pueden cambiar uno por uno.', 'aviso');
   }
 
@@ -927,12 +927,14 @@ const SEMANA = (function () {
     if (mia !== pedidas) { return; }   // llegó tarde: no pisa la semana que se pidió después
     if (!r.bien) { c.appendChild(linea(mensaje(r, 'No se pudo cargar la semana de los supervisores.'), 'aviso-error')); return; }
     const s = r.datos;
-    datos = { lunes: s.lunes, domingo: s.domingo, hoy: s.hoy, dias: s.dias, sedes: [], filas: [] };
+    datos = { lunes: s.lunes, domingo: s.domingo, hoy: s.hoy, ultimoDia: s.ultimoDia, dias: s.dias, sedes: [], filas: [] };
     lunes = s.lunes;
     alDia = 0;
     c.appendChild(N('h3', { texto: 'La semana de los supervisores' }));
     c.appendChild(linea('Los supervisores también rotan y descansan. Pulsa un día para pasar de «Trabaja» a «Descansa» (o al revés): lo que no cambies sigue su descanso habitual. Los días con borde ámbar son cambios respecto de lo habitual. El panel «Servicios del turno» de «Sedes y relevos» cuenta solo a los que trabajan ese día.'));
     c.appendChild(navegacion());
+    const limite = hastaCuando();
+    if (limite) { c.appendChild(limite); }
     const dia = N('input', { type: 'number', min: '0', max: '20', step: '1', value: String(s.requeridosDia), clase: 'numero', 'aria-label': 'Supervisores requeridos de día' });
     const noche = N('input', { type: 'number', min: '0', max: '20', step: '1', value: String(s.requeridosNoche), clase: 'numero', 'aria-label': 'Supervisores requeridos de noche' });
     if (s.puedoCambiarRequeridos) {

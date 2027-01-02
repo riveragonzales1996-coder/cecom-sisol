@@ -327,7 +327,7 @@ Si un puesto amanece sin asignar y el turno ya empezó, todavía puedes asignarl
 
 ### 7.2.3 La semana de los supervisores
 
-En **Supervisores**, debajo de la lista, está su semana. Cada casilla dice «Trabaja» o «Descansa»; púlsala para cambiarla. Lo que no toques sigue el descanso habitual de cada uno; los cambios se ven con borde ámbar. Las dos filas de abajo dicen cuántos quedan en servicio cada día contra los que se requieren. Ese número (vienen 2 de día y 1 de noche) se cambia ahí mismo. No se puede poner a trabajar a más supervisores que los requeridos.
+En **Supervisores**, debajo de la lista, está su semana. Cada casilla dice «Trabaja» o «Descansa»; púlsala para cambiarla. Lo que no toques sigue el descanso habitual de cada uno; los cambios se ven con borde ámbar. Las dos filas de abajo dicen cuántos quedan en servicio cada día contra los que se requieren. Ese número (vienen 2 de día y 1 de noche) se cambia ahí mismo. No se puede poner a trabajar a más supervisores que los requeridos. También aquí se cambian días hasta 62 días después de hoy (D288).
 
 ### 7.2.4 Servicios del turno
 

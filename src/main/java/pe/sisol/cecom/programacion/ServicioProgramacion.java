@@ -189,7 +189,8 @@ public class ServicioProgramacion {
       List<SupFila> filas,
       List<Integer> enServicioDia,
       List<Integer> enServicioNoche,
-      boolean puedoCambiarRequeridos) {}
+      boolean puedoCambiarRequeridos,
+      String ultimoDia) {}
 
   public record SupDiaDatos(Long supervisorId, String fecha, Boolean trabaja) {}
 
@@ -1536,9 +1537,9 @@ public class ServicioProgramacion {
           List<Integer> cuenta = "NOCTURNO".equals(s.turno()) ? deNoche : deDia;
           cuenta.set(i, cuenta.get(i) + 1);
         }
+        boolean enPlazo = !f.isBefore(hoy) && !f.isAfter(hoy.plusDays(DIAS_ADELANTE));
         celdas.add(
-            new SupCelda(
-                trabaja, trabaja != habitual, !f.isBefore(hoy) && !abierto(f, s.turno(), ahora)));
+            new SupCelda(trabaja, trabaja != habitual, enPlazo && !abierto(f, s.turno(), ahora)));
       }
       List<String> zonas = new ArrayList<>();
       for (Short z : s.zonas()) {
@@ -1556,7 +1557,8 @@ public class ServicioProgramacion {
         filas,
         deDia,
         deNoche,
-        quien.puede("CONFIG_EDITAR"));
+        quien.puede("CONFIG_EDITAR"),
+        hoy.plusDays(DIAS_ADELANTE).toString());
   }
 
   /** Anota que un supervisor trabaja o descansa un día. Nunca se pasa de los requeridos (D60). */
