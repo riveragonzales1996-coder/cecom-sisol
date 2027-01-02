@@ -33,6 +33,35 @@ object Marcas {
         }
     }
 
+    /**
+     * Cómo quitar a mano el ahorro de batería (D286), desde la lista que abre el botón de la revisión.
+     * Los nombres son los de Android en español, de la versión 11 a la 17; los de Samsung, Huawei y
+     * Honor salen de la ayuda de cada marca.
+     */
+    fun pasosBateria(familia: Familia, app: String): List<String> = when (familia) {
+        Familia.SAMSUNG -> listOf(
+            "Toca el filtro de arriba («Aplicaciones no optimizadas») y elige «Todas».",
+            "Busca «$app» y apaga su interruptor.",
+            "Si no sale esa lista: Ajustes → Aplicaciones → $app → Batería → «Sin restricciones».",
+            "Vuelve a esta pantalla: aquí debe decir «Listo».",
+        )
+        Familia.HUAWEI, Familia.HONOR -> listOf(
+            "Toca el filtro de arriba y elige «Todas las aplicaciones».",
+            "Busca «$app» y tócala.",
+            "Si el título dice «Optimización de batería», elige «No permitir». Si dice «Ignorar " +
+                "optimización», elige «Permitir». Confirma con «Aceptar».",
+            "Vuelve a esta pantalla: aquí debe decir «Listo». Si dice «Falta», elige la otra opción.",
+        )
+        else -> listOf(
+            "Si no ves la app, toca el filtro de arriba y elige «Todas las apps».",
+            "Busca «$app» y tócala.",
+            "Elige «No optimizar» o «Sin restricciones» y confirma con «Listo» si aparece ese botón.",
+            "Si sale «Permitir uso en segundo plano», no lo apagues; si está apagado, préndelo. Toca una " +
+                "vez las letras, no el interruptor, y en la pantalla que se abre elige «Sin restricciones».",
+            "Vuelve a esta pantalla: aquí debe decir «Listo».",
+        )
+    }
+
     /** Pasos a mano para que la marca no cierre la app durante el turno. Vacío si no hace falta. */
     fun pasos(familia: Familia, app: String): List<String> = when (familia) {
         Familia.XIAOMI -> listOf(

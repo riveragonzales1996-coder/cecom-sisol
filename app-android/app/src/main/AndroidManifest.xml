@@ -14,13 +14,13 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- F2.2: envío de la ubicación en primer plano durante el turno. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
-    <!-- F2.3 (D203): la alarma la toca la propia app, como un despertador, con su vibración. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- F2.3 (D203): la alarma la toca la propia app, como un despertador, con su vibración. Es el
+         tipo que Android da a las apps con permiso de alarmas exactas (D286). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -37,6 +37,12 @@
         android:supportsRtl="true"
         android:theme="@style/TemaCecom"
         tools:targetApi="31">
+
+        <!-- D286: Google Play exige esta marca a las apps con las que una empresa sigue a su personal.
+             Solo informa: no cambia lo que la app hace. -->
+        <meta-data
+            android:name="isMonitoringTool"
+            android:value="enterprise_management" />
 
         <!-- Girar el celular o cambiar el tema no reinicia la pantalla (Compose se adapta solo).
              launchMode «singleTop» (hallazgos 229 y 249): al tocar un aviso de la app (la alarma de
@@ -87,11 +93,12 @@
         </receiver>
 
         <!-- La alarma sonando (D203): la inicia solo la propia app, con su aviso a la vista. Suena
-             aunque el celular esté en vibrador o en silencio (hallazgo 114). -->
+             aunque el celular esté en vibrador o en silencio (hallazgo 114). Los dos tipos, y cuándo se
+             usa cada uno, están en logica/TipoAlarma.kt (D286). -->
         <service
             android:name=".celular.ServicioAlarma"
             android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
+            android:foregroundServiceType="systemExempted|shortService" />
 
         <!-- F2.4: la cámara del sistema deja la foto de la ocurrencia en la carpeta de la app. Solo
              esa carpeta se comparte, y solo con la cámara que el agente abre en ese momento. La app
