@@ -177,8 +177,9 @@ test('«Editar su semana» guarda todos los días juntos o ninguno', async funct
   expect(await tiene(page, ANA, VIERNES)).toBe('D1');
   const p = await pedidos(page, 'POST');
   expect(p).toHaveLength(2);
-  expect(p[0].cuerpo).toEqual({ agenteId: ANA, dias: [{ fecha: JUEVES, tipo: 'DESCANSO', sedeId: null, motivo: null }, { fecha: VIERNES, tipo: 'NOCTURNO', sedeId: 1, motivo: null }] });
-  expect(p[1].cuerpo).toEqual({ agenteId: ANA, dias: [{ fecha: JUEVES, tipo: 'DESCANSO', sedeId: null, motivo: null }] });
+  const huella = expect.any(String);   // lo que tenía ese día en la pantalla (D287)
+  expect(p[0].cuerpo).toEqual({ agenteId: ANA, dias: [{ fecha: JUEVES, tipo: 'DESCANSO', sedeId: null, motivo: null, huella: huella }, { fecha: VIERNES, tipo: 'NOCTURNO', sedeId: 1, motivo: null, huella: huella }] });
+  expect(p[1].cuerpo).toEqual({ agenteId: ANA, dias: [{ fecha: JUEVES, tipo: 'DESCANSO', sedeId: null, motivo: null, huella: huella }] });
 });
 
 // ---------------------------------------------------------------- doble clic y teclado
@@ -402,4 +403,213 @@ test('en «Descanseros», la lista de puestos libres está al día', async funct
   await page.keyboard.press('Escape');
   await expect(menu(page)).toHaveCount(0);
   await expect(resumen).toHaveText('Jueves 04/03/2027: 0 sin cubrir · 1 cubiertos · 0 descanseros disponibles');
+});
+
+// ---------------------------------------------------------------- las cinco fallas de la séptima revisión (D287)
+test.describe('las cinco fallas de la séptima revisión (D287)', function () {
+  const CARLA = 3;
+  const DOMINGO = '2027-03-07';
+  const caja = function (page) { return page.locator('#sem-semana-caja'); };
+  const guardarSemana = function (page) { return caja(page).getByRole('button', { name: /^Guardar la semana/ }); };
+  const lista = function (page, etiqueta) { return page.getByLabel(etiqueta, { exact: true }); };
+  /* Lo que cambia otro administrador desde otra computadora: esta pantalla no se entera. */
+  async function otroAdmin(page, agenteId, fecha, tipo) {
+    await page.evaluate(async function (c) {
+      const r = await fetch('/api/v1/programacion/dia', { method: 'POST', headers: { 'X-XSRF-TOKEN': 'ficha-de-prueba', 'Content-Type': 'application/json' }, body: JSON.stringify(c) });
+      if (!r.ok) { throw new Error(await r.text()); }
+    }, { agenteId: agenteId, fecha: fecha, tipo: tipo, sedeId: null, motivo: null });
+  }
+  /* ¿Se ve entero en la ventana? Con menos de 1 píxel de margen: la pantalla se desplaza en píxeles
+     enteros y, según el tipo de letra de cada máquina, el borde puede quedar una fracción afuera. */
+  async function seVe(lugar) {
+    return lugar.evaluate(function (e) { const b = e.getBoundingClientRect(); return b.height > 0 && b.top > -1 && b.bottom < window.innerHeight + 1; });
+  }
+
+  test('«Guardar la semana» no borra lo que puso otra persona: avisa, conserva lo demás y deja repetirlo', async function ({ page }) {
+    await abrir(page);
+    await tocar(page, page.locator('#sem-semana-1'));
+    const jueves = lista(page, 'ALFA INVENTADA, Ana, Jueves 04/03/2027');
+    const viernes = lista(page, 'ALFA INVENTADA, Ana, Viernes 05/03/2027');
+    await jueves.selectOption('VACACIONES');
+    await viernes.selectOption('DESCANSO');
+    await otroAdmin(page, ANA, JUEVES, 'DESCANSO_MEDICO');
+    await tocar(page, guardarSemana(page));
+    await expect(caja(page).locator('[role="alert"]')).toHaveText('No se guardó ningún día. Mientras lo editabas cambió el jueves 04/03/2027 (ahora tiene: Descanso médico). Lo que habías elegido ahí se quitó para no borrar lo nuevo: si todavía hace falta, elígelo otra vez.');
+    expect(await tiene(page, ANA, JUEVES)).toBe('M');
+    expect(await tiene(page, ANA, VIERNES)).toBe('D1');
+    // La tabla ya muestra lo nuevo; el viernes sigue elegido y el jueves, no.
+    await expect(celda(page, ANA, 3)).toHaveText('M');
+    await expect(jueves).toHaveValue('DESCANSO_MEDICO');
+    await expect(viernes).toHaveValue('DESCANSO');
+    await expect(guardarSemana(page)).toHaveText('Guardar la semana (1 día cambiado)');
+    await expect(guardarSemana(page)).toBeFocused();
+    await expect(page.locator('#sem-rollo')).not.toHaveClass(/guardando/);
+    // Si se elige otra vez, sabiendo lo que hay, sí se guarda.
+    await jueves.selectOption('VACACIONES');
+    await tocar(page, guardarSemana(page));
+    await expect(hechoBajo(page, 'sem-semana-1').locator('strong')).toHaveText('ALFA INVENTADA, Ana: se cambiaron 2 días.');
+    expect(await tiene(page, ANA, JUEVES)).toBe('V');
+    expect(await tiene(page, ANA, VIERNES)).toBe('X');
+  });
+
+  test('si la tabla se vuelve a dibujar con el cambio de otra persona, se avisa antes de guardar', async function ({ page }) {
+    await abrir(page);
+    await seccion(page, 'Descanseros').click();
+    await tocar(page, page.locator('#sem-semana-7'));
+    await lista(page, 'HOTEL INVENTADA, Hilda, Jueves 04/03/2027').selectOption('VACACIONES');
+    await lista(page, 'HOTEL INVENTADA, Hilda, Domingo 07/03/2027').selectOption('DESCANSO');
+    await otroAdmin(page, HILDA, JUEVES, 'PERMISO');
+    await quieta(page);
+    await page.getByRole('button', { name: 'Vie 05/03 ★', exact: true }).click();
+    await expect(caja(page).locator('[role="alert"]')).toHaveText('Mientras lo editabas cambió el jueves 04/03/2027 (ahora tiene: Permiso). Lo que habías elegido ahí se quitó para no borrar lo nuevo: si todavía hace falta, elígelo otra vez.');
+    await tocar(page, guardarSemana(page));
+    await expect(page.locator('#sem-hecho')).toBeVisible();
+    expect(await tiene(page, HILDA, JUEVES)).toBe('P');
+    expect(await tiene(page, HILDA, DOMINGO)).toBe('X');
+  });
+
+  test('la sede de un descansero no cambia sola al asignarle un puesto en otra', async function ({ page }) {
+    await abrir(page);
+    await otroAdmin(page, CARLA, JUEVES, 'DESCANSO');   // deja libre un puesto de día en S02
+    await seccion(page, 'Descanseros').click();
+    await page.getByRole('button', { name: 'Jue 04/03', exact: true }).click();
+    await tocar(page, page.locator('#sem-semana-7'));
+    await lista(page, 'HOTEL INVENTADA, Hilda, Domingo 07/03/2027').selectOption('NOCTURNO');
+    const sede = caja(page).locator('select');
+    const antes = await sede.inputValue();
+    expect(antes).toBe('1');
+    await quieta(page);
+    await page.getByLabel(/^Descansero que cubre S02/).first().selectOption(String(HILDA));
+    await expect(page.locator('#prog-aviso')).toHaveClass(/aviso-bien/);
+    expect(await tiene(page, HILDA, JUEVES)).toBe('D2>3');
+    await expect(sede).toHaveValue(antes);
+    await expect(lista(page, 'HOTEL INVENTADA, Hilda, Domingo 07/03/2027')).toHaveValue('NOCTURNO');
+    await tocar(page, guardarSemana(page));
+    await expect.poll(async function () { return (await pedidos(page, 'POST /api/v1/programacion/semana/persona')).length; }).toBe(1);
+    const p = await pedidos(page, 'POST /api/v1/programacion/semana/persona');
+    expect(p[0].cuerpo.dias.map(function (d) { return [d.fecha, d.tipo, d.sedeId]; })).toEqual([[DOMINGO, 'NOCTURNO', 1]]);
+  });
+
+  for (const falla of [['de la semana', 'GET /api/v1/programacion/semana'], ['del día', 'GET /api/v1/programacion/descanseros']]) {
+    test('si falla la carga ' + falla[0] + ', lo elegido en «Editar su semana» no se pierde', async function ({ page }) {
+      await abrir(page);
+      await seccion(page, 'Descanseros').click();
+      await tocar(page, page.locator('#sem-semana-7'));
+      const domingo = lista(page, 'HOTEL INVENTADA, Hilda, Domingo 07/03/2027');
+      await domingo.selectOption('DESCANSO');
+      await quieta(page);
+      await page.evaluate(function (f) { SIMULADOR.responder(f, 503); }, falla[1]);
+      await page.getByRole('button', { name: 'Jue 04/03', exact: true }).click();
+      await expect(page.locator('#prog-aviso')).toHaveText(/Lo que elegiste en «Editar su semana» no se perdió: pulsa «Descanseros», arriba, para volver a intentar\.$/);
+      await expect(caja(page)).toHaveCount(0);
+      // Irse a otra sección sí lo perdería: se pregunta, y si se dice que no, sigue ahí.
+      await seccion(page, 'Semana').click();
+      expect(dialogos.splice(0)).toHaveLength(1);
+      // Reintentar: no pregunta y vuelve con lo elegido.
+      await seccion(page, 'Descanseros').click();
+      await expect(caja(page)).toBeVisible();
+      await expect(domingo).toHaveValue('DESCANSO');
+      await tocar(page, guardarSemana(page));
+      await expect(page.locator('#sem-hecho')).toBeVisible();
+      expect(await tiene(page, HILDA, DOMINGO)).toBe('X');
+    });
+  }
+
+  test('doble clic en un formulario: se guarda una vez y no dice «no se guardó»', async function ({ page }) {
+    await abrir(page);
+    await tocar(page, celda(page, ANA, 3));
+    await tocar(page, menu(page).getByRole('button', { name: 'Otra sede u otras opciones…', exact: true }));
+    const formulario = page.locator('#sem-form');
+    await formulario.locator('select').first().selectOption('DESCANSO');
+    await page.evaluate(function () { SIMULADOR.retener('POST'); });
+    await quieta(page);
+    await formulario.locator('button[type="submit"]').dblclick();
+    await esperarRetenidos(page, 1);
+    await expect(formulario.locator('[role="alert"]')).toBeHidden();
+    await expect(page.locator('#prog-aviso')).toBeHidden();
+    await soltar(page);
+    await expect(page.locator('#prog-aviso')).toHaveClass(/aviso-bien/);
+    expect(await guardados(page)).toBe(1);
+    expect(await tiene(page, ANA, JUEVES)).toBe('X');
+  });
+
+  for (const guardado of ['lento', 'rápido']) {
+    test('doble clic en un día de un supervisor, con el guardado ' + guardado + ': cambia una vez y no se deshace', async function ({ page }) {
+      await abrir(page);
+      // El simulador no tiene supervisores: la tabla se dibuja sola, con un servidor mínimo.
+      await page.evaluate(function (lenta) {
+        const dias = ['01', '02', '03', '04', '05', '06', '07'].map(function (d) { return { fecha: '2027-03-' + d, feriado: null, pasado: false }; });
+        const S = window.SUPERVISORES = { enviados: [], avisos: [], trabaja: true, seguir: null };
+        const zona = document.getElementById('prog-cuerpo');
+        const ctx = {
+          yo: function () { return { permisos: ['ASIGNACIONES_EDITAR'] }; },
+          pedir: async function (metodo, ruta, cuerpo) {
+            if (metodo === 'POST') {
+              S.enviados.push(cuerpo.trabaja);
+              if (lenta) { await new Promise(function (seguir) { S.seguir = seguir; }); }
+              S.trabaja = cuerpo.trabaja;
+              return { bien: true, estado: 200, datos: { mensaje: 'Hecho.' } };
+            }
+            return { bien: true, estado: 200, datos: { lunes: '2027-03-01', domingo: '2027-03-07', hoy: '2027-03-03', dias: dias, requeridosDia: 1, requeridosNoche: 0, puedoCambiarRequeridos: false,
+              enServicioDia: [1, 1, 1, 1, 1, 1, 1], enServicioNoche: [0, 0, 0, 0, 0, 0, 0],
+              filas: [{ id: 1, nombre: 'SUPERVISOR INVENTADO', turno: 'DIURNO', zonas: ['NORTE'], dias: dias.map(function (d, i) { return { trabaja: i === 3 ? S.trabaja : true, cambiado: false, editable: true }; }) }] } };
+          }
+        };
+        async function pintar() { const c = document.createElement('div'); await SEMANA.pintarSupervisores(c); zona.replaceChildren(c); }
+        SEMANA.iniciar(ctx, function (texto) { if (texto) { S.avisos.push(texto); } }, pintar);
+        return pintar();
+      }, guardado === 'lento');
+      const dia = page.getByRole('button', { name: /^SUPERVISOR INVENTADO, Jueves: / });
+      await expect(dia).toHaveText('Trabaja');
+      await dia.dblclick({ delay: 30 });
+      if (guardado === 'lento') { await page.evaluate(function () { SUPERVISORES.seguir(); }); }
+      await expect(dia).toHaveText('Descansa');
+      await quieta(page);
+      expect(await page.evaluate(function () { return { enviados: SUPERVISORES.enviados, avisos: SUPERVISORES.avisos }; })).toEqual({ enviados: [false], avisos: ['Hecho.'] });
+    });
+  }
+
+  test('lo que se tocó durante un guardado y no se guardó se sigue avisando al terminar', async function ({ page }) {
+    await abrir(page);
+    for (const quien of [ANA, CARLA]) { await otroAdmin(page, quien, JUEVES, 'DESCANSO'); }
+    await seccion(page, 'Descanseros').click();
+    await page.getByRole('button', { name: 'Jue 04/03', exact: true }).click();
+    await quieta(page);
+    await page.evaluate(function () { SIMULADOR.retener('POST'); });
+    await page.getByLabel(/^Descansero que cubre S01/).first().selectOption(String(GABRIEL));
+    await esperarRetenidos(page, 1);
+    await page.getByLabel(/^Descansero que cubre S02/).first().selectOption(String(HILDA));
+    await expect(page.locator('#prog-aviso')).toHaveText(/^Espera: todavía se está guardando lo anterior\./);
+    await soltar(page);
+    await expect(page.locator('#prog-aviso')).toHaveText(/^Lo último que tocaste no se guardó, porque se estaba guardando lo anterior: hazlo de nuevo\. Lo anterior sí se guardó: GOLF INVENTADO, Gabriel/);
+    await expect(page.locator('#prog-aviso')).toHaveClass(/aviso-error/);
+    expect(await tiene(page, GABRIEL, JUEVES)).toBe('D1>1');
+    expect(await tiene(page, HILDA, JUEVES)).toBe('');
+    // Y si lo primero tampoco se pudo guardar, el aviso dice las dos cosas.
+    await quieta(page);
+    await page.evaluate(function () { SIMULADOR.responder('POST', 500); SIMULADOR.retener('POST'); });
+    await page.getByLabel(/^Descansero que cubre S02/).first().selectOption(String(HILDA));
+    await esperarRetenidos(page, 1);
+    await page.getByRole('button', { name: 'Repartir a los disponibles automáticamente', exact: true }).click();
+    await soltar(page);
+    await expect(page.locator('#prog-aviso')).toHaveText('No se pudo asignar. Lo otro que tocaste mientras tanto tampoco se guardó.');
+    expect(await tiene(page, HILDA, JUEVES)).toBe('');
+  });
+
+  for (const ventana of [[1366, 650], [1920, 950], [390, 750]]) {
+    test('el «Guardando…» y el motivo del rechazo se ven en una ventana de ' + ventana.join(' x '), async function ({ page }) {
+      await page.setViewportSize({ width: ventana[0], height: ventana[1] });
+      await abrir(page);
+      await tocar(page, page.locator('#sem-semana-2'));
+      await lista(page, 'BRAVO INVENTADO, Bruno, Jueves 04/03/2027').selectOption('DIURNO');
+      await page.evaluate(function () { SIMULADOR.retener('POST'); });
+      await tocar(page, guardarSemana(page));
+      await expect.poll(function () { return seVe(page.locator('#sem-guardando')); }).toBe(true);
+      await soltar(page);
+      const motivo = caja(page).locator('[role="alert"]');
+      await expect(motivo).toHaveText(/pide 1 agente en el turno de día .* No se guardó ningún día\.$/);
+      await expect.poll(function () { return seVe(motivo); }).toBe(true);
+      expect(await tiene(page, BRUNO, JUEVES)).toBe('N1');
+    });
+  }
 });

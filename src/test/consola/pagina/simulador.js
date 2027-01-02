@@ -157,6 +157,12 @@ const SIMULADOR = (function () {
     try { return hacer(); } catch (e) { estado = antes; throw e; }
   }
 
+  /* Lo que identifica lo que esa persona tiene ese día: si cambia, cambia la huella (D287). */
+  function huella(agenteId, f) {
+    const l = libreDe(agenteId, f);
+    return (l ? l.tipo : '') + turnosDe(agenteId, f).map(function (t) { return '|' + [t.tipo, t.turno, t.sedeId, t.cubreA, t.motivo].join(':'); }).join('');
+  }
+
   // ================================================================== ver la semana
   function semana(desde) {
     exigirVer();
@@ -191,7 +197,8 @@ const SIMULADOR = (function () {
         return { tipo: null, sedeId: null, sede: null, otraSede: false, cubreA: null, cubreANombre: null, motivo: null,
           feriadoTrabajado: false, editable: puede && libreEditable, ademas: null, ademasTitulo: null };
       });
-      return { id: p.id, nombre: p.nombre, tipo: p.tipo, sedeId: p.sedeId, turno: p.turno, zona: p.zona, descansos: p.descansos.slice(), dias: celdas };
+      return { id: p.id, nombre: p.nombre, tipo: p.tipo, sedeId: p.sedeId, turno: p.turno, zona: p.zona, descansos: p.descansos.slice(), dias: celdas,
+        huellas: puede ? dias.map(function (d) { return huella(p.id, d.fecha); }) : null };
     });
     const sedes = estado.sedes.map(function (s) {
       function programados(turno) { return dias.map(function (d) { return ocupadas(s.id, d.fecha, turno); }); }
@@ -240,6 +247,7 @@ const SIMULADOR = (function () {
       const x = porDia[f];
       let hecho;
       try {
+        exigirSinCambios(p, f, x.huella);
         hecho = aplicar(p, f, x.tipo, x.sedeId === null || x.sedeId === undefined ? null : Number(x.sedeId), x.motivo, null);
       } catch (e) {
         if (e.message === YA_ASI || e.message === YA_SIN) { iguales++; continue; }
@@ -252,6 +260,15 @@ const SIMULADOR = (function () {
     let m = p.nombre + ': ' + (cambios.length === 1 ? 'se cambió 1 día.' : 'se cambiaron ' + cambios.length + ' días.');
     if (iguales > 0) { m += iguales === 1 ? ' 1 ya estaba así.' : ' ' + iguales + ' ya estaban así.'; }
     return { mensaje: m, cambios: cambios };
+  }
+
+  /* Si ese día cambió desde que se abrió «Editar su semana», no se guarda (D287). */
+  function exigirSinCambios(p, f, antes) {
+    if (antes === null || antes === undefined || antes === huella(p.id, f)) { return; }
+    const l = libreDe(p.id, f);
+    const suyos = turnosDe(p.id, f);
+    const tiene = suyos.length ? suyos.map(function (t) { return describir(t, p); }).join(' + ') : (l ? libreExacto(l.tipo) : 'Sin programar');
+    throw error(409, 'Ese día cambió mientras lo editabas; ahora tiene: ' + tiene + '.');
   }
 
   function enElDia(f, e) { return e.estadoHttp ? error(e.estadoHttp, diaTexto(f) + ': ' + e.message + ' No se guardó ningún día.') : e; }

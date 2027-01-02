@@ -644,7 +644,7 @@ const PROGRAMACION = (function () {
     for (const s of SECCIONES) {
       if (deSemana(s[0]) ? !puedeVerSemana() : !puedeGestionar()) { continue; }
       m.appendChild(N('button', { type: 'button', clase: 'boton-2', 'aria-pressed': s[0] === seccion ? 'true' : 'false', texto: s[1],
-        alClic: function () { if (!SEMANA.puedeSalir()) { return; } seccion = s[0]; abierto = null; SEMANA.reiniciar(); avisar(''); pintar(); } }));
+        alClic: function () { if (!SEMANA.puedeSalir(s[0] === seccion)) { return; } seccion = s[0]; abierto = null; SEMANA.reiniciar(); avisar(''); pintar(); } }));
     }
   }
 

@@ -94,7 +94,13 @@ public class ServicioProgramacion {
       String ademas,
       String ademasTitulo) {}
 
-  /** La semana de una persona. */
+  /**
+   * La semana de una persona.
+   *
+   * @param huellas una por día: identifica lo que tiene ese día. «Editar su semana» la devuelve al
+   *     guardar y así se nota si otra persona cambió ese día entretanto (D287). Null para quien
+   *     solo mira.
+   */
   public record Fila(
       long id,
       String nombre,
@@ -103,7 +109,8 @@ public class ServicioProgramacion {
       String turno,
       String zona,
       List<Short> descansos,
-      List<Celda> dias) {}
+      List<Celda> dias,
+      List<String> huellas) {}
 
   /** Un día de la semana. */
   public record Dia(String fecha, String feriado, boolean pasado) {}
@@ -196,8 +203,14 @@ public class ServicioProgramacion {
   /** La semana de una persona, tal como llega de la pantalla (D278): solo los días que cambian. */
   public record SemanaDatos(Long agenteId, List<DiaDeSemana> dias) {}
 
-  /** Un día de esa semana: qué tendrá y, si trabaja en una sede que no es la suya, cuál. */
-  public record DiaDeSemana(String fecha, String tipo, Short sedeId, String motivo) {}
+  /**
+   * Un día de esa semana: qué tendrá y, si trabaja en una sede que no es la suya, cuál.
+   *
+   * @param huella la que tenía ese día en la pantalla (D287); null no se compara: es una consola
+   *     abierta desde antes de esta versión
+   */
+  public record DiaDeSemana(
+      String fecha, String tipo, Short sedeId, String motivo, String huella) {}
 
   /**
    * Lo que se guardó.
@@ -281,6 +294,7 @@ public class ServicioProgramacion {
     List<Fila> filas = new ArrayList<>();
     for (Persona p : personas) {
       List<Celda> celdas = new ArrayList<>();
+      List<String> huellas = edita ? new ArrayList<>() : null;
       for (int i = 0; i < 7; i++) {
         LocalDate f = lunes.plusDays(i);
         List<Turno> suyos =
@@ -289,6 +303,9 @@ public class ServicioProgramacion {
                 .toList();
         Turno t = suyos.isEmpty() ? null : suyos.get(0);
         Libre l = libreDe.get(p.id() + "|" + f);
+        if (edita) {
+          huellas.add(huella(suyos, l));
+        }
         // Un día sin turno se puede programar mientras quede algún turno suyo sin terminar.
         boolean libreEditable = !terminado(f, "NOCTURNO", ahora);
         if (t != null) {
@@ -350,7 +367,8 @@ public class ServicioProgramacion {
               p.turno(),
               p.zona(),
               p.descansos(),
-              celdas));
+              celdas,
+              huellas));
     }
     List<SedeSemana> sedes = new ArrayList<>();
     for (Sede s : repo.sedes()) {
@@ -394,13 +412,16 @@ public class ServicioProgramacion {
     if (!TRABAJO.contains(tipo) && !LIBRES.contains(tipo) && !SIN_PROGRAMAR.equals(tipo)) {
       throw ErrorDeNegocio.invalido("Elige qué tendrá esa persona ese día.");
     }
+    bloquearSemanaDe(p, f);
     return aplicar(quien, p, f, tipo, d.sedeId(), d.motivo(), d.cubreA(), ahora);
   }
 
   /**
    * Varios días de una misma semana de una persona en un solo paso (D278). Cada día sigue las
    * reglas de {@link #cambiarDia} y queda en la bitácora. O se guardan todos o ninguno: si uno no
-   * se puede, se dice cuál. Un día que ya estaba así no cuenta como error.
+   * se puede, se dice cuál. Un día que ya estaba así no cuenta como error. Si otra persona cambió
+   * uno de esos días mientras se elegía, tampoco se guarda: no se borra lo que acaba de poner
+   * (D287).
    */
   @Transactional
   public SemanaCambiada cambiarSemana(UsuarioActual quien, SemanaDatos d) {
@@ -444,12 +465,14 @@ public class ServicioProgramacion {
         throw ErrorDeNegocio.invalido("Elige qué tendrá esa persona el " + diaTexto(f) + ".");
       }
     }
+    bloquearSemanaDe(p, semana);
     List<String> cambios = new ArrayList<>();
     int iguales = 0;
     for (Map.Entry<LocalDate, DiaDeSemana> e : porDia.entrySet()) {
       DiaDeSemana x = e.getValue();
       String hecho;
       try {
+        exigirSinCambios(p, e.getKey(), x.huella());
         hecho = aplicar(quien, p, e.getKey(), x.tipo(), x.sedeId(), x.motivo(), null, ahora);
       } catch (ErrorDeNegocio error) {
         // Antes de esos dos avisos no se escribió nada: ese día se deja como está.
@@ -473,6 +496,42 @@ public class ServicioProgramacion {
       m.append(iguales == 1 ? " 1 ya estaba así." : " " + iguales + " ya estaban así.");
     }
     return new SemanaCambiada(m.toString(), cambios);
+  }
+
+  /**
+   * Un guardado a la vez en la semana de una persona: así, lo que se compara con la huella no
+   * cambia antes de escribir (D287). Va antes que los bloqueos de sede, para que no se traben entre
+   * sí.
+   */
+  private void bloquearSemanaDe(Persona p, LocalDate f) {
+    repo.bloquearPlaza((short) 0, lunes(f), "PERSONA_" + p.id());
+  }
+
+  /** Ese día tiene lo mismo que cuando se abrió «Editar su semana»; si no, no se guarda (D287). */
+  private void exigirSinCambios(Persona p, LocalDate f, String huella) {
+    if (huella == null) {
+      return;
+    }
+    List<Turno> turnosDelDia = repo.turnosDe(p.id(), f, f);
+    Libre libre = repo.libreVigente(p.id(), f).orElse(null);
+    if (!huella.equals(huella(turnosDelDia, libre))) {
+      String tiene = juntos(turnosDelDia, t -> describir(t, null, p));
+      if (tiene == null) {
+        tiene = libre == null ? "Sin programar" : libreExacto(libre.tipo());
+      }
+      throw ErrorDeNegocio.conflicto(
+          "Ese día cambió mientras lo editabas; ahora tiene: " + tiene + ".");
+    }
+  }
+
+  /** Identifica lo que una persona tiene un día: si eso cambia, la huella también (D287). */
+  private static String huella(List<Turno> turnosDelDia, Libre libre) {
+    StringBuilder x = new StringBuilder(libre == null ? "" : libre.tipo());
+    for (Turno t : turnosDelDia) {
+      x.append('|').append(t.tipo()).append(':').append(t.turno()).append(':').append(t.sedeId());
+      x.append(':').append(t.cubreA()).append(':').append(t.motivo());
+    }
+    return Integer.toHexString(x.toString().hashCode());
   }
 
   /** El mismo error, diciendo de qué día es y que no se guardó nada. */
