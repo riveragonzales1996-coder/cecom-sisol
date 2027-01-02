@@ -125,6 +125,7 @@ class Almacen(contexto: Context, private val cifrado: CifradoDelSecreto = Cifrad
         copia = null
         val hecho = preferencias.edit().remove(SECRETO).remove(NOMBRES).remove(APELLIDOS)
             .remove(FIN_TURNO).remove(DOBLE_TURNO_AVISADO).remove(EQUIPOS)
+            .remove(TURNO_EMPEZADO).remove(FALTA_EMPEZAR).remove(INICIO_RECORDADO)
             .remove(AGENDA_RONDAS).remove(AGENDA_ASISTENCIA).remove(REPORTES_PENDIENTES)
             .remove(OCURRENCIAS_PENDIENTES).remove(EMERGENCIA_PENDIENTE).remove(BORRADOR_OCURRENCIA)
             .remove(APERTURAS_SIN_LEER)
@@ -140,6 +141,27 @@ class Almacen(contexto: Context, private val cifrado: CifradoDelSecreto = Cifrad
         get() = preferencias.getLong(FIN_TURNO, 0L)
         set(valor) {
             preferencias.edit().putLong(FIN_TURNO, valor).apply()
+        }
+
+    /** D289: el último turno que el agente empezó (fecha y turno); null si ninguno. */
+    var turnoEmpezado: String?
+        get() = preferencias.getString(TURNO_EMPEZADO, null)
+        set(valor) {
+            preferencias.edit().putString(TURNO_EMPEZADO, valor).apply()
+        }
+
+    /** D289: si al turno en curso le falta «Empezar mi turno». Solo decide qué aviso se le muestra. */
+    var faltaEmpezar: Boolean
+        get() = preferencias.getBoolean(FALTA_EMPEZAR, false)
+        set(valor) {
+            preferencias.edit().putBoolean(FALTA_EMPEZAR, valor).apply()
+        }
+
+    /** D289: cuándo empieza el turno del recordatorio (milisegundos); 0 si no hay que insistir. */
+    var inicioRecordadoMs: Long
+        get() = preferencias.getLong(INICIO_RECORDADO, 0L)
+        set(valor) {
+            preferencias.edit().putLong(INICIO_RECORDADO, valor).apply()
         }
 
     /** De qué doble turno por marcar ya se avisó (D273), para no repetirlo en cada refresco; null si de ninguno. */
@@ -297,6 +319,9 @@ class Almacen(contexto: Context, private val cifrado: CifradoDelSecreto = Cifrad
         const val PEDIDO = "pedido_"
         const val FIN_TURNO = "fin_turno_ms"
         const val DOBLE_TURNO_AVISADO = "doble_turno_avisado"
+        const val TURNO_EMPEZADO = "turno_empezado"
+        const val FALTA_EMPEZAR = "falta_empezar"
+        const val INICIO_RECORDADO = "inicio_recordado_ms"
         const val INTERVALO = "intervalo_seg"
         const val SECUENCIA = "secuencia"
         const val RELOJ_SERVIDOR = "reloj_servidor_ms"

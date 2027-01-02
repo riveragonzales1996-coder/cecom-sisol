@@ -303,7 +303,7 @@ class ServidorRealIT extends ConBaseDeDatos {
     Respuesta pagina =
         pedir("GET", "/pagina-que-no-existe", null, "Cookie", sesion, "Accept", "text/html");
     assertThat(pagina.estado()).isEqualTo(404);
-    assertThat(pagina.cuerpo()).contains("Centro de Control CECOM").contains("Volver al inicio");
+    assertThat(pagina.cuerpo()).contains("CECOM Control").contains("Volver al inicio");
     sinDetallesInternos(pagina);
     Respuesta api =
         pedir(

@@ -35,6 +35,16 @@ object Botones {
     fun empezarSinRespuesta(estadoHttp: Int?, turnoActivo: Boolean, envioActivo: Boolean, servidorCorto: Boolean): Boolean =
         (estadoHttp == null || estadoHttp >= 500) && turnoActivo && !envioActivo && !servidorCorto
 
+    /**
+     * D289: si el agente ya empezó ese turno, con «Empezar mi turno» o con «Reportar mi llegada». Sin
+     * eso el envío de su ubicación no empieza solo. Ya empezado, si el celular se reinicia o Android
+     * cierra la app, al abrirla vuelve a enviar sin pedirle nada.
+     *
+     * @param empezado el último turno que empezó ([Horas.clave]); null si ninguno
+     * @param turno el turno de ahora; null si no tiene
+     */
+    fun turnoEmpezado(empezado: String?, turno: String?): Boolean = turno != null && empezado == turno
+
     /** Desde esta versión (Android 11), empezar el envío con la app oculta lo deja sin ubicación. */
     private const val ANDROID_11 = 30
 

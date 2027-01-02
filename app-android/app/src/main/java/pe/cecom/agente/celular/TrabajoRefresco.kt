@@ -14,6 +14,7 @@ import pe.cecom.agente.datos.Api
 import pe.cecom.agente.datos.ColaUbicaciones
 import pe.cecom.agente.datos.Inicio
 import pe.cecom.agente.datos.Modelos
+import pe.cecom.agente.logica.Botones
 import pe.cecom.agente.logica.Horas
 import pe.cecom.agente.logica.RespuestaAviso
 import pe.cecom.agente.logica.Servidor
@@ -231,8 +232,14 @@ object Refresco {
         // puesto, con la hora que viene en la confirmación de asistencia (hallazgo 301).
         val proximo = datos.asistencia?.inicio?.takeIf { turno?.tipo == Horas.DOBLE_TURNO }
         val estado = if (proximo != null) "PROXIMO" else turno?.estado
-        when (val r = Horas.recordatorio(aceptado, estado, proximo ?: turno?.inicio, ahora)) {
-            is Horas.Recordatorio.Programar -> Vigia.recordarInicio(c, r.dentroDeMs)
+        val inicio = proximo ?: turno?.inicio
+        when (val r = Horas.recordatorio(aceptado, estado, inicio, ahora)) {
+            is Horas.Recordatorio.Programar -> {
+                // D289: se insiste hasta que toque «Empezar mi turno». A quien avisó que no irá, no.
+                val noIra = datos.asistencia?.let { it.inicio == inicio && it.respuesta == "NO_IRA" } == true
+                Almacen(c).inicioRecordadoMs = if (noIra || inicio == null) 0L else inicio.toEpochMilli()
+                Vigia.recordarInicio(c, r.dentroDeMs)
+            }
             Horas.Recordatorio.Quitar -> Vigia.cancelarRecordatorio(c)
             Horas.Recordatorio.Dejar -> Unit
         }
@@ -257,12 +264,15 @@ object Refresco {
         // Sin ningún turno en curso (terminó, el doble turno se anuló o falta marcarlo), «Tu turno sigue»
         // no es cierto: se olvida el fin guardado y se quita ese aviso. La misma regla de la pantalla.
         if (Horas.nadaEnCurso(datos.turno, datos.ahora, ServicioTurno.activo)) {
+            if (Almacen(c).faltaEmpezar) Avisos.quitarEmpezar(c)
+            Almacen(c).faltaEmpezar = false
             Almacen(c).finTurnoMs = 0L
             Vigia.cancelar(c)
             Avisos.quitarSigue(c)
             return
         }
         val fin = Horas.dobleTurnoPorAvisar(datos.turno, aceptado, ServicioTurno.activo) ?: return
+        Almacen(c).faltaEmpezar = !Botones.turnoEmpezado(Almacen(c).turnoEmpezado, datos.turno?.let { Horas.clave(it) })
         Almacen(c).finTurnoMs = fin.toEpochMilli()
         Vigia.programar(c)
     }

@@ -11,6 +11,7 @@
 
 ### Cambiado
 - **La app se prepara para Google Play, 30/12** (D286, app 0.6.20; sin migración): lleva la marca de app de seguimiento que Google exige, la alarma usa el tipo de servicio de las alarmas y la batería sin restricciones se cambia a mano, con los pasos según la marca en «Revisión del celular» y un botón que abre los ajustes. La forma de tomar y enviar la ubicación no cambia.
+- **«CECOM Control» y «Empezar mi turno», 02/01** (D289, app 0.6.21; sin migración y sin cambios en el servidor): el nombre ya no lleva SISOL en la app ni en la consola. Al abrir la app a la hora del turno sale en grande «Empezar mi turno»: hasta tocarlo (o tocar «Reportar mi llegada») no se envía la ubicación. Si no lo toca, el celular le avisa hasta 4 veces. Ya empezado, todo sigue como antes.
 - **Configuración muestra la versión instalada, 30/12** (D284, hallazgo 209; sin migración y la app no cambia): el último pull request que incluye el servidor, cuándo se aprobó y cuándo se instaló. Queda grabada en el sistema al instalar.
 - **Inicio avisa los turnos sin nadie programado, 30/12** (D283, hallazgo 208; sin migración y la app no cambia): arriba del muro sale un recuadro con las sedes que no tienen a nadie en el turno en curso o en el siguiente y, hasta 3 días antes, los turnos que falta programar.
 - **Actualizaciones de piezas internas, 29/12** (D281; sin migración y la app no cambia): Spring Boot 4.2.1, Tomcat 11.0.30, Jackson 3.1.10, OSV-Scanner 2.8.0 y download-artifact 8.0.2.

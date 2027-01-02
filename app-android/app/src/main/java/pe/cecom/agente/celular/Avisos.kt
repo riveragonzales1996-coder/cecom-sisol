@@ -144,20 +144,38 @@ object Avisos {
         Almacen(c).dobleTurnoAvisado = null
     }
 
-    /** 10 minutos antes del turno: abrir la app para empezar el envío. */
-    fun turnoPronto(c: Context) = publicar(
-        c,
-        ID_PRONTO,
-        NotificationCompat.Builder(c, CANAL_AVISOS)
-            .setSmallIcon(R.drawable.ic_notificacion)
-            .setContentTitle("Tu turno empieza pronto")
-            .setContentText("Abre la app para enviar tu ubicación y reportar tu llegada.")
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setAutoCancel(true)
-            .setContentIntent(abrirApp(c))
-            .build(),
-    )
+    /**
+     * D289: falta que el agente toque «Empezar mi turno». Es un solo aviso: el nuevo reemplaza al
+     * anterior.
+     *
+     * @param pronto si todavía no es la hora del turno
+     * @param sueneOtraVez false si solo se repite: suena otra vez nada más si el agente lo borró
+     */
+    fun empezarTurno(c: Context, pronto: Boolean, sueneOtraVez: Boolean) {
+        val titulo = if (pronto) "Tu turno empieza pronto" else "Falta que empieces tu turno"
+        val mensaje = "Abre la app y toca «Empezar mi turno»."
+        paraPruebas?.let {
+            it(titulo, mensaje)
+            return
+        }
+        publicar(
+            c,
+            ID_PRONTO,
+            NotificationCompat.Builder(c, CANAL_AVISOS)
+                .setSmallIcon(R.drawable.ic_notificacion)
+                .setContentTitle(titulo)
+                .setContentText(mensaje)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setOnlyAlertOnce(!sueneOtraVez)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setAutoCancel(true)
+                .setContentIntent(abrirApp(c))
+                .build(),
+        )
+    }
+
+    /** Ese turno terminó o se lo quitaron sin que lo empezara: el aviso ya no es cierto (D289). */
+    fun quitarEmpezar(c: Context) = NotificationManagerCompat.from(c).cancel(ID_PRONTO)
 
     /** El servidor ya no reconoce este celular: el envío se detuvo y se borró el registro. */
     fun registroPerdido(c: Context) = publicar(

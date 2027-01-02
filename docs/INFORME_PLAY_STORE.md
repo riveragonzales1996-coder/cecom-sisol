@@ -15,16 +15,16 @@ Revisada la app **0.6.19** (versionCode 32), a pedido del usuario: «ahora lo qu
 - «Pública» quiere decir que cualquiera la ve en la tienda; sin el código de activación nadie entra.
 
 ### La cuenta (lo más lento)
-- El **D-U-N-S es gratis** y puede demorar **hasta 30 días**. Para América Latina atiende CIAL Dun & Bradstreet. Antes de pedirlo, buscar si la empresa ya tiene uno.
-- Nombre legal y dirección deben ser **idénticos** en el D-U-N-S, los documentos y el perfil de pagos. Piden el documento de registro de la empresa, el del representante y una página web de la empresa.
-- Google **muestra al público** el nombre legal, el D-U-N-S, la dirección, un correo y un teléfono: usar los de la empresa, no personales.
+- El **D-U-N-S es gratis** y puede demorar **hasta 30 días hábiles** (unas seis semanas). Para el Perú atiende CIAL Dun & Bradstreet. Antes de pedirlo, buscar si la empresa ya tiene uno.
+- Nombre legal y dirección deben ser **idénticos** en el D-U-N-S, los documentos y el perfil de pagos. Piden el documento de registro de la empresa, el del representante y una página web de la empresa. Hay que comprobar que la web es suya en Google Search Console, antes de comprobar el teléfono. La portada actual del sistema no sirve: solo muestra el ingreso.
+- Google **muestra al público** el nombre legal, la dirección, un correo y un teléfono: usar los de la empresa, no personales. Que muestre también el D-U-N-S no se pudo confirmar.
 - Si el titular es un consorcio, confirmar antes con el contador y el abogado que pueda tener la cuenta y de quién queda la app cuando termine el contrato.
 
 ### Qué cambia de lo que decía el informe
 | Tema | Antes | Ahora |
 |---|---|---|
 | §4.1, justificación de la ubicación | «Relevo validado por geocerca» | Desde el **27/01/2027** la geocerca deja de ser un uso aprobado para el servicio en primer plano. Justificarla como **ubicación en tiempo real durante el turno**. Ese día es obligatoria también la declaración de ubicación precisa |
-| §4.1, quién inicia el envío | «El agente la inicia al marcar su llegada» | **No es así:** empieza sola al abrir la app desde unos 10 minutos antes del turno (`EstadoApp.kt`, `revisarTurno`). Google pide una acción del usuario: decidir si se pone un botón o se declara tal cual |
+| §4.1, quién inicia el envío | «El agente la inicia al marcar su llegada» | **No es así:** empieza sola al abrir la app desde unos 10 minutos antes del turno (`EstadoApp.kt`, `revisarTurno`). Google pide una acción del usuario: decidir si se pone un botón o se declara tal cual. **Decidido (D289):** botón «Empezar mi turno», en la app 0.6.21 |
 | §4.2, alarma | Notificación o justificar «reproducción de medios» | Usar el tipo **`systemExempted`**, que Android permite a las apps con permiso de alarma exacta. **Hecho en la 0.6.20 (D286)**, con un segundo intento para quien no dio ni ese permiso ni la batería sin restricciones |
 | §3, punto 4, tipos que se declaran | «Ubicación y reproducción de medios» | Desde la 0.6.20: **ubicación**, `systemExempted` y `shortService`. Confirmar en la ayuda de Google Play cuáles piden declaración y video |
 | §4.3, batería | Quitar el permiso si lo objetan | Conviene quitarlo antes: el control de personal no está en la lista de usos aceptados y la app ya tiene la otra salida. **Hecho en la 0.6.20 (D286)** |
@@ -32,20 +32,31 @@ Revisada la app **0.6.19** (versionCode 32), a pedido del usuario: «ahora lo qu
 | §5, versión mínima | «El servidor exige una versión mínima» | Hoy es 1: no se exige nada a nadie. **No subirla hasta que todos tengan la nueva:** quien quede atrás pierde la llegada, las rondas y la EMERGENCIA |
 
 ### Lo que no estaba en el informe
-1. **El nombre SISOL** sale en el encabezado de todas las pantallas y en el aviso de ubicación. Si publica una empresa privada, Google puede verlo como hacerse pasar por una entidad pública. Quitarlo o tener autorización escrita. También conviene para venderla.
+1. **El nombre SISOL** sale en el encabezado de todas las pantallas y en el aviso de ubicación. Si publica una empresa privada, Google puede verlo como hacerse pasar por una entidad pública. Quitarlo o tener autorización escrita. También conviene para venderla. **Decidido (D289):** el nombre es «CECOM Control». Falta el aviso de ubicación, que cambia con el texto del abogado.
 2. **El aviso de ubicación** trae «BORRADOR PARA REVISIÓN LEGAL» y corchetes sin llenar. El texto definitivo lo aprueba el abogado y entra con una migración; ese día **todos deben aceptar otra vez** y, hasta que acepten, no se envía su ubicación. Debe decir que sigue con la app cerrada o la pantalla apagada, la hora previa al turno y la emergencia.
 3. **Pasar a la app definitiva:** un código nuevo por agente (uno por uno, 24 horas de vigencia). Lo que quede sin enviar en la app de pruebas se borra. Hacerlo por sedes, fuera de turno y con internet. Es otra app para el celular: cada agente repite también toda la «Revisión del celular», con la batería a mano.
 4. **Aviso de Google en el celular:** aunque todo cumpla, Google avisa al agente que hay una app de monitoreo. Explicarlo antes.
 5. **Acceso para el revisor de Google:** debe servir siempre, desde cualquier país y sin vencer. Propuesta: un **servidor de demostración aparte**, con datos inventados, para que nada toque los datos reales. Costaría unos US$ 24 al mes con precios de lista. Cambia D224 y D233: por decidir con el usuario.
-6. **Datos que hay que declarar:** documento de identidad, ubicación, fotos, textos escritos, modelo y nombre visible del celular, batería y estado del GPS.
+6. **Datos que hay que declarar:** la lista completa, con las respuestas propuestas, está en `docs/play-store/FICHA_Y_FORMULARIOS.md` §2. Faltaban aquí la asistencia y su motivo, las rondas, y los equipos y el arma que se registran en el relevo.
 7. **Dónde se firma la app definitiva:** `DISENO_F2.md` §13 dice fuera de GitHub y el §6 de este informe dice en el filtro. Por decidir.
 8. **Fechas de 2027:** 27/01 (ubicación precisa), abril (restaurar la sesión al cambiar de celular; ver si la app queda exenta) y agosto (`targetSdk` 37).
 9. Ni la ficha ni la app deben enlazar a https://cecomcontrol.com/app/.
 
+### Avance del 2027-01-02
+- **Respuestas del usuario (D289):** la cuenta será de la empresa; la empresa **no tiene página web** (Google la pide: Claude la prepara cuando estén sus datos); el nombre es **«CECOM Control»**, sin SISOL; se venderá a otras empresas; y el envío empieza con el botón **«Empezar mi turno»** (app 0.6.21).
+- **Falta que el agente pueda detener el envío:** Google también lo pide. Hoy solo se detiene al terminar el turno o si retira su aceptación. Por decidir.
+- **Ficha, respuestas a los formularios y guion del video:** en borrador, en `docs/play-store/FICHA_Y_FORMULARIOS.md`. Icono y gráfico destacado en `docs/play-store/graficos/`. Nada se ha enviado a Google.
+- **Aviso de ubicación y política de privacidad:** borradores para el abogado, entregados al usuario fuera del repositorio. No cambian nada en la app ni en el servidor.
+- **Guía del D-U-N-S y de la cuenta:** entregada al usuario.
+- **La app definitiva compila** en el formato de Google Play (`bundleRelease`), sin firmar. La llave la crea y la guarda el usuario.
+- **El aviso nuevo debe decir, además de lo del punto 2 de arriba:** dónde se guardan los datos, qué otros datos se usan y el plazo de cada uno.
+- **Para vender la app:** Google recomienda que cada cliente tenga su propia cuenta de desarrollador y no admite fichas repetidas. Decidir si será una sola app para varias empresas o una por cliente.
+- **Lugar de la marca `isMonitoringTool`:** hay indicios de que el ejemplo de Google la pone fuera de `<application>`, y Android la admite dentro. No moverla hasta leer la página de Google (`answer/12955211`).
+
 ### Orden de trabajo
-1. **Usuario:** pedir el D-U-N-S y definir qué empresa es la titular.
+1. **Usuario:** pedir el D-U-N-S de la empresa titular y pasar los datos para su página web.
 2. **Usuario y abogado:** textos del aviso y de la política de privacidad.
-3. **Claude, mientras tanto:** ~~marca `isMonitoringTool` (`enterprise_management`), alarma y permiso de batería~~ (**hechos en la 0.6.20, D286**). Faltan nombre, enlace y página de privacidad. Al enviar la primera versión, confirmar en la ayuda de Google Play la forma exacta de la marca: `support.google.com` no se pudo abrir desde aquí.
+3. **Claude, mientras tanto:** ~~marca `isMonitoringTool` (`enterprise_management`), alarma y permiso de batería~~ (**hechos en la 0.6.20, D286**). Nombre y botón, hechos en la 0.6.21 (D289). Faltan el enlace y la página de privacidad, y la página web de la empresa. Al enviar la primera versión, confirmar en la ayuda de Google Play la forma exacta de la marca: `support.google.com` no se pudo abrir desde aquí.
 4. **Claude y usuario:** servidor de demostración, llave y app definitiva.
 5. **Usuario, con el D-U-N-S:** abrir la cuenta. Claude prepara la ficha, las declaraciones y el guion del video.
 6. Piloto en prueba interna, después revisión de Google y publicación. Recién entonces se cambia a los agentes.

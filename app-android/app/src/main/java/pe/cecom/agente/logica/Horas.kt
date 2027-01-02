@@ -98,6 +98,26 @@ object Horas {
     fun llegadaTemprana(ahora: Instant, inicio: Instant, llegada: String?): Boolean =
         llegada == "PENDIENTE" && Duration.between(ahora, inicio) > ANTES_DEL_TURNO
 
+    /**
+     * D289: mientras el agente no toque «Empezar mi turno», se le vuelve a avisar cada 10 minutos,
+     * hasta media hora después de la hora de su turno: cuatro avisos en total. Después lo resuelve el
+     * centro de control, que lo ve pendiente.
+     */
+    private val INSISTIR_CADA: Duration = Duration.ofMinutes(10)
+    private val INSISTIR_HASTA: Duration = Duration.ofMinutes(30)
+
+    /**
+     * En cuánto se le vuelve a avisar que empiece su turno (D289); null si ya no toca.
+     *
+     * @param ahoraMs la hora del servidor contada con el reloj interno
+     * @param inicioMs cuándo empieza el turno que se le recordó; 0 si no hay que insistir
+     */
+    fun insistirEn(ahoraMs: Long, inicioMs: Long): Long? =
+        INSISTIR_CADA.toMillis().takeIf { inicioMs > 0 && ahoraMs + it <= inicioMs + INSISTIR_HASTA.toMillis() }
+
+    /** De qué turno se habla: su fecha y si es de día o de noche. */
+    fun clave(turno: Turno): String = "${turno.fecha}|${turno.turno}"
+
     /** Cuánto falta para el recordatorio del próximo turno; null si ese momento ya pasó. */
     fun faltaParaRecordar(ahora: Instant, inicio: Instant): Duration? =
         Duration.between(ahora, inicio.minus(RECORDATORIO_ANTES)).takeUnless { it.isNegative }
@@ -110,7 +130,7 @@ object Horas {
         /** Quitarlo: ya no hay un turno próximo, o el agente no aceptó el aviso de ubicación. */
         object Quitar : Recordatorio
 
-        /** No tocarlo: el turno sigue próximo, pero el momento de recordar ya pasó. */
+        /** No tocarlo: el turno sigue próximo (o recién empezó), pero el momento de recordar ya pasó. */
         object Dejar : Recordatorio
     }
 
@@ -161,7 +181,10 @@ object Horas {
      * @param ahora la hora del servidor
      */
     fun recordatorio(avisoAceptado: Boolean, estadoTurno: String?, inicio: Instant?, ahora: Instant): Recordatorio {
-        if (!avisoAceptado || estadoTurno != "PROXIMO" || inicio == null) return Recordatorio.Quitar
+        if (!avisoAceptado || inicio == null) return Recordatorio.Quitar
+        // D289: recién empezó y quizá el agente todavía no tocó «Empezar mi turno»: se le sigue avisando.
+        if (estadoTurno == "EN_CURSO" && ahora.isBefore(inicio.plus(INSISTIR_HASTA))) return Recordatorio.Dejar
+        if (estadoTurno != "PROXIMO") return Recordatorio.Quitar
         val falta = faltaParaRecordar(ahora, inicio) ?: return Recordatorio.Dejar
         return Recordatorio.Programar(falta.toMillis())
     }
