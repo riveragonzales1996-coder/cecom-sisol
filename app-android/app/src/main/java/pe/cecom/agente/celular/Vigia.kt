@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import pe.cecom.agente.datos.Almacen
+import pe.cecom.agente.logica.Horas
 
 /**
  * Vigía del turno. Si Android cierra la app en pleno turno (algunas marcas lo hacen aunque se pida
@@ -76,11 +77,22 @@ object Vigia {
         c.getSystemService(AlarmManager::class.java)?.cancel(recordatorio(c))
     }
 
-    /** Suena el recordatorio: si el envío no empezó todavía, se avisa al agente. */
+    /**
+     * Suena el recordatorio: si el envío no empezó todavía, se avisa al agente. D289: mientras no toque
+     * «Empezar mi turno» se repite cada 10 minutos, hasta media hora después de la hora de su turno
+     * ([Horas.insistirEn]).
+     */
     fun recordar(c: Context) {
-        if (ServicioTurno.activo || !Almacen(c).tieneSesion()) return
+        val almacen = Almacen(c)
+        if (!almacen.tieneSesion()) return
+        val ahoraMs = ahoraMs(c, almacen)
+        val inicioMs = almacen.inicioRecordadoMs
+        // Primero se programa el siguiente: si el envío del turno anterior todavía funciona, no se pierde.
+        Horas.insistirEn(ahoraMs, inicioMs)?.let { recordarInicio(c, it) }
+        // Si ya lo empezó y Android cerró la app, de eso avisa «Tu turno sigue».
+        if (ServicioTurno.activo || (turnoVigente(c) && !almacen.faltaEmpezar)) return
         Avisos.crearCanales(c)
-        Avisos.turnoPronto(c)
+        Avisos.empezarTurno(c, pronto = inicioMs == 0L || ahoraMs < inicioMs, sueneOtraVez = true)
     }
 
     /**
@@ -93,23 +105,35 @@ object Vigia {
      */
     fun turnoVigente(c: Context): Boolean {
         val almacen = Almacen(c)
-        val ahoraMs = almacen.horaServidorMs(SystemClock.elapsedRealtime(), Celular.arranque(c))
-            ?: System.currentTimeMillis()
-        return almacen.tieneSesion() && almacen.finTurnoMs > ahoraMs
+        return almacen.tieneSesion() && almacen.finTurnoMs > ahoraMs(c, almacen)
     }
+
+    private fun ahoraMs(c: Context, almacen: Almacen): Long =
+        almacen.horaServidorMs(SystemClock.elapsedRealtime(), Celular.arranque(c)) ?: System.currentTimeMillis()
 
     /**
      * Si el envío está funcionando, le pide una vuelta (en espera el celular puede dormirse). Si no
-     * está funcionando y el turno sigue, avisa al agente y vuelve a revisar.
+     * está funcionando y el turno sigue, avisa al agente y vuelve a revisar. El aviso dice qué falta:
+     * empezar el turno (D289) o continuarlo.
      */
     fun revisar(c: Context) {
         if (ServicioTurno.activo) {
             ServicioTurno.despertar()
             return
         }
-        if (!turnoVigente(c)) return
+        val almacen = Almacen(c)
+        if (!turnoVigente(c)) {
+            // Terminó sin que lo empezara: ese aviso ya no es cierto.
+            if (almacen.faltaEmpezar) Avisos.quitarEmpezar(c)
+            almacen.faltaEmpezar = false
+            return
+        }
         Avisos.crearCanales(c)
-        Avisos.continuarTurno(c)
+        if (almacen.faltaEmpezar) {
+            Avisos.empezarTurno(c, pronto = false, sueneOtraVez = false)
+        } else {
+            Avisos.continuarTurno(c)
+        }
         programar(c)
     }
 

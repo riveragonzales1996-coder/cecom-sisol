@@ -82,6 +82,7 @@ object Ayuda {
             listOf(
                 "Si estás en peligro, toca el botón rojo «EMERGENCIA».",
                 "Arriba aparece lo que debes responder ahora: el reporte de la ronda o la confirmación de asistencia.",
+                "A la hora de tu turno (desde 10 minutos antes), toca «Empezar mi turno»: la app envía tu ubicación hasta que termine.",
                 "En «Tu turno» ves tu sede y tu horario. Al llegar a tu puesto, toca «Reportar mi llegada».",
                 "«Mi semana» muestra tus próximos turnos y «Mis horas», lo que llevas trabajado este mes.",
                 "Para contar algo que pasó en tu puesto, toca «Reportar una ocurrencia».",

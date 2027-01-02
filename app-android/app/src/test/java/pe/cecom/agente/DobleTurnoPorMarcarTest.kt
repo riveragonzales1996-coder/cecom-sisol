@@ -185,11 +185,15 @@ class DobleTurnoPorMarcarTest {
     }
 
     @Test(timeout = 60_000)
-    fun conUnServidorAnteriorTodoQuedaComoAntes() {
-        // No manda la llegada: el doble turno ya cubre el puesto y el envío empieza al abrir la app.
+    fun siNoLoMarcoDesdeEsteCelularLoEmpiezaConElBoton() {
+        // Un servidor anterior, o una llegada que registró el operador: el doble turno ya cubre el
+        // puesto. El envío no empieza solo al abrir la app: falta «Empezar mi turno» (D289).
         elInicio = dobleTurno(llegada = null)
         abrir()
-        app.esperar("empezar el envío") { app.arranques.get() == 1 }
+        assertTrue(app.enPantalla { faltaEmpezarTurno() })
+        assertEquals(0, app.arranques.get())
+        app.enPantalla { empezarEnvio() }
+        assertEquals(1, app.arranques.get())
         assertFalse(app.enPantalla { llegadaTemprana() || llegadaPendiente(false) })
         assertEquals(fin.toEpochMilli(), app.almacen.finTurnoMs)
     }

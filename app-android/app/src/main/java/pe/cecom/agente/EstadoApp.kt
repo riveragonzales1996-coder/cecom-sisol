@@ -635,7 +635,31 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
 
     fun ubicacionPermitida(): Boolean = Celular.tienePrecisa(contexto)
 
-    private fun claveTurno(): String? = inicio?.turno?.let { "${it.fecha}|${it.turno}" }
+    private fun claveTurno(): String? = inicio?.turno?.let { Horas.clave(it) }
+
+    /** D289: cambia cuando el agente empieza un turno, para que la pantalla lo note enseguida. */
+    private var empezados by mutableIntStateOf(0)
+
+    /**
+     * D289: el agente empieza este turno: tocó «Empezar mi turno», «Reportar mi llegada» o «Enviar mi
+     * reporte». Queda guardado: si el celular se reinicia o Android cierra la app, al abrirla el envío
+     * de este mismo turno continúa solo.
+     */
+    private fun anotarEmpezado() {
+        val clave = claveTurno() ?: return
+        if (almacen.turnoEmpezado == clave) return
+        almacen.turnoEmpezado = clave
+        empezados++
+    }
+
+    /**
+     * D289: si va el botón grande «Empezar mi turno»: ya es hora ([turnoActivo]) y el agente todavía no
+     * empezó este turno. Sin el permiso de ubicación va primero el permiso.
+     */
+    fun faltaEmpezarTurno(): Boolean {
+        val sinEmpezar = empezados >= 0 && !Botones.turnoEmpezado(almacen.turnoEmpezado, claveTurno())
+        return sinEmpezar && !ServicioTurno.activo && turnoActivo() && ubicacionPermitida()
+    }
 
     /** Hallazgo 293: el turno de este momento y hasta cuándo vale un resultado suyo. */
     private fun esteTurno() = Navegacion.DelTurno(
@@ -660,15 +684,22 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         return turnoActivo() && Botones.relevoEquipos(turno.equiposPendientes, almacen.equiposEnviados(clave))
     }
 
-    /** El agente toca «Empezar a enviar mi ubicación» (por ejemplo, tras reiniciar el celular). */
+    /**
+     * El agente toca «Empezar mi turno» (D289) o, con el turno ya empezado, «Empezar a enviar mi
+     * ubicación» (por ejemplo, si Android no dejó arrancar el envío).
+     */
     fun empezarEnvio() {
         mensaje = null
+        anotarEmpezado()
         revisarTurno(avisar = true)
     }
 
     /**
      * Empieza el envío si toca, o lo detiene si el agente no aceptó el aviso. Con la app oculta no
      * empieza (hallazgo 280), salvo en Android 10 o anterior: ver [Botones.puedeEmpezarEnvio].
+     *
+     * D289: solo si el agente ya empezó este turno ([anotarEmpezado]). Si no, se le avisa hasta que toque
+     * «Empezar mi turno»; mientras tanto, el centro de control lo ve pendiente y sin ubicación.
      */
     private fun revisarTurno(avisar: Boolean, recienLeido: Boolean = false) {
         val datos = inicio ?: return
@@ -678,6 +709,8 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             "ACEPTO" -> Unit
             // No acepta: se detiene y se borra lo que quedaba por enviar (regla 8).
             "NO_ACEPTO" -> {
+                // Si después acepta en este mismo turno, lo empieza otra vez él (D289).
+                almacen.turnoEmpezado = null
                 ServicioTurno.detenerYBorrar(contexto)
                 return
             }
@@ -702,6 +735,10 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
             return
         }
         datos.turno?.let { almacen.finTurnoMs = it.fin.toEpochMilli() }
+        // D289: el envío que ya funciona lo empezó el agente (por ejemplo, dos turnos seguidos).
+        if (ServicioTurno.activo) anotarEmpezado()
+        val falta = !Botones.turnoEmpezado(almacen.turnoEmpezado, claveTurno())
+        almacen.faltaEmpezar = falta
         if (ServicioTurno.activo) {
             // Hallazgo 280: si la app acaba de volver a la vista, se repite el arranque (una vez por
             // cada vuelta). Android mira de nuevo si el envío puede usar la ubicación, ahora con la
@@ -716,6 +753,14 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         if (!Celular.tienePrecisa(contexto)) {
             if (avisar) mostrarError("Falta el permiso de ubicación precisa: actívalo en «Revisión del celular».")
             avisarQueFaltaElPermiso()
+            return
+        }
+        if (falta) {
+            // D289: el vigía le repite que toque «Empezar mi turno», también si cierra la app sin tocarlo.
+            if (!vigiaTrasOcultarse) {
+                vigiaTrasOcultarse = true
+                Vigia.programar(contexto)
+            }
             return
         }
         if (!Botones.puedeEmpezarEnvio(aLaVista, Build.VERSION.SDK_INT)) {
@@ -790,6 +835,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         }
         tarea = Tarea.LLEGADA
         mensaje = null
+        anotarEmpezado()
         alcance.launch {
             try {
                 // Hallazgo 228: se anota si el celular consiguió una ubicación de este momento. Se le
@@ -995,6 +1041,7 @@ class EstadoApp(private val contexto: Context, private val alcance: CoroutineSco
         }
         tarea = Tarea.REPORTE
         mensaje = null
+        anotarEmpezado()
         Alarmas.callar(contexto)
         alcance.launch {
             try {

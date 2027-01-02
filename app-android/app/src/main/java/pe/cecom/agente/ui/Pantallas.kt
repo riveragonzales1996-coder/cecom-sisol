@@ -147,7 +147,7 @@ private fun Encabezado(modoPruebas: Boolean, ayuda: String?) {
     val texto = Ayuda.de(ayuda)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            "CECOM SISOL · Agente",
+            "CECOM Control · Agente",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
@@ -493,6 +493,7 @@ private fun PantallaInicio(estado: EstadoApp) {
     // Siempre a la vista: también fuera de turno y sin el aviso aceptado (D154, D173).
     BotonEmergencia("EMERGENCIA", estado::abrirEmergencia)
     TarjetaMiEmergencia(estado)
+    TarjetaEmpezarTurno(estado)
     Tarjeta {
         Nota("Hora del servidor")
         Text(
@@ -956,6 +957,27 @@ private fun TarjetaLlegadaTemprana(estado: EstadoApp) {
     }
 }
 
+/**
+ * D289: el envío de la ubicación lo empieza el agente. Mientras no lo toque, la app le insiste y el
+ * centro de control lo ve pendiente. «Reportar mi llegada» también empieza su turno.
+ */
+@Composable
+private fun TarjetaEmpezarTurno(estado: EstadoApp) {
+    val envio by ServicioTurno.estado.collectAsState()
+    if (envio.activo || !estado.faltaEmpezarTurno()) return
+    Tarjeta {
+        Subtitulo("Ya puedes empezar tu turno")
+        Parrafo(
+            "Al tocar el botón, la app envía tu ubicación al centro de control hasta que termine tu turno, " +
+                "también con la pantalla apagada.",
+        )
+        BotonGrande("Empezar mi turno", estado::empezarEnvio, habilitado = !estado.ocupado)
+        if (estado.llegadaPendiente(enEspera = false)) {
+            Nota("Si ya estás en tu puesto, puedes tocar directamente «Reportar mi llegada».")
+        }
+    }
+}
+
 @Composable
 private fun TarjetaEnvio(estado: EstadoApp) {
     val envio by ServicioTurno.estado.collectAsState()
@@ -982,9 +1004,12 @@ private fun TarjetaEnvio(estado: EstadoApp) {
     }
     // D229: con el envío funcionando, esta tarjeta no se muestra (no es información del turno). Solo
     // aparece cuando el agente tiene que hacer algo: dar el permiso, volver a empezar el envío,
-    // encender el GPS o revisar su conexión.
-    val hayQueActuar = !estado.ubicacionPermitida() || !envio.activo ||
-        (envio.modo != Textos.Envio.ENVIANDO && envio.modo != Textos.Envio.ESPERA)
+    // encender el GPS o revisar su conexión. Si falta empezar el turno, eso lo dice la tarjeta de
+    // arriba (D289).
+    val hayQueActuar = !estado.faltaEmpezarTurno() && (
+        !estado.ubicacionPermitida() || !envio.activo ||
+            (envio.modo != Textos.Envio.ENVIANDO && envio.modo != Textos.Envio.ESPERA)
+        )
     if (hayQueActuar) {
         Tarjeta {
             Subtitulo("Tu ubicación en el turno")

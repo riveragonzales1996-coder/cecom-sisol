@@ -48,6 +48,23 @@ fun BotonPrincipal(texto: String, alPulsar: () -> Unit, habilitado: Boolean = tr
     }
 }
 
+/** «Empezar mi turno» (D289): lo primero que tiene que ver al abrir la app a la hora de su turno. */
+@Composable
+fun BotonGrande(texto: String, alPulsar: () -> Unit, habilitado: Boolean = true) {
+    Button(
+        onClick = alPulsar,
+        enabled = habilitado,
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color(Paleta.PRINCIPAL),
+            contentColor = Color(Paleta.SOBRE_PRINCIPAL),
+        ),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp),
+    ) {
+        Text(texto, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    }
+}
+
 @Composable
 fun BotonSecundario(texto: String, alPulsar: () -> Unit, habilitado: Boolean = true) {
     OutlinedButton(

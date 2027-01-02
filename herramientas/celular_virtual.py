@@ -19,6 +19,8 @@ Lo que prueba, tocando la pantalla como lo haría un agente:
   8. La alarma se oye con la app cerrada: sin permisos, con la batería sin restricciones y con
      «Alarmas y recordatorios»; y el botón de la batería abre los ajustes del celular (D286). La
      enciende la prueba: no espera a la hora de una ronda.
+  9. Otro agente abre la app en pleno turno: sale «Empezar mi turno» y no se envía nada hasta que lo
+     toca. Después, si se cierra la app, al abrirla sigue sola (D289).
 
 Uso: celular_virtual.py <app de hoy.apk> <app nueva.apk>
 Las capturas de pantalla quedan en la carpeta de la variable SALIDA.
@@ -47,6 +49,7 @@ ACTIVIDAD = f"{PAQUETE}/pe.cecom.agente.MainActivity"
 SERVICIO = f"{PAQUETE}/pe.cecom.agente.celular.ServicioTurno"
 ALARMA = f"{PAQUETE}/pe.cecom.agente.celular.ServicioAlarma"
 SEDE = "S18"  # de los datos ficticios: un solo agente por turno
+OTRA_SEDE = "S17"  # de donde sale el agente que empieza su turno con el botón
 LIMA = timezone(timedelta(hours=-5))
 METROS_POR_GRADO = 111_195.0
 SALIDA = Path(os.environ.get("SALIDA", "celular-virtual"))
@@ -360,8 +363,27 @@ class Celular:
 # ---------------------------------------------------------------------- la prueba
 
 
+def dni_de(sede, turno):
+    """El primer agente de ese turno en esa sede, de los datos ficticios."""
+    return f"7{sede[1:]}{'1' if turno == 'DIURNO' else '2'}0100"
+
+
+def programar(dni, sede, turno, inicio):
+    """La orden que le pone ese turno a ese agente."""
+    return f"""
+        INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa, turno,
+                                inicio, fin)
+        SELECT ag.id, 'TITULAR', s.id, s.zona_id, DATE '{inicio:%Y-%m-%d}', '{turno}',
+               TIMESTAMPTZ '{inicio.isoformat()}',
+               TIMESTAMPTZ '{(inicio + timedelta(hours=12)).isoformat()}'
+          FROM agente ag, sede s WHERE ag.dni = '{dni}' AND s.codigo = '{sede}';"""
+
+
 def preparar():
-    """El cambio de turno queda entre 30 y 45 minutos más adelante, con un agente en cada turno."""
+    """El cambio de turno queda entre 30 y 45 minutos más adelante, con un agente en cada turno.
+
+    Devuelve quién entra, quién sale y los dos turnos: el de ahora y el que viene, con su hora.
+    """
     en_media_hora = datetime.now(LIMA) + timedelta(minutes=30)
     cambio = en_media_hora.replace(second=0, microsecond=0)
     cambio += timedelta(minutes=(-cambio.minute) % 15 or 15)
@@ -380,28 +402,19 @@ def preparar():
     esperar_a(sano, 180, f"El sistema está encendido y el cambio de turno es a las {cambio:%H:%M}")
 
     entra, sale = ("DIURNO", "NOCTURNO") if de_dia else ("NOCTURNO", "DIURNO")
-    dni = {"DIURNO": f"7{SEDE[1:]}10100", "NOCTURNO": f"7{SEDE[1:]}20100"}
+    dni = {turno: dni_de(SEDE, turno) for turno in ("DIURNO", "NOCTURNO")}
     empezo = cambio - timedelta(hours=12)
-
-    def programar(turno, inicio):
-        return f"""
-            INSERT INTO asignacion (agente_id, tipo, sede_id, zona_id, fecha_operativa, turno,
-                                    inicio, fin)
-            SELECT ag.id, 'TITULAR', s.id, s.zona_id, DATE '{inicio:%Y-%m-%d}', '{turno}',
-                   TIMESTAMPTZ '{inicio.isoformat()}',
-                   TIMESTAMPTZ '{(inicio + timedelta(hours=12)).isoformat()}'
-              FROM agente ag, sede s WHERE ag.dni = '{dni[turno]}' AND s.codigo = '{SEDE}';"""
 
     # Quien sale está en su puesto desde que empezó su turno. Quien entra solo está programado:
     # su puesto lo crea el sistema (D264).
-    sql("BEGIN;" + programar(sale, empezo) + f"""
+    sql("BEGIN;" + programar(dni[sale], SEDE, sale, empezo) + f"""
         INSERT INTO relevo (asignacion_id, sede_id, fecha_operativa, turno, estado, validado_por,
                             validado_en, fase_al_validar)
         SELECT a.id, a.sede_id, a.fecha_operativa, a.turno, 'VALIDADO',
                (SELECT min(id) FROM usuario WHERE rol_id = 1), a.inicio, 1
           FROM asignacion a JOIN agente ag ON ag.id = a.agente_id WHERE ag.dni = '{dni[sale]}';
-        """ + programar(entra, cambio) + "COMMIT;")
-    return dni[entra], dni[sale]
+        """ + programar(dni[entra], SEDE, entra, cambio) + "COMMIT;")
+    return dni[entra], dni[sale], [(sale, empezo), (entra, cambio)]
 
 
 def puesto(dni):
@@ -584,7 +597,7 @@ def probar_alarma(c):
     con_la_app_cerrada(c, DE_ALARMA, "Se oye, con el tipo de las alarmas")
 
 
-def activar(c, dni, codigo):
+def activar(c, dni, codigo, su_turno="Tu próximo turno"):
     c.abrir()
     c.hallar("Activar este celular", 90)
     c.escribir(0, dni)
@@ -595,11 +608,41 @@ def activar(c, dni, codigo):
     c.tocar("Acepto")
     c.hallar("Revisión del celular", 60)
     c.tocar("Continuar", 90)
-    c.hallar("Tu próximo turno", 60)
+    c.hallar(su_turno, 60)
+
+
+def probar_empezar_turno(c, consola, app_nueva, turnos):
+    """Quien abre la app en su turno lo empieza él: hasta que lo toca no se envía nada (D289)."""
+    decir("--- Otro agente abre la app en pleno turno")
+    turno, inicio = [t for t in turnos if t[1] <= datetime.now(LIMA)][-1]
+    dni = dni_de(OTRA_SEDE, turno)
+    sql(programar(dni, OTRA_SEDE, turno, inicio))
+    # Como en un celular nuevo: sin nada del agente anterior.
+    adb("uninstall", PAQUETE)
+    c.instalar(app_nueva, encima=False)
+    activar(c, dni, consola.codigo(dni), "Tu turno de ahora")
+    c.hallar("Empezar mi turno", 60)
+    c.captura("empezar-mi-turno")
+    time.sleep(10)
+    exigir(not c.enviando(), "Con la app abierta en su turno, el envío no empieza solo")
+    c.cerrar()
+    c.abrir()
+    c.hallar("Empezar mi turno", 90)
+    exigir(not c.enviando() and ubicaciones(dni) == 0, "Al abrirla otra vez, tampoco")
+    c.tocar("Empezar mi turno")
+    esperar_a(c.enviando, 30, "Al tocar «Empezar mi turno» empieza el envío")
+    esperar_a(lambda: ubicaciones(dni) > 0, 200, "El servidor recibe su ubicación")
+    exigir("Empezar mi turno" not in c.todo(), "Ya empezado, el botón desaparece")
+    c.captura("turno-empezado")
+    c.cerrar()
+    recibidas = ubicaciones(dni)
+    c.abrir()
+    esperar_a(c.enviando, 60, "Si se cerró la app, al abrirla sigue sola, sin volver a tocarlo")
+    esperar_a(lambda: ubicaciones(dni) > recibidas, 200, "Y el servidor la sigue recibiendo")
 
 
 def probar(c, app_de_hoy, app_nueva):
-    entra, sale = preparar()
+    entra, sale, turnos = preparar()
     latitud, longitud = (
         float(n) for n in sql(f"SELECT latitud, longitud FROM sede WHERE codigo = '{SEDE}'").split("|"))
 
@@ -684,6 +727,7 @@ def probar(c, app_de_hoy, app_nueva):
 
     probar_emergencia(c, consola, entra, gps.punto)
     probar_alarma(c)
+    probar_empezar_turno(c, consola, app_nueva, turnos)
     exigir(not c.caidas(), "La app no se cerró sola en ningún momento")
 
 

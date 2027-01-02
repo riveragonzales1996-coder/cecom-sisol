@@ -106,7 +106,7 @@ const EMERGENCIA = (function () {
     const barra = porId('emergencia-barra');
     const activas = datos ? datos.activas : [];
     sonar(activas.length > 0);
-    document.title = (activas.length ? '(' + activas.length + ') EMERGENCIA · ' : '') + 'Centro de Control CECOM SISOL';
+    document.title = (activas.length ? '(' + activas.length + ') EMERGENCIA · ' : '') + 'CECOM Control';
     const huellaPintada = activas.map(function (e) { return e.id + (e.ubicacion ? '@' + e.ubicacion.hora + '/' + e.ubicacion.precisionM : ''); }).join(',') + '|' + atendiendo + '|' + sonidoBloqueado();
     if (atendiendo !== null && activas.some(function (e) { return e.id === atendiendo; }) && huellaPintada === pintadas) { return; }
     if (huellaPintada === pintadas && activas.length) { for (const s of barra.querySelectorAll('[data-min]')) { const e = activas.find(function (x) { return String(x.id) === s.dataset.min; }); if (e) { s.textContent = 'hace ' + e.minutos + ' min'; } } return; }

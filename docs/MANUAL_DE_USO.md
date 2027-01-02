@@ -1,4 +1,4 @@
-# Manual de uso · Centro de Control CECOM SISOL
+# Manual de uso · CECOM Control
 
 Este manual crece con el sistema: cada fase terminada y verificada agrega su capítulo.
 **Versión del sistema: 0.2.0 (fase F1.2).** Hoy cubre: instalar, ingresar, cambiar la clave y administrar usuarios.
@@ -540,7 +540,7 @@ Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a 
 
 - El celular te pide permitir instalar apps «desconocidas» desde el navegador: permítelo para esta instalación. En un Xiaomi o Redmi el aviso lleva a **«Permitir de esta fuente»**.
 - Puede aparecer un aviso de Google Play Protect o del análisis de seguridad de Xiaomi (la app no viene de Google Play). Elige instalar de todas formas: es la app de pruebas de CECOM.
-- Se instala como **«CECOM Agente (pruebas)»**. Las versiones nuevas se instalan encima, sin borrar nada. **Excepción: la versión 0.2.0 viene firmada con una llave nueva** (D186): antes de instalarla, desinstala la app de pruebas anterior y después vuelve a activarla con un código nuevo.
+- Se instala como **«CECOM Control (pruebas)»** (antes de la 0.6.21, «CECOM Agente (pruebas)»). Las versiones nuevas se instalan encima, sin borrar nada. **Excepción: la versión 0.2.0 viene firmada con una llave nueva** (D186): antes de instalarla, desinstala la app de pruebas anterior y después vuelve a activarla con un código nuevo.
 
 **3. Activar.** Abre la app y escribe la misma dirección (`http://…:8081`). En la consola, genera un código para un agente ficticio (7.9). En la app escribe el DNI de ese agente y el código. Después responde el aviso de ubicación (sale solo la primera vez, o cuando cambie su texto; después queda el enlace «Aviso de uso de la ubicación» al final del inicio, para leerlo o retirar el consentimiento), revisa los ajustes del celular (la app te dice qué falta y te lleva a cada ajuste) y verás su turno. En la consola, pulsa «Actualizar estado»: el agente aparece como **«Activa»** con el modelo de tu celular.
 
@@ -552,7 +552,9 @@ Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a 
 
 **Qué hace el agente**
 
-1. **Abre la app al empezar su turno** (desde 10 minutos antes). La app empieza sola a enviar su ubicación y muestra la notificación fija **«CECOM · Turno en curso»**. Después puede bloquear el celular y guardarlo: el envío sigue.
+1. **Abre la app al empezar su turno** (desde 10 minutos antes) **y toca «Empezar mi turno»**, el botón grande de arriba. La app empieza a enviar su ubicación y muestra la notificación fija **«CECOM · Turno en curso»**. Después puede bloquear el celular y guardarlo: el envío sigue.
+
+   **El botón es nuevo desde la app 0.6.21** (D289); en las anteriores el envío empieza solo al abrir la app. Se toca **una vez por turno**: si el celular se reinicia o se cierra la app, basta con abrirla otra vez. Quien ya está en su puesto puede tocar directamente **«Reportar mi llegada»**: también empieza su turno. Mientras no toque ninguno de los dos, no se envía su ubicación.
 
    **Si llega antes** (desde la app 0.6.13, D265): desde **una hora antes** del turno, el inicio muestra la tarjeta **«¿Ya llegaste a tu puesto?»** con el botón **«Reportar mi llegada»**. Tan temprano la llegada **no se marca sola**: hay que tocar el botón. La app toma una sola ubicación, la de ese momento. Cuando la llegada queda registrada, empieza el envío del turno. Quien todavía está trabajando el turno anterior puede marcar desde 10 minutos antes, como siempre.
 
@@ -584,15 +586,16 @@ Mientras el sistema no esté en internet (F1.9), la app de pruebas se conecta a 
 
 **Avisos que puede recibir el agente**
 
-- **«Tu turno empieza pronto»:** 9 minutos antes de su turno, si ya abrió la app antes y conocía ese turno. **Hay que tocarlo y abrir la app:** desde Android 11 el envío de la ubicación solo puede empezar con la app en pantalla. Cuando sale «Turno en curso», ya se puede guardar el celular.
+- **«Tu turno empieza pronto»:** 9 minutos antes de su turno, si ya abrió la app antes y conocía ese turno. **Hay que abrir la app y tocar «Empezar mi turno».** Cuando sale «Turno en curso», ya se puede guardar el celular.
+- **«Falta que empieces tu turno»** (desde la app 0.6.21): ya es la hora y no tocó el botón. Suena 1, 11 y 21 minutos después de la hora. Si abrió la app y no lo tocó, el aviso se queda puesto; si lo borra, vuelve a salir. A quien respondió que no irá no le llega.
 - **«Tu turno sigue: toca para continuar»:** el celular se reinició o la marca cerró la app. Al tocarla, el envío vuelve a empezar.
 - **«Te autorizaron un doble turno»** (desde la app 0.6.18): si se queda, abre la app dentro de la sede y toca «Reportar mi llegada». Avisa una sola vez por cada doble turno.
 - **«Llegada validada».**
 - **«Este celular ya no está registrado»:** la base bloqueó la app o se activó otro celular. La app borra sus datos; hay que pedir un código nuevo (7.9).
 
-**Lo que ve la base.** En el tablero, la ubicación, el estado del celular (GPS, permiso, ahorro de batería y versión) y la llegada validada «por sistema (app)». En la bitácora, las llegadas validadas por la app y el relevo de equipos con lo faltante.
+**Lo que ve la base.** En el tablero, la ubicación, el estado del celular (GPS, permiso, ahorro de batería y versión) y la llegada validada «por sistema (app)». En la bitácora, las llegadas validadas por la app y el relevo de equipos con lo faltante. A quien no tocó «Empezar mi turno» lo ve con el puesto pendiente y, en la lista del Mapa de quienes no mandan su ubicación, con «El envío de su turno no empezó»: hay que llamarlo y que abra la app y toque el botón.
 
-**Importante.** Sin abrir la app, el envío no puede empezar: Android no lo permite con el permiso «mientras se usa la app», el único que pide la app (nunca «todo el tiempo»). Si un agente no la abre, la base lo ve sin ubicación y lo resuelve como siempre (llamada o excepción con motivo).
+**Importante.** Sin abrir la app y tocar el botón, el envío no puede empezar: Android no lo permite con el permiso «mientras se usa la app», el único que pide la app (nunca «todo el tiempo»). Si un agente no la abre, la base lo ve sin ubicación y lo resuelve como siempre (llamada o excepción con motivo).
 
 ## 7.12 Reportes y confirmación de asistencia en la app (F2.3)
 
@@ -656,7 +659,7 @@ En la PC de pruebas: el Simulador sigue enviando emergencias y ocurrencias de pr
 
 **Colores** (D212): la app es siempre clara, aunque el celular esté en modo oscuro. El botón **azul lleno** es lo que toca hacer ahora; los **grises con borde** llevan a otra pantalla o actualizan; los textos **azules subrayados** son enlaces (ayuda, volver sin cambiar); el **rojo** es la emergencia.
 
-**Ayuda:** en cada pantalla de la app, **«¿Cómo se usa esta pantalla?»** (debajo de «CECOM SISOL · Agente») muestra para qué sirve y los pasos. Se cierra con «Ocultar la ayuda» o al cambiar de pantalla.
+**Ayuda:** en cada pantalla de la app, **«¿Cómo se usa esta pantalla?»** (debajo de «CECOM Control · Agente») muestra para qué sirve y los pasos. Se cierra con «Ocultar la ayuda» o al cambiar de pantalla.
 
 **Topes de envío** (D213, desde la app 0.5.2): cada agente puede enviar hasta **20 reportes en 15 minutos** y **10 ocurrencias por hora**. Si pasa el tope, la app los guarda en el celular y los envía sola después: en la consola llegan un poco más tarde, con su hora. La emergencia sigue con su propio límite (5 en 10 minutos: la sexta le dice «Si sigues en peligro, llama a la central»).
 

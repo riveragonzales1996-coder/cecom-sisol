@@ -22,30 +22,30 @@ class MarcasYTextosTest {
 
     @Test
     fun pasosParaXiaomi() {
-        val pasos = Marcas.pasos(Marcas.Familia.XIAOMI, "CECOM Agente")
+        val pasos = Marcas.pasos(Marcas.Familia.XIAOMI, "CECOM Control")
         assertTrue(pasos.any { "Sin restricciones" in it })
         assertTrue(pasos.any { "Inicio automático" in it })
         assertTrue(pasos.all { it.endsWith(".") })
-        assertTrue(Marcas.pasos(Marcas.Familia.OTRA, "CECOM Agente").isEmpty())
+        assertTrue(Marcas.pasos(Marcas.Familia.OTRA, "CECOM Control").isEmpty())
     }
 
     @Test
     fun pasosDeLaBateria() {
         // D286: el agente lo hace a mano. Los nombres de los botones cambian con la marca y la versión.
         for (familia in Marcas.Familia.entries) {
-            val pasos = Marcas.pasosBateria(familia, "CECOM Agente")
-            assertTrue(pasos.any { "«CECOM Agente»" in it })
+            val pasos = Marcas.pasosBateria(familia, "CECOM Control")
+            assertTrue(pasos.any { "«CECOM Control»" in it })
             assertTrue(pasos.first().contains("elige «Todas"))
             assertTrue(pasos.last().contains("aquí debe decir «Listo»"))
             assertTrue(pasos.all { it.endsWith(".") })
         }
-        val android = Marcas.pasosBateria(Marcas.Familia.XIAOMI, "CECOM Agente")
+        val android = Marcas.pasosBateria(Marcas.Familia.XIAOMI, "CECOM Control")
         assertTrue(android.any { "«No optimizar»" in it && "confirma con «Listo»" in it })
         // Apagar ese interruptor deja la app restringida y corta el envío del turno.
         // Con él apagado, además, «Sin restricciones» no se puede elegir.
         assertTrue(android.any { "«Permitir uso en segundo plano», no lo apagues; si está apagado, préndelo" in it })
-        assertTrue(Marcas.pasosBateria(Marcas.Familia.SAMSUNG, "CECOM Agente").any { "apaga su interruptor" in it })
-        assertTrue(Marcas.pasosBateria(Marcas.Familia.HUAWEI, "CECOM Agente").any { "«No permitir»" in it })
+        assertTrue(Marcas.pasosBateria(Marcas.Familia.SAMSUNG, "CECOM Control").any { "apaga su interruptor" in it })
+        assertTrue(Marcas.pasosBateria(Marcas.Familia.HUAWEI, "CECOM Control").any { "«No permitir»" in it })
     }
 
     @Test
